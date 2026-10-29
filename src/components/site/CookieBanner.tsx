@@ -36,10 +36,10 @@ export function CookieBanner() {
         </Link>
       </p>
       <div className="mt-3 flex gap-2">
-        <button className="btn-secondary flex-1" onClick={() => choose("essential")}>
+        <button className="flex-1 rounded-full border border-foreground/20 px-4 py-2.5 text-sm font-semibold transition hover:bg-foreground/5" onClick={() => choose("essential")}>
           Solo esenciales
         </button>
-        <button className="btn-primary flex-1" onClick={() => choose("all")}>
+        <button className="flex-1 rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong" onClick={() => choose("all")}>
           Aceptar todas
         </button>
       </div>
