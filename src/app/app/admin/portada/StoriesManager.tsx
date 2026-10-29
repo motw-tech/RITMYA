@@ -97,7 +97,7 @@ export function StoriesManager({ initial }: { initial: StoriesContent }) {
         <div>
           <label className="label">Pasa sola cada (ms)</label>
           <input type="number" min={0} max={30000} step={500} className="input" value={c.autoplay_ms} onChange={(e) => patch({ autoplay_ms: Number(e.target.value) })} />
-          <p className="help">0 = solo se mueve arrastrando o con las flechas.</p>
+          <p className="help">0 (recomendado) = quieto; solo se mueve arrastrando, con las flechas o al hacer clic en una tarjeta lateral. Por ejemplo 6000 = pasa sola cada 6 s.</p>
         </div>
       </div>
 

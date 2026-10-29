@@ -267,7 +267,7 @@ export const DEFAULT_STORIES: StoriesContent = {
   title: "Mira lo que ha pasado",
   highlight: "en campañas reales.",
   subtitle: "Resultados de artistas y opiniones de creadores",
-  autoplay_ms: 5000,
+  autoplay_ms: 0,
   cards: [],
 };
 

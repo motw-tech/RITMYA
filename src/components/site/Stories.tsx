@@ -20,7 +20,7 @@ const GRADIENTS = [
 
 function Card({ c, i, example }: { c: StoryCard; i: number; example: boolean }) {
   return (
-    <article className="relative h-full w-full overflow-hidden rounded-3xl bg-foreground text-white shadow-2xl">
+    <article className="relative h-full w-full overflow-hidden rounded-3xl bg-foreground text-white ring-1 ring-black/5">
       {c.image ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={c.image} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
@@ -135,7 +135,8 @@ export function Stories({ content }: { content: StoriesContent }) {
           const x = d * step + offset;
           const prox = Math.max(0, 1 - Math.abs(x) / step); // 1 en el centro, 0 a una tarjeta de distancia
           const scale = 0.82 + 0.18 * prox;
-          const opacity = Math.abs(d) > 2 ? 0 : 0.45 + 0.55 * prox;
+          const far = Math.abs(d) > 2; // fuera de pantalla: se recoloca sin animación
+          const opacity = far ? 0 : 0.45 + 0.55 * prox;
           return (
             <div
               key={k}
@@ -146,7 +147,8 @@ export function Stories({ content }: { content: StoriesContent }) {
                 transform: `translateX(calc(-50% + ${x}px)) scale(${scale})`,
                 opacity,
                 zIndex: 10 - Math.abs(d),
-                transition: drag ? "none" : "transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s",
+                visibility: far ? "hidden" : "visible",
+                transition: drag || far ? "none" : "transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s",
               }}
               onClick={() => {
                 if (!drag && d !== 0) go(k);
