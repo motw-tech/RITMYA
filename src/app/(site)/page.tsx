@@ -31,8 +31,8 @@ export default async function HomePage() {
       {/* 1. Hero: texto + móvil con feed */}
       <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(255,90,54,.14),transparent_60%)] pt-10 sm:pt-16">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
-        <Container className="relative">
-          <div className="grid items-center gap-10 md:grid-cols-[1.15fr_1fr] md:gap-6">
+        <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
+          <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
             <div>
               {hasStats ? (
                 <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-sm shadow-sm">
@@ -65,11 +65,11 @@ export default async function HomePage() {
                 </Link>
               </div>
             </div>
-            <div className="pb-6">
+            <div className="flex justify-center pb-6 md:justify-end">
               <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} />
             </div>
           </div>
-        </Container>
+        </div>
       </section>
 
       {/* 2. Tarjetas de vídeo (ilustrativas) */}
