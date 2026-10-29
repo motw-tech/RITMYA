@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { FaqItem, HomeStats, TestimonialItem } from "@/lib/config";
-import { saveCases, saveFaq, saveHomeStats, saveTestimonials, type SaveResult } from "./actions";
+import { saveCases, saveFaq, saveHomeStats, saveTestimonials, type SaveResult } from "./contenido-actions";
 
 type Msg = { ok: boolean; text: string } | null;
 

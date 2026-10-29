@@ -9,5 +9,5 @@ export async function markHandled(formData: FormData) {
   if (!id) return;
   const admin = createAdminClient();
   await admin.from("contact_messages").update({ handled: true }).eq("id", id);
-  revalidatePath("/app/admin/mensajes");
+  revalidatePath("/app/admin/web/mensajes");
 }

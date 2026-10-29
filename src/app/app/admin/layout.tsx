@@ -15,13 +15,24 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       email={s.email}
       groups={[
         {
-          title: "Web",
+          title: "Web · Home (en orden)",
           items: [
-            { href: "/app/admin/portada", label: "Portada (hero y presentación)" },
-            { href: "/app/admin/videos", label: "Vídeos del móvil" },
-            { href: "/app/admin/contenido", label: "Contenido de la landing" },
-            { href: "/app/admin/diseno", label: "Diseño (colores y logo)" },
-            { href: "/app/admin/mensajes", label: "Mensajes de contacto", badge: messages ?? 0 },
+            { href: "/app/admin/web/hero", label: "1 · Hero" },
+            { href: "/app/admin/web/videos", label: "2 · Vídeos del móvil" },
+            { href: "/app/admin/web/presentacion", label: "3 · Presentación" },
+            { href: "/app/admin/web/pasos", label: "4 · Pasos" },
+            { href: "/app/admin/web/historias", label: "5 · Historias" },
+            { href: "/app/admin/web/testimonios", label: "6 · Testimonios" },
+            { href: "/app/admin/web/faq", label: "7 · Preguntas frecuentes" },
+            { href: "/app/admin/web/cierre", label: "8 · Cierre" },
+          ],
+        },
+        {
+          title: "Web · Resto",
+          items: [
+            { href: "/app/admin/web/casos", label: "Casos de éxito (/casos)" },
+            { href: "/app/admin/web/diseno", label: "Diseño: colores y logo" },
+            { href: "/app/admin/web/mensajes", label: "Mensajes de contacto", badge: messages ?? 0 },
           ],
         },
         {

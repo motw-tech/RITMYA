@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { deleteMediaFile, saveHeroVideos, type HeroVideo } from "./actions";
+import { deleteMediaFile, saveHeroVideos, type HeroVideo } from "../_shared/media-actions";
 
 type Row = HeroVideo & { _id: string; _uploading?: number | null; _path?: string };
 

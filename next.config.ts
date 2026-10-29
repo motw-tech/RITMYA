@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    const r = (source: string, destination: string) => ({ source, destination, permanent: false });
+    return [
+      r("/app/admin/portada", "/app/admin/web/hero"),
+      r("/app/admin/videos", "/app/admin/web/videos"),
+      r("/app/admin/contenido", "/app/admin/web/testimonios"),
+      r("/app/admin/diseno", "/app/admin/web/diseno"),
+      r("/app/admin/mensajes", "/app/admin/web/mensajes"),
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

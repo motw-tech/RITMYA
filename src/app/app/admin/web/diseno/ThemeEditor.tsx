@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_THEME, type ThemeContent } from "@/lib/theme";
-import { deleteMediaFile } from "../videos/actions";
+import { deleteMediaFile } from "../_shared/media-actions";
 import { saveTheme } from "./actions";
 
 const COLORS: { key: keyof ThemeContent & string; label: string; help: string }[] = [

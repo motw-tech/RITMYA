@@ -6,7 +6,7 @@ import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
 import { Showcase } from "@/components/site/Showcase";
 import { Steps } from "@/components/site/Steps";
 import { Stories } from "@/components/site/Stories";
-import { getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { getClosing, getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
 import { formatNumber } from "@/lib/pricing";
 
 const defaultFeed: FeedItem[] = [
@@ -18,7 +18,7 @@ const defaultFeed: FeedItem[] = [
 
 
 export default async function HomePage() {
-  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories] = await Promise.all([
+  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing] = await Promise.all([
     getHomeStats(),
     getFaq(),
     getTestimonials(),
@@ -27,6 +27,7 @@ export default async function HomePage() {
     getShowcase(),
     getSteps(),
     getStories(),
+    getClosing(),
   ]);
   const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
 
@@ -102,12 +103,14 @@ export default async function HomePage() {
       </Section>
 
       {/* 8. Cierre */}
-      <CtaBand
-        title="Tu primera campaña empieza aquí"
-        text="Registrarse como creador lleva tres minutos. Lanzar una campaña, diez."
-        primary={{ href: "/registro?rol=creador", label: "Empezar a cobrar" }}
-        secondary={{ href: "/registro?rol=artista", label: "Lanzar una campaña" }}
-      />
+      {closing.enabled && (
+        <CtaBand
+          title={closing.title}
+          text={closing.text || undefined}
+          primary={{ href: closing.primary_href, label: closing.primary_label }}
+          secondary={closing.secondary_label ? { href: closing.secondary_href || "#", label: closing.secondary_label } : undefined}
+        />
+      )}
     </>
   );
 }

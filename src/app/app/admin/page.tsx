@@ -18,13 +18,18 @@ export default async function AdminHome() {
       <PageTitle title="Resumen" intro="Estado del marketplace hoy." />
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card title="Web">
-          <p className="text-sm text-muted">Portada, vídeos del móvil, contenido, diseño (colores y logo) y mensajes de contacto.</p>
+          <p className="text-sm text-muted">Cada sección de la home tiene su propio apartado, numerado en el mismo orden en que aparece en la web.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href="/app/admin/portada" className="btn-secondary text-xs">Portada</Link>
-            <Link href="/app/admin/videos" className="btn-secondary text-xs">Vídeos del móvil</Link>
-            <Link href="/app/admin/contenido" className="btn-secondary text-xs">Contenido</Link>
-            <Link href="/app/admin/diseno" className="btn-secondary text-xs">Diseño</Link>
-            <Link href="/app/admin/mensajes" className="btn-secondary text-xs">Mensajes</Link>
+            <Link href="/app/admin/web/hero" className="btn-secondary text-xs">1 · Hero</Link>
+            <Link href="/app/admin/web/videos" className="btn-secondary text-xs">2 · Vídeos</Link>
+            <Link href="/app/admin/web/presentacion" className="btn-secondary text-xs">3 · Presentación</Link>
+            <Link href="/app/admin/web/pasos" className="btn-secondary text-xs">4 · Pasos</Link>
+            <Link href="/app/admin/web/historias" className="btn-secondary text-xs">5 · Historias</Link>
+            <Link href="/app/admin/web/testimonios" className="btn-secondary text-xs">6 · Testimonios</Link>
+            <Link href="/app/admin/web/faq" className="btn-secondary text-xs">7 · FAQ</Link>
+            <Link href="/app/admin/web/cierre" className="btn-secondary text-xs">8 · Cierre</Link>
+            <Link href="/app/admin/web/diseno" className="btn-secondary text-xs">Diseño</Link>
+            <Link href="/app/admin/web/mensajes" className="btn-secondary text-xs">Mensajes</Link>
           </div>
         </Card>
         <Card title="Marketplace">

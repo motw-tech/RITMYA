@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { HeroContent, ShowcaseContent, StepsContent, StoriesContent } from "@/lib/config";
+import type { ClosingContent, HeroContent, ShowcaseContent, StepsContent, StoriesContent } from "@/lib/config";
 
 export interface HeroState {
   ok?: boolean;
@@ -176,5 +176,23 @@ export async function saveStories(input: unknown): Promise<{ ok: boolean; error?
     })),
   };
   const err = await upsert("public.stories", value, s.userId);
+  return err ? { ok: false, error: err } : { ok: true };
+}
+
+const closingSchema = z.object({
+  enabled: z.boolean(),
+  title: z.string().trim().min(1, "Falta el titular").max(100),
+  text: z.string().trim().max(200),
+  primary_label: z.string().trim().min(1, "Falta el texto del botón principal").max(60),
+  primary_href: z.string().trim().min(1).max(200),
+  secondary_label: z.string().trim().max(60),
+  secondary_href: z.string().trim().max(200),
+});
+
+export async function saveClosing(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const parsed = closingSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const err = await upsert("public.closing", parsed.data satisfies ClosingContent, s.userId);
   return err ? { ok: false, error: err } : { ok: true };
 }

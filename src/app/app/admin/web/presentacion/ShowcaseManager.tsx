@@ -2,8 +2,8 @@
 import { useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { ShowcaseCard, ShowcaseContent } from "@/lib/config";
-import { deleteMediaFile } from "../videos/actions";
-import { saveShowcase } from "./actions";
+import { deleteMediaFile } from "../_shared/media-actions";
+import { saveShowcase } from "../_shared/portada-actions";
 
 type Row = ShowcaseCard & { _id: string; _busy?: boolean };
 

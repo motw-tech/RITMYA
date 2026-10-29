@@ -284,3 +284,27 @@ export async function getStories(): Promise<StoriesContent> {
   const v = await getValue<StoriesContent>("public.stories", DEFAULT_STORIES);
   return { ...v, cards: Array.isArray(v.cards) ? v.cards : [] };
 }
+
+/* ---------- Cierre de la home (banda oscura final) ---------- */
+
+export interface ClosingContent {
+  enabled: boolean;
+  title: string;
+  text: string;
+  primary_label: string;
+  primary_href: string;
+  secondary_label: string;
+  secondary_href: string;
+}
+
+export const DEFAULT_CLOSING: ClosingContent = {
+  enabled: true,
+  title: "Tu primera campaña empieza aquí",
+  text: "Registrarse como creador lleva tres minutos. Lanzar una campaña, diez.",
+  primary_label: "Empezar a cobrar",
+  primary_href: "/registro?rol=creador",
+  secondary_label: "Lanzar una campaña",
+  secondary_href: "/registro?rol=artista",
+};
+
+export const getClosing = () => getValue<ClosingContent>("public.closing", DEFAULT_CLOSING);

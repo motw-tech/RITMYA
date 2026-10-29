@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { HeroContent } from "@/lib/config";
-import { saveHero, type HeroState } from "./actions";
+import { saveHero, type HeroState } from "../_shared/portada-actions";
 
 export function HeroForm({ initial }: { initial: HeroContent }) {
   const [state, action, pending] = useActionState(saveHero, {} as HeroState);

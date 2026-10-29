@@ -2,8 +2,8 @@
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { StepItem, StepsContent, StepVisual } from "@/lib/config";
-import { deleteMediaFile } from "../videos/actions";
-import { saveSteps } from "./actions";
+import { deleteMediaFile } from "../_shared/media-actions";
+import { saveSteps } from "../_shared/portada-actions";
 
 const VISUALS: { value: StepVisual; label: string }[] = [
   { value: "clock", label: "Reloj (rapidez)" },

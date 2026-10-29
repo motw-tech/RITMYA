@@ -2,8 +2,8 @@
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { StoriesContent, StoryCard } from "@/lib/config";
-import { deleteMediaFile } from "../videos/actions";
-import { saveStories } from "./actions";
+import { deleteMediaFile } from "../_shared/media-actions";
+import { saveStories } from "../_shared/portada-actions";
 
 const STAT_LABELS = ["Creadores", "Vídeos", "Views a 30 días", "CPM real"];
 
