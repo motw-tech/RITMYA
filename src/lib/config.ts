@@ -70,7 +70,7 @@ export interface TestimonialItem {
   handle?: string;
 }
 
-async function getList<T>(key: string): Promise<T[]> {
+export async function getList<T>(key: string): Promise<T[]> {
   try {
     const admin = createAdminClient();
     const { data } = await admin.from("config").select("value").eq("key", key).maybeSingle();

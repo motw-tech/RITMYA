@@ -1,0 +1,84 @@
+"use client";
+import { useState, useTransition } from "react";
+import type { Commissions } from "@/lib/config";
+import type { PricingParams } from "@/lib/pricing";
+import { saveCommissions, savePricing, type SaveResult } from "./actions";
+
+type Msg = { ok: boolean; text: string } | null;
+
+function useSave<T>(fn: (v: T) => Promise<SaveResult>) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<Msg>(null);
+  const save = (v: T) =>
+    start(async () => {
+      const r = await fn(v);
+      setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });
+    });
+  return { pending, msg, save };
+}
+
+function NumberField<T extends object>({ v, k, label, help, step, set }: { v: T; k: keyof T & string; label: string; help: string; step?: string; set: (p: Partial<T>) => void }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <input type="number" step={step ?? "1"} className="input" value={Number(v[k])} onChange={(e) => set({ [k]: Number(e.target.value) } as unknown as Partial<T>)} />
+      <p className="help">{help}</p>
+    </div>
+  );
+}
+
+export function PricingForm({ initial }: { initial: PricingParams }) {
+  const [v, setV] = useState(initial);
+  const set = (p: Partial<PricingParams>) => setV((x) => ({ ...x, ...p }));
+  const { pending, msg, save } = useSave(savePricing);
+  const example = Math.min(v.max_eur, Math.max(v.min_eur, Math.round(((100000 / 1000) * v.cpm_eur) / v.round_to_eur) * v.round_to_eur));
+  return (
+    <div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Views medias / 1.000 × este valor = precio sugerido." step="0.5" set={set} />
+        <NumberField v={v} k="round_to_eur" label="Redondear el precio a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} />
+        <NumberField v={v} k="min_eur" label="Precio mínimo por vídeo (€)" help="Nunca se sugiere menos." set={set} />
+        <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} />
+        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="50 = la mitad del sugerido." set={set} />
+          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="200 = el doble." set={set} />
+        </div>
+      </div>
+      <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
+        Ejemplo con estos valores: un creador con <strong>100.000 views</strong> de media tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
+        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+      </div>
+    </div>
+  );
+}
+
+export function CommissionsForm({ initial }: { initial: Commissions }) {
+  const [v, setV] = useState(initial);
+  const set = (p: Partial<Commissions>) => setV((x) => ({ ...x, ...p }));
+  const { pending, msg, save } = useSave(saveCommissions);
+  const budget = 1000;
+  const net = budget * (1 - v.artist_pct / 100);
+  return (
+    <div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberField v={v} k="artist_pct" label="Comisión al artista (%)" help="Se descuenta del presupuesto que paga el artista." step="0.5" set={set} />
+        <NumberField v={v} k="creator_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador. 0 en fase 1." step="0.5" set={set} />
+        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Parte del neto que paga los precios fijos por vídeo." set={set} />
+        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Parte reservada para bonus. Fija + bonus = 100." set={set} />
+        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="2 = el vídeo debe doblar la media del creador a los 30 días." step="0.5" set={set} />
+        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra." set={set} />
+      </div>
+      <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
+        Ejemplo: con un presupuesto de <strong>1.000 €</strong>, Viralizamos cobra <strong>{Math.round(budget - net)} €</strong>; quedan <strong>{Math.round(net)} €</strong>: {Math.round((net * v.fixed_pool_pct) / 100)} € para precios fijos y {Math.round((net * v.bonus_pool_pct) / 100)} € para bonus. Lo que no se usa vuelve al artista como saldo.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar comisiones"}</button>
+        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+      </div>
+    </div>
+  );
+}
