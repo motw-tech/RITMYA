@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/*
+  Marca Viralizamos — tokens provisionales.
+  Cambia estos valores cuando llegue la identidad definitiva;
+  todo el sitio los usa a través de las clases de Tailwind.
+*/
+:root {
+  --background: #fbf8f3; /* crema */
+  --surface: #ffffff;
+  --foreground: #14213d; /* azul noche */
+  --muted: #5b6475;
+  --border: #e6e1d8;
+  --brand: #ff5a36; /* naranja-coral */
+  --brand-strong: #e6472a;
+  --brand-soft: #ffe9e3;
+  --accent: #c7f464; /* lima cálido, uso puntual */
+  --ok: #1f9d55;
+  --warn: #d97706;
+  --danger: #c0392b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --font-display: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 12px;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Componentes base */
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed bg-brand text-white hover:bg-brand-strong;
+}
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed border border-foreground/20 bg-transparent text-foreground hover:bg-foreground/5;
+}
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed text-foreground hover:bg-foreground/5;
+}
+.card {
+  @apply rounded-[var(--radius-card)] border border-border bg-surface p-6;
+}
+.input {
+  @apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
+}
+.label {
+  @apply mb-1 block text-sm font-medium text-foreground;
+}
+.help {
+  @apply mt-1 text-xs text-muted;
+}
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+}
+.eyebrow {
+  @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand;
+}
