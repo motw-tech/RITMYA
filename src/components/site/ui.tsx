@@ -10,7 +10,7 @@ export function Section({ eyebrow, title, intro, children, className = "", id }:
     <section id={id} className={`py-16 sm:py-20 ${className}`}>
       <Container>
         {(eyebrow || title || intro) && (
-          <div className="mb-10 max-w-2xl">
+          <div className="mb-10 max-w-2xl" data-reveal>
             {eyebrow && <p className="eyebrow">{eyebrow}</p>}
             {title && <h2 className="mt-2 text-3xl font-bold sm:text-4xl">{title}</h2>}
             {intro && <p className="mt-4 text-lg text-muted">{intro}</p>}
@@ -80,20 +80,48 @@ export function Features({ items, cols = 3 }: { items: { title: string; text: st
   );
 }
 
-export function Faq({ items }: { items: { q: string; a: string }[] }) {
+export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué necesitas", highlight = "saber?" }: { items: { q: string; a: string }[]; eyebrow?: string; title?: string; highlight?: string }) {
   return (
-    <div className="divide-y divide-border rounded-[var(--radius-card)] border border-border bg-surface">
-      {items.map((f) => (
-        <details key={f.q} className="group px-6 py-4">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium">
-            {f.q}
-            <span className="text-brand transition group-open:rotate-45" aria-hidden>
-              +
+    <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+      <div>
+        <div data-reveal>
+          <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground/80">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg>
             </span>
-          </summary>
-          <p className="mt-3 text-sm text-muted">{f.a}</p>
-        </details>
-      ))}
+            {eyebrow}
+          </p>
+          <h2 className="mt-3 text-4xl font-bold leading-[1.02] tracking-tight sm:text-5xl">
+            {title}
+            <br />
+            <span className="text-brand">{highlight}</span>
+          </h2>
+        </div>
+        <div className="card mt-10 max-w-sm" data-reveal data-reveal-delay="150">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg>
+          </span>
+          <p className="mt-4 font-semibold">¿No encuentras tu respuesta?</p>
+          <Link href="/contacto" className="btn-primary mt-4 text-sm">
+            Contáctanos
+          </Link>
+        </div>
+      </div>
+      <div className="vz-faq divide-y divide-border">
+        {items.map((f, i) => (
+          <details key={f.q} className="group py-4" data-reveal data-reveal-delay={String(Math.min(i, 8) * 70)}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold">
+              {f.q}
+              <span className="vz-faq-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-foreground" aria-hidden>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              </span>
+            </summary>
+            <div>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{f.a}</p>
+            </div>
+          </details>
+        ))}
+      </div>
     </div>
   );
 }
@@ -101,7 +129,7 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
 export function CtaBand({ title, text, primary, secondary }: { title: string; text?: string; primary: { href: string; label: string }; secondary?: { href: string; label: string } }) {
   return (
     <Container className="py-8">
-      <div className="rounded-[var(--radius-card)] bg-foreground px-6 py-10 text-white sm:px-10">
+      <div className="rounded-[var(--radius-card)] bg-foreground px-6 py-10 text-white sm:px-10" data-reveal>
         <h2 className="text-2xl font-bold sm:text-3xl">{title}</h2>
         {text && <p className="mt-2 max-w-xl text-white/75">{text}</p>}
         <div className="mt-6 flex flex-wrap gap-3">

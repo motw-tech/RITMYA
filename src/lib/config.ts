@@ -149,6 +149,12 @@ export interface ShowcaseContent {
   highlight: string; // segunda línea, en color de marca
   subtitle: string;
   cards: ShowcaseCard[];
+  rating: string; // p. ej. "4,7 · basado en 125 opiniones" (vacío = no se muestra)
+  tagline: string; // frase bajo el carrusel
+  primary_label: string;
+  primary_href: string;
+  secondary_label: string;
+  secondary_href: string;
 }
 
 export const DEFAULT_SHOWCASE: ShowcaseContent = {
@@ -157,6 +163,12 @@ export const DEFAULT_SHOWCASE: ShowcaseContent = {
   highlight: "artistas y creadores.",
   subtitle: "Únete y empieza a ganar",
   cards: [],
+  rating: "",
+  tagline: "Únete a las mejores campañas de música en español y empieza a generar ingresos.",
+  primary_label: "Empezar gratis ahora",
+  primary_href: "/registro?rol=creador",
+  secondary_label: "Quiero promocionarme",
+  secondary_href: "/registro?rol=artista",
 };
 
 export const getHero = () => getValue<HeroContent>("public.hero", DEFAULT_HERO);

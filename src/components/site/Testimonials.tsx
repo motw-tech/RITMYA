@@ -18,7 +18,7 @@ export function Testimonials({ items }: { items: Testimonial[] }) {
     <div>
       <ul className="grid gap-6 md:grid-cols-3">
         {visible.map((t, i) => (
-          <li key={`${t.name}-${i}`} className="card flex flex-col">
+          <li key={`${t.name}-${i}`} className="card flex flex-col" data-reveal data-reveal-delay={String(i * 120)}>
             <p className="flex-1 text-base leading-relaxed">“{t.quote}”</p>
             <div className="mt-5 flex items-center gap-3">
               <span className="font-display flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand" aria-hidden>

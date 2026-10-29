@@ -112,7 +112,7 @@ export function Stories({ content }: { content: StoriesContent }) {
 
   return (
     <section className="overflow-hidden bg-white py-16 sm:py-24" aria-label="Historias y resultados">
-      <div className="mx-auto max-w-5xl px-4 text-center sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 text-center sm:px-6" data-reveal>
         <h2 className="text-4xl font-bold leading-[1.02] tracking-tight sm:text-6xl">
           {content.title}
           <br />
@@ -123,6 +123,8 @@ export function Stories({ content }: { content: StoriesContent }) {
 
       <div
         className="relative mt-10 select-none sm:mt-14 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]"
+        data-reveal="scale"
+        data-reveal-delay="150"
         style={{ height: H + 40, cursor: drag ? "grabbing" : "grab", touchAction: "pan-y" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
@@ -163,7 +165,7 @@ export function Stories({ content }: { content: StoriesContent }) {
       </div>
 
       {n > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
+        <div className="mt-6 flex items-center justify-center gap-3" data-reveal="fade" data-reveal-delay="300">
           <button type="button" onClick={() => go(pos - 1)} className={arrow} aria-label="Anterior">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
           </button>

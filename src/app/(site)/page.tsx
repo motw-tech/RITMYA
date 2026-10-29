@@ -37,7 +37,7 @@ export default async function HomePage() {
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
         <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
           <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
-            <div>
+            <div data-reveal>
               {hasStats ? (
                 <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">
                   <span className="flex -space-x-1.5" aria-hidden>
@@ -73,7 +73,7 @@ export default async function HomePage() {
                 )}
               </div>
             </div>
-            <div className="flex justify-center pb-6 md:justify-end">
+            <div className="flex justify-center pb-6 md:justify-end" data-reveal="scale" data-reveal-delay="200">
               <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} interval={hero.phone_interval_ms} />
             </div>
           </div>
@@ -91,7 +91,7 @@ export default async function HomePage() {
 
       {/* 5. Para artistas y sellos */}
       <Container>
-        <div className="grid items-center gap-8 rounded-[var(--radius-card)] bg-foreground px-6 py-10 text-white sm:px-10 md:grid-cols-2">
+        <div className="grid items-center gap-8 rounded-[var(--radius-card)] bg-foreground px-6 py-10 text-white sm:px-10 md:grid-cols-2" data-reveal>
           <div>
             <p className="eyebrow">Para artistas y sellos</p>
             <h2 className="mt-2 text-3xl font-bold sm:text-4xl">Tu canción en decenas de cuentas reales. Presupuesto cerrado.</h2>
@@ -121,14 +121,8 @@ export default async function HomePage() {
       )}
 
       {/* 7. FAQ */}
-      <Section id="faq" eyebrow="Preguntas frecuentes" title="¿Qué necesitas saber?">
+      <Section id="faq">
         <Faq items={faq} />
-        <p className="mt-6 text-sm text-muted">
-          ¿No encuentras tu respuesta?{" "}
-          <Link href="/contacto" className="font-medium text-brand hover:underline">
-            Contáctanos
-          </Link>
-        </p>
       </Section>
 
       {/* 8. Cierre */}

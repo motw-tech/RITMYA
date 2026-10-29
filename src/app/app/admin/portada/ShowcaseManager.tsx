@@ -25,6 +25,15 @@ export function ShowcaseManager({ initial }: { initial: ShowcaseContent }) {
   const [title, setTitle] = useState(initial.title);
   const [highlight, setHighlight] = useState(initial.highlight);
   const [subtitle, setSubtitle] = useState(initial.subtitle);
+  const [extra, setExtra] = useState({
+    rating: initial.rating ?? "",
+    tagline: initial.tagline ?? "",
+    primary_label: initial.primary_label ?? "",
+    primary_href: initial.primary_href ?? "",
+    secondary_label: initial.secondary_label ?? "",
+    secondary_href: initial.secondary_href ?? "",
+  });
+  const ex = (k: keyof typeof extra) => ({ value: extra[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setExtra((x) => ({ ...x, [k]: e.target.value })) });
   const [rows, setRows] = useState<Row[]>(initial.cards.map((c, i) => ({ ...c, _id: `c${i}` })));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -71,6 +80,7 @@ export function ShowcaseManager({ initial }: { initial: ShowcaseContent }) {
         title,
         highlight,
         subtitle,
+        ...extra,
         cards: rows.map((c) => ({ name: c.name, role: c.role, image: c.image ?? "", avatar: c.avatar ?? "" })),
       });
       setMsg(r.ok ? { ok: true, text: "Guardado. Ya se ve en la home." } : { ok: false, text: r.error ?? "Error" });
@@ -144,6 +154,37 @@ export function ShowcaseManager({ initial }: { initial: ShowcaseContent }) {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="label">Debajo del carrusel</p>
+        <p className="help mb-3">Valoración (vacía = no se muestra), frase y botones. Con 4 o más tarjetas el carrusel va en dos filas en sentidos opuestos.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label">Valoración</label>
+            <input className="input" {...ex("rating")} placeholder="4,7 · basado en 125 opiniones" />
+          </div>
+          <div>
+            <label className="label">Frase</label>
+            <input className="input" {...ex("tagline")} />
+          </div>
+          <div>
+            <label className="label">Botón principal, texto</label>
+            <input className="input" {...ex("primary_label")} />
+          </div>
+          <div>
+            <label className="label">Botón principal, enlace</label>
+            <input className="input" {...ex("primary_href")} />
+          </div>
+          <div>
+            <label className="label">Botón secundario, texto (vacío = sin botón)</label>
+            <input className="input" {...ex("secondary_label")} />
+          </div>
+          <div>
+            <label className="label">Botón secundario, enlace</label>
+            <input className="input" {...ex("secondary_href")} />
+          </div>
         </div>
       </div>
 

@@ -68,7 +68,7 @@ export function Steps({ content }: { content: StepsContent }) {
   return (
     <section id="como-funciona" className="py-16 sm:py-24">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="text-center">
+        <div className="text-center" data-reveal>
           {content.eyebrow && (
             <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground/80">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden>
@@ -85,7 +85,7 @@ export function Steps({ content }: { content: StepsContent }) {
         </div>
         <ol className={`mt-12 grid gap-5 sm:mt-16 ${cols}`}>
           {content.steps.map((s, i) => (
-            <li key={i} className="relative min-h-[460px] overflow-hidden rounded-[var(--radius-card)] border border-border bg-white p-7 sm:min-h-[520px]">
+            <li key={i} className="relative min-h-[460px] overflow-hidden rounded-[var(--radius-card)] border border-border bg-white p-7 sm:min-h-[520px]" data-reveal data-reveal-delay={String(i * 140)}>
               <p className="flex items-baseline gap-2 text-lg font-semibold">
                 <span className="font-display text-brand">{i + 1}</span>
                 {s.title}
@@ -96,7 +96,7 @@ export function Steps({ content }: { content: StepsContent }) {
           ))}
         </ol>
         {content.cta_label && (
-          <div className="mt-10 text-center">
+          <div className="mt-10 text-center" data-reveal data-reveal-delay="200">
             <Link href={content.cta_href || "#"} className="btn-primary btn-lg">
               {content.cta_label}
             </Link>

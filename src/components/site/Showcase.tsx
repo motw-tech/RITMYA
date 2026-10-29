@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ShowcaseCard, ShowcaseContent } from "@/lib/config";
 
 const PLACEHOLDER: ShowcaseCard[] = [
@@ -43,17 +44,30 @@ function Card({ c, i, example }: { c: ShowcaseCard; i: number; example: boolean 
   );
 }
 
-/** Sección blanca de presentación: titular enorme + carrusel infinito de artistas/creadores. */
+function Row({ cards, example, reverse, offset }: { cards: ShowcaseCard[]; example: boolean; reverse?: boolean; offset: number }) {
+  const track = Array.from({ length: Math.max(2, Math.ceil(8 / cards.length)) }, () => cards).flat();
+  const duration = `${Math.max(28, track.length * 5)}s`;
+  return (
+    <ul className={`vz-marquee flex w-max gap-5 px-4 sm:gap-6 ${reverse ? "vz-marquee-reverse" : ""}`} style={{ "--marquee-duration": duration } as React.CSSProperties}>
+      {[...track, ...track].map((c, i) => (
+        <Card key={i} c={c} i={i + offset} example={example} />
+      ))}
+    </ul>
+  );
+}
+
+/** Sección blanca de presentación: titular enorme + carrusel infinito (dos filas en sentidos opuestos) + frase y botones. */
 export function Showcase({ content }: { content: ShowcaseContent }) {
   if (!content.enabled) return null;
   const example = content.cards.length === 0;
   const cards = example ? PLACEHOLDER : content.cards;
-  // Duplicamos para que el bucle sea continuo; mínimo 8 tarjetas por pista.
-  const track = Array.from({ length: Math.max(2, Math.ceil(8 / cards.length)) }, () => cards).flat();
-  const duration = `${Math.max(25, track.length * 5)}s`;
+  // Con 4 o más tarjetas, dos filas en sentidos opuestos; si no, una.
+  const two = cards.length >= 4;
+  const half = Math.ceil(cards.length / 2);
+  const rows = two ? [cards.slice(0, half), cards.slice(half)] : [cards];
   return (
     <section className="bg-white py-20 sm:py-28 lg:py-36">
-      <div className="mx-auto max-w-5xl px-4 text-center sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 text-center sm:px-6" data-reveal>
         <h2 className="text-4xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
           {content.title}
           <br />
@@ -61,13 +75,34 @@ export function Showcase({ content }: { content: ShowcaseContent }) {
         </h2>
         {content.subtitle && <p className="mt-6 text-lg text-muted sm:text-2xl">{content.subtitle}</p>}
       </div>
-      <div className="mt-14 overflow-hidden sm:mt-20 [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]">
-        <ul className="vz-marquee flex w-max gap-5 px-4 sm:gap-6" style={{ "--marquee-duration": duration } as React.CSSProperties}>
-          {[...track, ...track].map((c, i) => (
-            <Card key={i} c={c} i={i} example={example} />
-          ))}
-        </ul>
+      <div className="mt-14 space-y-5 overflow-hidden sm:mt-20 sm:space-y-6 [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]" data-reveal="fade" data-reveal-delay="150">
+        {rows.map((r, k) => (
+          <Row key={k} cards={r} example={example} reverse={k % 2 === 1} offset={k * half} />
+        ))}
       </div>
+      {(content.rating || content.tagline || content.primary_label) && (
+        <div className="mx-auto mt-14 max-w-xl px-4 text-center sm:mt-20" data-reveal data-reveal-delay="100">
+          {content.rating && (
+            <p className="flex items-center justify-center gap-1.5 text-sm text-muted">
+              <span className="text-brand" aria-hidden>★</span>
+              {content.rating}
+            </p>
+          )}
+          {content.tagline && <p className="mt-3 text-lg text-muted sm:text-xl">{content.tagline}</p>}
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {content.primary_label && (
+              <Link href={content.primary_href || "#"} className="btn-primary">
+                {content.primary_label}
+              </Link>
+            )}
+            {content.secondary_label && (
+              <Link href={content.secondary_href || "#"} className="btn-ghost">
+                {content.secondary_label}
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

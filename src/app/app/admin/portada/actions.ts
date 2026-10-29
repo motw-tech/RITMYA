@@ -60,6 +60,12 @@ const showcaseSchema = z.object({
   title: z.string().trim().max(120),
   highlight: z.string().trim().max(120),
   subtitle: z.string().trim().max(200),
+  rating: z.string().trim().max(80),
+  tagline: z.string().trim().max(200),
+  primary_label: z.string().trim().max(60),
+  primary_href: z.string().trim().max(200),
+  secondary_label: z.string().trim().max(60),
+  secondary_href: z.string().trim().max(200),
   cards: z
     .array(
       z.object({
