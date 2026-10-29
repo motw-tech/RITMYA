@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Container, CtaBand, Faq, Section } from "@/components/site/ui";
+import { CtaBand, Faq, Section } from "@/components/site/ui";
 import { RotatingWord } from "@/components/site/RotatingWord";
 import { Testimonials } from "@/components/site/Testimonials";
 import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
@@ -88,30 +88,6 @@ export default async function HomePage() {
 
       {/* 4. Historias: resultados de campañas y reseñas (editable en Admin → Portada) */}
       <Stories content={stories} />
-
-      {/* 5. Para artistas y sellos */}
-      <Container>
-        <div className="grid items-center gap-8 rounded-[var(--radius-card)] bg-foreground px-6 py-10 text-white sm:px-10 md:grid-cols-2" data-reveal>
-          <div>
-            <p className="eyebrow">Para artistas y sellos</p>
-            <h2 className="mt-2 text-3xl font-bold sm:text-4xl">Tu canción en decenas de cuentas reales. Presupuesto cerrado.</h2>
-            <p className="mt-3 text-white/75">Publicas un brief en diez minutos. Recibes una shortlist de creadores en 48 horas. Apruebas cada vídeo. Lo que no se gasta vuelve a tu saldo.</p>
-          </div>
-          <ul className="space-y-3 text-sm">
-            {["Creadores con cara y audiencia propia; eliges tú", "Precio por creador y views esperadas, a la vista", "Verificación automática de sound, hashtag y 30 días publicado", "Informe con views a 7 y 30 días y CPM real"].map((t) => (
-              <li key={t} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand text-[11px]" aria-hidden>✓</span>
-                <span>{t}</span>
-              </li>
-            ))}
-            <li className="pt-2">
-              <Link href="/registro?rol=artista" className="btn-primary">
-                Lanzar una campaña
-              </Link>
-            </li>
-          </ul>
-        </div>
-      </Container>
 
       {/* 6. Testimonios */}
       {testimonials.length > 0 && (

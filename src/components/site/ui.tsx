@@ -82,42 +82,42 @@ export function Features({ items, cols = 3 }: { items: { title: string; text: st
 
 export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué necesitas", highlight = "saber?" }: { items: { q: string; a: string }[]; eyebrow?: string; title?: string; highlight?: string }) {
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+    <div className="grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:gap-20">
       <div>
         <div data-reveal>
-          <p className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground/80">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg>
+          <p className="inline-flex items-center gap-2 text-base font-medium text-foreground">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-brand text-brand" aria-hidden>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg>
             </span>
             {eyebrow}
           </p>
-          <h2 className="mt-3 text-4xl font-bold leading-[1.02] tracking-tight sm:text-5xl">
+          <h2 className="mt-4 text-5xl font-bold leading-[1.0] tracking-tight sm:text-6xl">
             {title}
             <br />
             <span className="text-brand">{highlight}</span>
           </h2>
         </div>
-        <div className="card mt-10 max-w-sm" data-reveal data-reveal-delay="150">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg>
+        <div className="mt-20 lg:mt-32" data-reveal data-reveal-delay="150">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white" aria-hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg>
           </span>
-          <p className="mt-4 font-semibold">¿No encuentras tu respuesta?</p>
-          <Link href="/contacto" className="btn-primary mt-4 text-sm">
+          <p className="mt-6 text-xl font-medium sm:text-2xl">¿No encuentras tu respuesta?</p>
+          <Link href="/contacto" className="mt-5 inline-flex items-center justify-center rounded-full bg-foreground px-7 py-3.5 text-base font-semibold text-white shadow-lg transition hover:bg-foreground/90 active:scale-[.98]">
             Contáctanos
           </Link>
         </div>
       </div>
-      <div className="vz-faq divide-y divide-border">
+      <div className="vz-faq">
         {items.map((f, i) => (
-          <details key={f.q} className="group py-4" data-reveal data-reveal-delay={String(Math.min(i, 8) * 70)}>
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold">
+          <details key={f.q} className="group border-b border-border/70 py-6 first:pt-0 sm:py-7" open={i === 0} data-reveal data-reveal-delay={String(Math.min(i, 8) * 90)}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-medium sm:text-xl">
               {f.q}
-              <span className="vz-faq-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-foreground" aria-hidden>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              <span className="vz-faq-icon shrink-0 text-foreground" aria-hidden>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               </span>
             </summary>
             <div>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{f.a}</p>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">{f.a}</p>
             </div>
           </details>
         ))}

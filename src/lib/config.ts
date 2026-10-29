@@ -97,15 +97,12 @@ export const getBrands = () => getList<BrandItem>("public.brands");
 export const getTestimonials = () => getList<TestimonialItem>("public.testimonials");
 
 export const DEFAULT_FAQ: FaqItem[] = [
-  { q: "¿Cuánto cobro por vídeo?", a: "Tu precio. Te sugerimos uno a partir de las views de tus últimos 30 días y tú lo ajustas. Lo que fijas es lo que cobras." },
-  { q: "¿Cuándo cobro?", a: "A las 48 horas de que tu vídeo publicado quede verificado. El bonus, a los 30 días si superas tu objetivo." },
-  { q: "¿Tengo exclusividad?", a: "No. Participas en las campañas que quieras y sigues trabajando con quien quieras." },
-  { q: "¿Qué pasa si el artista pide cambios?", a: "Subes un borrador antes de publicar. El artista puede pedir una ronda de cambios como máximo; si cumple el brief y aun así lo rechaza, cobras el 50 %." },
-  { q: "¿Cuánto cuesta lanzar una campaña?", a: "Tú fijas el presupuesto. Viralizamos cobra el 20 % y el resto va a los creadores, con una parte reservada como bonus por rendimiento." },
-  { q: "¿Qué pasa con el presupuesto que no se usa?", a: "Vuelve a tu cuenta como saldo para la siguiente campaña." },
-  { q: "¿Necesito muchos seguidores?", a: "No. Necesitas una cuenta real, contenido con cara y vídeos publicados en los últimos 30 días. Tu precio se ajusta a tus views, no a tus seguidores." },
-  { q: "¿Desde qué países puedo participar?", a: "España y Latinoamérica de inicio. Pagamos por transferencia en Europa y por Wise o Payoneer fuera." },
-  { q: "¿Qué pasa si rechazan mi vídeo?", a: "Antes de publicar subes un borrador. El artista puede pedir una ronda de cambios; si el borrador cumple el brief y aun así lo rechaza, cobras el 50 %." },
+  { q: "¿Necesito muchos seguidores para participar?", a: "No. Necesitas una cuenta real, contenido con cara y vídeos publicados en los últimos 30 días. Tu precio se ajusta a tus views, no a tus seguidores." },
+  { q: "¿Cuánto y cuándo cobro?", a: "Tu precio fijo por vídeo, que fijas tú a partir de tus views medias. Cobras a las 48 horas de que tu vídeo publicado quede verificado; el bonus, a los 30 días si superas tu objetivo." },
+  { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
+  { q: "¿Tendré que pagar algo?", a: "Nada. Registrarse y participar es gratis para los creadores. Viralizamos cobra su comisión al artista que lanza la campaña." },
+  { q: "¿Puedo participar desde cualquier país?", a: "España y Latinoamérica de inicio. Pagamos por transferencia en Europa y por Wise o Payoneer fuera." },
+  { q: "¿Qué ocurre si rechazan mi vídeo?", a: "Subes un borrador antes de publicar. El artista puede pedir una ronda de cambios como máximo; si cumple el brief y aun así lo rechaza, cobras el 50 %." },
 ];
 
 /* ---------- Portada (hero y presentación), editables desde el admin ---------- */
