@@ -9,6 +9,7 @@ const KEYS = [
   { key: "public.home_stats", title: "Cifras de la home", help: "creators, videos, views. Si todo es 0, la franja no se muestra." },
   { key: "public.faq", title: "Preguntas frecuentes", help: "Lista de {q, a}. Vacía = se usan las preguntas por defecto." },
   { key: "public.cases", title: "Casos de éxito", help: "Lista de {artist, song, creators, videos, views, cpm_eur, note}" },
+  { key: "public.hero_videos", title: "Vídeos del móvil de la home", help: "Lista de {src (URL mp4 vertical), poster, handle, caption, sound, likes, comments, shares}. Sube los mp4 en Supabase → Storage → bucket media y pega la URL pública. Vacía = tarjetas ilustrativas." },
   { key: "public.brands", title: "Artistas, sellos y marcas (home)", help: "Lista de {name, kind, handle}. Vacía = se muestran los tres bloques genéricos." },
   { key: "public.testimonials", title: "Testimonios (home)", help: "Lista de {name, role, quote, handle}. Vacía = la sección no se muestra." },
 ];

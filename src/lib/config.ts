@@ -81,6 +81,18 @@ async function getList<T>(key: string): Promise<T[]> {
   }
 }
 
+export interface HeroVideoItem {
+  src?: string;
+  poster?: string;
+  handle: string;
+  caption?: string;
+  sound?: string;
+  likes?: string;
+  comments?: string;
+  shares?: string;
+}
+
+export const getHeroVideos = () => getList<HeroVideoItem>("public.hero_videos");
 export const getBrands = () => getList<BrandItem>("public.brands");
 export const getTestimonials = () => getList<TestimonialItem>("public.testimonials");
 

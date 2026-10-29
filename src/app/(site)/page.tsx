@@ -1,10 +1,18 @@
 import Link from "next/link";
-import { Container, CtaBand, Faq, Section, Echo } from "@/components/site/ui";
+import { Container, CtaBand, Faq, Section } from "@/components/site/ui";
 import { RotatingWord } from "@/components/site/RotatingWord";
 import { Testimonials } from "@/components/site/Testimonials";
 import { ApprovalMock, BriefMock, PaymentMock, VideoCard } from "@/components/site/Mockups";
-import { getBrands, getFaq, getHomeStats, getTestimonials } from "@/lib/config";
+import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
+import { getBrands, getFaq, getHeroVideos, getHomeStats, getTestimonials } from "@/lib/config";
 import { formatNumber } from "@/lib/pricing";
+
+const defaultFeed: FeedItem[] = [
+  { handle: "@creadora_lifestyle", caption: "Cuál creéis que es el tema del verano? Empiezo yo", sound: "Tu single · sonido original", likes: "2.878", comments: "20", shares: "175" },
+  { handle: "@humor.diario", caption: "POV: te suena esta canción en el coche y no puedes parar", sound: "Tu single · sonido original", likes: "6.104", comments: "48", shares: "311" },
+  { handle: "@baila.con.ana", caption: "Coreo fácil para el estribillo, apréndetela", sound: "Tu single · sonido original", likes: "1.902", comments: "12", shares: "96" },
+  { handle: "@futbol.street", caption: "Golazo con la canción de fondo que no me quito de la cabeza", sound: "Tu single · sonido original", likes: "4.350", comments: "31", shares: "220" },
+];
 
 const videoCards = [
   { handle: "@creadora_lifestyle", sound: "Tu single · sonido original", views: "24,3K", tilt: -4 },
@@ -15,49 +23,63 @@ const videoCards = [
 ];
 
 export default async function HomePage() {
-  const [stats, faq, brands, testimonials] = await Promise.all([getHomeStats(), getFaq(), getBrands(), getTestimonials()]);
+  const [stats, faq, brands, testimonials, heroVideos] = await Promise.all([getHomeStats(), getFaq(), getBrands(), getTestimonials(), getHeroVideos()]);
   const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
 
   return (
     <>
-      {/* 1. Hero */}
-      <section className="relative overflow-hidden pt-14 sm:pt-24">
-        <Echo />
-        <Container>
-          <div className="mx-auto max-w-3xl text-center">
-            <p className="eyebrow">Marketplace de creadores para artistas y marcas</p>
-            <h1 className="mt-4 text-4xl font-bold leading-[1.05] sm:text-6xl">
-              Tu sound en{" "}
-              <RotatingWord className="text-brand" words={["decenas de cuentas reales", "creadores con cara", "72 horas", "vídeos que apruebas tú"]} />
-            </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-muted sm:text-xl">
-              Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia publican con la canción y cobran por vídeo aprobado.
-            </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href="/registro?rol=creador" className="btn-primary">
-                Empezar como creador
-              </Link>
-              <Link href="/registro?rol=artista" className="btn-secondary">
-                Quiero promocionar mi canción
-              </Link>
-            </div>
-            {hasStats && (
-              <p className="mt-5 text-sm text-muted">
-                <strong className="text-foreground">+{formatNumber(stats.creators)}</strong> creadores ya se han unido
+      {/* 1. Hero: texto + móvil con feed */}
+      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(255,90,54,.14),transparent_60%)] pt-10 sm:pt-16">
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
+        <Container className="relative">
+          <div className="grid items-center gap-10 md:grid-cols-[1.15fr_1fr] md:gap-6">
+            <div>
+              {hasStats ? (
+                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-sm shadow-sm">
+                  <span className="flex -space-x-1.5" aria-hidden>
+                    {["bg-brand", "bg-accent", "bg-foreground"].map((c) => (
+                      <span key={c} className={`h-5 w-5 rounded-full border-2 border-surface ${c}`} />
+                    ))}
+                  </span>
+                  <span>
+                    <strong>+{formatNumber(stats.creators)}</strong> creadores ya se han unido
+                  </span>
+                </p>
+              ) : (
+                <p className="eyebrow">Marketplace de creadores para artistas y marcas</p>
+              )}
+              <h1 className="mt-5 text-4xl font-bold leading-[1.05] sm:text-6xl">
+                Tu sound en
+                <br />
+                <RotatingWord className="text-brand" words={["cuentas reales", "creadores con cara", "72 horas", "vídeos que apruebas tú"]} />
+              </h1>
+              <p className="mt-5 max-w-xl text-lg text-muted sm:text-xl">
+                Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia publican con la canción y cobran por vídeo aprobado.
               </p>
-            )}
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/registro?rol=creador" className="btn-primary">
+                  Empezar como creador
+                </Link>
+                <Link href="/registro?rol=artista" className="btn-secondary">
+                  Quiero promocionar mi canción
+                </Link>
+              </div>
+            </div>
+            <div className="pb-6">
+              <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} />
+            </div>
           </div>
         </Container>
-
-        {/* 2. Tarjetas de vídeo (ilustrativas) */}
-        <div className="mt-12 overflow-hidden">
-          <div className="flex justify-center gap-4 px-4 sm:gap-6">
-            {videoCards.map((v) => (
-              <VideoCard key={v.handle} {...v} />
-            ))}
-          </div>
-        </div>
       </section>
+
+      {/* 2. Tarjetas de vídeo (ilustrativas) */}
+      <div className="mt-10 overflow-hidden">
+        <div className="flex justify-center gap-4 px-4 sm:gap-6">
+          {videoCards.map((v) => (
+            <VideoCard key={v.handle} {...v} />
+          ))}
+        </div>
+      </div>
 
       {/* 3. Con quién trabajamos */}
       <Section className="pb-8">
