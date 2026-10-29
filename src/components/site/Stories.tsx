@@ -74,7 +74,7 @@ export function Stories({ content }: { content: StoriesContent }) {
   const GAP = vw < 640 ? 16 : 28;
   const step = W + GAP;
 
-  const go = useCallback((k: number) => setI(((k % n) + n) % n), [n]);
+  const go = useCallback((k: number) => setI(Math.max(0, Math.min(n - 1, k))), [n]);
 
   useEffect(() => {
     if (!content.autoplay_ms || n < 2) return;
@@ -93,7 +93,9 @@ export function Stories({ content }: { content: StoriesContent }) {
   };
   const onMove = (e: React.PointerEvent) => {
     if (!drag) return;
-    setDrag({ x0: drag.x0, dx: e.clientX - drag.x0 });
+    let dx = e.clientX - drag.x0;
+    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx *= 0.35; // freno en los extremos
+    setDrag({ x0: drag.x0, dx });
   };
   const onUp = () => {
     if (!drag) return;
@@ -128,10 +130,7 @@ export function Stories({ content }: { content: StoriesContent }) {
         onMouseLeave={() => (paused.current = false)}
       >
         {cards.map((c, k) => {
-          // distancia circular al índice activo
-          let d = k - i;
-          if (d > n / 2) d -= n;
-          if (d < -n / 2) d += n;
+          const d = k - i; // distancia al índice activo (sin bucle: nada cruza la pantalla)
           const x = d * step + offset;
           const prox = Math.max(0, 1 - Math.abs(x) / step); // 1 en el centro, 0 a una tarjeta de distancia
           const scale = 0.82 + 0.18 * prox;
@@ -161,21 +160,6 @@ export function Stories({ content }: { content: StoriesContent }) {
         })}
       </div>
 
-      {n > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <button type="button" onClick={() => go(i - 1)} className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground transition hover:bg-foreground/5" aria-label="Anterior">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-          </button>
-          <div className="flex gap-1.5" aria-hidden>
-            {cards.map((_, k) => (
-              <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? "w-5 bg-brand" : "w-1.5 bg-border"}`} />
-            ))}
-          </div>
-          <button type="button" onClick={() => go(i + 1)} className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground transition hover:bg-foreground/5" aria-label="Siguiente">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-          </button>
-        </div>
-      )}
     </section>
   );
 }
