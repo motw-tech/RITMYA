@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { HeroContent, ShowcaseContent } from "@/lib/config";
+import type { HeroContent, ShowcaseContent, StepsContent } from "@/lib/config";
 
 export interface HeroState {
   ok?: boolean;
@@ -81,5 +81,52 @@ export async function saveShowcase(input: unknown): Promise<{ ok: boolean; error
     cards: parsed.data.cards.map((c) => ({ name: c.name, role: c.role, image: c.image || undefined, avatar: c.avatar || undefined })),
   };
   const err = await upsert("public.showcase", value, s.userId);
+  return err ? { ok: false, error: err } : { ok: true };
+}
+
+const url = z.string().url().optional().or(z.literal(""));
+const stepsSchema = z.object({
+  enabled: z.boolean(),
+  eyebrow: z.string().trim().max(80),
+  title: z.string().trim().max(80),
+  highlight: z.string().trim().max(80),
+  steps: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1, "Cada paso necesita un título").max(60),
+        text: z.string().trim().max(240),
+        visual: z.enum(["clock", "earnings", "payment", "image", "none"]),
+        image: url,
+      }),
+    )
+    .min(1, "Pon al menos un paso")
+    .max(4),
+  earnings: z.object({
+    creator_name: z.string().trim().max(60),
+    creator_avatar: url,
+    max_views: z.coerce.number().int().min(1000).max(100_000_000),
+    max_eur: z.coerce.number().min(1).max(1_000_000),
+    start_views: z.coerce.number().int().min(0).max(100_000_000),
+  }),
+  payment: z.object({
+    app_name: z.string().trim().max(40),
+    message: z.string().trim().max(120),
+    time: z.string().trim().max(30),
+  }),
+  cta_label: z.string().trim().max(60),
+  cta_href: z.string().trim().max(200),
+});
+
+export async function saveSteps(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const parsed = stepsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const d = parsed.data;
+  const value: StepsContent = {
+    ...d,
+    steps: d.steps.map((st) => ({ ...st, image: st.image || undefined })),
+    earnings: { ...d.earnings, creator_avatar: d.earnings.creator_avatar || undefined },
+  };
+  const err = await upsert("public.steps", value, s.userId);
   return err ? { ok: false, error: err } : { ok: true };
 }

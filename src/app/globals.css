@@ -112,3 +112,22 @@ h3,
 .vz-marquee { animation: vz-marquee var(--marquee-duration, 40s) linear infinite; }
 .vz-marquee:hover { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .vz-marquee { animation: none; } }
+
+/* Sección pasos: reloj y notificación */
+@keyframes vz-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.vz-second { transform-origin: 50% 50%; animation: vz-sweep 60s linear infinite; }
+.vz-minute { transform-origin: 50% 50%; animation: vz-sweep 3600s linear infinite; }
+@keyframes vz-notify {
+  0% { transform: translateY(-140%); opacity: 0; }
+  10% { transform: translateY(0); opacity: 1; }
+  85% { transform: translateY(0); opacity: 1; }
+  95%, 100% { transform: translateY(-140%); opacity: 0; }
+}
+.vz-notify { animation: vz-notify 6s cubic-bezier(.2,.8,.2,1) infinite; }
+@media (prefers-reduced-motion: reduce) { .vz-second, .vz-minute, .vz-notify { animation: none; } }
+
+/* Slider de ganancias */
+.vz-range { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--brand) var(--pct, 50%), var(--border) var(--pct, 50%)); outline: none; cursor: pointer; }
+.vz-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 999px; background: var(--brand); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.vz-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 999px; background: var(--brand); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.vz-range:focus-visible { box-shadow: 0 0 0 3px rgba(255,90,54,.35); }

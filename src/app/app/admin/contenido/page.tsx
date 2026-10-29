@@ -5,7 +5,6 @@ import { ConfigForm } from "./ConfigForm";
 
 const KEYS = [
   { key: "public.home_stats", title: "Cifras de la home", help: "creators, videos, views. Si todo es 0, la franja no se muestra.", empty: "{}" },
-  { key: "public.brands", title: "Artistas, sellos y marcas (home)", help: "Lista de {name, kind, handle}. Vacía = se muestran los tres bloques genéricos.", empty: "[]" },
   { key: "public.testimonials", title: "Testimonios (home)", help: "Lista de {name, role, quote, handle}. Vacía = la sección no se muestra.", empty: "[]" },
   { key: "public.faq", title: "Preguntas frecuentes", help: "Lista de {q, a}. Vacía = se usan las preguntas por defecto.", empty: "[]" },
   { key: "public.cases", title: "Casos de éxito (/casos)", help: "Lista de {artist, song, creators, videos, views, cpm_eur, note}", empty: "[]" },

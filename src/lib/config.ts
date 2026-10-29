@@ -161,3 +161,54 @@ export const DEFAULT_SHOWCASE: ShowcaseContent = {
 
 export const getHero = () => getValue<HeroContent>("public.hero", DEFAULT_HERO);
 export const getShowcase = () => getValue<ShowcaseContent>("public.showcase", DEFAULT_SHOWCASE);
+
+/* ---------- Sección "pasos" (editable en Admin → Portada) ---------- */
+
+export type StepVisual = "clock" | "earnings" | "payment" | "image" | "none";
+
+export interface StepItem {
+  title: string;
+  text: string;
+  visual: StepVisual;
+  image?: string;
+}
+
+export interface StepsContent {
+  enabled: boolean;
+  eyebrow: string;
+  title: string;
+  highlight: string;
+  steps: StepItem[];
+  earnings: {
+    creator_name: string;
+    creator_avatar?: string;
+    max_views: number; // tope del slider
+    max_eur: number; // lo que se cobra en el tope
+    start_views: number; // posición inicial del slider
+  };
+  payment: {
+    app_name: string;
+    message: string;
+    time: string;
+  };
+  cta_label: string;
+  cta_href: string;
+}
+
+export const DEFAULT_STEPS: StepsContent = {
+  enabled: true,
+  eyebrow: "¿Cómo funciona?",
+  title: "Empieza a ganar",
+  highlight: "en solo 3 pasos",
+  steps: [
+    { title: "Crea tu cuenta", text: "Registro gratuito y verificación de tu TikTok o Instagram en menos de 5 minutos.", visual: "clock" },
+    { title: "Crea contenido", text: "Elige una campaña, graba con la canción y publica. Tu precio por vídeo sale de tus views.", visual: "earnings" },
+    { title: "Cobra tu dinero", text: "Pegas el link del vídeo, lo verificamos y cobras a las 48 horas. Si lo petas, bonus.", visual: "payment" },
+  ],
+  earnings: { creator_name: "Tu creador", max_views: 300000, max_eur: 1500, start_views: 240000 },
+  payment: { app_name: "Viralizamos", message: "¡Tu pago de 1.465,00 € está en camino!", time: "Hace 1 min" },
+  cta_label: "Empezar como creador",
+  cta_href: "/registro?rol=creador",
+};
+
+export const getSteps = () => getValue<StepsContent>("public.steps", DEFAULT_STEPS);

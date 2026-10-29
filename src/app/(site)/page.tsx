@@ -2,10 +2,10 @@ import Link from "next/link";
 import { Container, CtaBand, Faq, Section } from "@/components/site/ui";
 import { RotatingWord } from "@/components/site/RotatingWord";
 import { Testimonials } from "@/components/site/Testimonials";
-import { ApprovalMock, BriefMock, PaymentMock, VideoCard } from "@/components/site/Mockups";
 import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
 import { Showcase } from "@/components/site/Showcase";
-import { getBrands, getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getTestimonials } from "@/lib/config";
+import { Steps } from "@/components/site/Steps";
+import { getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getTestimonials } from "@/lib/config";
 import { formatNumber } from "@/lib/pricing";
 
 const defaultFeed: FeedItem[] = [
@@ -15,23 +15,16 @@ const defaultFeed: FeedItem[] = [
   { handle: "@futbol.street", caption: "Golazo con la canción de fondo que no me quito de la cabeza", sound: "Tu single · sonido original", likes: "4.350", comments: "31", shares: "220" },
 ];
 
-const videoCards = [
-  { handle: "@creadora_lifestyle", sound: "Tu single · sonido original", views: "24,3K", tilt: -4 },
-  { handle: "@humor.diario", sound: "Tu single · sonido original", views: "61,8K", tilt: 2 },
-  { handle: "@baila.con.ana", sound: "Tu single · sonido original", views: "18,1K", tilt: -2 },
-  { handle: "@futbol.street", sound: "Tu single · sonido original", views: "39,5K", tilt: 3 },
-  { handle: "@fit.marta", sound: "Tu single · sonido original", views: "12,7K", tilt: -3 },
-];
 
 export default async function HomePage() {
-  const [stats, faq, brands, testimonials, heroVideos, hero, showcase] = await Promise.all([
+  const [stats, faq, testimonials, heroVideos, hero, showcase, steps] = await Promise.all([
     getHomeStats(),
     getFaq(),
-    getBrands(),
     getTestimonials(),
     getHeroVideos(),
     getHero(),
     getShowcase(),
+    getSteps(),
   ]);
   const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
 
@@ -88,85 +81,8 @@ export default async function HomePage() {
       {/* 2. Presentación grande (editable en Admin → Portada) */}
       <Showcase content={showcase} />
 
-      {/* 3. Tarjetas de vídeo (ilustrativas) */}
-      <div className="mt-10 overflow-hidden">
-        <div className="flex justify-center gap-4 px-4 sm:gap-6">
-          {videoCards.map((v) => (
-            <VideoCard key={v.handle} {...v} />
-          ))}
-        </div>
-      </div>
-
-      {/* 3. Con quién trabajamos */}
-      <Section className="pb-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-bold sm:text-4xl">Campañas con artistas, sellos y marcas que van en serio</h2>
-          <p className="mt-3 text-lg text-muted">Únete y empieza a cobrar por tus vídeos.</p>
-        </div>
-        {brands.length > 0 ? (
-          <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            {brands.map((b) => (
-              <li key={b.name} className="card flex flex-col items-center p-4 text-center">
-                <span className="font-display flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-lg font-bold text-brand" aria-hidden>
-                  {b.name.slice(0, 1).toUpperCase()}
-                </span>
-                <p className="mt-2 text-sm font-semibold">{b.name}</p>
-                <p className="text-xs text-muted">{b.kind}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="mt-10 grid gap-4 sm:grid-cols-3">
-            {[
-              ["Artistas independientes", "Un single, un presupuesto cerrado, creadores que lo hacen sonar."],
-              ["Sellos y managers", "Varias campañas al mes, un informe y una factura."],
-              ["Marcas (próximamente)", "Vídeos UGC con el mismo flujo: producto en vez de canción."],
-            ].map(([t, d]) => (
-              <div key={t} className="card text-center">
-                <p className="font-semibold">{t}</p>
-                <p className="mt-1 text-sm text-muted">{d}</p>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/registro?rol=creador" className="btn-primary">
-            Empezar gratis
-          </Link>
-          <Link href="/registro?rol=artista" className="btn-secondary">
-            Quiero promocionarme
-          </Link>
-        </div>
-      </Section>
-
-      {/* 4. Tres pasos con maquetas */}
-      <Section eyebrow="Cómo funciona" title="Empieza a cobrar en solo 3 pasos" intro="Nada se publica sin aprobar y nada se paga sin verificar.">
-        <ol className="grid gap-6 md:grid-cols-3">
-          <li className="card">
-            <span className="font-display text-4xl font-bold text-brand">1</span>
-            <h3 className="mt-3 text-lg font-semibold">Crea tu cuenta</h3>
-            <p className="mt-2 text-sm text-muted">Conecta tu TikTok o Instagram. Leemos tus views de los últimos 30 días y te sugerimos un precio por vídeo. Tres minutos.</p>
-            <BriefMock />
-          </li>
-          <li className="card">
-            <span className="font-display text-4xl font-bold text-brand">2</span>
-            <h3 className="mt-3 text-lg font-semibold">Elige campaña y graba</h3>
-            <p className="mt-2 text-sm text-muted">Solicitas la campaña que te encaja, subes un borrador y el artista lo aprueba antes de que publiques.</p>
-            <ApprovalMock />
-          </li>
-          <li className="card">
-            <span className="font-display text-4xl font-bold text-brand">3</span>
-            <h3 className="mt-3 text-lg font-semibold">Cobra tu dinero</h3>
-            <p className="mt-2 text-sm text-muted">Publicas, pegas el link y cobras tu precio fijo a las 48 horas. Si tu vídeo dobla tu media, bonus.</p>
-            <PaymentMock />
-          </li>
-        </ol>
-        <div className="mt-8 text-center">
-          <Link href="/registro?rol=creador" className="btn-primary">
-            Empieza a cobrar hoy
-          </Link>
-        </div>
-      </Section>
+      {/* 3. Pasos (editable en Admin → Portada) */}
+      <Steps content={steps} />
 
       {/* 5. Para artistas y sellos */}
       <Container>
