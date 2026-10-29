@@ -20,6 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: "/app/admin/portada", label: "Portada (hero y presentación)" },
             { href: "/app/admin/videos", label: "Vídeos del móvil" },
             { href: "/app/admin/contenido", label: "Contenido de la landing" },
+            { href: "/app/admin/diseno", label: "Diseño (colores y logo)" },
             { href: "/app/admin/mensajes", label: "Mensajes de contacto", badge: messages ?? 0 },
           ],
         },

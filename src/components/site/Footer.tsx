@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { Logo } from "@/components/Logo";
+import { Logo, type LogoImage } from "@/components/Logo";
 
-export function Footer() {
+export function Footer({ logo }: { logo?: LogoImage }) {
   return (
     <footer className="mt-24 border-t border-border bg-surface">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4">
         <div className="md:col-span-2">
-          <Logo />
+          <Logo image={logo} />
           <p className="mt-3 max-w-sm text-sm text-muted">
             Artistas y sellos lanzan campañas; creadores con cara publican con su sound y cobran por vídeo aprobado.
           </p>

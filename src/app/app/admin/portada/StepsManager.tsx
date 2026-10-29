@@ -69,6 +69,7 @@ export function StepsManager({ initial }: { initial: StepsContent }) {
         ...c,
         steps: c.steps.map((s) => ({ ...s, image: s.image ?? "" })),
         earnings: { ...c.earnings, creator_avatar: c.earnings.creator_avatar ?? "" },
+        payment: { ...c.payment, messages: (c.payment.messages ?? []).map((m) => m.trim()).filter(Boolean) },
       });
       setMsg(r.ok ? { ok: true, text: "Guardado. Ya se ve en la home." } : { ok: false, text: r.error ?? "Error" });
     });
@@ -143,7 +144,7 @@ export function StepsManager({ initial }: { initial: StepsContent }) {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-4">
           <p className="font-semibold">Slider de ganancias</p>
-          <p className="help mb-3">Ilustración interactiva: el visitante mueve las views y ve cuánto cobraría. Es lineal: en el tope de views se cobra el importe tope.</p>
+          <p className="help mb-3">Ilustración interactiva: el visitante mueve sus views medias y ve su precio fijo por vídeo (views/1.000 × CPM, redondeado a 5 €, entre mínimo y máximo). El artista paga ese precio, no las views.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="label">Nombre del creador de ejemplo</label>
@@ -160,30 +161,45 @@ export function StepsManager({ initial }: { initial: StepsContent }) {
               </label>
             </div>
             <div>
-              <label className="label">Tope de views</label>
+              <label className="label">Tope de views del slider</label>
               <input type="number" className="input" value={c.earnings.max_views} onChange={(e) => patch({ earnings: { ...c.earnings, max_views: Number(e.target.value) } })} />
             </div>
             <div>
-              <label className="label">Importe en el tope (€)</label>
-              <input type="number" className="input" value={c.earnings.max_eur} onChange={(e) => patch({ earnings: { ...c.earnings, max_eur: Number(e.target.value) } })} />
+              <label className="label">Views iniciales</label>
+              <input type="number" className="input" value={c.earnings.start_views} onChange={(e) => patch({ earnings: { ...c.earnings, start_views: Number(e.target.value) } })} />
             </div>
             <div>
-              <label className="label">Views iniciales del slider</label>
-              <input type="number" className="input" value={c.earnings.start_views} onChange={(e) => patch({ earnings: { ...c.earnings, start_views: Number(e.target.value) } })} />
+              <label className="label">CPM de orientación (€ por 1.000 views)</label>
+              <input type="number" step="0.5" className="input" value={c.earnings.cpm_eur} onChange={(e) => patch({ earnings: { ...c.earnings, cpm_eur: Number(e.target.value) } })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">Precio mínimo (€)</label>
+                <input type="number" className="input" value={c.earnings.min_eur} onChange={(e) => patch({ earnings: { ...c.earnings, min_eur: Number(e.target.value) } })} />
+              </div>
+              <div>
+                <label className="label">Máximo (€)</label>
+                <input type="number" className="input" value={c.earnings.max_eur} onChange={(e) => patch({ earnings: { ...c.earnings, max_eur: Number(e.target.value) } })} />
+              </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Frase bajo el precio</label>
+              <input className="input" value={c.earnings.note} onChange={(e) => patch({ earnings: { ...c.earnings, note: e.target.value } })} />
             </div>
           </div>
         </div>
         <div className="card p-4">
           <p className="font-semibold">Notificación de pago</p>
-          <p className="help mb-3">Lo que aparece en el móvil del paso de cobro.</p>
+          <p className="help mb-3">Las notificaciones que entran y salen en el móvil del paso de cobro.</p>
           <div className="grid gap-3">
             <div>
               <label className="label">Nombre de la app</label>
               <input className="input" value={c.payment.app_name} onChange={(e) => patch({ payment: { ...c.payment, app_name: e.target.value } })} />
             </div>
             <div>
-              <label className="label">Mensaje</label>
-              <input className="input" value={c.payment.message} onChange={(e) => patch({ payment: { ...c.payment, message: e.target.value } })} />
+              <label className="label">Mensajes (uno por línea; se van alternando)</label>
+              <textarea className="input min-h-28" value={(c.payment.messages ?? []).join("\n")} onChange={(e) => patch({ payment: { ...c.payment, messages: e.target.value.split("\n") } })} />
+              <p className="help">Pon importes variados: pequeños (200–300 €), medios (600–900 €) y grandes.</p>
             </div>
             <div>
               <label className="label">Hora</label>

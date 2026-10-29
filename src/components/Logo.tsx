@@ -4,7 +4,21 @@ import Link from "next/link";
  * Wordmark provisional. Sustituir por el SVG definitivo cuando exista.
  * La "s" final repetida con opacidad decreciente es el recurso de "eco".
  */
-export function Logo({ className = "", href = "/" }: { className?: string; href?: string }) {
+export interface LogoImage {
+  src?: string;
+  height?: number;
+  name?: string;
+}
+
+export function Logo({ className = "", href = "/", image }: { className?: string; href?: string; image?: LogoImage }) {
+  if (image?.src) {
+    return (
+      <Link href={href} className={`inline-flex items-center ${className}`} aria-label={image.name || "Viralizamos"}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={image.src} alt={image.name || "Viralizamos"} style={{ height: image.height || 28 }} className="w-auto" />
+      </Link>
+    );
+  }
   return (
     <Link href={href} className={`font-display inline-flex items-baseline text-xl font-bold tracking-tight text-foreground ${className}`} aria-label="Viralizamos">
       <span>viralizamo</span>

@@ -182,13 +182,16 @@ export interface StepsContent {
   earnings: {
     creator_name: string;
     creator_avatar?: string;
-    max_views: number; // tope del slider
-    max_eur: number; // lo que se cobra en el tope
-    start_views: number; // posición inicial del slider
+    max_views: number; // tope del slider de views medias
+    start_views: number; // posición inicial
+    cpm_eur: number; // orientación: € por cada 1.000 views medias
+    min_eur: number;
+    max_eur: number;
+    note: string; // frase bajo el precio
   };
   payment: {
     app_name: string;
-    message: string;
+    messages: string[]; // se van alternando
     time: string;
   };
   cta_label: string;
@@ -202,13 +205,34 @@ export const DEFAULT_STEPS: StepsContent = {
   highlight: "en solo 3 pasos",
   steps: [
     { title: "Crea tu cuenta", text: "Registro gratuito y verificación de tu TikTok o Instagram en menos de 5 minutos.", visual: "clock" },
-    { title: "Crea contenido", text: "Elige una campaña, graba con la canción y publica. Tu precio por vídeo sale de tus views.", visual: "earnings" },
+    { title: "Crea contenido", text: "Elige una campaña, graba con la canción y publica. Tu precio por vídeo es fijo y sale de tus views medias.", visual: "earnings" },
     { title: "Cobra tu dinero", text: "Pegas el link del vídeo, lo verificamos y cobras a las 48 horas. Si lo petas, bonus.", visual: "payment" },
   ],
-  earnings: { creator_name: "Tu creador", max_views: 300000, max_eur: 1500, start_views: 240000 },
-  payment: { app_name: "Viralizamos", message: "¡Tu pago de 1.465,00 € está en camino!", time: "Hace 1 min" },
+  earnings: {
+    creator_name: "Tu creador",
+    max_views: 300000,
+    start_views: 120000,
+    cpm_eur: 5,
+    min_eur: 30,
+    max_eur: 1500,
+    note: "Precio fijo por vídeo aprobado. Lo cobras haga las views que haga.",
+  },
+  payment: {
+    app_name: "Viralizamos",
+    messages: ["¡Tu pago de 240,00 € está en camino!", "¡Tu pago de 780,00 € está en camino!", "¡Tu pago de 1.465,00 € está en camino!", "¡Tu pago de 320,00 € está en camino!", "¡Tu pago de 650,00 € está en camino!"],
+    time: "Hace 1 min",
+  },
   cta_label: "Empezar como creador",
   cta_href: "/registro?rol=creador",
 };
 
-export const getSteps = () => getValue<StepsContent>("public.steps", DEFAULT_STEPS);
+export async function getSteps(): Promise<StepsContent> {
+  const v = await getValue<StepsContent>("public.steps", DEFAULT_STEPS);
+  return { ...v, earnings: { ...DEFAULT_STEPS.earnings, ...v.earnings }, payment: { ...DEFAULT_STEPS.payment, ...v.payment } };
+}
+
+/* ---------- Tema visual: tipos y defaults en src/lib/theme.ts (sin server-only) ---------- */
+import { DEFAULT_THEME, type ThemeContent } from "@/lib/theme";
+export { DEFAULT_THEME, themeCss, type ThemeContent } from "@/lib/theme";
+
+export const getTheme = () => getValue<ThemeContent>("public.theme", DEFAULT_THEME);

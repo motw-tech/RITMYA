@@ -1,6 +1,6 @@
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
-import { getHero, getShowcase, getSteps } from "@/lib/config";
+import { DEFAULT_STEPS, getHero, getShowcase, getSteps } from "@/lib/config";
 import { HeroForm } from "./HeroForm";
 import { ShowcaseManager } from "./ShowcaseManager";
 import { StepsManager } from "./StepsManager";
@@ -19,7 +19,7 @@ export default async function AdminPortada() {
           <ShowcaseManager initial={showcase} />
         </Card>
         <Card title="Pasos (“Empieza a ganar en solo 3 pasos”)">
-          <StepsManager initial={steps} />
+          <StepsManager initial={{ ...steps, earnings: { ...DEFAULT_STEPS.earnings, ...steps.earnings }, payment: { ...DEFAULT_STEPS.payment, ...steps.payment } }} />
         </Card>
       </div>
     </>

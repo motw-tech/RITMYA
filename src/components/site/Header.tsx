@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Logo } from "@/components/Logo";
+import { Logo, type LogoImage } from "@/components/Logo";
 
 const nav = [
   { href: "/creadores", label: "Creadores" },
@@ -12,13 +12,13 @@ const nav = [
   { href: "/#faq", label: "FAQ" },
 ];
 
-export function Header({ signedIn }: { signedIn: boolean }) {
+export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Logo />
+        <Logo image={logo} />
         <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
           {nav.map((n) => (
             <Link

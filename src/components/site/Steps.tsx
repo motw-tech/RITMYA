@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { StepItem, StepsContent } from "@/lib/config";
 import { EarningsSlider } from "./EarningsSlider";
+import { PaymentPhone } from "./PaymentPhone";
 
 /** Reloj con manecillas en movimiento (ilustración propia). */
 function Clock() {
@@ -38,31 +39,6 @@ function Clock() {
   );
 }
 
-/** Móvil con una notificación push que entra y sale. */
-function PaymentPhone({ app, message, time }: { app: string; message: string; time: string }) {
-  return (
-    <div className="pointer-events-none absolute -bottom-40 left-1/2 w-[260px] -translate-x-1/2 sm:w-[280px]" aria-hidden>
-      <div className="relative aspect-[9/17] rounded-[2.4rem] border-[8px] border-border bg-background">
-        <div className="absolute left-1/2 top-2 h-4 w-20 -translate-x-1/2 rounded-full bg-border" />
-        <div className="vz-notify absolute left-2 right-2 top-10 rounded-2xl bg-brand p-3 text-white shadow-[0_10px_30px_rgba(255,90,54,.35)]">
-          <div className="flex items-center justify-between text-[10px] text-white/85">
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-3.5 w-3.5 rounded-[4px] bg-white/90" />
-              {app}
-            </span>
-            <span>{time}</span>
-          </div>
-          <p className="mt-1.5 text-center text-xs font-semibold leading-snug">{message}</p>
-        </div>
-        <div className="absolute left-4 right-4 top-[7.2rem] space-y-2 opacity-60">
-          <div className="h-3 w-2/3 rounded bg-border" />
-          <div className="h-3 w-1/2 rounded bg-border" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Visual({ step, content }: { step: StepItem; content: StepsContent }) {
   switch (step.visual) {
     case "clock":
@@ -74,7 +50,7 @@ function Visual({ step, content }: { step: StepItem; content: StepsContent }) {
         </div>
       );
     case "payment":
-      return <PaymentPhone app={content.payment.app_name} message={content.payment.message} time={content.payment.time} />;
+      return <PaymentPhone app={content.payment.app_name} messages={content.payment.messages ?? []} time={content.payment.time} />;
     case "image":
       return step.image ? (
         // eslint-disable-next-line @next/next/no-img-element
