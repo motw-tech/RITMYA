@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { sendMagicLink, signIn, type AuthState } from "../actions";
+import { SocialButtons } from "../SocialButtons";
+import type { OAuthProvider } from "@/lib/auth-providers";
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({ next, providers }: { next?: string; providers: OAuthProvider[] }) {
   const [mode, setMode] = useState<"password" | "magic">("password");
   const [pwState, pwAction, pwPending] = useActionState(signIn, {} as AuthState);
   const [mlState, mlAction, mlPending] = useActionState(sendMagicLink, {} as AuthState);
@@ -11,6 +13,9 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <div className="card">
       <h1 className="text-2xl font-bold">Entrar</h1>
+      <div className="mt-5">
+        <SocialButtons providers={providers} intent="login" next={next || "/app"} />
+      </div>
       <div className="mt-4 flex rounded-full border border-border p-1 text-sm">
         <button type="button" onClick={() => setMode("password")} className={`flex-1 rounded-full px-3 py-1.5 ${mode === "password" ? "bg-foreground text-white" : "text-muted"}`}>
           Con contraseña

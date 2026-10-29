@@ -354,3 +354,13 @@ export async function getNav(): Promise<NavContent> {
   const v = await getValue<NavContent>("public.nav", DEFAULT_NAV);
   return { ...v, header: Array.isArray(v.header) ? v.header : DEFAULT_NAV.header, footer: Array.isArray(v.footer) ? v.footer : DEFAULT_NAV.footer };
 }
+
+/* ---------- Acceso con redes: tipos y lista en src/lib/auth-providers.ts (sin server-only) ---------- */
+import { DEFAULT_AUTH, OAUTH_PROVIDERS, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
+export { DEFAULT_AUTH, OAUTH_PROVIDERS, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
+
+export async function getAuthContent(): Promise<AuthContent> {
+  const v = await getValue<AuthContent>("public.auth", DEFAULT_AUTH);
+  const valid = new Set(OAUTH_PROVIDERS.map((p) => p.id));
+  return { providers: Array.isArray(v.providers) ? v.providers.filter((p): p is OAuthProvider => valid.has(p)) : DEFAULT_AUTH.providers };
+}

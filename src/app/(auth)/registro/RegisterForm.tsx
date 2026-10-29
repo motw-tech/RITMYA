@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { signUp, type AuthState } from "../actions";
+import { SocialButtons } from "../SocialButtons";
+import type { OAuthProvider } from "@/lib/auth-providers";
 
-export function RegisterForm({ initialRole }: { initialRole?: "creator" | "artist" }) {
+export function RegisterForm({ initialRole, providers }: { initialRole?: "creator" | "artist"; providers: OAuthProvider[] }) {
   const [role, setRole] = useState<"creator" | "artist" | undefined>(initialRole);
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
 
@@ -42,6 +44,7 @@ export function RegisterForm({ initialRole }: { initialRole?: "creator" | "artis
           Cambiar tipo de cuenta
         </button>
       </div>
+      <SocialButtons providers={providers} role={role} intent="signup" next="/app" />
       <div>
         <label className="label" htmlFor="full_name">{role === "creator" ? "Tu nombre" : "Nombre artístico o del sello"}</label>
         <input className="input" id="full_name" name="full_name" required autoComplete="name" />

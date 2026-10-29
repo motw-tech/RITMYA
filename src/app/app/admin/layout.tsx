@@ -43,6 +43,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: "/app/admin/creadores", label: "Creadores", badge: pendingCreators ?? 0 },
             { href: "/app/admin/artistas", label: "Artistas y sellos" },
             { href: "/app/admin/parametros", label: "Precios y comisiones" },
+            { href: "/app/admin/acceso", label: "Registro y acceso" },
           ],
         },
       ]}
