@@ -13,12 +13,24 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <Shell
       title="Admin"
       email={s.email}
-      nav={[
-        { href: "/app/admin", label: "Resumen" },
-        { href: "/app/admin/creadores", label: "Creadores", badge: pendingCreators ?? 0 },
-        { href: "/app/admin/artistas", label: "Artistas y sellos" },
-        { href: "/app/admin/mensajes", label: "Mensajes", badge: messages ?? 0 },
-        { href: "/app/admin/contenido", label: "Contenido y parámetros" },
+      groups={[
+        {
+          title: "Web",
+          items: [
+            { href: "/app/admin/videos", label: "Vídeos del móvil" },
+            { href: "/app/admin/contenido", label: "Contenido de la landing" },
+            { href: "/app/admin/mensajes", label: "Mensajes de contacto", badge: messages ?? 0 },
+          ],
+        },
+        {
+          title: "Marketplace",
+          items: [
+            { href: "/app/admin", label: "Resumen", exact: true },
+            { href: "/app/admin/creadores", label: "Creadores", badge: pendingCreators ?? 0 },
+            { href: "/app/admin/artistas", label: "Artistas y sellos" },
+            { href: "/app/admin/parametros", label: "Precios y comisiones" },
+          ],
+        },
       ]}
     >
       {children}

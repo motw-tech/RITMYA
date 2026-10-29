@@ -1,4 +1,5 @@
-import { KpiTile, PageTitle } from "@/components/app/ui";
+import Link from "next/link";
+import { Card, KpiTile, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -14,7 +15,25 @@ export default async function AdminHome() {
   ]);
   return (
     <>
-      <PageTitle title="Resumen" intro="Estado de la plataforma hoy." />
+      <PageTitle title="Resumen" intro="Estado del marketplace hoy." />
+      <div className="mb-6 grid gap-4 md:grid-cols-2">
+        <Card title="Web">
+          <p className="text-sm text-muted">Landing, vídeos del móvil, testimonios, FAQ y mensajes de contacto.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/app/admin/videos" className="btn-secondary text-xs">Vídeos del móvil</Link>
+            <Link href="/app/admin/contenido" className="btn-secondary text-xs">Contenido</Link>
+            <Link href="/app/admin/mensajes" className="btn-secondary text-xs">Mensajes</Link>
+          </div>
+        </Card>
+        <Card title="Marketplace">
+          <p className="text-sm text-muted">Creadores, artistas y sellos, precios y comisiones.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/app/admin/creadores/nuevo" className="btn-primary text-xs">+ Nuevo creador</Link>
+            <Link href="/app/admin/artistas/nuevo" className="btn-secondary text-xs">+ Nuevo artista</Link>
+            <Link href="/app/admin/parametros" className="btn-secondary text-xs">Precios y comisiones</Link>
+          </div>
+        </Card>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiTile label="Creadores registrados" value={String(total.count ?? 0)} />
         <KpiTile label="Pendientes de revisión" value={String(pending.count ?? 0)} />

@@ -1,8 +1,8 @@
 import { Logo } from "@/components/Logo";
 import { signOut } from "@/app/(auth)/actions";
-import { NavLinks, type NavItem } from "./NavLinks";
+import { NavLinks, type NavGroup, type NavItem } from "./NavLinks";
 
-export function Shell({ nav, title, email, children }: { nav: NavItem[]; title: string; email: string; children: React.ReactNode }) {
+export function Shell({ nav, groups, title, email, children }: { nav?: NavItem[]; groups?: NavGroup[]; title: string; email: string; children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
       <aside className="border-b border-border bg-surface md:border-b-0 md:border-r">
@@ -10,7 +10,7 @@ export function Shell({ nav, title, email, children }: { nav: NavItem[]; title: 
           <Logo href="/app" />
           <span className="badge bg-brand-soft text-brand">{title}</span>
         </div>
-        <NavLinks items={nav} />
+        <NavLinks items={nav} groups={groups} />
         <div className="hidden px-4 py-4 text-xs text-muted md:block">
           <p className="truncate">{email}</p>
           <form action={signOut} className="mt-2">
