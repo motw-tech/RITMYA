@@ -51,16 +51,19 @@ function Card({ c, i, example }: { c: StoryCard; i: number; example: boolean }) 
   );
 }
 
-/** Carrusel arrastrable: tarjeta central grande, laterales pequeñas y desvanecidas. */
+/**
+ * Carrusel arrastrable e infinito: tarjeta central grande, laterales pequeñas y desvanecidas.
+ * Se renderizan "huecos" (slots) alrededor de la posición actual; al avanzar, los huecos existentes
+ * se deslizan y el nuevo entra ya colocado por el borde, así nada cruza la pantalla.
+ */
 export function Stories({ content }: { content: StoriesContent }) {
   const example = content.cards.length === 0;
   const cards = example ? PLACEHOLDER : content.cards;
   const n = cards.length;
-  const [i, setI] = useState(Math.min(1, n - 1));
+  const [pos, setPos] = useState(0); // índice "absoluto" (puede crecer sin límite)
   const [drag, setDrag] = useState<{ x0: number; dx: number } | null>(null);
   const [vw, setVw] = useState(1200);
   const paused = useRef(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const on = () => setVw(window.innerWidth);
@@ -69,18 +72,18 @@ export function Stories({ content }: { content: StoriesContent }) {
     return () => window.removeEventListener("resize", on);
   }, []);
 
-  const W = vw < 640 ? 260 : vw < 1024 ? 320 : 360; // ancho de tarjeta
+  const W = vw < 640 ? 260 : vw < 1024 ? 320 : 360;
   const H = Math.round(W * 1.42);
   const GAP = vw < 640 ? 16 : 28;
   const step = W + GAP;
 
-  const go = useCallback((k: number) => setI(Math.max(0, Math.min(n - 1, k))), [n]);
+  const go = useCallback((k: number) => setPos(k), []);
 
   useEffect(() => {
     if (!content.autoplay_ms || n < 2) return;
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => {
-      if (!paused.current && !drag) setI((k) => (k + 1) % n);
+      if (!paused.current && !drag) setPos((k) => k + 1);
     }, content.autoplay_ms);
     return () => clearInterval(t);
   }, [content.autoplay_ms, n, drag]);
@@ -93,19 +96,20 @@ export function Stories({ content }: { content: StoriesContent }) {
   };
   const onMove = (e: React.PointerEvent) => {
     if (!drag) return;
-    let dx = e.clientX - drag.x0;
-    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx *= 0.35; // freno en los extremos
-    setDrag({ x0: drag.x0, dx });
+    setDrag({ x0: drag.x0, dx: e.clientX - drag.x0 });
   };
   const onUp = () => {
     if (!drag) return;
     const moved = Math.round(-drag.dx / step);
-    const threshold = step * 0.2;
-    if (Math.abs(drag.dx) > threshold) go(i + (moved === 0 ? (drag.dx < 0 ? 1 : -1) : moved));
+    if (Math.abs(drag.dx) > step * 0.2) go(pos + (moved === 0 ? (drag.dx < 0 ? 1 : -1) : moved));
     setDrag(null);
   };
 
   const offset = drag ? drag.dx : 0;
+  const RANGE = 3; // huecos visibles a cada lado
+  const slots = Array.from({ length: RANGE * 2 + 1 }, (_, j) => pos - RANGE + j);
+  const arrow = "flex h-10 w-10 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_16px_rgba(255,90,54,.35)] transition hover:scale-105 hover:bg-brand-strong active:scale-95";
+
   return (
     <section className="overflow-hidden bg-white py-16 sm:py-24" aria-label="Historias y resultados">
       <div className="mx-auto max-w-5xl px-4 text-center sm:px-6">
@@ -118,7 +122,6 @@ export function Stories({ content }: { content: StoriesContent }) {
       </div>
 
       <div
-        ref={wrapRef}
         className="relative mt-10 select-none sm:mt-14 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]"
         style={{ height: H + 40, cursor: drag ? "grabbing" : "grab", touchAction: "pan-y" }}
         onPointerDown={onDown}
@@ -129,13 +132,13 @@ export function Stories({ content }: { content: StoriesContent }) {
         onMouseEnter={() => (paused.current = true)}
         onMouseLeave={() => (paused.current = false)}
       >
-        {cards.map((c, k) => {
-          const d = k - i; // distancia al índice activo (sin bucle: nada cruza la pantalla)
+        {slots.map((k) => {
+          const c = cards[((k % n) + n) % n];
+          const d = k - pos;
           const x = d * step + offset;
-          const prox = Math.max(0, 1 - Math.abs(x) / step); // 1 en el centro, 0 a una tarjeta de distancia
+          const prox = Math.max(0, 1 - Math.abs(x) / step);
           const scale = 0.82 + 0.18 * prox;
-          const far = Math.abs(d) > 2; // fuera de pantalla: se recoloca sin animación
-          const opacity = far ? 0 : 0.45 + 0.55 * prox;
+          const edge = Math.abs(d) === RANGE; // el hueco del borde entra/sale sin animar
           return (
             <div
               key={k}
@@ -144,41 +147,28 @@ export function Stories({ content }: { content: StoriesContent }) {
                 width: W,
                 height: H,
                 transform: `translateX(calc(-50% + ${x}px)) scale(${scale})`,
-                opacity,
+                opacity: edge ? 0 : 0.45 + 0.55 * prox,
                 zIndex: 10 - Math.abs(d),
-                visibility: far ? "hidden" : "visible",
-                transition: drag || far ? "none" : "transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s",
+                transition: drag || edge ? "none" : "transform .6s cubic-bezier(.2,.8,.2,1), opacity .6s",
               }}
               onClick={() => {
                 if (!drag && d !== 0) go(k);
               }}
               aria-hidden={d !== 0}
             >
-              <Card c={c} i={k} example={example} />
+              <Card c={c} i={((k % n) + n) % n} example={example} />
             </div>
           );
         })}
       </div>
 
       {n > 1 && (
-        <div className="mt-5 flex items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => go(i - 1)}
-            disabled={i === 0}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white text-foreground transition hover:bg-foreground/5 disabled:opacity-30"
-            aria-label="Anterior"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <button type="button" onClick={() => go(pos - 1)} className={arrow} aria-label="Anterior">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
           </button>
-          <button
-            type="button"
-            onClick={() => go(i + 1)}
-            disabled={i === n - 1}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white text-foreground transition hover:bg-foreground/5 disabled:opacity-30"
-            aria-label="Siguiente"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          <button type="button" onClick={() => go(pos + 1)} className={arrow} aria-label="Siguiente">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
         </div>
       )}
