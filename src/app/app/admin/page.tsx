@@ -18,8 +18,9 @@ export default async function AdminHome() {
       <PageTitle title="Resumen" intro="Estado del marketplace hoy." />
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card title="Web">
-          <p className="text-sm text-muted">Landing, vídeos del móvil, testimonios, FAQ y mensajes de contacto.</p>
+          <p className="text-sm text-muted">Portada (hero y presentación), vídeos del móvil, testimonios, FAQ y mensajes de contacto.</p>
           <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/app/admin/portada" className="btn-secondary text-xs">Portada</Link>
             <Link href="/app/admin/videos" className="btn-secondary text-xs">Vídeos del móvil</Link>
             <Link href="/app/admin/contenido" className="btn-secondary text-xs">Contenido</Link>
             <Link href="/app/admin/mensajes" className="btn-secondary text-xs">Mensajes</Link>

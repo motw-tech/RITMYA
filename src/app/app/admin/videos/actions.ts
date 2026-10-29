@@ -35,10 +35,10 @@ export async function saveHeroVideos(items: HeroVideo[]): Promise<{ ok: boolean;
   return { ok: true };
 }
 
-/** Borra un archivo del bucket media (solo si está dentro de hero/). */
+/** Borra un archivo del bucket media (solo dentro de hero/ o showcase/). */
 export async function deleteMediaFile(path: string): Promise<{ ok: boolean; error?: string }> {
   await requireRole("admin");
-  if (!path.startsWith("hero/")) return { ok: false, error: "Ruta no permitida" };
+  if (!/^(hero|showcase)\//.test(path)) return { ok: false, error: "Ruta no permitida" };
   const admin = createAdminClient();
   const { error } = await admin.storage.from("media").remove([path]);
   if (error) return { ok: false, error: error.message };

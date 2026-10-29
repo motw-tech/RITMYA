@@ -1,0 +1,85 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { HeroContent, ShowcaseContent } from "@/lib/config";
+
+export interface HeroState {
+  ok?: boolean;
+  error?: string;
+}
+
+const heroSchema = z.object({
+  eyebrow: z.string().trim().max(120),
+  title: z.string().trim().min(1, "Falta la primera línea del titular").max(80),
+  words: z.array(z.string().trim().min(1).max(60)).min(1, "Pon al menos una palabra o frase"),
+  word_interval_ms: z.coerce.number().int().min(1000).max(15000),
+  subtitle: z.string().trim().max(400),
+  primary_label: z.string().trim().min(1).max(60),
+  primary_href: z.string().trim().min(1).max(200),
+  secondary_label: z.string().trim().max(60),
+  secondary_href: z.string().trim().max(200),
+  phone_interval_ms: z.coerce.number().int().min(2000).max(30000),
+});
+
+async function upsert(key: string, value: unknown, actor: string) {
+  const admin = createAdminClient();
+  const { error } = await admin.from("config").upsert({ key, value: value as never, updated_at: new Date().toISOString() });
+  if (error) return error.message;
+  await admin.from("activity_log").insert({ actor_id: actor, action: "config.update", object_type: "config", object_id: key, details: value as never });
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function saveHero(_prev: HeroState, formData: FormData): Promise<HeroState> {
+  const s = await requireRole("admin");
+  const words = String(formData.get("words") || "")
+    .split("\n")
+    .map((w) => w.trim())
+    .filter(Boolean);
+  const parsed = heroSchema.safeParse({
+    eyebrow: formData.get("eyebrow"),
+    title: formData.get("title"),
+    words,
+    word_interval_ms: formData.get("word_interval_ms"),
+    subtitle: formData.get("subtitle"),
+    primary_label: formData.get("primary_label"),
+    primary_href: formData.get("primary_href"),
+    secondary_label: formData.get("secondary_label"),
+    secondary_href: formData.get("secondary_href"),
+    phone_interval_ms: formData.get("phone_interval_ms"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const err = await upsert("public.hero", parsed.data satisfies HeroContent, s.userId);
+  return err ? { error: err } : { ok: true };
+}
+
+const showcaseSchema = z.object({
+  enabled: z.boolean(),
+  title: z.string().trim().max(120),
+  highlight: z.string().trim().max(120),
+  subtitle: z.string().trim().max(200),
+  cards: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "Cada tarjeta necesita un nombre").max(60),
+        role: z.string().trim().max(40),
+        image: z.string().url().optional().or(z.literal("")),
+        avatar: z.string().url().optional().or(z.literal("")),
+      }),
+    )
+    .max(24),
+});
+
+export async function saveShowcase(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const parsed = showcaseSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const value: ShowcaseContent = {
+    ...parsed.data,
+    cards: parsed.data.cards.map((c) => ({ name: c.name, role: c.role, image: c.image || undefined, avatar: c.avatar || undefined })),
+  };
+  const err = await upsert("public.showcase", value, s.userId);
+  return err ? { ok: false, error: err } : { ok: true };
+}

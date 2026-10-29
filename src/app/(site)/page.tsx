@@ -4,7 +4,8 @@ import { RotatingWord } from "@/components/site/RotatingWord";
 import { Testimonials } from "@/components/site/Testimonials";
 import { ApprovalMock, BriefMock, PaymentMock, VideoCard } from "@/components/site/Mockups";
 import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
-import { getBrands, getFaq, getHeroVideos, getHomeStats, getTestimonials } from "@/lib/config";
+import { Showcase } from "@/components/site/Showcase";
+import { getBrands, getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getTestimonials } from "@/lib/config";
 import { formatNumber } from "@/lib/pricing";
 
 const defaultFeed: FeedItem[] = [
@@ -23,19 +24,27 @@ const videoCards = [
 ];
 
 export default async function HomePage() {
-  const [stats, faq, brands, testimonials, heroVideos] = await Promise.all([getHomeStats(), getFaq(), getBrands(), getTestimonials(), getHeroVideos()]);
+  const [stats, faq, brands, testimonials, heroVideos, hero, showcase] = await Promise.all([
+    getHomeStats(),
+    getFaq(),
+    getBrands(),
+    getTestimonials(),
+    getHeroVideos(),
+    getHero(),
+    getShowcase(),
+  ]);
   const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
 
   return (
     <>
       {/* 1. Hero: texto + móvil con feed */}
-      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(255,90,54,.14),transparent_60%)] pt-10 sm:pt-16">
+      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(255,90,54,.14),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
         <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
           <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
             <div>
               {hasStats ? (
-                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-sm shadow-sm">
+                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">
                   <span className="flex -space-x-1.5" aria-hidden>
                     {["bg-brand", "bg-accent", "bg-foreground"].map((c) => (
                       <span key={c} className={`h-5 w-5 rounded-full border-2 border-surface ${c}`} />
@@ -46,33 +55,40 @@ export default async function HomePage() {
                   </span>
                 </p>
               ) : (
-                <p className="eyebrow">Marketplace de creadores para artistas y marcas</p>
+                hero.eyebrow && <p className="eyebrow text-sm sm:text-base">{hero.eyebrow}</p>
               )}
-              <h1 className="mt-5 text-4xl font-bold leading-[1.05] sm:text-6xl">
-                Tu sound en
+              <h1 className="mt-6 text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl lg:text-[5.6rem]">
+                {hero.title}
                 <br />
-                <RotatingWord className="text-brand" words={["cuentas reales", "creadores con cara", "72 horas", "vídeos que apruebas tú"]} />
+                {hero.words.length > 1 ? (
+                  <RotatingWord className="text-brand" words={hero.words} interval={hero.word_interval_ms} />
+                ) : (
+                  <span className="text-brand">{hero.words[0]}</span>
+                )}
               </h1>
-              <p className="mt-5 max-w-xl text-lg text-muted sm:text-xl">
-                Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia publican con la canción y cobran por vídeo aprobado.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/registro?rol=creador" className="btn-primary">
-                  Empezar como creador
+              {hero.subtitle && <p className="mt-7 max-w-2xl text-xl text-muted sm:text-2xl sm:leading-snug">{hero.subtitle}</p>}
+              <div className="mt-10 flex flex-wrap gap-4">
+                <Link href={hero.primary_href} className="btn-primary btn-lg">
+                  {hero.primary_label}
                 </Link>
-                <Link href="/registro?rol=artista" className="btn-secondary">
-                  Quiero promocionar mi canción
-                </Link>
+                {hero.secondary_label && (
+                  <Link href={hero.secondary_href || "#"} className="btn-secondary btn-lg">
+                    {hero.secondary_label}
+                  </Link>
+                )}
               </div>
             </div>
             <div className="flex justify-center pb-6 md:justify-end">
-              <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} />
+              <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} interval={hero.phone_interval_ms} />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Tarjetas de vídeo (ilustrativas) */}
+      {/* 2. Presentación grande (editable en Admin → Portada) */}
+      <Showcase content={showcase} />
+
+      {/* 3. Tarjetas de vídeo (ilustrativas) */}
       <div className="mt-10 overflow-hidden">
         <div className="flex justify-center gap-4 px-4 sm:gap-6">
           {videoCards.map((v) => (

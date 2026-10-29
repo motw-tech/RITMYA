@@ -107,3 +107,57 @@ export const DEFAULT_FAQ: FaqItem[] = [
   { q: "¿Desde qué países puedo participar?", a: "España y Latinoamérica de inicio. Pagamos por transferencia en Europa y por Wise o Payoneer fuera." },
   { q: "¿Qué pasa si rechazan mi vídeo?", a: "Antes de publicar subes un borrador. El artista puede pedir una ronda de cambios; si el borrador cumple el brief y aun así lo rechaza, cobras el 50 %." },
 ];
+
+/* ---------- Portada (hero y presentación), editables desde el admin ---------- */
+
+export interface HeroContent {
+  eyebrow: string;
+  title: string; // primera línea fija
+  words: string[]; // palabras que rotan en la segunda línea (si hay 1, fija)
+  word_interval_ms: number;
+  subtitle: string;
+  primary_label: string;
+  primary_href: string;
+  secondary_label: string;
+  secondary_href: string;
+  phone_interval_ms: number;
+}
+
+export const DEFAULT_HERO: HeroContent = {
+  eyebrow: "Marketplace de creadores para artistas y marcas",
+  title: "Tu sound en",
+  words: ["cuentas reales", "creadores con cara", "72 horas", "vídeos que apruebas tú"],
+  word_interval_ms: 2600,
+  subtitle: "Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia publican con la canción y cobran por vídeo aprobado.",
+  primary_label: "Empezar como creador",
+  primary_href: "/registro?rol=creador",
+  secondary_label: "Quiero promocionar mi canción",
+  secondary_href: "/registro?rol=artista",
+  phone_interval_ms: 6500,
+};
+
+export interface ShowcaseCard {
+  name: string;
+  role: string;
+  image?: string;
+  avatar?: string;
+}
+
+export interface ShowcaseContent {
+  enabled: boolean;
+  title: string; // primera línea
+  highlight: string; // segunda línea, en color de marca
+  subtitle: string;
+  cards: ShowcaseCard[];
+}
+
+export const DEFAULT_SHOWCASE: ShowcaseContent = {
+  enabled: true,
+  title: "Viralizamos con los mejores",
+  highlight: "artistas y creadores.",
+  subtitle: "Únete y empieza a ganar",
+  cards: [],
+};
+
+export const getHero = () => getValue<HeroContent>("public.hero", DEFAULT_HERO);
+export const getShowcase = () => getValue<ShowcaseContent>("public.showcase", DEFAULT_SHOWCASE);

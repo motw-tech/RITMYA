@@ -8,7 +8,7 @@ export interface ConfigState {
   error?: string;
 }
 
-const ALLOWED = new Set(["pricing", "commissions", "public.home_stats", "public.faq", "public.cases", "public.brands", "public.testimonials", "public.hero_videos"]);
+const ALLOWED = new Set(["pricing", "commissions", "public.home_stats", "public.faq", "public.cases", "public.brands", "public.testimonials", "public.hero_videos", "public.hero", "public.showcase"]);
 
 export async function saveConfig(_prev: ConfigState, formData: FormData): Promise<ConfigState> {
   const s = await requireRole("admin");

@@ -173,13 +173,6 @@ export function PhoneFeed({ items, interval = 6500 }: { items: FeedItem[]; inter
           })}
         </div>
       </div>
-      {items.length > 1 && (
-        <div className="mt-3 flex justify-center gap-1.5" aria-hidden>
-          {items.map((_, k) => (
-            <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? "w-5 bg-brand" : "w-1.5 bg-border"}`} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
