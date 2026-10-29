@@ -160,6 +160,28 @@ export function Stories({ content }: { content: StoriesContent }) {
         })}
       </div>
 
+      {n > 1 && (
+        <div className="mt-5 flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => go(i - 1)}
+            disabled={i === 0}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white text-foreground transition hover:bg-foreground/5 disabled:opacity-30"
+            aria-label="Anterior"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => go(i + 1)}
+            disabled={i === n - 1}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white text-foreground transition hover:bg-foreground/5 disabled:opacity-30"
+            aria-label="Siguiente"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+        </div>
+      )}
     </section>
   );
 }
