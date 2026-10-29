@@ -5,7 +5,8 @@ import { Testimonials } from "@/components/site/Testimonials";
 import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
 import { Showcase } from "@/components/site/Showcase";
 import { Steps } from "@/components/site/Steps";
-import { getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getTestimonials } from "@/lib/config";
+import { Stories } from "@/components/site/Stories";
+import { getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
 import { formatNumber } from "@/lib/pricing";
 
 const defaultFeed: FeedItem[] = [
@@ -17,7 +18,7 @@ const defaultFeed: FeedItem[] = [
 
 
 export default async function HomePage() {
-  const [stats, faq, testimonials, heroVideos, hero, showcase, steps] = await Promise.all([
+  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories] = await Promise.all([
     getHomeStats(),
     getFaq(),
     getTestimonials(),
@@ -25,6 +26,7 @@ export default async function HomePage() {
     getHero(),
     getShowcase(),
     getSteps(),
+    getStories(),
   ]);
   const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
 
@@ -83,6 +85,9 @@ export default async function HomePage() {
 
       {/* 3. Pasos (editable en Admin → Portada) */}
       <Steps content={steps} />
+
+      {/* 4. Historias: resultados de campañas y reseñas (editable en Admin → Portada) */}
+      <Stories content={stories} />
 
       {/* 5. Para artistas y sellos */}
       <Container>

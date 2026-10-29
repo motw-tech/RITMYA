@@ -236,3 +236,42 @@ import { DEFAULT_THEME, type ThemeContent } from "@/lib/theme";
 export { DEFAULT_THEME, themeCss, type ThemeContent } from "@/lib/theme";
 
 export const getTheme = () => getValue<ThemeContent>("public.theme", DEFAULT_THEME);
+
+/* ---------- Historias / resultados (carrusel arrastrable tras los pasos) ---------- */
+
+export interface StoryStat {
+  label: string;
+  value: string;
+}
+
+export interface StoryCard {
+  kind: "result" | "review";
+  image?: string; // portada de la canción o foto del creador
+  title: string; // artista o nombre del creador
+  subtitle: string; // canción / "Creadora"
+  quote?: string; // reseña (kind=review)
+  stats?: StoryStat[]; // resultados (kind=result), hasta 4
+}
+
+export interface StoriesContent {
+  enabled: boolean;
+  title: string;
+  highlight: string;
+  subtitle: string;
+  autoplay_ms: number; // 0 = no avanza solo
+  cards: StoryCard[];
+}
+
+export const DEFAULT_STORIES: StoriesContent = {
+  enabled: true,
+  title: "Mira lo que ha pasado",
+  highlight: "en campañas reales.",
+  subtitle: "Resultados de artistas y opiniones de creadores",
+  autoplay_ms: 5000,
+  cards: [],
+};
+
+export async function getStories(): Promise<StoriesContent> {
+  const v = await getValue<StoriesContent>("public.stories", DEFAULT_STORIES);
+  return { ...v, cards: Array.isArray(v.cards) ? v.cards : [] };
+}

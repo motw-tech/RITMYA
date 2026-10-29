@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { HeroContent, ShowcaseContent, StepsContent } from "@/lib/config";
+import type { HeroContent, ShowcaseContent, StepsContent, StoriesContent } from "@/lib/config";
 
 export interface HeroState {
   ok?: boolean;
@@ -131,5 +131,44 @@ export async function saveSteps(input: unknown): Promise<{ ok: boolean; error?: 
     earnings: { ...d.earnings, creator_avatar: d.earnings.creator_avatar || undefined },
   };
   const err = await upsert("public.steps", value, s.userId);
+  return err ? { ok: false, error: err } : { ok: true };
+}
+
+const storiesSchema = z.object({
+  enabled: z.boolean(),
+  title: z.string().trim().max(80),
+  highlight: z.string().trim().max(80),
+  subtitle: z.string().trim().max(160),
+  autoplay_ms: z.coerce.number().int().min(0).max(30000),
+  cards: z
+    .array(
+      z.object({
+        kind: z.enum(["result", "review"]),
+        image: url,
+        title: z.string().trim().min(1, "Cada tarjeta necesita un nombre o artista").max(60),
+        subtitle: z.string().trim().max(80),
+        quote: z.string().trim().max(300),
+        stats: z.array(z.object({ label: z.string().trim().max(24), value: z.string().trim().max(16) })).max(4),
+      }),
+    )
+    .max(16),
+});
+
+export async function saveStories(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const parsed = storiesSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const value: StoriesContent = {
+    ...parsed.data,
+    cards: parsed.data.cards.map((k) => ({
+      kind: k.kind,
+      image: k.image || undefined,
+      title: k.title,
+      subtitle: k.subtitle,
+      quote: k.kind === "review" ? k.quote || undefined : undefined,
+      stats: k.kind === "result" ? k.stats.filter((t) => t.value) : undefined,
+    })),
+  };
+  const err = await upsert("public.stories", value, s.userId);
   return err ? { ok: false, error: err } : { ok: true };
 }
