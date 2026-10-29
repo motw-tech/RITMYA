@@ -7,7 +7,7 @@ export function Container({ children, className = "" }: { children: ReactNode; c
 
 export function Section({ eyebrow, title, intro, children, className = "", id }: { eyebrow?: string; title?: string; intro?: string; children?: ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} className={`py-16 sm:py-20 ${className}`}>
+    <section id={id} className={`scroll-mt-16 py-16 sm:py-20 ${className}`}>
       <Container>
         {(eyebrow || title || intro) && (
           <div className="mb-10 max-w-2xl" data-reveal>

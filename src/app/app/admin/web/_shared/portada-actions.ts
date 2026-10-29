@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { ClosingContent, HeroContent, ShowcaseContent, StepsContent, StoriesContent } from "@/lib/config";
+import type { ClosingContent, HeroContent, NavContent, ShowcaseContent, StepsContent, StoriesContent } from "@/lib/config";
 
 export interface HeroState {
   ok?: boolean;
@@ -194,5 +194,25 @@ export async function saveClosing(input: unknown): Promise<{ ok: boolean; error?
   const parsed = closingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const err = await upsert("public.closing", parsed.data satisfies ClosingContent, s.userId);
+  return err ? { ok: false, error: err } : { ok: true };
+}
+
+const link = z.object({ label: z.string().trim().min(1, "Cada enlace necesita un texto").max(40), href: z.string().trim().min(1, "Cada enlace necesita un destino").max(200) });
+const navSchema = z.object({
+  header: z.array(link).max(7),
+  login_label: z.string().trim().min(1).max(30),
+  signup_label: z.string().trim().min(1).max(30),
+  footer_title: z.string().trim().max(40),
+  footer: z.array(link).max(10),
+  footer_text: z.string().trim().max(200),
+  footer_email: z.string().trim().max(80),
+  footer_claim: z.string().trim().max(120),
+});
+
+export async function saveNav(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const parsed = navSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const err = await upsert("public.nav", parsed.data satisfies NavContent, s.userId);
   return err ? { ok: false, error: err } : { ok: true };
 }

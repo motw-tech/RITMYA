@@ -66,7 +66,7 @@ export function Steps({ content }: { content: StepsContent }) {
   if (!content.enabled || content.steps.length === 0) return null;
   const cols = content.steps.length >= 4 ? "lg:grid-cols-4" : content.steps.length === 3 ? "md:grid-cols-3" : content.steps.length === 2 ? "md:grid-cols-2" : "";
   return (
-    <section id="como-funciona" className="py-16 sm:py-24">
+    <section id="como-funciona" className="scroll-mt-16 py-16 sm:py-24">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="text-center" data-reveal>
           {content.eyebrow && (

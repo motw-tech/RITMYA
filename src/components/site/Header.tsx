@@ -3,16 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
+import type { NavContent } from "@/lib/config";
 
-const nav = [
-  { href: "/creadores", label: "Creadores" },
-  { href: "/artistas", label: "Artistas y sellos" },
-  { href: "/como-funciona", label: "Cómo funciona" },
-  { href: "/precios", label: "Precios" },
-  { href: "/#faq", label: "FAQ" },
-];
 
-export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage }) {
+export function Header({ signedIn, logo, nav }: { signedIn: boolean; logo?: LogoImage; nav: NavContent }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (
@@ -20,11 +14,11 @@ export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Logo image={logo} />
         <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
-          {nav.map((n) => (
+          {nav.header.map((n) => (
             <Link
-              key={n.href}
+              key={n.href + n.label}
               href={n.href}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium transition hover:bg-foreground/5 ${pathname === n.href ? "text-brand" : "text-foreground/80"}`}
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold transition hover:bg-foreground/5 ${!n.href.includes("#") && pathname === n.href ? "text-brand" : "text-foreground"}`}
             >
               {n.label}
             </Link>
@@ -38,10 +32,10 @@ export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage
           ) : (
             <>
               <Link href="/entrar" className="btn-ghost">
-                Entrar
+                {nav.login_label}
               </Link>
-              <Link href="/registro" className="btn-primary">
-                Empezar
+              <Link href="/registro" className="btn-secondary">
+                {nav.signup_label}
               </Link>
             </>
           )}
@@ -60,8 +54,8 @@ export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage
       {open && (
         <div className="border-t border-border bg-background px-4 py-3 md:hidden">
           <nav className="flex flex-col gap-1" aria-label="Principal móvil">
-            {nav.map((n) => (
-              <Link key={n.href} href={n.href} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-foreground/5">
+            {nav.header.map((n) => (
+              <Link key={n.href + n.label} href={n.href} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-foreground/5">
                 {n.label}
               </Link>
             ))}
@@ -72,11 +66,11 @@ export function Header({ signedIn, logo }: { signedIn: boolean; logo?: LogoImage
                 </Link>
               ) : (
                 <>
-                  <Link href="/entrar" className="btn-secondary flex-1">
-                    Entrar
+                  <Link href="/entrar" className="btn-primary flex-1">
+                    {nav.login_label}
                   </Link>
-                  <Link href="/registro" className="btn-primary flex-1">
-                    Empezar
+                  <Link href="/registro" className="btn-secondary flex-1">
+                    {nav.signup_label}
                   </Link>
                 </>
               )}

@@ -28,6 +28,7 @@ export default async function AdminHome() {
             <Link href="/app/admin/web/testimonios" className="btn-secondary text-xs">6 · Testimonios</Link>
             <Link href="/app/admin/web/faq" className="btn-secondary text-xs">7 · FAQ</Link>
             <Link href="/app/admin/web/cierre" className="btn-secondary text-xs">8 · Cierre</Link>
+            <Link href="/app/admin/web/menu" className="btn-secondary text-xs">Menú</Link>
             <Link href="/app/admin/web/diseno" className="btn-secondary text-xs">Diseño</Link>
             <Link href="/app/admin/web/mensajes" className="btn-secondary text-xs">Mensajes</Link>
           </div>

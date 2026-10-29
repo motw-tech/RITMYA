@@ -111,7 +111,7 @@ export function Stories({ content }: { content: StoriesContent }) {
   const arrow = "flex h-10 w-10 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_16px_rgba(255,90,54,.35)] transition hover:scale-105 hover:bg-brand-strong active:scale-95";
 
   return (
-    <section className="overflow-hidden bg-white py-16 sm:py-24" aria-label="Historias y resultados">
+    <section id="historias" className="scroll-mt-16 overflow-hidden bg-white py-16 sm:py-24" aria-label="Historias y resultados">
       <div className="mx-auto max-w-5xl px-4 text-center sm:px-6" data-reveal>
         <h2 className="text-4xl font-bold leading-[1.02] tracking-tight sm:text-6xl">
           {content.title}

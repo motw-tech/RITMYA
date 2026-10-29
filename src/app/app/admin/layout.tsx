@@ -30,6 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         {
           title: "Web · Resto",
           items: [
+            { href: "/app/admin/web/menu", label: "Menú: header y footer" },
             { href: "/app/admin/web/casos", label: "Casos de éxito (/casos)" },
             { href: "/app/admin/web/diseno", label: "Diseño: colores y logo" },
             { href: "/app/admin/web/mensajes", label: "Mensajes de contacto", badge: messages ?? 0 },

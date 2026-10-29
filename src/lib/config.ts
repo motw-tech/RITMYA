@@ -308,3 +308,49 @@ export const DEFAULT_CLOSING: ClosingContent = {
 };
 
 export const getClosing = () => getValue<ClosingContent>("public.closing", DEFAULT_CLOSING);
+
+/* ---------- Menú del header y del footer (editable en Admin → Menú) ---------- */
+
+export interface NavLink {
+  label: string;
+  href: string; // "/#creadores" (ancla de la home) o "/precios" (página)
+}
+
+export interface NavContent {
+  header: NavLink[];
+  login_label: string;
+  signup_label: string;
+  footer_title: string;
+  footer: NavLink[];
+  footer_text: string;
+  footer_email: string;
+  footer_claim: string;
+}
+
+export const DEFAULT_NAV: NavContent = {
+  header: [
+    { label: "Creadores", href: "/#creadores" },
+    { label: "¿Cómo funciona?", href: "/#como-funciona" },
+    { label: "Historias", href: "/#historias" },
+    { label: "FAQ's", href: "/#faq" },
+  ],
+  login_label: "Entrar",
+  signup_label: "Registrarse",
+  footer_title: "Enlaces",
+  footer: [
+    { label: "Home", href: "/" },
+    { label: "Creadores", href: "/#creadores" },
+    { label: "¿Cómo funciona?", href: "/#como-funciona" },
+    { label: "Preguntas frecuentes", href: "/#faq" },
+    { label: "Casos", href: "/casos" },
+    { label: "Contacto", href: "/contacto" },
+  ],
+  footer_text: "Artistas y sellos lanzan campañas; creadores con cara publican con su sound y cobran por vídeo aprobado.",
+  footer_email: "hola@viralizamos.es",
+  footer_claim: "Creadores reales. Views reales. Sin exclusividad.",
+};
+
+export async function getNav(): Promise<NavContent> {
+  const v = await getValue<NavContent>("public.nav", DEFAULT_NAV);
+  return { ...v, header: Array.isArray(v.header) ? v.header : DEFAULT_NAV.header, footer: Array.isArray(v.footer) ? v.footer : DEFAULT_NAV.footer };
+}

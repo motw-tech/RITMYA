@@ -66,7 +66,7 @@ export function Showcase({ content }: { content: ShowcaseContent }) {
   const half = Math.ceil(cards.length / 2);
   const rows = two ? [cards.slice(0, half), cards.slice(half)] : [cards];
   return (
-    <section className="bg-white py-20 sm:py-28 lg:py-36">
+    <section id="creadores" className="scroll-mt-16 bg-white py-20 sm:py-28 lg:py-36">
       <div className="mx-auto max-w-5xl px-4 text-center sm:px-6" data-reveal>
         <h2 className="text-4xl font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
           {content.title}
