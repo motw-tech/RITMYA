@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { savePrice } from "../onboarding/actions";
+import { savePrice } from "../../onboarding/actions";
 
 export function PriceForm({ currentEur }: { currentEur: number | null }) {
   const [price, setPrice] = useState<number>(currentEur ?? 50);

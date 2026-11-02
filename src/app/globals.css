@@ -262,3 +262,5 @@ h3,
 .vz-auth-primary:disabled { opacity: .6; }
 .vz-auth-card { animation: vz-card-in .45s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes vz-card-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+.vz-auth-input option { color: #111; }
+.vz-auth-input[type="number"] { -moz-appearance: textfield; }

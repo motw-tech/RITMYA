@@ -2,10 +2,12 @@ import Link from "next/link";
 import { Card, KpiTile, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { systemHealth } from "@/lib/health";
 
 export default async function AdminHome() {
   await requireRole("admin");
   const admin = createAdminClient();
+  const health = await systemHealth();
   const [total, pending, approved, artists, verified] = await Promise.all([
     admin.from("creators").select("user_id", { count: "exact", head: true }),
     admin.from("creators").select("user_id", { count: "exact", head: true }).eq("review_status", "pending"),
@@ -16,6 +18,21 @@ export default async function AdminHome() {
   return (
     <>
       <PageTitle title="Resumen" intro="Estado del marketplace hoy." />
+      {health.some((h) => !h.ok) && (
+        <div className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-5">
+          <p className="font-semibold">Configuración pendiente</p>
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {health.map((h) => (
+              <li key={h.label} className="flex items-start gap-2">
+                <span className={`mt-0.5 inline-block h-2.5 w-2.5 shrink-0 rounded-full ${h.ok ? "bg-ok" : "bg-danger"}`} aria-hidden />
+                <span>
+                  <strong>{h.label}:</strong> <span className={h.ok ? "text-muted" : ""}>{h.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card title="Web">
           <p className="text-sm text-muted">Cada sección de la home tiene su propio apartado, numerado en el mismo orden en que aparece en la web.</p>
