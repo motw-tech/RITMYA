@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { signUp, type AuthState } from "../actions";
 import { SocialButtons } from "../SocialButtons";
 import type { AuthContent } from "@/lib/auth-providers";
 
-export function RegisterForm({ initialRole, auth }: { initialRole?: "creator" | "artist"; auth: AuthContent }) {
-  const [role, setRole] = useState<"creator" | "artist">(initialRole ?? "creator");
+export function RegisterForm({ auth }: { auth: AuthContent }) {
+  const role = "creator" as const;
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
 
   return (
@@ -16,16 +16,6 @@ export function RegisterForm({ initialRole, auth }: { initialRole?: "creator" | 
         <p className="mt-1 text-sm text-white/60">{auth.signup_subtitle}</p>
       </div>
 
-      {/* Tipo de cuenta */}
-      <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/5 p-1 text-sm font-semibold">
-        <button type="button" onClick={() => setRole("creator")} className={`rounded-lg px-3 py-2 transition ${role === "creator" ? "bg-brand text-white" : "text-white/60 hover:text-white"}`}>
-          Soy creador
-        </button>
-        <button type="button" onClick={() => setRole("artist")} className={`rounded-lg px-3 py-2 transition ${role === "artist" ? "bg-brand text-white" : "text-white/60 hover:text-white"}`}>
-          Soy artista o sello
-        </button>
-      </div>
-
       <div className="mt-5">
         <SocialButtons auth={auth} role={role} next="/app" />
       </div>
@@ -33,7 +23,7 @@ export function RegisterForm({ initialRole, auth }: { initialRole?: "creator" | 
       <form action={action} className="mt-5 space-y-4">
         <input type="hidden" name="role" value={role} />
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="full_name">{role === "creator" ? "Tu nombre" : "Nombre artístico o del sello"}</label>
+          <label className="mb-1.5 block text-sm font-semibold" htmlFor="full_name">Tu nombre</label>
           <input className="vz-auth-input" id="full_name" name="full_name" required autoComplete="name" />
         </div>
         <div>
@@ -70,6 +60,13 @@ export function RegisterForm({ initialRole, auth }: { initialRole?: "creator" | 
         <Link href="/entrar" className="font-semibold text-brand hover:underline">
           Entrar
         </Link>
+      </p>
+      <p className="mt-3 text-center text-xs text-white/45">
+        ¿Eres artista, manager o sello?{" "}
+        <Link href="/contacto" className="underline hover:text-white">
+          Escríbenos
+        </Link>{" "}
+        y te damos acceso.
       </p>
     </div>
   );

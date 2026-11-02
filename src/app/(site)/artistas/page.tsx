@@ -11,7 +11,7 @@ export default function ArtistasPage() {
   return (
     <>
       <Hero eyebrow="Para artistas y sellos" title="Tu canción en decenas de cuentas reales." intro="Publicas un brief con tu sound y un presupuesto. Creadores con cara solicitan, tú confirmas una shortlist y apruebas cada vídeo antes de que se publique.">
-        <Link href="/registro?rol=artista" className="btn-primary">
+        <Link href="/contacto" className="btn-primary">
           Lanzar una campaña
         </Link>
         <Link href="/contacto" className="btn-secondary">
@@ -55,7 +55,7 @@ export default function ArtistasPage() {
         </div>
       </Section>
 
-      <CtaBand title="Lanza tu primera campaña" text="Diez minutos para publicar el brief. Recibes la shortlist en 48 horas." primary={{ href: "/registro?rol=artista", label: "Lanzar una campaña" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
+      <CtaBand title="Lanza tu primera campaña" text="Diez minutos para publicar el brief. Recibes la shortlist en 48 horas." primary={{ href: "/contacto", label: "Lanzar una campaña" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
     </>
   );
 }

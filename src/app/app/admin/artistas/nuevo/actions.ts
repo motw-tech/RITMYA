@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
+import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 
 export interface NewArtistState {
   error?: string;
+  link?: string; // enlace de acceso generado para enviarlo a mano
+  name?: string;
 }
 
 const url = z.string().trim().url().max(300).or(z.literal("")).optional();
@@ -20,7 +22,7 @@ const schema = z.object({
   fiscal_name: z.string().trim().max(200).optional(),
   fiscal_id: z.string().trim().max(40).optional(),
   fiscal_address: z.string().trim().max(300).optional(),
-  invite: z.string().optional(),
+  access: z.enum(["link", "email"]).default("link"),
 });
 
 export async function createArtist(_prev: NewArtistState, formData: FormData): Promise<NewArtistState> {
@@ -32,7 +34,7 @@ export async function createArtist(_prev: NewArtistState, formData: FormData): P
 
   let userId: string;
   try {
-    const r = await createUserAsAdmin({ email: d.email, fullName: d.artist_name, role: "artist", invite: d.invite === "on" });
+    const r = await createUserAsAdmin({ email: d.email, fullName: d.artist_name, role: "artist", invite: d.access === "email" });
     userId = r.userId;
     await ensureProfile(userId, "artist", d.artist_name);
   } catch (e) {
@@ -52,6 +54,24 @@ export async function createArtist(_prev: NewArtistState, formData: FormData): P
   });
   if (error) return { error: error.message };
 
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "artist.create_manual", object_type: "artist", object_id: userId, details: { invite: d.invite === "on", type: d.type } });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "artist.create_manual", object_type: "artist", object_id: userId, details: { access: d.access, type: d.type } });
+
+  if (d.access === "link") {
+    try {
+      const link = await accessLinkFor(d.email);
+      return { link, name: d.artist_name };
+    } catch (e) {
+      return { error: `Cuenta creada, pero no se pudo generar el enlace: ${e instanceof Error ? e.message : "error"}. Genera uno desde la lista.` };
+    }
+  }
   redirect("/app/admin/artistas");
+}
+
+export async function generateAccessLink(email: string): Promise<{ ok: boolean; link?: string; error?: string }> {
+  await requireRole("admin");
+  try {
+    return { ok: true, link: await accessLinkFor(email) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo generar el enlace" };
+  }
 }

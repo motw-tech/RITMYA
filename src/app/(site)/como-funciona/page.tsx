@@ -49,7 +49,7 @@ export default function ComoFuncionaPage() {
         </div>
       </Section>
 
-      <CtaBand title="¿Listo para probarlo?" primary={{ href: "/registro?rol=creador", label: "Soy creador" }} secondary={{ href: "/registro?rol=artista", label: "Soy artista o sello" }} />
+      <CtaBand title="¿Listo para probarlo?" primary={{ href: "/registro?rol=creador", label: "Soy creador" }} secondary={{ href: "/contacto", label: "Soy artista o sello: quiero hablar" }} />
       <p className="sr-only">
         <Link href="/precios">Precios</Link>
       </p>

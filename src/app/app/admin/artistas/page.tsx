@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Empty, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { AccessLinkButton } from "./AccessLinkButton";
 
 const TYPE: Record<string, string> = { independent: "Artista", manager: "Manager", label: "Sello", brand: "Marca" };
 
@@ -17,14 +18,14 @@ export default async function AdminArtists() {
   }
   return (
     <>
-      <PageTitle title="Artistas y sellos" actions={<Link href="/app/admin/artistas/nuevo" className="btn-primary">+ Nuevo artista</Link>} />
+      <PageTitle title="Artistas y sellos" intro="Los artistas y sellos no se registran solos: los da de alta tu equipo de ventas aquí y reciben un enlace de acceso." actions={<Link href="/app/admin/artistas/nuevo" className="btn-primary">+ Nuevo artista</Link>} />
       {!artists?.length ? (
         <Empty title="Todavía no hay artistas registrados" />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3">Nombre</th><th className="px-4 py-3">Tipo</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Enlaces</th><th className="px-4 py-3">Facturación</th><th className="px-4 py-3">Alta</th></tr>
+              <tr><th className="px-4 py-3">Nombre</th><th className="px-4 py-3">Tipo</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Enlaces</th><th className="px-4 py-3">Facturación</th><th className="px-4 py-3">Alta</th><th className="px-4 py-3">Acceso</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {artists.map((a) => (
@@ -39,6 +40,9 @@ export default async function AdminArtists() {
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{a.fiscal_name ? `${a.fiscal_name} · ${a.fiscal_id ?? ""}` : "—"}</td>
                   <td className="px-4 py-3 text-xs text-muted">{new Date(a.created_at).toLocaleDateString("es-ES")}</td>
+                  <td className="px-4 py-3">
+                    <AccessLinkButton email={emails.get(a.user_id) ?? ""} name={a.artist_name || ""} />
+                  </td>
                 </tr>
               ))}
             </tbody>

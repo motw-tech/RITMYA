@@ -37,7 +37,7 @@ export default async function CasosPage() {
         {cases.length === 0 ? (
           <div className="card text-muted">
             Estamos cerrando las primeras campañas. Si quieres ser una de ellas,{" "}
-            <a className="font-medium text-brand hover:underline" href="/registro?rol=artista">
+            <a className="font-medium text-brand hover:underline" href="/contacto">
               lanza la tuya
             </a>
             .
@@ -69,7 +69,7 @@ export default async function CasosPage() {
         </div>
       </Section>
 
-      <CtaBand title="Tu campaña puede ser la siguiente ficha" primary={{ href: "/registro?rol=artista", label: "Lanzar una campaña" }} />
+      <CtaBand title="Tu campaña puede ser la siguiente ficha" primary={{ href: "/contacto", label: "Lanzar una campaña" }} />
     </>
   );
 }

@@ -4,9 +4,8 @@ import { getAuthContent } from "@/lib/config";
 
 export const metadata: Metadata = { title: "Crear cuenta" };
 
-export default async function RegistroPage({ searchParams }: { searchParams: Promise<{ rol?: string }> }) {
-  const { rol } = await searchParams;
-  const role = rol === "artista" ? "artist" : rol === "creador" ? "creator" : undefined;
+/** Registro público: solo creadores. Los artistas y sellos reciben un enlace de acceso generado desde el admin. */
+export default async function RegistroPage() {
   const auth = await getAuthContent();
-  return <RegisterForm initialRole={role} auth={auth} />;
+  return <RegisterForm auth={auth} />;
 }

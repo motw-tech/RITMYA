@@ -128,8 +128,8 @@ export const DEFAULT_HERO: HeroContent = {
   subtitle: "Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia publican con la canción y cobran por vídeo aprobado.",
   primary_label: "Empezar como creador",
   primary_href: "/registro?rol=creador",
-  secondary_label: "Quiero promocionar mi canción",
-  secondary_href: "/registro?rol=artista",
+  secondary_label: "Soy artista: quiero una campaña",
+  secondary_href: "/contacto",
   phone_interval_ms: 6500,
 };
 
@@ -164,8 +164,8 @@ export const DEFAULT_SHOWCASE: ShowcaseContent = {
   tagline: "Únete a las mejores campañas de música en español y empieza a generar ingresos.",
   primary_label: "Empezar gratis ahora",
   primary_href: "/registro?rol=creador",
-  secondary_label: "Quiero promocionarme",
-  secondary_href: "/registro?rol=artista",
+  secondary_label: "Soy artista o sello",
+  secondary_href: "/contacto",
 };
 
 export const getHero = () => getValue<HeroContent>("public.hero", DEFAULT_HERO);
@@ -303,8 +303,8 @@ export const DEFAULT_CLOSING: ClosingContent = {
   text: "Registrarse como creador lleva tres minutos. Lanzar una campaña, diez.",
   primary_label: "Empezar a cobrar",
   primary_href: "/registro?rol=creador",
-  secondary_label: "Lanzar una campaña",
-  secondary_href: "/registro?rol=artista",
+  secondary_label: "Quiero lanzar una campaña",
+  secondary_href: "/contacto",
 };
 
 export const getClosing = () => getValue<ClosingContent>("public.closing", DEFAULT_CLOSING);

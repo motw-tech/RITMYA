@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      if (data.user && (rol === "creator" || rol === "artist")) await applyRoleToNewUser(data.user.id, data.user.created_at, rol);
+      if (data.user && rol === "creator") await applyRoleToNewUser(data.user.id, data.user.created_at, rol);
       return NextResponse.redirect(`${origin}${next}`);
     }
   } else if (tokenHash && type) {

@@ -49,3 +49,19 @@ export async function ensureProfile(userId: string, role: Exclude<UserRole, "adm
   if (role === "creator") await admin.from("creators").upsert({ user_id: userId, display_name: fullName }, { onConflict: "user_id", ignoreDuplicates: true });
   if (role === "artist") await admin.from("artists").upsert({ user_id: userId, artist_name: fullName }, { onConflict: "user_id", ignoreDuplicates: true });
 }
+
+/**
+ * Enlace de acceso de un solo uso para que un artista/sello entre sin contraseña
+ * (para enviárselo por WhatsApp o email desde ventas). Si la cuenta aún no se ha
+ * confirmado usa el enlace de invitación; si ya existe, un enlace mágico.
+ */
+export async function accessLinkFor(email: string, next = "/app"): Promise<string> {
+  const admin = createAdminClient();
+  const redirectTo = `${siteUrl()}/auth/callback?next=${encodeURIComponent(next)}`;
+  const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  const user = list?.users.find((u) => u.email?.toLowerCase() === email.trim().toLowerCase());
+  const type = user && !user.email_confirmed_at ? "invite" : "magiclink";
+  const { data, error } = await admin.auth.admin.generateLink({ type, email: email.trim().toLowerCase(), options: { redirectTo } });
+  if (error || !data.properties?.action_link) throw new Error(error?.message || "No se pudo generar el enlace");
+  return data.properties.action_link;
+}

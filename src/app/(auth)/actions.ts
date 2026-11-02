@@ -15,7 +15,6 @@ const signUpSchema = z.object({
   full_name: z.string().trim().min(2, "Dinos tu nombre").max(120),
   email: z.string().trim().email("Email no válido"),
   password: z.string().min(8, "Mínimo 8 caracteres"),
-  role: z.enum(["creator", "artist"]),
   consent: z.string().optional(),
 });
 
@@ -25,19 +24,20 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const d = parsed.data;
   if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad." };
 
+  // El registro público es solo para creadores; artistas y sellos entran por invitación del admin.
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: d.email,
     password: d.password,
     options: {
-      data: { full_name: d.full_name, role: d.role },
+      data: { full_name: d.full_name, role: "creator" },
       emailRedirectTo: `${siteUrl()}/auth/callback`,
     },
   });
   if (error) return { error: translate(error.message) };
 
   // Si la confirmación por email está desactivada en Supabase, ya hay sesión.
-  if (data.session) redirect(homeFor(d.role));
+  if (data.session) redirect(homeFor("creator"));
   redirect(`/auth/confirmar?email=${encodeURIComponent(d.email)}`);
 }
 

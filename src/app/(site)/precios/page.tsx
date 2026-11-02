@@ -29,7 +29,7 @@ export default async function PreciosPage() {
             <p className="eyebrow">Artistas y managers</p>
             <p className="mt-2 text-3xl font-bold">{commissions.artist_pct} % del presupuesto</p>
             <p className="mt-2 text-sm text-muted">El resto va íntegro a los creadores: {commissions.fixed_pool_pct} % en precios fijos y {commissions.bonus_pool_pct} % en bonus por rendimiento. Lo no usado vuelve a tu saldo.</p>
-            <Link href="/registro?rol=artista" className="btn-primary mt-6 w-full">
+            <Link href="/contacto" className="btn-primary mt-6 w-full">
               Lanzar una campaña
             </Link>
           </div>
