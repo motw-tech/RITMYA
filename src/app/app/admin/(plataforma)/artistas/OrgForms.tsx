@@ -146,7 +146,7 @@ export function InviteMemberForm({ orgId }: { orgId: string }) {
   );
 }
 
-export function MemberRow({ id, orgId, name, email, role, status }: { id: string; orgId: string; name: string; email: string; role: string; status: string }) {
+export function MemberRow({ id, orgId, name, email, role, status, extra }: { id: string; orgId: string; name: string; email: string; role: string; status: string; extra?: React.ReactNode }) {
   const [link, setLink] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -158,6 +158,7 @@ export function MemberRow({ id, orgId, name, email, role, status }: { id: string
         <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{status}</span>}</p>
         <p className="text-xs text-muted">{email}</p>
       </div>
+      {extra}
       {link ? (
         <>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>

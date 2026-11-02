@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,7 +9,11 @@ export interface SessionInfo {
   userId: string;
   email: string;
   profile: Profile;
+  /** Admin viendo el panel de otro usuario (solo lectura). */
+  viewingAs?: { adminId: string; adminEmail: string };
 }
+
+const VIEW_AS_COOKIE = "vz_view_as";
 
 /** Devuelve el usuario y su perfil, o null si no hay sesión. Promociona a admin a los emails de ADMIN_EMAILS. */
 export async function getSession(): Promise<SessionInfo | null> {
@@ -43,6 +48,19 @@ export async function getSession(): Promise<SessionInfo | null> {
   }
 
   if (!profile) return null;
+
+  // Modo "ver como": un admin con la cookie vz_view_as ve el panel de ese usuario.
+  if (profile.role === "admin") {
+    const store = await cookies();
+    const target = store.get(VIEW_AS_COOKIE)?.value;
+    if (target && /^[0-9a-f-]{36}$/i.test(target) && target !== user.id) {
+      const admin = createAdminClient();
+      const [{ data: tp }, { data: tu }] = await Promise.all([admin.from("profiles").select("*").eq("id", target).maybeSingle(), admin.auth.admin.getUserById(target)]);
+      if (tp && tp.role !== "admin") {
+        return { userId: tp.id, email: tu?.user?.email ?? "", profile: tp, viewingAs: { adminId: user.id, adminEmail: user.email ?? "" } };
+      }
+    }
+  }
   return { userId: user.id, email: user.email ?? "", profile };
 }
 
@@ -54,8 +72,13 @@ export async function requireSession(): Promise<SessionInfo> {
 
 export async function requireRole(role: UserRole): Promise<SessionInfo> {
   const s = await requireSession();
-  if (s.profile.status === "suspended") redirect("/app/suspendido");
+  if (s.profile.status === "suspended" && !s.viewingAs) redirect("/app/suspendido");
   if (s.profile.role !== role) redirect(homeFor(s.profile.role));
+  if (s.viewingAs) {
+    // En modo vista no se ejecuta ninguna acción de servidor: el admin solo mira.
+    const h = await headers();
+    if (h.get("next-action")) throw new Error("Estás en modo vista (solo lectura). Sal del modo vista para hacer cambios.");
+  }
   return s;
 }
 

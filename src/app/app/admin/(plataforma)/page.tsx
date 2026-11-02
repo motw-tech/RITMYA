@@ -7,6 +7,7 @@ import { primaryAccount } from "@/lib/creators";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
 import { QuickReview } from "./InboxActions";
+import { ViewAsButton } from "@/components/app/ViewAsButton";
 
 export default async function AdminInbox() {
   await requireRole("admin");
@@ -26,6 +27,12 @@ export default async function AdminInbox() {
       admin.from("campaigns").select("id", { count: "exact", head: true }).in("status", ["approved", "active"]),
     ]),
   ]);
+  // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
+  const [{ data: sampleCreator }, { data: sampleMember }] = await Promise.all([
+    admin.from("creators").select("user_id, display_name, review_status").order("review_status", { ascending: true }).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const sampleOrg = sampleMember ? (await admin.from("organizations").select("name").eq("id", sampleMember.org_id).maybeSingle()).data : null;
   const ids = [...new Set([...(pendingCreators ?? []).map((c) => c.user_id), ...(links ?? []).map((l) => l.creator_id), ...(stats ?? []).map((s) => s.creator_id), ...(payouts ?? []).map((p) => p.creator_id), ...(apps ?? []).map((a) => a.creator_id)])];
   const [{ data: accounts }, { data: names }, { data: campaigns }] = await Promise.all([
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
@@ -150,6 +157,14 @@ export default async function AdminInbox() {
           <KpiTile label="Artistas y sellos" value={String(counts[2].count ?? 0)} />
           <KpiTile label="Campañas abiertas" value={String(counts[3].count ?? 0)} />
         </div>
+        <Card title="Ver la plataforma como la ven ellos">
+          <p className="mb-3 text-sm text-muted">Abre el panel de un creador o de una organización tal y como lo ven ellos, sin poder tocar nada. Para salir, usa la barra naranja de arriba.</p>
+          <div className="flex flex-wrap gap-2">
+            {sampleCreator ? <ViewAsButton userId={sampleCreator.user_id} label={`Como creador (${sampleCreator.display_name ?? "creador"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay creadores.</span>}
+            {sampleMember?.user_id ? <ViewAsButton userId={sampleMember.user_id} label={`Como artista/sello (${sampleOrg?.name ?? sampleMember.full_name ?? "equipo"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay organizaciones con equipo: créala en Artistas y sellos.</span>}
+          </div>
+          <p className="help">También puedes entrar desde cualquier creador (Creadores → Ver panel) o desde cada persona del equipo de una organización.</p>
+        </Card>
         <div className="flex flex-wrap gap-2">
           <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>
           <Link href="/app/admin/campanas/nueva" className="btn-secondary text-xs">+ Nueva campaña</Link>

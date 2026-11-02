@@ -52,6 +52,7 @@ export function CreatorShell({
   helpHref = "/app/creador/ayuda",
   accountHref = "/app/creador/cuenta",
   homeHref = "/app/creador",
+  viewingAs,
 }: {
   groups: PanelNavGroup[];
   user: { name: string; email: string; avatar?: string | null; status: string };
@@ -64,6 +65,8 @@ export function CreatorShell({
   helpHref?: string | null;
   accountHref?: string;
   homeHref?: string;
+  /** Admin viendo el panel de otro usuario: barra superior y botón para salir. */
+  viewingAs?: { adminEmail: string; exitAction: () => Promise<void> };
 }) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -120,8 +123,8 @@ export function CreatorShell({
             <p className="truncate text-[13px] font-semibold text-white">{user.name}</p>
             <p className="truncate text-[11px] text-white/45">{roleLabel} · {user.status}</p>
           </div>
-          <form action={signOutAction}>
-            <button className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white" title="Cerrar sesión" aria-label="Cerrar sesión">
+          <form action={viewingAs ? viewingAs.exitAction : signOutAction}>
+            <button className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
               <Icon name="logout" size={17} />
             </button>
           </form>
@@ -132,6 +135,14 @@ export function CreatorShell({
 
   return (
     <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_1fr]">
+      {viewingAs && (
+        <div className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-brand px-4 py-2 text-center text-xs font-semibold text-white md:col-span-2">
+          <Icon name="user" size={14} /> Modo vista: estás viendo el panel como <strong>{user.name}</strong> (solo lectura).
+          <form action={viewingAs.exitAction}>
+            <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button>
+          </form>
+        </div>
+      )}
       {/* Sidebar escritorio */}
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/10 bg-[#0c0c0e] md:flex">
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { CreatorShell, type PanelNavGroup, type SideLink } from "@/components/app/creator/CreatorShell";
 import { statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
+import { stopViewAs } from "@/lib/view-as";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
@@ -49,6 +50,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       sideLinks={sideLinks}
       signOutAction={signOut}
+      viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
     >
       {children}
     </CreatorShell>

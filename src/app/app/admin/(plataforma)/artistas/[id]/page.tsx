@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatEur } from "@/lib/pricing";
 import { DeleteOrgButton, EditOrgForm, InviteMemberForm, MemberRow } from "../OrgForms";
+import { ViewAsButton } from "@/components/app/ViewAsButton";
 
 export default async function AdminOrganizationDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
@@ -38,7 +39,7 @@ export default async function AdminOrganizationDetail({ params }: { params: Prom
             {members?.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} />
                 ))}
               </ul>
             ) : (

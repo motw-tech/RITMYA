@@ -1,13 +1,23 @@
 import { AuthShell } from "@/app/(auth)/AuthShell";
 import { getAuthContent, getAuthVideos, getHeroVideos, getTheme } from "@/lib/config";
+import { getSession } from "@/lib/auth";
+import { stopViewAs } from "@/lib/view-as";
 
 /** El onboarding va a pantalla completa, con el mismo fondo oscuro que el registro. */
 export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
-  const [authVideos, heroVideos, theme, auth] = await Promise.all([getAuthVideos(), getHeroVideos(), getTheme(), getAuthContent()]);
+  const [authVideos, heroVideos, theme, auth, session] = await Promise.all([getAuthVideos(), getHeroVideos(), getTheme(), getAuthContent(), getSession()]);
   const videos = authVideos.length ? authVideos : heroVideos;
   return (
-    <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note}>
-      {children}
-    </AuthShell>
+    <>
+      {session?.viewingAs && (
+        <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 bg-brand px-4 py-2 text-center text-xs font-semibold text-white">
+          Modo vista: estás viendo el asistente como <strong>{session.profile.full_name ?? session.email}</strong> (solo lectura).
+          <form action={stopViewAs}><button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button></form>
+        </div>
+      )}
+      <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note}>
+        {children}
+      </AuthShell>
+    </>
   );
 }

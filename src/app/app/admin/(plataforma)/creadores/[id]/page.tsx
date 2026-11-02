@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIENCE_COUNTRIES, formatEur, formatNumber } from "@/lib/pricing";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
+import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CreatorAdminForms } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { earningKindLabel, earningStatusLabel, payoutStatusLabel } from "@/lib/money";
@@ -44,6 +45,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={creator.review_status} />
+            <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />
             <AccessLinkButton email={email} name={creator.display_name || ""} />
             <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />
             <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>

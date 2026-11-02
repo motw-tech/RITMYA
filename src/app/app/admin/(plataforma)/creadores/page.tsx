@@ -6,6 +6,7 @@ import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import type { ReviewStatus } from "@/lib/database.types";
 import { DeleteCreatorButton } from "./DeleteCreatorButton";
+import { ViewAsButton } from "@/components/app/ViewAsButton";
 
 const FILTERS: { value: ReviewStatus | "all"; label: string }[] = [
   { value: "all", label: "Todos" },
@@ -99,7 +100,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
                     <td className="px-4 py-3"><StatusBadge status={c.review_status} /></td>
-                    <td className="px-4 py-3 text-right"><DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap"><ViewAsButton userId={c.user_id} label="Ver panel" /> <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
                   </tr>
                 );
               })}
