@@ -35,9 +35,9 @@ export const PROVIDER_LABEL: Record<OAuthProvider, string> = {
   twitter: "X",
 };
 
-/** Iconos por defecto: el logo oficial de cada marca servido por Simple Icons (CC0). Se pueden sustituir desde el admin. */
+/** Iconos por defecto: la "G" multicolor oficial servida por Google y, para el resto, el logo de cada marca vía Simple Icons. Se pueden sustituir desde el admin. */
 export const DEFAULT_ICONS: Record<OAuthProvider, string> = {
-  google: "https://cdn.simpleicons.org/google/4285F4",
+  google: "https://developers.google.com/identity/images/g-logo.png",
   apple: "https://cdn.simpleicons.org/apple/ffffff",
   facebook: "https://cdn.simpleicons.org/facebook/0866FF",
   discord: "https://cdn.simpleicons.org/discord/5865F2",

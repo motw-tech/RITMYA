@@ -93,6 +93,8 @@ export interface HeroVideoItem {
 }
 
 export const getHeroVideos = () => getList<HeroVideoItem>("public.hero_videos");
+/** Vídeos de fondo de la pantalla de acceso; si está vacía se usan los del móvil de la home. */
+export const getAuthVideos = () => getList<HeroVideoItem>("public.auth_videos");
 export const getBrands = () => getList<BrandItem>("public.brands");
 export const getTestimonials = () => getList<TestimonialItem>("public.testimonials");
 

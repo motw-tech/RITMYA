@@ -36,7 +36,9 @@ function FloatingCards({ items }: { items: HeroVideoItem[] }) {
             style={{ left: `${p.x}%`, top: `${p.y}%`, "--rot": `${p.rot}deg`, "--dur": `${p.dur}s`, filter: p.blur ? `blur(${p.blur}px)` : undefined, opacity: p.blur > 4 ? 0.55 : 0.9 } as React.CSSProperties}
           >
             <div className="relative overflow-hidden rounded-xl bg-[#1a1a1f] shadow-2xl" style={{ width: 120 * p.s, height: 213 * p.s }}>
-              {it?.poster ? (
+              {it?.src ? (
+                <video src={it.src} poster={it.poster} className="h-full w-full object-cover" muted autoPlay loop playsInline preload="metadata" />
+              ) : it?.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={it.poster} alt="" className="h-full w-full object-cover" />
               ) : (

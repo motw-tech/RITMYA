@@ -69,7 +69,7 @@ export function AuthForm({ initial, callbackUrl }: { initial: AuthContent; callb
           <div><label className="label">Tarjeta de registro: título</label><input className="input" {...f("signup_title")} /></div>
           <div><label className="label">Tarjeta de registro: subtítulo</label><input className="input" {...f("signup_subtitle")} /></div>
         </div>
-        <p className="help mt-3">Las tarjetas que flotan de fondo son los vídeos del móvil (usan su portada); sin portadas, se muestran tarjetas de color.</p>
+        
       </div>
 
       <div className="card">

@@ -1,17 +1,17 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { deleteMediaFile, saveHeroVideos, type HeroVideo } from "../_shared/media-actions";
+import { deleteMediaFile, saveHeroVideos, type HeroVideo, type VideoListKey } from "../_shared/media-actions";
 
 type Row = HeroVideo & { _id: string; _uploading?: number | null; _path?: string };
 
 const BUCKET = "media";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 /** Nombre único dentro de hero/ (fuera del componente: el linter de React lo exige). */
-function mediaPath(name: string) {
+function mediaPath(folder: string, name: string) {
   const stamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
   const rand = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).slice(0, 8);
-  return `hero/${stamp}-${rand}-${slug(name)}`;
+  return `${folder}/${stamp}-${rand}-${slug(name)}`;
 }
 const pathFromUrl = (url?: string) => {
   if (!url) return undefined;
@@ -19,7 +19,7 @@ const pathFromUrl = (url?: string) => {
   return m ? decodeURIComponent(m[1]) : undefined;
 };
 
-export function VideoManager({ initial }: { initial: HeroVideo[] }) {
+export function VideoManager({ initial, configKey = "public.hero_videos", folder = "hero", saveLabel = "Guardar y publicar", savedText = "Guardado. La home ya muestra estos vídeos." }: { initial: HeroVideo[]; configKey?: VideoListKey; folder?: string; saveLabel?: string; savedText?: string }) {
   const [rows, setRows] = useState<Row[]>(initial.map((v, i) => ({ ...v, _id: `r${i}`, _path: pathFromUrl(v.src) })));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -46,7 +46,7 @@ export function VideoManager({ initial }: { initial: HeroVideo[] }) {
     if (kind === "poster" && !/^image\//.test(file.type)) return setMsg({ ok: false, text: "La portada debe ser una imagen." });
     if (file.size > 100 * 1024 * 1024) return setMsg({ ok: false, text: "Máximo 100 MB por archivo." });
     const supabase = createClient();
-    const path = mediaPath(file.name || kind);
+    const path = mediaPath(folder, file.name || kind);
     update(row._id, { _uploading: 1 });
     setMsg(null);
     const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false, cacheControl: "31536000" });
@@ -65,8 +65,8 @@ export function VideoManager({ initial }: { initial: HeroVideo[] }) {
 
   const save = () =>
     start(async () => {
-      const r = await saveHeroVideos(rows.map((row) => ({ src: row.src, poster: row.poster, handle: row.handle, caption: row.caption, sound: row.sound, likes: row.likes, comments: row.comments, shares: row.shares })));
-      setMsg(r.ok ? { ok: true, text: "Guardado. La home ya muestra estos vídeos." } : { ok: false, text: r.error ?? "Error" });
+      const r = await saveHeroVideos(rows.map((row) => ({ src: row.src, poster: row.poster, handle: row.handle, caption: row.caption, sound: row.sound, likes: row.likes, comments: row.comments, shares: row.shares })), configKey);
+      setMsg(r.ok ? { ok: true, text: savedText } : { ok: false, text: r.error ?? "Error" });
     });
 
   return (
@@ -122,7 +122,7 @@ export function VideoManager({ initial }: { initial: HeroVideo[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn-secondary" onClick={add} disabled={rows.length >= 12}>+ Añadir vídeo</button>
         <button type="button" className="btn-primary" onClick={save} disabled={pending || rows.some((r) => r._uploading)}>
-          {pending ? "Guardando…" : "Guardar y publicar"}
+          {pending ? "Guardando…" : saveLabel}
         </button>
         {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
       </div>

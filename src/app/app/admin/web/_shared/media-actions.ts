@@ -17,7 +17,10 @@ const item = z.object({
 
 export type HeroVideo = z.infer<typeof item>;
 
-export async function saveHeroVideos(items: HeroVideo[]): Promise<{ ok: boolean; error?: string }> {
+export type VideoListKey = "public.hero_videos" | "public.auth_videos";
+const LIST_META: Record<VideoListKey, string> = { "public.hero_videos": "Vídeos del móvil de la home", "public.auth_videos": "Vídeos de fondo de la pantalla de acceso" };
+
+export async function saveHeroVideos(items: HeroVideo[], key: VideoListKey = "public.hero_videos"): Promise<{ ok: boolean; error?: string }> {
   const s = await requireRole("admin");
   const parsed = z.array(item).max(12).safeParse(items);
   if (!parsed.success) return { ok: false, error: "Revisa los campos: cada vídeo necesita un usuario y las URLs deben ser válidas." };
@@ -28,17 +31,17 @@ export async function saveHeroVideos(items: HeroVideo[]): Promise<{ ok: boolean;
     handle: v.handle.startsWith("@") ? v.handle : `@${v.handle}`,
   }));
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "public.hero_videos", value: clean as never, description: "Vídeos del móvil de la home", updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key, value: clean as never, description: LIST_META[key], updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.hero_videos", details: { count: clean.length } });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: key, details: { count: clean.length } });
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
-/** Borra un archivo del bucket media (solo dentro de hero/, showcase/, steps/, brand/ o stories/). */
+/** Borra un archivo del bucket media (solo dentro de hero/, auth/, showcase/, steps/, brand/ o stories/). */
 export async function deleteMediaFile(path: string): Promise<{ ok: boolean; error?: string }> {
   await requireRole("admin");
-  if (!/^(hero|showcase|steps|brand|stories)\//.test(path)) return { ok: false, error: "Ruta no permitida" };
+  if (!/^(hero|auth|showcase|steps|brand|stories)\//.test(path)) return { ok: false, error: "Ruta no permitida" };
   const admin = createAdminClient();
   const { error } = await admin.storage.from("media").remove([path]);
   if (error) return { ok: false, error: error.message };

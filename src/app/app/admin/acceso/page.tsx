@@ -1,16 +1,24 @@
 import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
-import { getAuthContent } from "@/lib/config";
+import { Card } from "@/components/app/ui";
+import { getAuthContent, getAuthVideos } from "@/lib/config";
+import { VideoManager } from "../web/videos/VideoManager";
 import { AuthForm } from "./AuthForm";
 
 export default async function Page() {
   await requireRole("admin");
-  const auth = await getAuthContent();
+  const [auth, videos] = await Promise.all([getAuthContent(), getAuthVideos()]);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
   return (
     <>
       <PageTitle title="Registro y acceso" intro="La pantalla de entrar y registro: textos, con qué redes se puede acceder (además del email) y sus logos." />
-      <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} />
+      <div className="space-y-6">
+        <Card title="Vídeos de fondo">
+          <p className="help mb-4">Los clips que flotan detrás del titular en /entrar y /registro. Sube mp4 en vertical (se reproducen en silencio y en bucle). Si no pones ninguno, se usan los vídeos del móvil de la home; sin ninguno de los dos, tarjetas de color.</p>
+          <VideoManager initial={videos} configKey="public.auth_videos" folder="auth" saveLabel="Guardar vídeos de fondo" savedText="Guardado. La pantalla de acceso ya los muestra." />
+        </Card>
+        <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} />
+      </div>
     </>
   );
 }
