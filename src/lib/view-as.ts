@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { homeFor } from "@/lib/auth";
 
-export const VIEW_AS_COOKIE = "vz_view_as";
+const VIEW_AS_COOKIE = "vz_view_as";
 
 /** Comprueba que quien llama es admin de verdad (ignora el modo vista). */
 async function realAdminId(): Promise<string | null> {
