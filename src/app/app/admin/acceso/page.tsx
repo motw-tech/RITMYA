@@ -9,7 +9,7 @@ export default async function Page() {
   const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
   return (
     <>
-      <PageTitle title="Registro y acceso" intro="Con qué redes pueden registrarse y entrar los creadores y artistas, además del email con contraseña o enlace mágico." />
+      <PageTitle title="Registro y acceso" intro="La pantalla de entrar y registro: textos, con qué redes se puede acceder (además del email) y sus logos." />
       <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} />
     </>
   );

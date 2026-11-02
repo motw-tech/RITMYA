@@ -8,5 +8,5 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   const { rol } = await searchParams;
   const role = rol === "artista" ? "artist" : rol === "creador" ? "creator" : undefined;
   const auth = await getAuthContent();
-  return <RegisterForm initialRole={role} providers={auth.providers} />;
+  return <RegisterForm initialRole={role} auth={auth} />;
 }

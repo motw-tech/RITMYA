@@ -362,5 +362,10 @@ export { DEFAULT_AUTH, OAUTH_PROVIDERS, type AuthContent, type OAuthProvider } f
 export async function getAuthContent(): Promise<AuthContent> {
   const v = await getValue<AuthContent>("public.auth", DEFAULT_AUTH);
   const valid = new Set(OAUTH_PROVIDERS.map((p) => p.id));
-  return { providers: Array.isArray(v.providers) ? v.providers.filter((p): p is OAuthProvider => valid.has(p)) : DEFAULT_AUTH.providers };
+  return {
+    ...DEFAULT_AUTH,
+    ...v,
+    icons: v.icons && typeof v.icons === "object" ? v.icons : {},
+    providers: Array.isArray(v.providers) ? v.providers.filter((p): p is OAuthProvider => valid.has(p)) : DEFAULT_AUTH.providers,
+  };
 }

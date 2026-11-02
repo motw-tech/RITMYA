@@ -240,3 +240,25 @@ h3,
 
 /* Carrusel en sentido inverso */
 .vz-marquee-reverse { animation-direction: reverse; }
+
+/* ---------- Pantalla de acceso (fondo oscuro con tarjetas flotantes) ---------- */
+.vz-auth { background: #0c0c0e; color: #fff; }
+.vz-auth-dots { background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 26px 26px; }
+.vz-auth-glow { background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 28%, transparent) 0%, transparent 60%); }
+@keyframes vz-float-a { 0%,100% { transform: translate3d(0,0,0) rotate(var(--rot,0deg)); } 50% { transform: translate3d(0,-18px,0) rotate(calc(var(--rot,0deg) + 1.5deg)); } }
+@keyframes vz-float-b { 0%,100% { transform: translate3d(0,0,0) rotate(var(--rot,0deg)); } 50% { transform: translate3d(8px,14px,0) rotate(calc(var(--rot,0deg) - 1.5deg)); } }
+.vz-float { animation: vz-float-a var(--dur,9s) ease-in-out infinite; }
+.vz-float:nth-child(even) { animation-name: vz-float-b; }
+@media (prefers-reduced-motion: reduce) { .vz-float { animation: none; } }
+.vz-auth-input { width: 100%; border-radius: .6rem; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); padding: .7rem .9rem; font-size: .9rem; color: #fff; }
+.vz-auth-input::placeholder { color: rgba(255,255,255,.4); }
+.vz-auth-input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); }
+.vz-auth-btn { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: .6rem; border-radius: .6rem; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); padding: .7rem 1rem; font-size: .9rem; font-weight: 600; color: #fff; transition: background .2s, border-color .2s; }
+.vz-auth-btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); }
+.vz-auth-btn:disabled { opacity: .6; }
+.vz-auth-primary { display: inline-flex; width: 100%; align-items: center; justify-content: center; border-radius: .6rem; background: var(--brand); padding: .75rem 1rem; font-size: .9rem; font-weight: 700; color: #fff; transition: filter .2s, transform .1s; }
+.vz-auth-primary:hover { filter: brightness(1.08); }
+.vz-auth-primary:active { transform: scale(.99); }
+.vz-auth-primary:disabled { opacity: .6; }
+.vz-auth-card { animation: vz-card-in .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes vz-card-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }

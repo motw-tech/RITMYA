@@ -3,16 +3,29 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { OAUTH_PROVIDERS, type AuthContent } from "@/lib/config";
+import { OAUTH_PROVIDERS, type AuthContent } from "@/lib/auth-providers";
 
 const ids = OAUTH_PROVIDERS.map((p) => p.id) as [string, ...string[]];
-const schema = z.object({ providers: z.array(z.enum(ids)).max(ids.length) });
+const url = z.string().url().optional().or(z.literal(""));
+const schema = z.object({
+  providers: z.array(z.enum(ids)).max(ids.length),
+  icons: z.record(z.enum(ids), url),
+  headline: z.string().trim().max(40),
+  highlight: z.string().trim().max(40),
+  cta_label: z.string().trim().min(1, "Falta el texto del botón").max(30),
+  login_title: z.string().trim().min(1).max(40),
+  login_subtitle: z.string().trim().max(80),
+  signup_title: z.string().trim().min(1).max(40),
+  signup_subtitle: z.string().trim().max(80),
+  age_note: z.string().trim().max(120),
+});
 
 export async function saveAuth(input: unknown): Promise<{ ok: boolean; error?: string }> {
   const s = await requireRole("admin");
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Revisa los proveedores" };
-  const value = parsed.data as AuthContent;
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const icons = Object.fromEntries(Object.entries(parsed.data.icons).filter(([, v]) => v)) as AuthContent["icons"];
+  const value = { ...parsed.data, icons } as AuthContent;
   const admin = createAdminClient();
   const { error } = await admin.from("config").upsert({ key: "public.auth", value: value as never, updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
