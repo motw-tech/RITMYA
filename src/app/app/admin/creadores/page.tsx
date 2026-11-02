@@ -5,19 +5,20 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import type { ReviewStatus } from "@/lib/database.types";
+import { DeleteCreatorButton } from "./DeleteCreatorButton";
 
 const FILTERS: { value: ReviewStatus | "all"; label: string }[] = [
+  { value: "all", label: "Todos" },
   { value: "pending", label: "Pendientes" },
   { value: "approved", label: "Aprobados" },
   { value: "rejected", label: "Rechazados" },
   { value: "incomplete", label: "Incompletos" },
   { value: "suspended", label: "Suspendidos" },
-  { value: "all", label: "Todos" },
 ];
 
 export default async function AdminCreators({ searchParams }: { searchParams: Promise<{ estado?: string; q?: string }> }) {
   await requireRole("admin");
-  const { estado = "pending", q = "" } = await searchParams;
+  const { estado = "all", q = "" } = await searchParams;
   const admin = createAdminClient();
 
   let query = admin.from("creators").select("*").order("updated_at", { ascending: false }).limit(200);
@@ -29,13 +30,18 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
     ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as never[] }),
   ]);
+  const emails = new Map<string, string>();
+  if (ids.length) {
+    const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    for (const u of data?.users ?? []) if (ids.includes(u.id)) emails.set(u.id, u.email ?? "");
+  }
   const accByCreator = new Map<string, typeof accounts>();
   for (const a of accounts ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
   const profById = new Map((profiles ?? []).map((p) => [p.id, p]));
 
   return (
     <>
-      <PageTitle title="Creadores" intro="Revisa, aprueba y ajusta precios." actions={<Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link>} />
+      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={<Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
           <Link key={f.value} href={`/app/admin/creadores?estado=${f.value}${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={`rounded-full px-3 py-1.5 text-sm ${estado === f.value ? "bg-foreground text-white" : "border border-border hover:bg-foreground/5"}`}>
@@ -61,8 +67,9 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-3 text-right">Mediana views</th>
                 <th className="px-4 py-3 text-right">Sugerido</th>
                 <th className="px-4 py-3 text-right">Precio</th>
-                <th className="px-4 py-3">Nicho</th>
+                <th className="px-4 py-3">Audiencia</th>
                 <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -75,7 +82,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium text-brand hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
-                      <div className="text-xs text-muted">{p?.country ?? ""}{p?.status === "suspended" ? " · cuenta suspendida" : ""}</div>
+                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.status === "suspended" ? " · cuenta suspendida" : ""}</div>
                     </td>
                     <td className="px-4 py-3">
                       {main ? (
@@ -90,8 +97,9 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                     <td className="px-4 py-3 text-right">{formatNumber(main?.median_views_30d)}</td>
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
-                    <td className="px-4 py-3 text-xs text-muted">{c.niches.join(", ")}</td>
+                    <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
                     <td className="px-4 py-3"><StatusBadge status={c.review_status} /></td>
+                    <td className="px-4 py-3 text-right"><DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
                   </tr>
                 );
               })}

@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
 import { measureProfile, ScrapeError } from "@/lib/scraping/apify";
-import { suggestedPriceCents } from "@/lib/pricing";
+import { audienceFactor, suggestedPriceCents } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import type { Platform } from "@/lib/database.types";
 
@@ -85,14 +85,18 @@ export async function storeManualAccount(creatorId: string, platform: Platform, 
 export async function recomputeCreatorPrice(creatorId: string) {
   const admin = createAdminClient();
   const params = await getPricingParams();
-  const { data: accounts } = await admin.from("creator_accounts").select("*").eq("creator_id", creatorId);
+  const [{ data: accounts }, { data: creator }] = await Promise.all([
+    admin.from("creator_accounts").select("*").eq("creator_id", creatorId),
+    admin.from("creators").select("audience_country").eq("user_id", creatorId).maybeSingle(),
+  ]);
   const main = primaryAccount(accounts ?? []);
-  const suggested = main ? suggestedPriceCents(main.median_views_30d ?? 0, main.verified, params) : null;
+  const factor = audienceFactor(creator?.audience_country, params);
+  const suggested = main ? suggestedPriceCents(main.median_views_30d ?? 0, main.verified, params, factor) : null;
   // Si no hay verificado pero sí manual, sugerimos igualmente pero el perfil queda "sin verificar".
-  const fallback = !suggested && main?.median_views_30d ? suggestedPriceCents(main.median_views_30d, true, params) : null;
+  const fallback = !suggested && main?.median_views_30d ? suggestedPriceCents(main.median_views_30d, true, params, factor) : null;
   await admin
     .from("creators")
-    .update({ suggested_price_cents: suggested ?? fallback, metrics_verified: !!main?.verified })
+    .update({ suggested_price_cents: suggested ?? fallback, metrics_verified: !!main?.verified, audience_factor: factor })
     .eq("user_id", creatorId);
   return suggested ?? fallback;
 }

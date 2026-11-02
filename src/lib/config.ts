@@ -42,7 +42,10 @@ async function getValue<T>(key: string, fallback: T): Promise<T> {
   }
 }
 
-export const getPricingParams = () => getValue<PricingParams>("pricing", DEFAULT_PRICING);
+export async function getPricingParams(): Promise<PricingParams> {
+  const v = await getValue<PricingParams>("pricing", DEFAULT_PRICING);
+  return { ...v, audience_factors: { ...DEFAULT_PRICING.audience_factors, ...(v.audience_factors ?? {}) } };
+}
 export const getCommissions = () => getValue<Commissions>("commissions", DEFAULT_COMMISSIONS);
 export const getHomeStats = () => getValue<HomeStats>("public.home_stats", { creators: 0, videos: 0, views: 0 });
 

@@ -14,7 +14,41 @@ export interface PricingParams {
   min_videos: number;
   creator_min_pct: number;
   creator_max_pct: number;
+  /** Factor por país de la audiencia principal (1 = España). */
+  audience_factors: Record<string, number>;
 }
+
+/** Países de audiencia que puede elegir el creador (código → nombre). "OT_LATAM" y "OT" son cajones de sastre. */
+export const AUDIENCE_COUNTRIES: [string, string][] = [
+  ["ES", "España"],
+  ["US", "Estados Unidos"],
+  ["MX", "México"],
+  ["AR", "Argentina"],
+  ["CO", "Colombia"],
+  ["CL", "Chile"],
+  ["PE", "Perú"],
+  ["EC", "Ecuador"],
+  ["VE", "Venezuela"],
+  ["UY", "Uruguay"],
+  ["DO", "Rep. Dominicana"],
+  ["PT", "Portugal"],
+  ["IT", "Italia"],
+  ["FR", "Francia"],
+  ["DE", "Alemania"],
+  ["GB", "Reino Unido"],
+  ["OT_LATAM", "Otro país de Latinoamérica"],
+  ["OT_EU", "Otro país de Europa"],
+  ["OT", "Otro / mezcla mundial"],
+];
+
+export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = {
+  ES: 1, US: 1.2, MX: 0.6, AR: 0.45, CO: 0.5, CL: 0.6, PE: 0.45, EC: 0.45, VE: 0.35, UY: 0.6, DO: 0.45, PT: 0.8, IT: 0.9, FR: 1, DE: 1, GB: 1.1, OT_LATAM: 0.5, OT_EU: 0.9, OT: 0.5,
+};
+
+export const audienceFactor = (country: string | null | undefined, params: PricingParams = DEFAULT_PRICING): number => {
+  const f = params.audience_factors?.[country ?? "ES"];
+  return typeof f === "number" && f > 0 ? f : 1;
+};
 
 export const DEFAULT_PRICING: PricingParams = {
   cpm_eur: 5,
@@ -24,6 +58,7 @@ export const DEFAULT_PRICING: PricingParams = {
   min_videos: 8,
   creator_min_pct: 50,
   creator_max_pct: 200,
+  audience_factors: DEFAULT_AUDIENCE_FACTORS,
 };
 
 export interface VideoStat {
@@ -63,9 +98,9 @@ export function summarizeVideos(videos: VideoStat[], params: PricingParams = DEF
 }
 
 /** Precio sugerido en céntimos. Devuelve null si las métricas no están verificadas. */
-export function suggestedPriceCents(medianViews: number, verified: boolean, params: PricingParams = DEFAULT_PRICING): number | null {
+export function suggestedPriceCents(medianViews: number, verified: boolean, params: PricingParams = DEFAULT_PRICING, factor = 1): number | null {
   if (!verified || medianViews <= 0) return null;
-  const raw = (medianViews / 1000) * params.cpm_eur;
+  const raw = (medianViews / 1000) * params.cpm_eur * factor;
   const rounded = Math.round(raw / params.round_to_eur) * params.round_to_eur;
   const clamped = Math.min(params.max_eur, Math.max(params.min_eur, rounded));
   return clamped * 100;

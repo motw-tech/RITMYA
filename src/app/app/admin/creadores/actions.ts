@@ -114,3 +114,108 @@ export async function setAccountStatus(_prev: AdminState, formData: FormData): P
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
   return { ok: true };
 }
+
+/** Edición completa de la ficha por el admin. */
+export async function updateCreatorProfile(_prev: AdminState, formData: FormData): Promise<AdminState> {
+  const s = await requireRole("admin");
+  const parsed = z
+    .object({
+      id: z.string().uuid(),
+      display_name: z.string().trim().min(1, "Falta el nombre").max(80),
+      email: z.string().trim().email("Email no válido"),
+      country: z.string().trim().length(2),
+      content_language: z.string().trim().length(2),
+      audience_country: z.string().trim().min(2).max(10),
+      niches: z.string().optional(),
+      suggested_eur: z.coerce.number().int().min(0).max(100000).optional().or(z.literal("")),
+      price_eur: z.coerce.number().int().min(0).max(100000).optional().or(z.literal("")),
+      internal_rating: z.coerce.number().int().min(1).max(5).optional().or(z.literal("")),
+      internal_note: z.string().trim().max(2000).optional(),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos no válidos" };
+  const d = parsed.data;
+  const admin = createAdminClient();
+
+  // Email (auth) y nombre (profile)
+  const { data: u } = await admin.auth.admin.getUserById(d.id);
+  if (u?.user && u.user.email?.toLowerCase() !== d.email.toLowerCase()) {
+    const { error } = await admin.auth.admin.updateUserById(d.id, { email: d.email, email_confirm: true });
+    if (error) return { error: `No se pudo cambiar el email: ${error.message}` };
+  }
+  await admin.from("profiles").update({ full_name: d.display_name, country: d.country }).eq("id", d.id);
+
+  const patch: Partial<Creator> = {
+    display_name: d.display_name,
+    content_language: d.content_language,
+    audience_country: d.audience_country,
+    niches: (d.niches ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    internal_note: d.internal_note || null,
+    internal_rating: d.internal_rating === "" || d.internal_rating == null ? null : d.internal_rating,
+    price_cents: d.price_eur === "" || d.price_eur == null ? null : d.price_eur * 100,
+  };
+  const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
+  if (error) return { error: error.message };
+  // Recalcular sugerido con la audiencia; si el admin fijó uno a mano, respetarlo.
+  await recomputeCreatorPrice(d.id);
+  if (d.suggested_eur !== "" && d.suggested_eur != null && d.suggested_eur > 0) await admin.from("creators").update({ suggested_price_cents: d.suggested_eur * 100 }).eq("user_id", d.id);
+  await log(s.userId, "creator.update", d.id, patch as Record<string, unknown>);
+  revalidatePath("/app/admin/creadores");
+  revalidatePath(`/app/admin/creadores/${d.id}`);
+  return { ok: true };
+}
+
+/** Edita las cifras de una cuenta social (y su verificación). */
+export async function updateAccountAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {
+  const s = await requireRole("admin");
+  const parsed = z
+    .object({
+      id: z.string().uuid(),
+      account_id: z.string().uuid(),
+      handle: z.string().trim().min(1).max(120),
+      followers: z.coerce.number().int().min(0).max(500_000_000).optional().or(z.literal("")),
+      median_views: z.coerce.number().int().min(0).max(1_000_000_000).optional().or(z.literal("")),
+      verified: z.enum(["1", "0"]).default("0"),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Datos no válidos" };
+  const d = parsed.data;
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("creator_accounts")
+    .update({ handle: d.handle.replace(/^@/, ""), followers: d.followers === "" || d.followers == null ? null : d.followers, median_views_30d: d.median_views === "" || d.median_views == null ? null : d.median_views, verified: d.verified === "1", measured_at: new Date().toISOString() })
+    .eq("id", d.account_id);
+  if (error) return { error: error.message };
+  await recomputeCreatorPrice(d.id);
+  await log(s.userId, "creator.account_update", d.id, { account_id: d.account_id });
+  revalidatePath(`/app/admin/creadores/${d.id}`);
+  return { ok: true };
+}
+
+export async function deleteAccountAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {
+  const s = await requireRole("admin");
+  const parsed = z.object({ id: z.string().uuid(), account_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { error } = await admin.from("creator_accounts").delete().eq("id", parsed.data.account_id);
+  if (error) return { error: error.message };
+  await recomputeCreatorPrice(parsed.data.id);
+  await log(s.userId, "creator.account_delete", parsed.data.id, { account_id: parsed.data.account_id });
+  revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
+  return { ok: true };
+}
+
+/** Borra la cuenta entera (auth + perfil + ficha + cuentas, en cascada). */
+export async function deleteCreator(id: string): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  if (id === s.userId) return { ok: false, error: "No puedes borrar tu propia cuenta." };
+  const admin = createAdminClient();
+  const { data: p } = await admin.from("profiles").select("role").eq("id", id).maybeSingle();
+  if (p?.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) return { ok: false, error: error.message };
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "creator.delete", object_type: "creator", object_id: id, details: null });
+  revalidatePath("/app/admin/creadores");
+  revalidatePath("/app/admin");
+  return { ok: true };
+}

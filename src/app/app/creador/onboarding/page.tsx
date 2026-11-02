@@ -27,7 +27,7 @@ export default async function OnboardingPage() {
           niches: creator.niches,
           content_language: creator.content_language ?? "es",
           accepts_ugc: creator.accepts_ugc,
-          portfolio_urls: creator.portfolio_urls,
+          audience_country: creator.audience_country ?? "ES",
           suggested_price_cents: creator.suggested_price_cents,
           price_cents: creator.price_cents,
           metrics_verified: creator.metrics_verified,

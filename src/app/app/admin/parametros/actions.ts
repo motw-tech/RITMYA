@@ -28,6 +28,7 @@ const pricingSchema = z
     min_videos: z.coerce.number().int().min(1).max(100),
     creator_min_pct: z.coerce.number().int().min(1).max(100),
     creator_max_pct: z.coerce.number().int().min(100).max(1000),
+    audience_factors: z.record(z.string().min(2).max(10), z.coerce.number().min(0.05).max(5)),
   })
   .refine((v) => v.max_eur >= v.min_eur, { message: "El máximo debe ser mayor o igual que el mínimo" });
 

@@ -82,14 +82,12 @@ export async function finishAccountsStep(): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function saveNiche(input: { niches: string[]; content_language: string; accepts_ugc: boolean; portfolio_urls: string[] }): Promise<ActionResult> {
+export async function saveNiche(input: { niches: string[]; content_language: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const parsed = z
     .object({
-      niches: z.array(z.string().max(30)).min(1, "Elige al menos un nicho").max(5),
+      niches: z.array(z.string().max(30)).min(1, "Elige al menos un tipo de contenido").max(5),
       content_language: z.string().length(2),
-      accepts_ugc: z.boolean(),
-      portfolio_urls: z.array(z.string().url()).max(6),
     })
     .safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
@@ -99,13 +97,19 @@ export async function saveNiche(input: { niches: string[]; content_language: str
   return { ok: true };
 }
 
-export async function savePrice(input: { price_eur: number }): Promise<ActionResult> {
+export async function savePrice(input: { price_eur: number; audience_country?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const parsed = z.object({ price_eur: z.number().int().min(10).max(10_000) }).safeParse(input);
+  const parsed = z.object({ price_eur: z.number().int().min(10).max(10_000), audience_country: z.string().min(2).max(10).optional() }).safeParse(input);
   if (!parsed.success) return { ok: false, error: "Indica un precio en euros, sin decimales." };
   const supabase = await createClient();
-  const { data: c } = await supabase.from("creators").select("suggested_price_cents, review_status").eq("user_id", s.userId).single();
   const params = await getPricingParams();
+  if (parsed.data.audience_country) {
+    if (!(parsed.data.audience_country in params.audience_factors)) return { ok: false, error: "Elige un país de la lista." };
+    await supabase.from("creators").update({ audience_country: parsed.data.audience_country }).eq("user_id", s.userId);
+    const { recomputeCreatorPrice } = await import("@/lib/metrics");
+    await recomputeCreatorPrice(s.userId); // el sugerido depende de la audiencia
+  }
+  const { data: c } = await supabase.from("creators").select("suggested_price_cents, review_status").eq("user_id", s.userId).single();
   const cents = parsed.data.price_eur * 100;
   if (c?.suggested_price_cents) {
     const { minCents, maxCents } = creatorPriceBounds(c.suggested_price_cents, params);

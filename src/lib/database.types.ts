@@ -37,6 +37,8 @@ export type Creator = {
   internal_note: string | null;
   portfolio_urls: string[];
   onboarding_step: number;
+  audience_country: string;
+  audience_factor: number;
   fiscal: Json | null;
   created_at: string;
   updated_at: string;

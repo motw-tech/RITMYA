@@ -308,3 +308,7 @@ create index if not exists activity_log_created_idx on public.activity_log (crea
 --   update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'tu@email.com');
 -- La app también lo hace sola para los emails de ADMIN_EMAILS en el primer inicio de sesión.
 -- =====================================================================
+
+-- ---------- Audiencia (añadido 2026-11-02) ----------
+alter table public.creators add column if not exists audience_country text not null default 'ES';
+alter table public.creators add column if not exists audience_factor numeric(4,2) not null default 1.00;

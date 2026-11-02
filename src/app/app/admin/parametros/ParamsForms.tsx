@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { Commissions } from "@/lib/config";
-import type { PricingParams } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, DEFAULT_AUDIENCE_FACTORS, type PricingParams } from "@/lib/pricing";
 import { saveCommissions, savePricing, type SaveResult } from "./actions";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -46,8 +46,28 @@ export function PricingForm({ initial }: { initial: PricingParams }) {
         </div>
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo con estos valores: un creador con <strong>100.000 views</strong> de media tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
+        Ejemplo con estos valores: un creador con <strong>100.000 views</strong> de media y audiencia en España tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
       </p>
+      <div className="mt-5">
+        <p className="label">Factor por país de la audiencia</p>
+        <p className="help mb-3">Multiplica el precio sugerido según de dónde es la mayoría de la audiencia del creador. España = 1. Por ejemplo 0,5 = la mitad.</p>
+        <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+          {AUDIENCE_COUNTRIES.map(([code, label]) => (
+            <label key={code} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
+              <span>{label}</span>
+              <input
+                type="number"
+                step="0.05"
+                min={0.05}
+                max={5}
+                className="input w-20 text-right"
+                value={v.audience_factors?.[code] ?? DEFAULT_AUDIENCE_FACTORS[code] ?? 1}
+                onChange={(e) => set({ audience_factors: { ...v.audience_factors, [code]: Number(e.target.value) } })}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
         {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}

@@ -2,12 +2,12 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { CreatorAccount, Platform } from "@/lib/database.types";
-import { creatorPriceBounds, formatEur, formatNumber, type PricingParams } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, audienceFactor, creatorPriceBounds, formatEur, formatNumber, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { finishAccountsStep, measureAccount, removeAccount, saveBasics, saveManualAccount, saveNiche, savePrice } from "./actions";
 
 const NICHES = [
-  ["humor", "Humor"], ["baile", "Baile"], ["lifestyle", "Lifestyle"], ["futbol", "Fútbol"], ["fitness", "Fitness"], ["moda", "Moda y belleza"],
-  ["musica", "Música"], ["gaming", "Gaming"], ["viajes", "Viajes"], ["comida", "Comida"], ["pareja", "Pareja y familia"], ["otros", "Otros"],
+  ["lipsync", "Lipsync"], ["trends", "Trends"], ["baile", "Bailes"], ["humor", "Humor"], ["pareja", "Pareja y familia"], ["lifestyle", "Lifestyle / vlog"],
+  ["deporte", "Deporte y fitness"], ["moda", "Moda y belleza"], ["gaming", "Gaming"], ["viajes", "Viajes"], ["comida", "Comida"], ["otros", "Otros"],
 ] as const;
 const LANGS = [["es", "Español"], ["ca", "Catalán"], ["en", "Inglés"], ["pt", "Portugués"]] as const;
 const COUNTRIES = [["ES", "España"], ["MX", "México"], ["AR", "Argentina"], ["CO", "Colombia"], ["CL", "Chile"], ["PE", "Perú"], ["US", "Estados Unidos"], ["PT", "Portugal"], ["IT", "Italia"], ["FR", "Francia"], ["OT", "Otro"]] as const;
@@ -23,7 +23,7 @@ interface CreatorInput {
   niches: string[];
   content_language: string;
   accepts_ugc: boolean;
-  portfolio_urls: string[];
+  audience_country: string;
   suggested_price_cents: number | null;
   price_cents: number | null;
   metrics_verified: boolean;
@@ -49,8 +49,7 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
   // Paso 3
   const [niches, setNiches] = useState<string[]>(creator.niches);
   const [lang, setLang] = useState(creator.content_language);
-  const [ugc, setUgc] = useState(creator.accepts_ugc);
-  const [portfolio, setPortfolio] = useState(creator.portfolio_urls.join("\n"));
+  const [audience, setAudience] = useState(creator.audience_country || "ES");
   // Paso 4
   const [price, setPrice] = useState<number>(creator.price_cents ? creator.price_cents / 100 : suggested ? suggested / 100 : 50);
 
@@ -67,7 +66,13 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
       else then?.();
     });
 
-  const bounds = suggested ? creatorPriceBounds(suggested, params) : null;
+  // Sugerido en vivo según la audiencia elegida (misma fórmula que el servidor).
+  const mainAccount = [...accounts].sort((x, y) => (y.median_views_30d ?? 0) - (x.median_views_30d ?? 0))[0];
+  const views30 = mainAccount?.median_views_30d ?? 0;
+  const factor = audienceFactor(audience, params);
+  const liveSuggested = views30 > 0 ? suggestedPriceCents(views30, true, params, factor) : suggested;
+  const bounds = liveSuggested ? creatorPriceBounds(liveSuggested, params) : null;
+  const clamp = (v: number) => (bounds ? Math.min(bounds.maxCents / 100, Math.max(bounds.minCents / 100, v)) : v);
 
   return (
     <div className="vz-auth-card rounded-2xl border border-white/10 bg-[#141416]/95 p-6 text-white shadow-[0_30px_80px_rgba(0,0,0,.6)] backdrop-blur sm:p-8">
@@ -179,11 +184,6 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
             </div>
           </div>
 
-          {suggested != null && (
-            <div className="rounded-lg bg-brand/15 p-4 text-sm">
-              Con tus cifras te sugerimos <strong>{formatEur(suggested)}</strong> por vídeo. Lo ajustas en el último paso.
-            </div>
-          )}
           {error && <p className="text-sm text-[#ff8a73]">{error}</p>}
           <div className="flex gap-2">
             <button className="rounded-lg px-4 py-2 text-sm font-semibold text-white/60 hover:text-white" onClick={() => go(1)}>Atrás</button>
@@ -196,9 +196,12 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
 
       {step === 3 && (
         <div className="space-y-5">
-          <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu contenido</h1>
           <div>
-            <p className="mb-1.5 block text-sm font-semibold">Nicho (elige hasta 3)</p>
+            <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu contenido</h1>
+            <p className="mt-1 text-sm text-white/60">Para enviarte las campañas que te pegan. Dos clics y listo.</p>
+          </div>
+          <div>
+            <p className="mb-1.5 block text-sm font-semibold">¿Qué tipo de vídeos haces? (hasta 3)</p>
             <div className="flex flex-wrap gap-2">
               {NICHES.map(([v, l]) => {
                 const on = niches.includes(v);
@@ -216,16 +219,6 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
               {LANGS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
             </select>
           </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={ugc} onChange={(e) => setUgc(e.target.checked)} className="mt-1" />
-            <span>
-              También acepto campañas de <strong>marcas</strong> (vídeos UGC con productos), además de música.
-            </span>
-          </label>
-          <div>
-            <label className="mb-1.5 block text-sm font-semibold" htmlFor="portfolio">Portfolio (opcional): enlaces a 3–6 vídeos tuyos, uno por línea</label>
-            <textarea id="portfolio" className="vz-auth-input min-h-24" value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="https://www.tiktok.com/@usuario/video/…" />
-          </div>
           {error && <p className="text-sm text-[#ff8a73]">{error}</p>}
           <div className="flex gap-2">
             <button className="rounded-lg px-4 py-2 text-sm font-semibold text-white/60 hover:text-white" onClick={() => go(2)}>Atrás</button>
@@ -234,7 +227,7 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
               disabled={pending || niches.length === 0}
               onClick={() =>
                 run(
-                  () => saveNiche({ niches, content_language: lang, accepts_ugc: ugc, portfolio_urls: portfolio.split(/\n+/).map((s) => s.trim()).filter(Boolean) }),
+                  () => saveNiche({ niches, content_language: lang }),
                   () => go(4),
                 )
               }
@@ -247,32 +240,65 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
 
       {step === 4 && (
         <div className="space-y-5">
-          <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu precio por vídeo</h1>
-          {suggested != null ? (
+          <div>
+            <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu precio por vídeo</h1>
+            <p className="mt-1 text-sm text-white/60">Precio fijo: lo cobras por cada vídeo aprobado, haga las views que haga.</p>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold" htmlFor="audience">¿De dónde es la mayoría de tu audiencia?</label>
+            <select id="audience" className="vz-auth-input" value={audience} onChange={(e) => { setAudience(e.target.value); const nf = audienceFactor(e.target.value, params); const ns = views30 > 0 ? suggestedPriceCents(views30, true, params, nf) : null; if (ns) setPrice(ns / 100); }}>
+              {AUDIENCE_COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+            </select>
+            <p className="mt-1 text-xs text-white/40">Lo ves en TikTok → Perfil → Herramientas del creador → Análisis → Espectadores. No vale lo mismo una view en España que en otro país.</p>
+          </div>
+
+          {liveSuggested != null ? (
             <div className="rounded-lg bg-brand/15 p-4 text-sm">
-              <p>
-                Precio sugerido: <strong>{formatEur(suggested)}</strong>
-                {!creator.metrics_verified && accounts.every((a) => !a.verified) && " (con cifras sin verificar)"}
+              <p className="text-base">
+                Precio sugerido: <strong>{formatEur(liveSuggested)}</strong>
+                {!creator.metrics_verified && accounts.every((a) => !a.verified) && <span className="text-white/60"> (con cifras sin verificar)</span>}
               </p>
-              <p className="mt-1 text-white/60">Calculado con la mediana de views de tus últimos 30 días × {params.cpm_eur} € por 1.000. Puedes fijar entre {bounds ? formatEur(bounds.minCents) : ""} y {bounds ? formatEur(bounds.maxCents) : ""}.</p>
+              <dl className="mt-3 grid gap-1 text-xs text-white/70 sm:grid-cols-3">
+                <div><dt className="text-white/40">Views medias por vídeo</dt><dd className="text-white">{formatNumber(views30)}</dd></div>
+                <div><dt className="text-white/40">Orientación</dt><dd className="text-white">{params.cpm_eur} € por cada 1.000 views</dd></div>
+                <div><dt className="text-white/40">Audiencia {AUDIENCE_COUNTRIES.find(([v]) => v === audience)?.[1] ?? audience}</dt><dd className="text-white">× {factor.toLocaleString("es-ES")}</dd></div>
+              </dl>
+              <p className="mt-3 text-xs text-white/60">Puedes fijar entre {bounds ? formatEur(bounds.minCents) : ""} y {bounds ? formatEur(bounds.maxCents) : ""}. Un precio más bajo te consigue más campañas; más alto, menos pero mejor pagadas.</p>
             </div>
           ) : (
             <div className="rounded-lg border border-white/10 p-4 text-sm text-white/60">No tenemos cifras suficientes para sugerirte un precio. Pon el tuyo y lo revisaremos contigo.</div>
           )}
+
           <div>
             <label className="mb-1.5 block text-sm font-semibold" htmlFor="price">Tu precio (€ por vídeo)</label>
             <div className="flex items-center gap-3">
-              <input id="price" type="number" className="vz-auth-input max-w-40" min={bounds ? bounds.minCents / 100 : 10} max={bounds ? bounds.maxCents / 100 : 10000} step={5} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+              <input id="price" type="number" className="vz-auth-input max-w-32" min={bounds ? bounds.minCents / 100 : 10} max={bounds ? bounds.maxCents / 100 : 10000} step={5} value={price} onChange={(e) => setPrice(Number(e.target.value))} onBlur={() => setPrice((v) => clamp(v))} />
               {bounds && (
-                <input type="range" className="vz-range flex-1" min={bounds.minCents / 100} max={bounds.maxCents / 100} step={5} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+                <input
+                  type="range"
+                  className="vz-range flex-1"
+                  min={bounds.minCents / 100}
+                  max={bounds.maxCents / 100}
+                  step={5}
+                  value={clamp(price)}
+                  onChange={(e) => setPrice(Number(e.target.value))}
+                  style={{ "--pct": `${((clamp(price) - bounds.minCents / 100) / Math.max(1, (bounds.maxCents - bounds.minCents) / 100)) * 100}%` } as React.CSSProperties}
+                />
               )}
             </div>
-            <p className="mt-1 text-xs text-white/40">Es lo que cobras por cada vídeo aprobado. Lo puedes cambiar cuando quieras desde tu perfil.</p>
+            {bounds && (
+              <div className="mt-1 flex justify-between text-[11px] text-white/40">
+                <span>{formatEur(bounds.minCents)}</span>
+                <span>{formatEur(bounds.maxCents)}</span>
+              </div>
+            )}
+            <p className="mt-1 text-xs text-white/40">Lo puedes cambiar cuando quieras desde tu perfil.</p>
           </div>
           {error && <p className="text-sm text-[#ff8a73]">{error}</p>}
           <div className="flex gap-2">
             <button className="rounded-lg px-4 py-2 text-sm font-semibold text-white/60 hover:text-white" onClick={() => go(3)}>Atrás</button>
-            <button className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => savePrice({ price_eur: Math.round(price) }), () => router.push("/app/creador"))}>
+            <button className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => savePrice({ price_eur: Math.round(clamp(price)), audience_country: audience }), () => router.push("/app/creador"))}>
               {pending ? "Guardando…" : "Enviar perfil a revisión"}
             </button>
           </div>
