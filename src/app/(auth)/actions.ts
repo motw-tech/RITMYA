@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { homeFor } from "@/lib/auth";
+import { applyReferral } from "@/lib/referrals";
 
 export interface AuthState {
   error?: string;
@@ -16,6 +17,7 @@ const signUpSchema = z.object({
   email: z.string().trim().email("Email no válido"),
   password: z.string().min(8, "Mínimo 8 caracteres"),
   consent: z.string().optional(),
+  ref: z.string().trim().max(20).optional(),
 });
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -30,11 +32,12 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     email: d.email,
     password: d.password,
     options: {
-      data: { full_name: d.full_name, role: "creator" },
+      data: { full_name: d.full_name, role: "creator", ref: d.ref || undefined },
       emailRedirectTo: `${siteUrl()}/auth/callback`,
     },
   });
   if (error) return { error: translate(error.message) };
+  if (data.user && d.ref) await applyReferral(data.user.id, d.ref);
 
   // Si la confirmación por email está desactivada en Supabase, ya hay sesión.
   if (data.session) redirect(homeFor("creator"));

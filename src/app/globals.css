@@ -264,3 +264,34 @@ h3,
 @keyframes vz-card-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 .vz-auth-input option { color: #111; }
 .vz-auth-input[type="number"] { -moz-appearance: textfield; }
+
+/* ---------- Panel de creador: tema oscuro (mismos tokens, valores invertidos) ---------- */
+.vz-dark.vz-dark {
+  --background: #0c0c0e;
+  --surface: #141416;
+  --foreground: #ffffff;
+  --muted: rgba(255,255,255,.55);
+  --border: rgba(255,255,255,.1);
+  --brand-soft: color-mix(in srgb, var(--brand) 18%, transparent);
+  color-scheme: dark;
+}
+.vz-dark .card { background: var(--surface); border-color: var(--border); }
+.vz-dark .input { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.14); color: #fff; }
+.vz-dark .input::placeholder { color: rgba(255,255,255,.35); }
+.vz-dark .input option { color: #111; }
+.vz-dark .btn-secondary { border-color: rgba(255,255,255,.2); color: #fff; }
+.vz-dark .btn-secondary:hover { background: rgba(255,255,255,.08); }
+.vz-dark .btn-ghost { color: rgba(255,255,255,.8); }
+.vz-dark .btn-ghost:hover { background: rgba(255,255,255,.08); }
+.vz-dark .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), rgba(255,255,255,.15) var(--pct, 50%)); }
+.vz-banner { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: linear-gradient(135deg, #17171b 0%, #0f0f12 60%); }
+.vz-banner::before { content: ""; position: absolute; inset: -40% auto auto -10%; width: 55%; height: 180%; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 32%, transparent) 0%, transparent 62%); pointer-events: none; }
+.vz-banner-icon { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 20px; background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 85%, #fff), var(--brand-strong)); color: #fff; box-shadow: 0 14px 40px color-mix(in srgb, var(--brand) 45%, transparent), inset 0 1px 0 rgba(255,255,255,.35); }
+.vz-tile { border-radius: 14px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.03); padding: 1rem 1.1rem; }
+.vz-chip { display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); padding: .35rem .8rem; font-size: .78rem; font-weight: 600; color: rgba(255,255,255,.7); transition: all .15s; }
+.vz-chip[data-on="true"], .vz-chip:hover { border-color: var(--brand); color: #fff; }
+.vz-chip[data-on="true"] { background: color-mix(in srgb, var(--brand) 20%, transparent); }
+.vz-step-num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 999px; background: var(--brand); color: #fff; font-size: .8rem; font-weight: 800; }
+.vz-dark details > summary { list-style: none; cursor: pointer; }
+.vz-dark details > summary::-webkit-details-marker { display: none; }
+.vz-dark details[open] .vz-acc-icon { transform: rotate(180deg); }

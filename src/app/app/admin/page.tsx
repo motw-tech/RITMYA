@@ -55,6 +55,9 @@ export default async function AdminHome() {
             <Link href="/app/admin/artistas/nuevo" className="btn-secondary text-xs">+ Nuevo artista</Link>
             <Link href="/app/admin/parametros" className="btn-secondary text-xs">Precios y comisiones</Link>
             <Link href="/app/admin/acceso" className="btn-secondary text-xs">Registro y acceso</Link>
+            <Link href="/app/admin/dinero" className="btn-secondary text-xs">Cobros</Link>
+            <Link href="/app/admin/estadisticas" className="btn-secondary text-xs">Estadísticas</Link>
+            <Link href="/app/admin/panel" className="btn-secondary text-xs">Panel de creador</Link>
           </div>
         </Card>
       </div>

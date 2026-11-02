@@ -7,7 +7,12 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type UserRole = "creator" | "artist" | "admin";
 export type AccountStatus = "active" | "suspended";
 export type ReviewStatus = "incomplete" | "pending" | "approved" | "rejected" | "suspended";
-export type Platform = "tiktok" | "instagram" | "youtube";
+export type Platform = "tiktok" | "instagram" | "youtube" | "facebook";
+export type LinkStatus = "pending" | "linked" | "rejected";
+export type EarningKind = "video" | "bonus" | "referral" | "adjustment";
+export type EarningStatus = "pending" | "available" | "paid" | "cancelled";
+export type PayoutStatus = "requested" | "invoice_received" | "paid" | "rejected";
+export type StatsStatus = "pending" | "reviewed" | "rejected";
 export type ArtistType = "independent" | "manager" | "label" | "brand";
 
 export type Profile = {
@@ -40,6 +45,10 @@ export type Creator = {
   audience_country: string;
   audience_factor: number;
   fiscal: Json | null;
+  avatar_url: string | null;
+  referral_code: string | null;
+  referred_by: string | null;
+  referred_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -57,6 +66,10 @@ export type CreatorAccount = {
   measured_at: string | null;
   verified: boolean;
   raw: Json | null;
+  link_code: string | null;
+  link_status: LinkStatus;
+  link_requested_at: string | null;
+  linked_at: string | null;
   created_at: string;
 }
 
@@ -104,6 +117,49 @@ export type ActivityLog = {
   created_at: string;
 }
 
+export type StatsUpload = {
+  id: string;
+  creator_id: string;
+  video_path: string;
+  period_start: string | null;
+  period_end: string | null;
+  note: string | null;
+  status: StatsStatus;
+  admin_note: string | null;
+  audience: Json | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export type Earning = {
+  id: string;
+  creator_id: string;
+  kind: EarningKind;
+  campaign_name: string | null;
+  sound: string | null;
+  description: string | null;
+  amount_cents: number;
+  status: EarningStatus;
+  source_creator_id: string | null;
+  payout_id: string | null;
+  available_at: string | null;
+  created_at: string;
+  created_by: string | null;
+}
+
+export type Payout = {
+  id: string;
+  creator_id: string;
+  amount_cents: number;
+  status: PayoutStatus;
+  invoice_path: string | null;
+  invoice_number: string | null;
+  admin_note: string | null;
+  requested_at: string;
+  paid_at: string | null;
+}
+
 export type ContactMessage = {
   id: string;
   name: string;
@@ -132,6 +188,9 @@ export type Database = {
       config: Table<ConfigRow>;
       activity_log: Table<ActivityLog>;
       contact_messages: Table<ContactMessage>;
+      stats_uploads: Table<StatsUpload>;
+      earnings: Table<Earning>;
+      payouts: Table<Payout>;
     };
     Views: Record<string, never>;
     Functions: {

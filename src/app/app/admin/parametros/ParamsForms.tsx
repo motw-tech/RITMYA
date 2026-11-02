@@ -91,6 +91,8 @@ export function CommissionsForm({ initial }: { initial: Commissions }) {
         <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Parte reservada para bonus. Fija + bonus = 100." set={set} />
         <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="2 = el vídeo debe doblar la media del creador a los 30 días." step="0.5" set={set} />
         <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra." set={set} />
+        <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} />
+        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
         Ejemplo: con un presupuesto de <strong>1.000 €</strong>, Viralizamos cobra <strong>{Math.round(budget - net)} €</strong>; quedan <strong>{Math.round(net)} €</strong>: {Math.round((net * v.fixed_pool_pct) / 100)} € para precios fijos y {Math.round((net * v.bonus_pool_pct) / 100)} € para bonus. Lo que no se usa vuelve al artista como saldo.

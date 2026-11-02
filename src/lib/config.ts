@@ -20,6 +20,10 @@ export interface Commissions {
   bonus_pool_pct: number;
   bonus_multiplier: number;
   bonus_pct_of_price: number;
+  /** Referidos: % de la primera campaña del invitado para quien le invitó. */
+  referral_first_pct: number;
+  /** Referidos: % de por vida de las campañas del invitado (un solo nivel). */
+  referral_lifetime_pct: number;
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
@@ -29,6 +33,8 @@ const DEFAULT_COMMISSIONS: Commissions = {
   bonus_pool_pct: 20,
   bonus_multiplier: 2,
   bonus_pct_of_price: 30,
+  referral_first_pct: 5,
+  referral_lifetime_pct: 2.5,
 };
 
 async function getValue<T>(key: string, fallback: T): Promise<T> {
@@ -374,3 +380,8 @@ export async function getAuthContent(): Promise<AuthContent> {
     providers: Array.isArray(v.providers) ? v.providers.filter((p): p is OAuthProvider => valid.has(p)) : DEFAULT_AUTH.providers,
   };
 }
+
+/* ---------- Panel de creador ---------- */
+export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
+import { DEFAULT_PANEL as _DEFAULT_PANEL, type PanelContent as _PanelContent } from "@/lib/panel-content";
+export const getPanelContent = () => getValue<_PanelContent>("app.panel", _DEFAULT_PANEL);

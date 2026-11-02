@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { applyReferral } from "@/lib/referrals";
 
 /** Destino de los enlaces de confirmación y magic link de Supabase. */
 export async function GET(request: NextRequest) {
@@ -10,12 +11,15 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") as "magiclink" | "signup" | "recovery" | "email" | null;
   const next = searchParams.get("next") || "/app";
   const rol = searchParams.get("rol");
+  const ref = searchParams.get("ref");
 
   const supabase = await createClient();
   if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       if (data.user && rol === "creator") await applyRoleToNewUser(data.user.id, data.user.created_at, rol);
+      if (data.user && ref && Date.now() - new Date(data.user.created_at).getTime() < 2 * 60 * 1000) await applyReferral(data.user.id, ref);
+      if (data.user && !ref) await applyReferral(data.user.id, (data.user.user_metadata?.ref as string | undefined) ?? null);
       return NextResponse.redirect(`${origin}${next}`);
     }
   } else if (tokenHash && type) {

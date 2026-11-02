@@ -5,7 +5,7 @@ import { signUp, type AuthState } from "../actions";
 import { SocialButtons } from "../SocialButtons";
 import type { AuthContent } from "@/lib/auth-providers";
 
-export function RegisterForm({ auth }: { auth: AuthContent }) {
+export function RegisterForm({ auth, refCode }: { auth: AuthContent; refCode?: string }) {
   const role = "creator" as const;
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
 
@@ -14,14 +14,16 @@ export function RegisterForm({ auth }: { auth: AuthContent }) {
       <div className="text-center">
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{auth.signup_title}</h1>
         <p className="mt-1 text-sm text-white/60">{auth.signup_subtitle}</p>
+        {refCode && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 Vienes invitado por otro creador</p>}
       </div>
 
       <div className="mt-5">
-        <SocialButtons auth={auth} role={role} next="/app" />
+        <SocialButtons auth={auth} role={role} next="/app" refCode={refCode} />
       </div>
 
       <form action={action} className="mt-5 space-y-4">
         <input type="hidden" name="role" value={role} />
+        {refCode && <input type="hidden" name="ref" value={refCode} />}
         <div>
           <label className="mb-1.5 block text-sm font-semibold" htmlFor="full_name">Tu nombre</label>
           <input className="vz-auth-input" id="full_name" name="full_name" required autoComplete="name" />

@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
+import { requireRole } from "@/lib/auth";
+import { getPanelContent } from "@/lib/config";
+import { getMyCreator } from "@/lib/creators";
+import { earningKindLabel, earningStatusLabel, getMyEarnings, payoutStatusLabel } from "@/lib/money";
+import { formatEur } from "@/lib/pricing";
+import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
+import type { FiscalInput } from "../actions";
+
+export default async function CreatorMoney() {
+  const s = await requireRole("creator");
+  const [bundle, panel, { earnings, payouts, summary }] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getMyEarnings(s.userId)]);
+  const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
+  const hasFiscal = !!fiscal?.tax_id;
+  const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
+  const minCents = panel.payout_min_eur * 100;
+  const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
+  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${panel.payout_min_eur} € disponibles.` : undefined;
+
+  return (
+    <>
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pedimos cobros ${panel.payout_days}.`} />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile icon="sparkles" label="Lo que has generado" value={formatEur(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
+        <Tile icon="check" label="Disponible para cobrar" value={formatEur(summary.available_cents)} hint={`Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
+        <Tile icon="clock" label="Pendiente" value={formatEur(summary.pending_cents)} hint="Vídeos sin aprobar y bonus a 30 días" />
+        <Tile icon="invoice" label="Ya pagado" value={formatEur(summary.paid_cents)} hint={summary.requested_cents ? `${formatEur(summary.requested_cents)} en proceso` : "Transferido a tu cuenta"} />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+        <div className="space-y-6">
+          <Panel>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <SectionTitle icon="money">Pedir un cobro</SectionTitle>
+                <p className="text-sm text-white/60">{panel.payout_note}</p>
+              </div>
+              <RequestPayoutButton disabled={!canRequest} reason={reason} />
+            </div>
+            {openPayout && (
+              <div className="mt-4">
+                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro de ${formatEur(openPayout.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
+                  {openPayout.status === "requested" ? panel.invoice_note : "Tenemos tu factura. Te avisamos por email cuando hagamos la transferencia."}
+                </Notice>
+                {openPayout.status === "requested" && <InvoiceUpload payoutId={openPayout.id} userId={s.userId} />}
+                {openPayout.status === "invoice_received" && openPayout.invoice_number && <p className="mt-2 text-xs text-white/50">Factura nº {openPayout.invoice_number}</p>}
+              </div>
+            )}
+          </Panel>
+
+          <Panel>
+            <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
+            {!hasFiscal && <p className="mb-4 text-sm text-white/60">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
+            <FiscalForm initial={fiscal} />
+          </Panel>
+
+          <Panel>
+            <SectionTitle icon="videos">Movimientos</SectionTitle>
+            {earnings.length ? (
+              <ul className="divide-y divide-white/10 text-sm">
+                {earnings.map((e) => (
+                  <li key={e.id} className="flex items-center gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
+                      <p className="text-xs text-white/50">{new Date(e.created_at).toLocaleDateString("es-ES")}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
+                    </div>
+                    <span className={`text-xs ${e.status === "available" ? "text-ok" : e.status === "paid" ? "text-white/50" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusLabel[e.status]}</span>
+                    <span className={`w-20 text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatEur(e.amount_cents)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState icon="money" title="Aún no hay movimientos" text="Aquí aparecerá cada vídeo aprobado, cada bonus y lo que generen tus referidos." action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>} />
+            )}
+          </Panel>
+        </div>
+
+        <div className="space-y-6">
+          <Panel>
+            <SectionTitle icon="clock">Historial de cobros</SectionTitle>
+            {payouts.length ? (
+              <ul className="divide-y divide-white/10 text-sm">
+                {payouts.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{formatEur(p.amount_cents)}</p>
+                      <p className="text-xs text-white/50">Pedido el {new Date(p.requested_at).toLocaleDateString("es-ES")}{p.paid_at ? ` · pagado el ${new Date(p.paid_at).toLocaleDateString("es-ES")}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
+                    </div>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-white/50">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {panel.payout_min_eur} € disponibles.</p>
+            )}
+          </Panel>
+
+          <Panel>
+            <SectionTitle icon="help">Cómo funciona el cobro</SectionTitle>
+            <StepCards
+              cols={2}
+              steps={[
+                { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. El bonus, a los 30 días." },
+                { n: "2", title: "Pide el cobro", text: `Cuando tengas ${panel.payout_min_eur} € o más, ${panel.payout_days}.` },
+                { n: "3", title: "Sube tu factura", text: "Por el importe exacto, a nombre de Viralizamos. Te damos los datos." },
+                { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
+              ]}
+            />
+            <p className="mt-3 text-xs text-white/50">
+              ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> tienes los datos que debe llevar.
+            </p>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

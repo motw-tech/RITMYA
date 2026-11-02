@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import type { AccountStatus as AccStatus, CreatorAccount, ReviewStatus } from "@/lib/database.types";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
+import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { deleteAccountAdmin, markVerified, refreshMetrics, setAccountStatus, setReviewStatus, updateAccountAdmin, updateCreatorProfile, type AdminState } from "../actions";
 
 function Msg({ state }: { state: AdminState }) {
@@ -10,9 +11,6 @@ function Msg({ state }: { state: AdminState }) {
   return null;
 }
 
-const COUNTRIES = [["ES", "España"], ["MX", "México"], ["AR", "Argentina"], ["CO", "Colombia"], ["CL", "Chile"], ["PE", "Perú"], ["US", "Estados Unidos"], ["PT", "Portugal"], ["IT", "Italia"], ["FR", "Francia"], ["OT", "Otro"]] as const;
-const LANGS = [["es", "Español"], ["ca", "Catalán"], ["en", "Inglés"], ["pt", "Portugués"]] as const;
-const NICHES = ["lipsync", "trends", "baile", "humor", "pareja", "lifestyle", "deporte", "moda", "gaming", "viajes", "comida", "otros"];
 
 function Review({ creatorId, status, note }: { creatorId: string; status: ReviewStatus; note: string }) {
   const [state, action, pending] = useActionState(setReviewStatus, {} as AdminState);
@@ -81,7 +79,7 @@ function Profile({ creatorId, v }: { creatorId: string; v: ProfileInput }) {
       </div>
       <div>
         <label className="label" htmlFor="niches">Tipo de contenido (separado por comas)</label>
-        <input id="niches" name="niches" className="input" defaultValue={v.niches.join(", ")} placeholder={NICHES.join(", ")} />
+        <input id="niches" name="niches" className="input" defaultValue={v.niches.join(", ")} placeholder={NICHES.map(([k]) => k).join(", ")} />
       </div>
       <div>
         <label className="label" htmlFor="suggested_eur">Precio sugerido (€)</label>

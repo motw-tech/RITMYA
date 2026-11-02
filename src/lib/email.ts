@@ -76,7 +76,7 @@ export function creatorApprovedMail(to: string, name: string): Mail {
 export function creatorChangesMail(to: string, name: string, note: string): Mail {
   const title = "Necesitamos algunos cambios en tu perfil";
   const ps = [`Hola ${esc(name)},`, "Hemos revisado tu perfil y antes de aprobarlo necesitamos que ajustes lo siguiente:", `<strong>${esc(note)}</strong>`, "Cuando lo tengas, vuelve a tu perfil y guárdalo; lo revisamos de nuevo lo antes posible."];
-  const cta = { label: "Ir a mi perfil", href: `${siteUrl()}/app/creador/perfil` };
+  const cta = { label: "Ir a mi perfil", href: `${siteUrl()}/app/creador/cuenta` };
   return { to, subject: "Necesitamos algunos cambios en tu perfil de Viralizamos", html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta) };
 }
 
@@ -104,3 +104,9 @@ export function contactNotificationMail(to: string[], d: { name: string; email: 
 }
 
 export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/** Correo sencillo con la plantilla de la marca y un botón al panel. */
+export function simpleMail(to: string, title: string, text: string, cta: { label: string; href: string } = { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` }): Mail {
+  const ps = [esc(text)];
+  return { to, subject: title, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta) };
+}

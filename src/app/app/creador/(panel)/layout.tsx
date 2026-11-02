@@ -1,20 +1,56 @@
-import { Shell } from "@/components/app/Shell";
+import { redirect } from "next/navigation";
+import { CreatorShell, type PanelNavGroup, type SideLink } from "@/components/app/creator/CreatorShell";
+import { statusText } from "@/components/app/creator/ui";
+import { signOut } from "@/app/(auth)/actions";
 import { requireRole } from "@/lib/auth";
+import { getPanelContent, getTheme } from "@/lib/config";
+import { getMyCreator } from "@/lib/creators";
+
+const GROUPS: PanelNavGroup[] = [
+  { items: [{ href: "/app/creador", label: "Inicio", icon: "home", exact: true }] },
+  {
+    title: "Vídeos",
+    items: [
+      { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns" },
+      { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos" },
+      { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
+    ],
+  },
+  {
+    title: "Dinero",
+    items: [
+      { href: "/app/creador/dinero", label: "Mi dinero", icon: "money" },
+      { href: "/app/creador/referidos", label: "Referidos", icon: "referrals" },
+    ],
+  },
+  {
+    title: "Cuenta y ayuda",
+    items: [
+      { href: "/app/creador/cuenta", label: "Mi cuenta", icon: "user" },
+      { href: "/app/creador/cuentas-vinculadas", label: "Cuentas vinculadas", icon: "link" },
+      { href: "/app/creador/ayuda", label: "Ayuda", icon: "help" },
+    ],
+  },
+];
 
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
+  const [bundle, theme, panel] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent()]);
+  if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
+  const { creator } = bundle;
+  const sideLinks: SideLink[] = [];
+  if (panel.community_url) sideLinks.push({ kicker: panel.community_kicker, label: panel.community_label, href: panel.community_url });
+  if (panel.extra_url && panel.extra_label) sideLinks.push({ kicker: panel.extra_kicker, label: panel.extra_label, href: panel.extra_url });
+
   return (
-    <Shell
-      title="Creador"
-      email={s.email}
-      nav={[
-        { href: "/app/creador", label: "Inicio" },
-        { href: "/app/creador/campanas", label: "Campañas" },
-        { href: "/app/creador/perfil", label: "Mi perfil y tarifa" },
-        { href: "/app/creador/ajustes", label: "Ajustes" },
-      ]}
+    <CreatorShell
+      groups={GROUPS}
+      user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: creator.avatar_url, status: statusText[creator.review_status] ?? creator.review_status }}
+      logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
+      sideLinks={sideLinks}
+      signOutAction={signOut}
     >
       {children}
-    </Shell>
+    </CreatorShell>
   );
 }

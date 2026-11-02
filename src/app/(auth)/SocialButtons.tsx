@@ -7,7 +7,7 @@ import { PROVIDER_LABEL, providerIcon, type AuthContent, type OAuthProvider } fr
  * Botones "Continuar con …". El rol elegido viaja en la URL de vuelta para asignarlo a las cuentas nuevas.
  * Los proveedores activos y sus logos se eligen en Admin → Registro y acceso; cada uno debe estar habilitado también en Supabase.
  */
-export function SocialButtons({ auth, role, next = "/app" }: { auth: AuthContent; role?: "creator" | "artist"; next?: string }) {
+export function SocialButtons({ auth, role, next = "/app", refCode }: { auth: AuthContent; role?: "creator" | "artist"; next?: string; refCode?: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (auth.providers.length === 0) return null;
@@ -18,6 +18,7 @@ export function SocialButtons({ auth, role, next = "/app" }: { auth: AuthContent
     const supabase = createClient();
     const params = new URLSearchParams({ next });
     if (role) params.set("rol", role);
+    if (refCode) params.set("ref", refCode);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/auth/callback?${params.toString()}` },

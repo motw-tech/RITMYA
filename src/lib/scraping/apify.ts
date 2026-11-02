@@ -12,6 +12,7 @@ const ACTORS: Record<Platform, string> = {
   tiktok: process.env.APIFY_TIKTOK_ACTOR || "clockworks~tiktok-profile-scraper",
   instagram: process.env.APIFY_INSTAGRAM_ACTOR || "apify~instagram-scraper",
   youtube: process.env.APIFY_YOUTUBE_ACTOR || "streamers~youtube-scraper",
+  facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify~facebook-pages-scraper",
 };
 
 export interface ProfileMetrics extends MetricsSummary {
@@ -54,6 +55,8 @@ export function profileUrl(platform: Platform, handle: string): string {
       return `https://www.instagram.com/${handle}/`;
     case "youtube":
       return `https://www.youtube.com/@${handle}`;
+    case "facebook":
+      return `https://www.facebook.com/${handle}`;
   }
 }
 
@@ -116,6 +119,8 @@ function parseItems(platform: Platform, items: unknown[]): { videos: VideoStat[]
         }
         break;
       }
+      case "facebook":
+        break;
       case "youtube":
         followers ??= num(get(item, "numberOfSubscribers")) ?? num(get(item, "channelSubscribers"));
         push(get(item, "viewCount"), get(item, "date") ?? get(item, "publishedAt"));
@@ -130,6 +135,8 @@ export async function measureProfile(platform: Platform, rawHandle: string): Pro
   const url = profileUrl(platform, handle);
   let input: Record<string, unknown>;
   switch (platform) {
+    case "facebook":
+      throw new ScrapeError("Facebook todavía no se mide automáticamente", "actor_failed");
     case "tiktok":
       input = { profiles: [handle], resultsPerPage: 40, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, profileScrapeSections: ["videos"], profileSorting: "latest" };
       break;
@@ -145,4 +152,19 @@ export async function measureProfile(platform: Platform, rawHandle: string): Pro
   if (videos.length === 0) throw new ScrapeError("No se han encontrado vídeos públicos en ese perfil", "no_data");
   const summary = summarizeVideos(videos);
   return { platform, handle, url, followers, raw: items.slice(0, 40), ...summary };
+}
+
+/** Lee la bio pública de un perfil de TikTok (para comprobar el código de vinculación). Devuelve null si no se puede. */
+export async function fetchTikTokBio(rawHandle: string): Promise<string | null> {
+  const handle = normalizeHandle("tiktok", rawHandle);
+  try {
+    const items = await runActor(ACTORS.tiktok, { profiles: [handle], resultsPerPage: 1, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, profileScrapeSections: ["videos"], profileSorting: "latest" }, 90);
+    for (const it of items) {
+      const sig = get(it, "authorMeta.signature") ?? get(it, "signature") ?? get(it, "bio");
+      if (typeof sig === "string") return sig;
+    }
+  } catch {
+    /* sin token o actor caído: se verifica a mano */
+  }
+  return null;
 }

@@ -86,7 +86,7 @@ export async function saveNiche(input: { niches: string[]; content_language: str
   const s = await requireRole("creator");
   const parsed = z
     .object({
-      niches: z.array(z.string().max(30)).min(1, "Elige al menos un tipo de contenido").max(5),
+      niches: z.array(z.string().max(30)).min(1, "Elige al menos un tipo de contenido").max(3, "Como máximo 3 tipos de contenido"),
       content_language: z.string().length(2),
     })
     .safeParse(input);

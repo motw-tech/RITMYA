@@ -45,6 +45,8 @@ const commissionsSchema = z
     bonus_pool_pct: z.coerce.number().min(0).max(100),
     bonus_multiplier: z.coerce.number().min(1).max(20),
     bonus_pct_of_price: z.coerce.number().min(0).max(200),
+    referral_first_pct: z.coerce.number().min(0).max(50),
+    referral_lifetime_pct: z.coerce.number().min(0).max(50),
   })
   .refine((v) => Math.abs(v.fixed_pool_pct + v.bonus_pool_pct - 100) < 0.01, { message: "Bolsa fija + bolsa bonus deben sumar 100 %" });
 

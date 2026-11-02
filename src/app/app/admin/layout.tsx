@@ -5,9 +5,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("admin");
   const admin = createAdminClient();
-  const [{ count: pendingCreators }, { count: messages }] = await Promise.all([
+  const [{ count: pendingCreators }, { count: messages }, { count: payouts }, { count: stats }] = await Promise.all([
     admin.from("creators").select("user_id", { count: "exact", head: true }).eq("review_status", "pending"),
     admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("handled", false),
+    admin.from("payouts").select("id", { count: "exact", head: true }).in("status", ["requested", "invoice_received"]),
+    admin.from("stats_uploads").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   return (
     <Shell
@@ -42,8 +44,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             { href: "/app/admin", label: "Resumen", exact: true },
             { href: "/app/admin/creadores", label: "Creadores", badge: pendingCreators ?? 0 },
             { href: "/app/admin/artistas", label: "Artistas y sellos" },
+            { href: "/app/admin/dinero", label: "Cobros y movimientos", badge: payouts ?? 0 },
+            { href: "/app/admin/estadisticas", label: "Estadísticas (grabaciones)", badge: stats ?? 0 },
             { href: "/app/admin/parametros", label: "Precios y comisiones" },
             { href: "/app/admin/acceso", label: "Registro y acceso" },
+            { href: "/app/admin/panel", label: "Panel de creador: textos y ayuda" },
           ],
         },
       ]}

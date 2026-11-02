@@ -3,14 +3,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { CreatorAccount, Platform } from "@/lib/database.types";
 import { AUDIENCE_COUNTRIES, audienceFactor, creatorPriceBounds, formatEur, formatNumber, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
+import { COUNTRIES, LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
 import { finishAccountsStep, measureAccount, removeAccount, saveBasics, saveManualAccount, saveNiche, savePrice } from "./actions";
 
-const NICHES = [
-  ["lipsync", "Lipsync"], ["trends", "Trends"], ["baile", "Bailes"], ["humor", "Humor"], ["pareja", "Pareja y familia"], ["lifestyle", "Lifestyle / vlog"],
-  ["deporte", "Deporte y fitness"], ["moda", "Moda y belleza"], ["gaming", "Gaming"], ["viajes", "Viajes"], ["comida", "Comida"], ["otros", "Otros"],
-] as const;
-const LANGS = [["es", "Español"], ["ca", "Catalán"], ["en", "Inglés"], ["pt", "Portugués"]] as const;
-const COUNTRIES = [["ES", "España"], ["MX", "México"], ["AR", "Argentina"], ["CO", "Colombia"], ["CL", "Chile"], ["PE", "Perú"], ["US", "Estados Unidos"], ["PT", "Portugal"], ["IT", "Italia"], ["FR", "Francia"], ["OT", "Otro"]] as const;
 const PLATFORMS: { value: Platform; label: string; placeholder: string }[] = [
   { value: "tiktok", label: "TikTok", placeholder: "@usuario o enlace al perfil" },
   { value: "instagram", label: "Instagram", placeholder: "@usuario o enlace al perfil" },
@@ -47,7 +42,8 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
   const [medianViews, setMedianViews] = useState("");
   const [suggested, setSuggested] = useState<number | null>(creator.suggested_price_cents);
   // Paso 3
-  const [niches, setNiches] = useState<string[]>(creator.niches);
+  // Solo contamos nichos de la lista actual (los antiguos no se ven y bloqueaban el límite de 3).
+  const [niches, setNiches] = useState<string[]>(knownNiches(creator.niches));
   const [lang, setLang] = useState(creator.content_language);
   const [audience, setAudience] = useState(creator.audience_country || "ES");
   // Paso 4
@@ -201,12 +197,15 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
             <p className="mt-1 text-sm text-white/60">Para enviarte las campañas que te pegan. Dos clics y listo.</p>
           </div>
           <div>
-            <p className="mb-1.5 block text-sm font-semibold">¿Qué tipo de vídeos haces? (hasta 3)</p>
+            <p className="mb-1.5 flex items-center justify-between text-sm font-semibold">
+              <span>¿Qué tipo de vídeos haces?</span>
+              <span className={`text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand" : "text-white/50"}`}>{niches.length}/{MAX_NICHES} elegidos</span>
+            </p>
             <div className="flex flex-wrap gap-2">
               {NICHES.map(([v, l]) => {
                 const on = niches.includes(v);
                 return (
-                  <button key={v} type="button" onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < 3 ? [...xs, v] : xs))} className={`rounded-full border px-3 py-1.5 text-sm ${on ? "border-brand bg-brand text-white" : "border-white/20 text-white/80 hover:border-brand"}`}>
+                  <button key={v} type="button" disabled={!on && niches.length >= MAX_NICHES} onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_NICHES ? [...xs, v] : xs))} className={`rounded-full border px-3 py-1.5 text-sm transition ${on ? "border-brand bg-brand text-white" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
                     {l}
                   </button>
                 );
