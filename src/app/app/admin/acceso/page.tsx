@@ -2,12 +2,13 @@ import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { Card } from "@/components/app/ui";
 import { getAuthContent, getAuthVideos } from "@/lib/config";
+import { getEnabledProviders } from "@/lib/auth-settings";
 import { VideoManager } from "../web/videos/VideoManager";
 import { AuthForm } from "./AuthForm";
 
 export default async function Page() {
   await requireRole("admin");
-  const [auth, videos] = await Promise.all([getAuthContent(), getAuthVideos()]);
+  const [auth, videos, enabled] = await Promise.all([getAuthContent(), getAuthVideos(), getEnabledProviders()]);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
   return (
     <>
@@ -17,7 +18,7 @@ export default async function Page() {
           <p className="help mb-4">Los clips que flotan detrás del titular en /entrar y /registro. Sube mp4 en vertical (se reproducen en silencio y en bucle). Si no pones ninguno, se usan los vídeos del móvil de la home; sin ninguno de los dos, tarjetas de color.</p>
           <VideoManager initial={videos} configKey="public.auth_videos" folder="auth" saveLabel="Guardar vídeos de fondo" savedText="Guardado. La pantalla de acceso ya los muestra." />
         </Card>
-        <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} />
+        <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} enabled={enabled ? Array.from(enabled) : null} />
       </div>
     </>
   );

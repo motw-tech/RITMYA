@@ -5,10 +5,12 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
 import type { Creator, Json, ReviewStatus } from "@/lib/database.types";
+import { creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, sendEmail } from "@/lib/email";
 
 export interface AdminState {
   ok?: boolean;
   error?: string;
+  info?: string;
 }
 
 async function log(actorId: string, action: string, objectId: string, details?: Record<string, unknown>) {
@@ -27,9 +29,23 @@ export async function setReviewStatus(_prev: AdminState, formData: FormData): Pr
   const { error } = await admin.from("creators").update({ review_status: status as ReviewStatus, review_note: note || null }).eq("user_id", id);
   if (error) return { error: error.message };
   await log(s.userId, `creator.${status}`, id, { note });
+
+  // Correo al creador (si hay RESEND_API_KEY). "Pendiente" no avisa.
+  let mailInfo: string | undefined;
+  if (status !== "pending") {
+    const [{ data: userRes }, { data: profile }] = await Promise.all([admin.auth.admin.getUserById(id), admin.from("profiles").select("full_name").eq("id", id).maybeSingle()]);
+    const email = userRes?.user?.email;
+    const name = profile?.full_name || "creador";
+    if (email) {
+      const mail = status === "approved" ? creatorApprovedMail(email, name) : status === "rejected" ? (note ? creatorChangesMail(email, name, note) : creatorRejectedMail(email, name)) : creatorSuspendedMail(email, name, note ?? "");
+      const r = await sendEmail(mail);
+      mailInfo = r.ok ? `Correo enviado a ${email}.` : r.skipped ? "Correo no enviado: falta RESEND_API_KEY." : `Correo no enviado (${r.error}).`;
+      await log(s.userId, "creator.email", id, { status, sent: r.ok, skipped: r.skipped ?? false });
+    }
+  }
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${id}`);
-  return { ok: true };
+  return { ok: true, info: mailInfo };
 }
 
 export async function updateCreatorAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {

@@ -1,6 +1,7 @@
 "use server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 
 export interface ContactState {
   ok: boolean;
@@ -26,6 +27,8 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
     const admin = createAdminClient();
     const { error } = await admin.from("contact_messages").insert({ name: d.name, email: d.email, kind: d.kind, message: d.message });
     if (error) throw error;
+    const admins = adminEmails();
+    if (admins.length) await sendEmail(contactNotificationMail(admins, { name: d.name, email: d.email, kind: d.kind, message: d.message }));
     return { ok: true };
   } catch {
     return { ok: false, error: "No se ha podido enviar. Escríbenos a hola@viralizamos.es." };

@@ -5,7 +5,7 @@ import { markVerified, refreshMetrics, setAccountStatus, setReviewStatus, update
 
 function Msg({ state }: { state: AdminState }) {
   if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
-  if (state.ok) return <p className="text-sm text-ok">Hecho.</p>;
+  if (state.ok) return <p className="text-sm text-ok">Hecho.{state.info ? ` ${state.info}` : ""}</p>;
   return null;
 }
 
@@ -15,12 +15,12 @@ function Review({ creatorId, status, note }: { creatorId: string; status: Review
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={creatorId} />
       <div>
-        <label className="label" htmlFor="note">Nota para el creador (visible si se rechaza)</label>
+        <label className="label" htmlFor="note">Nota para el creador</label>
         <textarea id="note" name="note" className="input min-h-20" defaultValue={note} />
       </div>
       <div className="flex flex-wrap gap-2">
         <button name="status" value="approved" className="btn-primary" disabled={pending || status === "approved"}>Aprobar</button>
-        <button name="status" value="rejected" className="btn-secondary" disabled={pending}>Rechazar</button>
+        <button name="status" value="rejected" className="btn-secondary" disabled={pending}>Pedir cambios / rechazar</button>
         <button name="status" value="pending" className="btn-ghost" disabled={pending}>Volver a pendiente</button>
         <button name="status" value="suspended" className="btn-ghost text-danger" disabled={pending}>Suspender perfil</button>
       </div>

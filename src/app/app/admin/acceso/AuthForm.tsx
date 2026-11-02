@@ -17,7 +17,7 @@ const pathFromUrl = (url?: string) => {
   return m ? decodeURIComponent(m[1]) : undefined;
 };
 
-export function AuthForm({ initial, callbackUrl }: { initial: AuthContent; callbackUrl: string }) {
+export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthContent; callbackUrl: string; enabled: OAuthProvider[] | null }) {
   const [c, setC] = useState<AuthContent>(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,7 +74,7 @@ export function AuthForm({ initial, callbackUrl }: { initial: AuthContent; callb
 
       <div className="card">
         <p className="font-semibold">Botones “Continuar con…”</p>
-        <p className="help mb-4">Marca los que quieras mostrar y ordénalos. Un proveedor marcado aquí solo funcionará si también está activado en Supabase (pasos abajo). El logo por defecto es el oficial de cada marca; puedes subir el tuyo (png o svg).</p>
+        <p className="help mb-4">Marca los que quieras mostrar y ordénalos. Un proveedor marcado aquí solo aparece en la web cuando además está activado en Supabase (pasos abajo); si no, el botón se oculta solo para que nadie vea un error. El logo por defecto es el oficial de cada marca; puedes subir el tuyo (png o svg).</p>
         <div className="space-y-3">
           {OAUTH_PROVIDERS.map((p) => {
             const on = c.providers.includes(p.id);
@@ -87,7 +87,14 @@ export function AuthForm({ initial, callbackUrl }: { initial: AuthContent; callb
                   <img src={c.icons?.[p.id] || DEFAULT_ICONS[p.id]} alt="" className="h-5 w-5 object-contain" />
                 </span>
                 <span className="min-w-40 flex-1">
-                  <span className="block font-medium">{p.label}</span>
+                  <span className="flex items-center gap-2 font-medium">
+                    {p.label}
+                    {enabled && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${enabled.includes(p.id) ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
+                        {enabled.includes(p.id) ? "Activo en Supabase" : "No activado en Supabase"}
+                      </span>
+                    )}
+                  </span>
                   <span className="block text-xs text-muted">{p.note}</span>
                 </span>
                 {on && (
