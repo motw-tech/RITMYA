@@ -47,6 +47,11 @@ export function CreatorShell({
   sideLinks,
   signOutAction,
   children,
+  kicker = "Panel de creador",
+  roleLabel = "Creador",
+  helpHref = "/app/creador/ayuda",
+  accountHref = "/app/creador/cuenta",
+  homeHref = "/app/creador",
 }: {
   groups: PanelNavGroup[];
   user: { name: string; email: string; avatar?: string | null; status: string };
@@ -54,6 +59,11 @@ export function CreatorShell({
   sideLinks: SideLink[];
   signOutAction: () => Promise<void>;
   children: React.ReactNode;
+  kicker?: string;
+  roleLabel?: string;
+  helpHref?: string | null;
+  accountHref?: string;
+  homeHref?: string;
 }) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -108,7 +118,7 @@ export function CreatorShell({
           <Avatar src={user.avatar} name={user.name} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-white">{user.name}</p>
-            <p className="truncate text-[11px] text-white/45">Creador · {user.status}</p>
+            <p className="truncate text-[11px] text-white/45">{roleLabel} · {user.status}</p>
           </div>
           <form action={signOutAction}>
             <button className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white" title="Cerrar sesión" aria-label="Cerrar sesión">
@@ -125,8 +135,8 @@ export function CreatorShell({
       {/* Sidebar escritorio */}
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/10 bg-[#0c0c0e] md:flex">
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <Logo href="/app/creador" image={logo} className="text-white" />
-          <span className="ml-auto hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35 lg:block">Panel de creador</span>
+          <Logo href={homeHref} image={logo} className="text-white" />
+          <span className="ml-auto hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35 lg:block">{kicker}</span>
         </div>
         {nav}
       </aside>
@@ -137,7 +147,7 @@ export function CreatorShell({
           <button className="absolute inset-0 bg-black/70" aria-label="Cerrar menú" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-white/10 bg-[#0c0c0e] shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-              <Logo href="/app/creador" image={logo} className="text-white" />
+              <Logo href={homeHref} image={logo} className="text-white" />
               <button className="rounded-lg p-1.5 text-white/60 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Cerrar">
                 <Icon name="close" />
               </button>
@@ -152,13 +162,15 @@ export function CreatorShell({
           <button className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú">
             <Icon name="menu" />
           </button>
-          <span className="md:hidden"><Logo href="/app/creador" image={logo} className="text-white" /></span>
+          <span className="md:hidden"><Logo href={homeHref} image={logo} className="text-white" /></span>
           <p className="hidden text-sm font-semibold text-white/80 md:block">{current?.label ?? "Panel"}</p>
           <div className="ml-auto flex items-center gap-2">
-            <Link href="/app/creador/ayuda" className="hidden items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/30 hover:text-white sm:inline-flex">
-              <Icon name="help" size={14} /> Ayuda
-            </Link>
-            <Link href="/app/creador/cuenta" aria-label="Mi cuenta">
+            {helpHref && (
+              <Link href={helpHref} className="hidden items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/30 hover:text-white sm:inline-flex">
+                <Icon name="help" size={14} /> Ayuda
+              </Link>
+            )}
+            <Link href={accountHref} aria-label="Mi cuenta">
               <Avatar src={user.avatar} name={user.name} size={30} />
             </Link>
           </div>

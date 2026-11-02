@@ -8,6 +8,7 @@ import { measureAndStoreAccount, scrapeErrorMessage, storeManualAccount } from "
 import { getPricingParams } from "@/lib/config";
 import { creatorPriceBounds } from "@/lib/pricing";
 import type { CreatorAccount, Platform } from "@/lib/database.types";
+import { adminEmails, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -120,6 +121,14 @@ export async function savePrice(input: { price_eur: number; audience_country?: s
   const nextStatus = c?.review_status === "approved" ? "approved" : "pending";
   const { error } = await supabase.from("creators").update({ price_cents: cents, onboarding_step: 5, review_status: nextStatus }).eq("user_id", s.userId);
   if (error) return { ok: false, error: error.message };
+  if (nextStatus === "pending" && c?.review_status !== "pending") {
+    // Primera vez que envía el perfil (o lo reenvía tras cambios): confirmación al creador y aviso al equipo.
+    const name = s.profile.full_name ?? "creador";
+    await sendEmail(creatorSubmittedMail(s.email, name));
+    const admins = adminEmails();
+    if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha enviado su perfil (${parsed.data.price_eur} €/vídeo). Apruébalo en Admin → Bandeja.` }));
+  }
   revalidatePath("/app/creador");
+  revalidatePath("/app/admin");
   return { ok: true };
 }

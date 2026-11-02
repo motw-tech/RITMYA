@@ -1,0 +1,42 @@
+import { Shell } from "@/components/app/Shell";
+import { requireRole } from "@/lib/auth";
+
+export default async function WebAdminLayout({ children }: { children: React.ReactNode }) {
+  const s = await requireRole("admin");
+  return (
+    <Shell
+      title="Web"
+      email={s.email}
+      switcher={[
+        { label: "Plataforma", href: "/app/admin", active: false },
+        { label: "Web", href: "/app/admin/web", active: true },
+      ]}
+      groups={[
+        { title: "Web", items: [{ href: "/app/admin/web", label: "Resumen", exact: true }] },
+        {
+          title: "Home (en orden)",
+          items: [
+            { href: "/app/admin/web/hero", label: "1 · Hero" },
+            { href: "/app/admin/web/videos", label: "2 · Vídeos del móvil" },
+            { href: "/app/admin/web/presentacion", label: "3 · Presentación" },
+            { href: "/app/admin/web/pasos", label: "4 · Pasos" },
+            { href: "/app/admin/web/historias", label: "5 · Historias" },
+            { href: "/app/admin/web/testimonios", label: "6 · Testimonios" },
+            { href: "/app/admin/web/faq", label: "7 · Preguntas frecuentes" },
+            { href: "/app/admin/web/cierre", label: "8 · Cierre" },
+          ],
+        },
+        {
+          title: "Resto de la web",
+          items: [
+            { href: "/app/admin/web/menu", label: "Menú: header y footer" },
+            { href: "/app/admin/web/casos", label: "Casos de éxito (/casos)" },
+            { href: "/app/admin/web/diseno", label: "Diseño: colores y logo" },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Shell>
+  );
+}

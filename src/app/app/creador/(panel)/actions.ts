@@ -276,3 +276,35 @@ export async function sendHelpMessage(input: { subject: string; message: string 
   if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: p.data.subject, message: p.data.message }));
   return { ok: true };
 }
+
+/* ---------- Campañas ---------- */
+export async function applyToCampaign(input: { campaign_id: string; message?: string }): Promise<Result> {
+  const s = await requireRole("creator");
+  const p = z.object({ campaign_id: z.string().uuid(), message: z.string().trim().max(500).optional() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const supabase = await createClient();
+  const [{ data: me }, { data: c }] = await Promise.all([
+    supabase.from("creators").select("review_status").eq("user_id", s.userId).single(),
+    supabase.from("campaigns").select("id, status, name, org_id").eq("id", p.data.campaign_id).maybeSingle(),
+  ]);
+  if (me?.review_status !== "approved") return fail("Tu perfil tiene que estar aprobado para apuntarte.");
+  if (!c || (c.status !== "approved" && c.status !== "active")) return fail("Esta campaña no admite creadores ahora mismo.");
+  const { error } = await supabase.from("campaign_applications").upsert({ campaign_id: c.id, creator_id: s.userId, status: "requested", message: p.data.message || null, decided_at: null }, { onConflict: "campaign_id,creator_id" });
+  if (error) return fail(error.message);
+  await log(s.userId, "application.requested", "campaign", c.id);
+  const admins = adminEmails();
+  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "campaña", message: `Quiere participar en «${c.name}». Acéptalo o recházalo en Admin → Campañas.` }));
+  revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+export async function withdrawApplication(input: { campaign_id: string }): Promise<Result> {
+  const s = await requireRole("creator");
+  const p = z.object({ campaign_id: z.string().uuid() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const supabase = await createClient();
+  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", decided_at: new Date().toISOString() }).eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).eq("status", "requested");
+  if (error) return fail(error.message);
+  revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}

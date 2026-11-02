@@ -1,0 +1,154 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail, simpleMail } from "@/lib/email";
+import type { CampaignStatus, Json } from "@/lib/database.types";
+
+export interface CampaignState {
+  ok?: boolean;
+  error?: string;
+  info?: string;
+}
+
+async function log(actorId: string, action: string, objectId: string, details?: Record<string, unknown>) {
+  const admin = createAdminClient();
+  await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: "campaign", object_id: objectId, details: (details ?? null) as Json });
+}
+
+const money = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(1_000_000).optional());
+const int = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().min(0).max(10_000).optional());
+const date = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional());
+const url = z.string().trim().url().max(400).or(z.literal("")).optional();
+
+const schema = z.object({
+  org_id: z.string().uuid(),
+  name: z.string().trim().min(2, "La campaña necesita un nombre").max(120),
+  artist_name: z.string().trim().max(120).optional(),
+  song_title: z.string().trim().max(160).optional(),
+  sound_url: url,
+  cover_url: url,
+  brief: z.string().trim().max(5000).optional(),
+  budget_eur: money,
+  price_per_video_eur: money,
+  max_creators: int,
+  start_date: date,
+  end_date: date,
+  status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]).default("pending_approval"),
+});
+
+const clean = (d: z.infer<typeof schema>) => ({
+  org_id: d.org_id,
+  name: d.name,
+  artist_name: d.artist_name || null,
+  song_title: d.song_title || null,
+  sound_url: d.sound_url || null,
+  cover_url: d.cover_url || null,
+  brief: d.brief || null,
+  budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
+  price_per_video_cents: d.price_per_video_eur != null ? Math.round(d.price_per_video_eur * 100) : null,
+  max_creators: d.max_creators ?? null,
+  start_date: d.start_date ?? null,
+  end_date: d.end_date ?? null,
+  status: d.status,
+});
+
+async function notifyOrg(orgId: string, subject: string, text: string, campaignId: string) {
+  const admin = createAdminClient();
+  const { data: members } = await admin.from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active");
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  let sent = 0;
+  for (const m of members ?? []) {
+    const r = await sendEmail(simpleMail(m.email, subject, `Hola ${m.full_name ?? ""}, ${text}`, { label: "Ver la campaña", href: `${site}/app/artista/campanas/${campaignId}` }));
+    if (r.ok) sent++;
+  }
+  return sent;
+}
+
+export async function createCampaign(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = schema.safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("campaigns").insert({ ...clean(p.data), created_by: s.userId }).select("id").single();
+  if (error || !data) return { error: error?.message ?? "No se pudo crear" };
+  await log(s.userId, "campaign.create", data.id, { org_id: p.data.org_id, status: p.data.status });
+  if (p.data.status === "pending_approval") await notifyOrg(p.data.org_id, `Nueva campaña para aprobar: ${p.data.name}`, `hemos preparado la campaña «${p.data.name}». Entra en tu panel, revisa el brief y apruébala para que los creadores empiecen.`, data.id);
+  redirect(`/app/admin/campanas/${data.id}`);
+}
+
+export async function updateCampaign(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const raw = Object.fromEntries(formData);
+  const id = z.string().uuid().safeParse(raw.id);
+  const p = schema.safeParse(raw);
+  if (!id.success || !p.success) return { error: p.success ? "Id no válido" : p.error.issues[0]?.message ?? "Revisa los campos" };
+  const admin = createAdminClient();
+  const { data: before } = await admin.from("campaigns").select("status, org_id, name").eq("id", id.data).maybeSingle();
+  const { error } = await admin.from("campaigns").update({ ...clean(p.data), updated_at: new Date().toISOString() }).eq("id", id.data);
+  if (error) return { error: error.message };
+  await log(s.userId, "campaign.update", id.data, { status: p.data.status });
+  let info: string | undefined;
+  if (before && before.status !== p.data.status && p.data.status === "pending_approval") {
+    const n = await notifyOrg(p.data.org_id, `Campaña para aprobar: ${p.data.name}`, `la campaña «${p.data.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, id.data);
+    info = n ? `Aviso enviado a ${n} persona(s) del equipo.` : undefined;
+  }
+  revalidatePath(`/app/admin/campanas/${id.data}`);
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador/campanas");
+  return { ok: true, info };
+}
+
+export async function setCampaignStatus(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { error } = await admin.from("campaigns").update({ status: p.data.status as CampaignStatus, updated_at: new Date().toISOString() }).eq("id", p.data.id);
+  if (error) return { error: error.message };
+  await log(s.userId, `campaign.${p.data.status}`, p.data.id);
+  revalidatePath(`/app/admin/campanas/${p.data.id}`);
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+export async function deleteCampaign(id: string): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const admin = createAdminClient();
+  const { error } = await admin.from("campaigns").delete().eq("id", id);
+  if (error) return { error: error.message };
+  await log(s.userId, "campaign.delete", id);
+  redirect("/app/admin/campanas");
+}
+
+export async function setApplicationStatus(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), status: z.enum(["requested", "accepted", "rejected"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("creator_id").eq("id", p.data.id).maybeSingle();
+  const { error } = await admin.from("campaign_applications").update({ status: p.data.status, decided_at: new Date().toISOString() }).eq("id", p.data.id);
+  if (error) return { error: error.message };
+  await log(s.userId, `application.${p.data.status}`, p.data.campaign_id, { application: p.data.id });
+  let info: string | undefined;
+  if (app && p.data.status !== "requested") {
+    const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(app.creator_id), admin.from("campaigns").select("name, artist_name, song_title").eq("id", p.data.campaign_id).maybeSingle()]);
+    const email = u?.user?.email;
+    if (email && c) {
+      const r = await sendEmail(
+        p.data.status === "accepted"
+          ? simpleMail(email, `¡Estás dentro! ${c.name}`, `Te hemos aceptado en la campaña «${c.name}»${c.song_title ? ` (${c.artist_name ?? ""} – ${c.song_title})` : ""}. Entra en tu panel para ver el brief, el sound y los plazos.`, { label: "Ver la campaña", href: `${process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app"}/app/creador/campanas` })
+          : simpleMail(email, `Campaña ${c.name}: esta vez no`, `Gracias por apuntarte a «${c.name}». Esta vez el artista ha elegido otros perfiles. Sigue atento: hay campañas nuevas cada semana.`),
+      );
+      info = r.ok ? `Correo enviado a ${email}.` : undefined;
+    }
+  }
+  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath("/app/creador/campanas");
+  return { ok: true, info };
+}

@@ -66,6 +66,13 @@ const plain = (title: string, paragraphs: string[], cta?: { label: string; href:
 
 /* ---------- Correos a creadores ---------- */
 
+export function creatorSubmittedMail(to: string, name: string): Mail {
+  const title = "Hemos recibido tu perfil";
+  const ps = [`Hola ${esc(name)}, tu perfil de creador ya está en revisión. Comprobamos que tu cuenta es real, que sales en tus vídeos y que tus cifras cuadran.`, "Normalmente tardamos menos de 24 horas en días laborables. Te avisamos por email en cuanto esté aprobado.", "Mientras tanto, vincula tu TikTok y sube tus estadísticas desde el panel: así vas más rápido."];
+  const cta = { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` };
+  return { to, subject: title, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta) };
+}
+
 export function creatorApprovedMail(to: string, name: string): Mail {
   const title = "Tu perfil está aprobado";
   const ps = [`Hola ${esc(name)},`, "Hemos revisado tu perfil y ya formas parte de Viralizamos. A partir de ahora verás las campañas abiertas y podrás solicitar las que te encajen.", "Recuerda: tu precio por vídeo es fijo y lo cobras a las 48 horas de que el vídeo publicado quede verificado."];
@@ -99,7 +106,7 @@ export function creatorSuspendedMail(to: string, name: string, note: string): Ma
 export function contactNotificationMail(to: string[], d: { name: string; email: string; kind: string; message: string }): Mail {
   const title = `Nuevo mensaje de contacto (${d.kind})`;
   const ps = [`<strong>${esc(d.name)}</strong> · ${esc(d.email)}`, esc(d.message).replace(/\n/g, "<br>")];
-  const cta = { label: "Ver en el admin", href: `${siteUrl()}/app/admin/web/mensajes` };
+  const cta = { label: "Ver en el admin", href: `${siteUrl()}/app/admin/mensajes` };
   return { to, subject: `[Viralizamos] ${title}`, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo: d.email };
 }
 

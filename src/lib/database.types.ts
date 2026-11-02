@@ -13,6 +13,11 @@ export type EarningKind = "video" | "bonus" | "referral" | "adjustment";
 export type EarningStatus = "pending" | "available" | "paid" | "cancelled";
 export type PayoutStatus = "requested" | "invoice_received" | "paid" | "rejected";
 export type StatsStatus = "pending" | "reviewed" | "rejected";
+export type OrgType = "artist" | "label" | "distributor" | "manager" | "brand";
+export type MemberRole = "owner" | "member";
+export type MemberStatus = "invited" | "active" | "removed";
+export type CampaignStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
+export type ApplicationStatus = "requested" | "accepted" | "rejected" | "withdrawn";
 export type ArtistType = "independent" | "manager" | "label" | "brand";
 
 export type Profile = {
@@ -160,6 +165,73 @@ export type Payout = {
   paid_at: string | null;
 }
 
+export type Organization = {
+  id: string;
+  name: string;
+  type: OrgType;
+  spotify_url: string | null;
+  instagram_url: string | null;
+  tiktok_url: string | null;
+  website: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  fiscal_name: string | null;
+  fiscal_id: string | null;
+  fiscal_address: string | null;
+  internal_note: string | null;
+  balance_cents: number;
+  status: "active" | "paused";
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type OrganizationMember = {
+  id: string;
+  org_id: string;
+  user_id: string | null;
+  email: string;
+  full_name: string | null;
+  role: MemberRole;
+  status: MemberStatus;
+  invited_by: string | null;
+  invited_at: string;
+  joined_at: string | null;
+}
+
+export type Campaign = {
+  id: string;
+  org_id: string;
+  name: string;
+  artist_name: string | null;
+  song_title: string | null;
+  sound_url: string | null;
+  cover_url: string | null;
+  brief: string | null;
+  budget_cents: number | null;
+  price_per_video_cents: number | null;
+  max_creators: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: CampaignStatus;
+  org_note: string | null;
+  org_decided_by: string | null;
+  org_decided_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CampaignApplication = {
+  id: string;
+  campaign_id: string;
+  creator_id: string;
+  status: ApplicationStatus;
+  message: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
 export type ContactMessage = {
   id: string;
   name: string;
@@ -191,11 +263,16 @@ export type Database = {
       stats_uploads: Table<StatsUpload>;
       earnings: Table<Earning>;
       payouts: Table<Payout>;
+      organizations: Table<Organization>;
+      organization_members: Table<OrganizationMember>;
+      campaigns: Table<Campaign>;
+      campaign_applications: Table<CampaignApplication>;
     };
     Views: Record<string, never>;
     Functions: {
       is_admin: { Args: Record<string, never>; Returns: boolean };
       my_role: { Args: Record<string, never>; Returns: UserRole };
+      is_org_member: { Args: { p_org: string }; Returns: boolean };
     };
     Enums: {
       user_role: UserRole;

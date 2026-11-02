@@ -1,0 +1,122 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { assertMember } from "@/lib/orgs";
+import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import type { Campaign, Json } from "@/lib/database.types";
+
+export interface Result {
+  ok: boolean;
+  error?: string;
+}
+const fail = (error: string): Result => ({ ok: false, error });
+
+async function log(actorId: string, action: string, objectId: string, details?: Record<string, unknown>) {
+  const admin = createAdminClient();
+  await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: "campaign", object_id: objectId, details: (details ?? null) as Json });
+}
+
+/** Aprobar, cancelar o añadir detalles a una campaña de la organización. */
+export async function decideCampaign(input: { campaign_id: string; decision: "approve" | "cancel" | "note"; note?: string }): Promise<Result> {
+  const s = await requireRole("artist");
+  const p = z.object({ campaign_id: z.string().uuid(), decision: z.enum(["approve", "cancel", "note"]), note: z.string().trim().max(3000).optional() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const admin = createAdminClient();
+  const { data: c } = await admin.from("campaigns").select("id, org_id, name, status, org_note").eq("id", p.data.campaign_id).maybeSingle();
+  if (!c) return fail("Campaña no encontrada.");
+  try {
+    await assertMember(s.userId, c.org_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const now = new Date().toISOString();
+  const patch: Partial<Campaign> = { updated_at: now };
+  if (p.data.decision === "approve") {
+    if (c.status !== "pending_approval" && c.status !== "paused") return fail("Esta campaña no está pendiente de aprobación.");
+    patch.status = "approved";
+    patch.org_decided_by = s.userId;
+    patch.org_decided_at = now;
+  } else if (p.data.decision === "cancel") {
+    if (c.status === "finished" || c.status === "cancelled") return fail("La campaña ya está cerrada.");
+    patch.status = "cancelled";
+    patch.org_decided_by = s.userId;
+    patch.org_decided_at = now;
+  }
+  if (p.data.note !== undefined) patch.org_note = p.data.note || null;
+  const { error } = await admin.from("campaigns").update(patch).eq("id", c.id);
+  if (error) return fail(error.message);
+  await log(s.userId, `campaign.org_${p.data.decision}`, c.id, { note: p.data.note });
+  const admins = adminEmails();
+  if (admins.length && p.data.decision !== "note") {
+    await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: `campaña ${p.data.decision === "approve" ? "aprobada" : "cancelada"}`, message: `«${c.name}»${p.data.note ? `\n\n${p.data.note}` : ""}` }));
+  }
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${c.id}`);
+  revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+const url = z.string().trim().url().max(300).or(z.literal("")).optional();
+export async function updateMyOrg(input: { org_id: string; name: string; spotify_url?: string; instagram_url?: string; tiktok_url?: string; website?: string; contact_email?: string; contact_phone?: string; fiscal_name?: string; fiscal_id?: string; fiscal_address?: string }): Promise<Result> {
+  const s = await requireRole("artist");
+  const p = z
+    .object({
+      org_id: z.string().uuid(),
+      name: z.string().trim().min(2).max(120),
+      spotify_url: url,
+      instagram_url: url,
+      tiktok_url: url,
+      website: url,
+      contact_email: z.string().trim().email().or(z.literal("")).optional(),
+      contact_phone: z.string().trim().max(40).optional(),
+      fiscal_name: z.string().trim().max(200).optional(),
+      fiscal_id: z.string().trim().max(40).optional(),
+      fiscal_address: z.string().trim().max(300).optional(),
+    })
+    .safeParse(input);
+  if (!p.success) return fail("Revisa los campos (los enlaces con https://).");
+  try {
+    await assertMember(s.userId, p.data.org_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const admin = createAdminClient();
+  const d = p.data;
+  const { error } = await admin
+    .from("organizations")
+    .update({ name: d.name, spotify_url: d.spotify_url || null, instagram_url: d.instagram_url || null, tiktok_url: d.tiktok_url || null, website: d.website || null, contact_email: d.contact_email || null, contact_phone: d.contact_phone || null, fiscal_name: d.fiscal_name || null, fiscal_id: d.fiscal_id || null, fiscal_address: d.fiscal_address || null, updated_at: new Date().toISOString() })
+    .eq("id", d.org_id);
+  if (error) return fail(error.message);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true };
+}
+
+export async function changeMyPassword(input: { password: string }): Promise<Result> {
+  await requireRole("artist");
+  const p = z.object({ password: z.string().min(8).max(120) }).safeParse(input);
+  if (!p.success) return fail("Mínimo 8 caracteres.");
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password: p.data.password });
+  if (error) return fail(error.message);
+  return { ok: true };
+}
+
+export async function requestTeammate(input: { org_id: string; name: string; email: string }): Promise<Result> {
+  const s = await requireRole("artist");
+  const p = z.object({ org_id: z.string().uuid(), name: z.string().trim().min(2).max(120), email: z.string().trim().email() }).safeParse(input);
+  if (!p.success) return fail("Nombre y email válidos.");
+  try {
+    await assertMember(s.userId, p.data.org_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const admins = adminEmails();
+  const admin = createAdminClient();
+  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
+  await admin.from("contact_messages").insert({ name: s.profile.full_name ?? s.email, email: s.email, kind: "invitar al equipo", message: `${org?.name ?? "Organización"}: dar acceso a ${p.data.name} (${p.data.email}).` });
+  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "invitar al equipo", message: `${org?.name ?? "Organización"}: dar acceso a ${p.data.name} (${p.data.email}). Admin → Artistas → ${org?.name ?? ""} → Invitar.` }));
+  return { ok: true };
+}

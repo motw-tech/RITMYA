@@ -6,11 +6,12 @@ const nextConfig: NextConfig = {
     return [
       r("/app/creador/perfil", "/app/creador/cuenta"),
       r("/app/creador/ajustes", "/app/creador/cuenta"),
+      r("/app/admin/web/mensajes", "/app/admin/mensajes"),
+      r("/app/admin/artistas/nuevo", "/app/admin/artistas/nueva"),
       r("/app/admin/portada", "/app/admin/web/hero"),
       r("/app/admin/videos", "/app/admin/web/videos"),
       r("/app/admin/contenido", "/app/admin/web/testimonios"),
       r("/app/admin/diseno", "/app/admin/web/diseno"),
-      r("/app/admin/mensajes", "/app/admin/web/mensajes"),
     ];
   },
   turbopack: {
