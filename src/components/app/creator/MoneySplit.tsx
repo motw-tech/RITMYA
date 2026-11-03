@@ -8,11 +8,9 @@ import { formatEur } from "@/lib/pricing";
 export function MoneySplit({ priceCents, creatorPct, platformPct, view }: { priceCents: number; creatorPct: number; platformPct: number; view: "artist" | "creator" | "admin" }) {
   const sp = split(priceCents, creatorPct, platformPct);
   const steps = [
-    { k: "price", label: "Precio del creador", value: sp.price_cents, note: "Lo que propone y se acuerda por vídeo", tone: "text-white" },
-    ...(view !== "creator" ? [{ k: "total", label: "El artista paga", value: sp.artist_total_cents, note: "Sale de la bolsa al aprobar el vídeo", tone: "text-white" }] : []),
-    ...(view !== "creator" ? [{ k: "artist", label: `Comisión de Viralizamos: ${platformPct} % de lo que paga el artista`, value: sp.artist_fee_cents, note: "El resto es el precio del creador", tone: "text-brand" }] : []),
-    ...(view !== "artist" ? [{ k: "creatorfee", label: `− ${creatorPct} % comisión al creador`, value: sp.creator_fee_cents, note: "Lo cobra Viralizamos", tone: "text-brand" }] : []),
-    { k: "net", label: "El creador recibe", value: sp.creator_net_cents, note: "A su saldo al aprobar el vídeo", tone: "text-ok" },
+    { k: "total", label: "Pagas por este vídeo", value: sp.artist_total_cents, note: "Sale de la bolsa al aprobar el vídeo", tone: "text-white" },
+    { k: "creator", label: "Al creador", value: sp.price_cents, note: "El precio que pidió, íntegro", tone: "text-ok" },
+    { k: "fee", label: "A Viralizamos", value: sp.artist_fee_cents, note: `${platformPct} % del total + ${creatorPct} % sobre el precio del creador`, tone: "text-brand" },
   ];
   return (
     <div className="rounded-xl border border-white/10 bg-white/[.03] p-4">
@@ -29,8 +27,7 @@ export function MoneySplit({ priceCents, creatorPct, platformPct, view }: { pric
           </li>
         ))}
       </ol>
-      {view === "admin" && <p className="mt-3 border-t border-white/10 pt-2 text-xs text-white/55">Viralizamos se queda {formatEur(sp.viralizamos_cents)} por vídeo ({platformPct} % + {creatorPct} %).</p>}
-      {view === "artist" && <p className="mt-3 border-t border-white/10 pt-2 text-xs text-white/55">Lo que no se gasta de la bolsa se queda como saldo para otras campañas.</p>}
+      <p className="mt-3 border-t border-white/10 pt-2 text-xs text-white/55">{view === "admin" ? "El creador no ve comisiones: pide una cifra y recibe esa cifra." : "Lo que no se gasta de la bolsa se queda como saldo para otras campañas."}</p>
     </div>
   );
 }

@@ -123,3 +123,27 @@ export function formatNumber(n: number | null | undefined): string {
   if (n == null) return "—";
   return new Intl.NumberFormat("es-ES").format(n);
 }
+
+/**
+ * Rango de propuesta de un creador en una campaña: su mínimo/máximo según views
+ * (creator_min_pct–creator_max_pct del sugerido), acotado por la orientación de la campaña si existe.
+ * Sin cifras verificadas: entre 10 y 50 € (o la orientación de la campaña).
+ */
+export function proposalRange(suggestedCents: number | null, campaignMin: number | null, campaignMax: number | null, params: PricingParams = DEFAULT_PRICING) {
+  let min = 1000;
+  let max = 5000;
+  let suggested = 2500;
+  if (suggestedCents && suggestedCents > 0) {
+    const b = creatorPriceBounds(suggestedCents, params);
+    min = Math.max(500, b.minCents);
+    max = Math.max(min + 500, b.maxCents);
+    suggested = suggestedCents;
+  }
+  if (campaignMin != null) min = Math.max(min, campaignMin);
+  if (campaignMax != null) max = Math.max(min, Math.min(max, campaignMax));
+  if (max < min) max = min;
+  suggested = Math.min(max, Math.max(min, suggested));
+  // Redondeo a 1 €
+  const r = (c: number) => Math.round(c / 100) * 100;
+  return { minCents: r(min), maxCents: r(max), suggestedCents: r(suggested) };
+}

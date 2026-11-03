@@ -1,40 +1,32 @@
-/** Reparto de dinero de un vídeo: lo que propone el creador, lo que cobra y lo que paga el artista. Cliente y servidor. */
+/**
+ * Reparto de dinero de un vídeo. El creador pide X y RECIBE X (no ve comisiones).
+ * Viralizamos cobra al artista: creatorPct % sobre X ("encima" del precio) + platformPct % del total.
+ * total = X·(1 + creatorPct) / (1 − platformPct). Cliente y servidor.
+ */
 export interface Split {
-  price_cents: number; // precio acordado con el creador
-  creator_pct: number; // comisión que se descuenta al creador
-  platform_pct: number; // comisión que se añade al artista
-  creator_fee_cents: number;
-  creator_net_cents: number; // lo que recibe el creador
-  artist_fee_cents: number;
+  price_cents: number; // lo que pide y recibe el creador
+  creator_pct: number;
+  platform_pct: number;
+  creator_fee_cents: number; // comisión sobre el precio del creador (la paga el artista)
+  creator_net_cents: number; // = price_cents
+  artist_fee_cents: number; // todo lo que va a Viralizamos
   artist_total_cents: number; // lo que paga el artista (sale de la bolsa)
-  viralizamos_cents: number; // lo que se queda Viralizamos en total
+  viralizamos_cents: number; // = artist_fee_cents
+  pool_cost_cents: number; // lo que consume de la "bolsa para creadores" (X + creatorPct %)
 }
 
-/**
- * platformPct es la parte de Viralizamos sobre LO QUE PAGA EL ARTISTA (bruto):
- * el artista paga P / (1 − pct); de eso, pct % es de Viralizamos y P va al creador.
- * creatorPct se descuenta del precio del creador.
- */
 export function split(priceCents: number, creatorPct: number, platformPct: number): Split {
   const creator_fee_cents = Math.round((priceCents * creatorPct) / 100);
-  const artist_total = platformPct >= 100 ? priceCents : Math.round(priceCents / (1 - platformPct / 100));
-  const artist_fee_cents = artist_total - priceCents;
-  return {
-    price_cents: priceCents,
-    creator_pct: creatorPct,
-    platform_pct: platformPct,
-    creator_fee_cents,
-    creator_net_cents: priceCents - creator_fee_cents,
-    artist_fee_cents,
-    artist_total_cents: priceCents + artist_fee_cents,
-    viralizamos_cents: creator_fee_cents + artist_fee_cents,
-  };
+  const pool_cost_cents = priceCents + creator_fee_cents;
+  const artist_total_cents = platformPct >= 100 ? pool_cost_cents : Math.round(pool_cost_cents / (1 - platformPct / 100));
+  const artist_fee_cents = artist_total_cents - priceCents;
+  return { price_cents: priceCents, creator_pct: creatorPct, platform_pct: platformPct, creator_fee_cents, creator_net_cents: priceCents, artist_fee_cents, artist_total_cents, viralizamos_cents: artist_fee_cents, pool_cost_cents };
 }
 
 /** Cuántos vídeos caben en la bolsa a un precio dado. */
-export function videosInBudget(budgetCents: number | null, priceCents: number, platformPct: number): number | null {
+export function videosInBudget(budgetCents: number | null, priceCents: number, creatorPct: number, platformPct: number): number | null {
   if (!budgetCents || !priceCents) return null;
-  return Math.floor(budgetCents / split(priceCents, 0, platformPct).artist_total_cents);
+  return Math.floor(budgetCents / split(priceCents, creatorPct, platformPct).artist_total_cents);
 }
 
 export const APPLICATION_STATUS: Record<string, { label: string; tone: string; light: string }> = {

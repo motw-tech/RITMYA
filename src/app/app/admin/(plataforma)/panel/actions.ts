@@ -24,6 +24,7 @@ const schema = z.object({
   payout_note: z.string().trim().max(600),
   invoice_note: z.string().trim().max(600),
   stats_instructions: z.string().trim().max(800),
+  ranking_prizes: z.array(z.string().trim().max(200)).max(3),
   help_rules: z.array(z.string().trim().min(1).max(300)).max(20),
   help_faq: z.array(z.object({ category: z.string().trim().min(1, "Cada pregunta necesita categoría").max(40), q: z.string().trim().min(1, "Pregunta vacía").max(200), a: z.string().trim().min(1, "Respuesta vacía").max(1500) })).max(60),
   help_guides: z.array(z.object({ section: z.string().trim().min(1).max(40), title: z.string().trim().min(1).max(120), text: z.string().trim().max(1500), href: url.optional() })).max(40),

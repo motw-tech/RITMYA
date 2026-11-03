@@ -2,12 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
-import { MoneySplit } from "@/components/app/creator/MoneySplit";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { VIDEO_STATUS, creatorFacingBudget, deliveryLabel, split } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, proposalRange } from "@/lib/pricing";
+import { getPricingParams } from "@/lib/config";
+import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
+import { campaignRanking } from "@/lib/ranking";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Proposal } from "../ApplyButton";
@@ -17,7 +19,7 @@ import { LeaveButton } from "./LeaveButton";
 export default async function CreatorCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("creator");
   const { id } = await params;
-  const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
+  const [bundle, supabase, pricing] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
   const { data: c } = await supabase.from("campaigns").select("*").eq("id", id).maybeSingle();
   if (!c) notFound();
   const [{ data: app }, { data: myVideos }] = await Promise.all([
@@ -26,13 +28,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ]);
   const admin = createAdminClient();
   const [{ data: approvedVideos }, { count: creatorsIn }] = await Promise.all([
-    admin.from("campaign_videos").select("price_cents").eq("campaign_id", c.id).eq("status", "approved"),
+    admin.from("campaign_videos").select("price_cents, creator_pct").eq("campaign_id", c.id).eq("status", "approved"),
     admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted"),
   ]);
   const approved = bundle?.creator.review_status === "approved";
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const spentNet = (approvedVideos ?? []).reduce((a, v) => a + (v.price_cents ?? 0), 0);
-  const creatorPct = Number(c.creator_pct);
+  const spentNet = (approvedVideos ?? []).reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? c.creator_pct), 0).pool_cost_cents, 0);
+  const range = proposalRange(bundle?.creator.suggested_price_cents ?? bundle?.creator.price_cents ?? null, c.suggested_min_cents, c.suggested_max_cents, pricing);
+  const ranking = await campaignRanking(c.id);
   const isIn = app?.status === "accepted";
   const open = c.status === "approved" || c.status === "active";
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
@@ -43,8 +46,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
     <>
       <Link href="/app/creador/campanas" className="mb-4 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
 
-      <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[1.15fr_1fr]">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-auto lg:min-h-[360px]" rounded="rounded-none" />
+      <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,440px)_1fr]">
+        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[560px]" rounded="rounded-none" />
         <div className="flex flex-col gap-4 p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${open ? "bg-ok/15 text-ok" : "bg-white/10 text-white/60"}`}>{open ? "Activa" : "Cerrada"}</span>
@@ -63,7 +66,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           </div>
           <div className="mt-auto space-y-3">
             {open ? (
-              <Proposal campaignId={c.id} app={app ?? null} canApply={approved} reason={approved ? undefined : "Perfil pendiente de aprobar"} suggestedCents={bundle?.creator.price_cents ?? bundle?.creator.suggested_price_cents ?? null} minCents={c.suggested_min_cents} maxCents={c.suggested_max_cents} creatorPct={creatorPct} />
+              <Proposal campaignId={c.id} app={app ?? null} canApply={approved} reason={approved ? undefined : "Perfil pendiente de aprobar"} minCents={range.minCents} maxCents={range.maxCents} suggestedCents={range.suggestedCents} />
             ) : (
               <p className="text-sm text-white/50">Esta campaña ya no admite creadores.</p>
             )}
@@ -77,7 +80,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {new Date(app!.deadline_at!).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {isIn && !overdue && app?.deadline_at && !(myVideos ?? []).length && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${new Date(app.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} para subir tu primer vídeo`}>Precio acordado {formatEur(app.agreed_cents)} → cobras {formatEur(split(app.agreed_cents ?? 0, creatorPct, 0).creator_net_cents)} por vídeo aprobado.</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${new Date(app.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} para subir tu primer vídeo`}>Cobras {formatEur(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -111,7 +114,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                           <p className="text-xs text-white/50">{new Date(v.created_at).toLocaleString("es-ES")}{v.org_comment ? ` · Comentario: ${v.org_comment}` : ""}</p>
                         </div>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-                        {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatEur(split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).creator_net_cents)}</span>}
+                        {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatEur(v.price_cents)}</span>}
                         {v.status === "changes_requested" && open && <VideoSubmit campaignId={c.id} userId={s.userId} resubmitOf={v.id} compact />}
                       </li>
                     );
@@ -137,8 +140,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             </ul>
           </Panel>
           <Panel>
-            <SectionTitle icon="money">Cuánto cobras</SectionTitle>
-            <MoneySplit priceCents={app?.agreed_cents ?? bundle?.creator.price_cents ?? c.suggested_min_cents ?? 3000} creatorPct={creatorPct} platformPct={Number(c.platform_pct)} view="creator" />
+            <SectionTitle icon="sparkles" aside="Puntos de esta campaña">Top creadores</SectionTitle>
+            <CampaignLeaderboard rows={ranking} meId={s.userId} />
           </Panel>
         </div>
       </div>

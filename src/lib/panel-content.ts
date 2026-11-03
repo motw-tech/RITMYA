@@ -31,6 +31,8 @@ export interface PanelContent {
   invoice_note: string;
   /** Estadísticas */
   stats_instructions: string;
+  /** Ranking trimestral: premios para los 3 primeros (vacío = no se muestran) */
+  ranking_prizes: string[];
   /** Ayuda */
   help_rules: string[];
   help_faq: HelpFaq[];
@@ -52,6 +54,7 @@ export const DEFAULT_PANEL: PanelContent = {
   invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe exacto del cobro. Si no sabes hacerla, en Ayuda tienes una plantilla y los datos que debe llevar.",
   stats_instructions:
     "Graba la pantalla de tu TikTok en Perfil → Herramientas del creador → Análisis, con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
+  ranking_prizes: ["Bono de 150 € y campaña destacada", "Bono de 75 €", "Bono de 40 €"],
   help_rules: [
     "Vídeos con tu cara y grabados por ti: nada de reposts ni contenido de terceros.",
     "Usa el sound oficial de la campaña, sin cortar ni acelerar salvo que el brief lo permita.",

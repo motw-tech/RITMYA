@@ -86,6 +86,11 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
           <Field label="Texto junto al botón de pedir cobro"><textarea className="input min-h-20" value={v.payout_note} onChange={(e) => set({ payout_note: e.target.value })} /></Field>
           <Field label="Texto sobre la factura"><textarea className="input min-h-20" value={v.invoice_note} onChange={(e) => set({ invoice_note: e.target.value })} /></Field>
           <div className="sm:col-span-2"><Field label="Instrucciones para grabar las estadísticas"><textarea className="input min-h-24" value={v.stats_instructions} onChange={(e) => set({ stats_instructions: e.target.value })} /></Field></div>
+          {[0, 1, 2].map((i) => (
+            <Field key={i} label={`Premio ranking trimestral · ${["1º", "2º", "3º"][i]}`} help={i === 0 ? "Vacío = no se muestra el bloque de premios." : undefined}>
+              <input className="input" value={v.ranking_prizes[i] ?? ""} onChange={(e) => { const arr = [...v.ranking_prizes]; arr[i] = e.target.value; set({ ranking_prizes: arr }); }} />
+            </Field>
+          ))}
         </div>
         {saveBar}
       </section>

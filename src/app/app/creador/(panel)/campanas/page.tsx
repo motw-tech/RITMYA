@@ -19,8 +19,8 @@ export default async function CreatorCampaigns() {
   const list = campaigns ?? [];
   // Gasto por campaña (en neto para creadores): vídeos aprobados × precio.
   const admin = createAdminClient();
-  const { data: approvedVideos } = list.length ? await admin.from("campaign_videos").select("campaign_id, price_cents, platform_pct").in("campaign_id", list.map((c) => c.id)).eq("status", "approved") : { data: [] as { campaign_id: string; price_cents: number | null; platform_pct: number | null }[] };
-  const spentNet = (id: string) => (approvedVideos ?? []).filter((v) => v.campaign_id === id).reduce((a, v) => a + (v.price_cents ?? 0), 0);
+  const { data: approvedVideos } = list.length ? await admin.from("campaign_videos").select("campaign_id, price_cents, creator_pct").in("campaign_id", list.map((c) => c.id)).eq("status", "approved") : { data: [] as { campaign_id: string; price_cents: number | null; creator_pct: number | null }[] };
+  const spentNet = (id: string) => (approvedVideos ?? []).filter((v) => v.campaign_id === id).reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).pool_cost_cents, 0);
   const mine = list.filter((c) => apps?.some((a) => a.campaign_id === c.id && ["accepted", "requested", "countered"].includes(a.status)));
   const others = list.filter((c) => !mine.includes(c));
 
@@ -41,7 +41,7 @@ export default async function CreatorCampaigns() {
           </div>
           <BudgetBar total={net} spent={spentNet(c.id)} />
           <div className="mt-auto flex items-center justify-between pt-1 text-xs text-white/50">
-            <span>{app?.agreed_cents ? `Tu precio: ${formatEur(app.agreed_cents)} → cobras ${formatEur(split(app.agreed_cents, Number(c.creator_pct), 0).creator_net_cents)}` : c.suggested_min_cents || c.suggested_max_cents ? `Orientación ${c.suggested_min_cents ? formatEur(c.suggested_min_cents) : "—"} – ${c.suggested_max_cents ? formatEur(c.suggested_max_cents) : "—"}` : "Tú propones tu precio"}</span>
+            <span>{app?.agreed_cents ? `Cobras ${formatEur(app.agreed_cents)} por vídeo` : "Tú propones tu precio"}</span>
             <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
           </div>
         </div>

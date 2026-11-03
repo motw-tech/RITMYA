@@ -117,6 +117,7 @@ export function CreatorShell({
         )}
       </nav>
       <div className="border-t border-white/10 p-3">
+        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/30">{kicker}</p>
         <div className="flex items-center gap-2.5">
           <Avatar src={user.avatar} name={user.name} />
           <div className="min-w-0 flex-1">
@@ -136,18 +137,17 @@ export function CreatorShell({
   return (
     <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_1fr]">
       {viewingAs && (
-        <div className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-brand px-4 py-2 text-center text-xs font-semibold text-white md:col-span-2">
-          <Icon name="user" size={14} /> Modo vista: estás viendo el panel como <strong>{user.name}</strong> (solo lectura).
+        <div className="sticky top-0 z-[60] flex h-10 items-center justify-center gap-x-3 overflow-hidden bg-brand px-4 text-center text-xs font-semibold text-white md:col-span-2">
+          <Icon name="user" size={14} /> <span className="truncate">Modo vista: estás viendo el panel como <strong>{user.name}</strong> (solo lectura).</span>
           <form action={viewingAs.exitAction}>
             <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button>
           </form>
         </div>
       )}
       {/* Sidebar escritorio */}
-      <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/10 bg-[#0c0c0e] md:flex">
+      <aside className={`sticky hidden flex-col border-r border-white/10 bg-[#0c0c0e] md:flex ${viewingAs ? "top-10 h-[calc(100vh-2.5rem)]" : "top-0 h-screen"}`}>
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
           <Logo href={homeHref} image={logo} className="text-white" />
-          <span className="ml-auto hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35 lg:block">{kicker}</span>
         </div>
         {nav}
       </aside>

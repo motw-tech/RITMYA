@@ -282,16 +282,22 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (!c || (c.status !== "approved" && c.status !== "active")) return fail("Esta campaña no admite creadores ahora mismo.");
   if (existing?.status === "accepted") return fail("Ya estás dentro de esta campaña.");
   if (existing?.status === "rejected") return fail("Esta campaña ya rechazó tu propuesta.");
+  if (existing?.status === "removed") return fail("Te dieron de baja de esta campaña; no puedes volver a proponer.");
   const cents = Math.round(p.data.price_eur * 100);
   const { error } = await supabase
     .from("campaign_applications")
     .upsert({ campaign_id: c.id, creator_id: s.userId, status: "requested", proposed_cents: cents, counter_cents: null, agreed_cents: null, message: p.data.message || null, decided_at: null }, { onConflict: "campaign_id,creator_id" });
   if (error) return fail(error.message);
-  await log(s.userId, "application.proposed", "campaign", c.id, { cents });
-  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
-  const { notifyOrg } = await import("@/lib/campaign-flow");
-  await notifyOrg(c.org_id, `Nueva propuesta en ${c.name}`, `${s.profile.full_name ?? "un creador"} propone ${(cents / 100).toFixed(0)} € por vídeo en «${c.name}». Acéptala, haz una contraoferta o recházala desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
+  try {
+    await log(s.userId, "application.proposed", "campaign", c.id, { cents });
+    const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+    const { notifyOrg } = await import("@/lib/campaign-flow");
+    await notifyOrg(c.org_id, `Nueva propuesta en ${c.name}`, `${s.profile.full_name ?? "un creador"} propone ${(cents / 100).toFixed(0)} € por vídeo en «${c.name}». Acéptala, haz una contraoferta o recházala desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
+  } catch (e) {
+    console.error("[applyToCampaign] aviso no enviado", e);
+  }
   revalidatePath("/app/creador/campanas");
+  revalidatePath(`/app/creador/campanas/${c.id}`);
   return { ok: true };
 }
 

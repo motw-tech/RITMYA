@@ -22,6 +22,7 @@ const GROUPS: PanelNavGroup[] = [
     items: [
       { href: "/app/creador/dinero", label: "Mi dinero", icon: "money" },
       { href: "/app/creador/referidos", label: "Referidos", icon: "referrals" },
+      { href: "/app/creador/ranking", label: "Ranking", icon: "sparkles" },
     ],
   },
   {

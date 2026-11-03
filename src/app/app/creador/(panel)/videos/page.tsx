@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Banner, EmptyState, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { VIDEO_STATUS, split } from "@/lib/economics";
+import { VIDEO_STATUS } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 import { VideoSubmit } from "./VideoSubmit";
@@ -18,7 +18,7 @@ export default async function CreatorVideos() {
   const { data: campaigns } = ids.length ? await supabase.from("campaigns").select("*").in("id", ids) : { data: [] as never[] };
   const active = (campaigns ?? []).filter((c) => c.status === "active" || c.status === "approved");
   const approvedCount = (videos ?? []).filter((v) => v.status === "approved").length;
-  const earned = (videos ?? []).filter((v) => v.status === "approved").reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).creator_net_cents, 0);
+  const earned = (videos ?? []).filter((v) => v.status === "approved").reduce((a, v) => a + (v.price_cents ?? 0), 0);
 
   return (
     <>
@@ -33,14 +33,13 @@ export default async function CreatorVideos() {
         <div className="mt-6 space-y-6">
           {active.map((c) => {
             const app = apps?.find((a) => a.campaign_id === c.id);
-            const sp = split(app?.agreed_cents ?? 0, Number(c.creator_pct), 0);
             const mine = (videos ?? []).filter((v) => v.campaign_id === c.id);
             return (
               <Panel key={c.id}>
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <SectionTitle icon="campaigns">{c.name}</SectionTitle>
-                    <p className="text-xs text-white/55">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · acordado <strong className="text-white">{formatEur(app?.agreed_cents ?? null)}</strong> por vídeo → cobras <strong className="text-ok">{formatEur(sp.creator_net_cents)}</strong> ({Number(c.creator_pct)} % comisión){c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">sound</a></> : null}</p>
+                    <p className="text-xs text-white/55">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · cobras <strong className="text-ok">{formatEur(app?.agreed_cents ?? null)}</strong> por vídeo aprobado{c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">sound</a></> : null}</p>
                   </div>
                   <VideoSubmit campaignId={c.id} userId={s.userId} compact={mine.length > 0} />
                 </div>
@@ -57,7 +56,7 @@ export default async function CreatorVideos() {
                             <p className="text-xs text-white/50">{new Date(v.created_at).toLocaleString("es-ES")}{v.caption ? ` · «${v.caption}»` : ""}{v.org_comment ? ` · Comentario del artista: ${v.org_comment}` : ""}</p>
                           </div>
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-                          {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatEur(split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).creator_net_cents)}</span>}
+                          {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatEur(v.price_cents)}</span>}
                           {v.status === "changes_requested" && <VideoSubmit campaignId={c.id} userId={s.userId} resubmitOf={v.id} compact />}
                         </li>
                       );
