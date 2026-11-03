@@ -17,7 +17,10 @@ export default async function CreatorHome() {
   const main = primaryAccount(accounts);
   const money = await getMyEarnings(s.userId);
   const supabase = await createClient();
-  const { count: statsCount } = await supabase.from("stats_uploads").select("id", { count: "exact", head: true }).eq("creator_id", s.userId);
+  const [{ count: statsCount }, { data: strikes }] = await Promise.all([
+    supabase.from("stats_uploads").select("id", { count: "exact", head: true }).eq("creator_id", s.userId),
+    supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
+  ]);
   const tiktok = accounts.find((a) => a.platform === "tiktok");
   const fiscal = (creator.fiscal ?? null) as { tax_id?: string } | null;
   const name = creator.display_name || s.profile.full_name || "";
@@ -37,6 +40,13 @@ export default async function CreatorHome() {
       {creator.review_status === "pending" && (
         <div className="mb-6">
           <Notice tone="warn" title="Tu perfil está en revisión">Comprobamos que tu cuenta es real y que sales en tus vídeos. Mientras tanto, completa los pasos de abajo para ir más rápido.</Notice>
+        </div>
+      )}
+      {(strikes?.length ?? 0) > 0 && (
+        <div className="mb-6">
+          <Notice tone={strikes!.length >= 3 ? "danger" : "warn"} title={`Tienes ${strikes!.length} aviso${strikes!.length > 1 ? "s" : ""} (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
+            Último: {strikes![0].reason}
+          </Notice>
         </div>
       )}
       {creator.review_status === "rejected" && (

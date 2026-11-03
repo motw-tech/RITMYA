@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, simpleMail } from "@/lib/email";
-import { decideApplication, reviewVideo } from "@/lib/campaign-flow";
+import { decideApplication, issueStrike, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
 import type { CampaignStatus, Json } from "@/lib/database.types";
 
 export interface CampaignState {
@@ -31,7 +31,12 @@ const schema = z.object({
   song_title: z.string().trim().max(160).optional(),
   sound_url: url,
   cover_url: url,
+  cover_video_url: url,
+  material_url: url,
   brief: z.string().trim().max(5000).optional(),
+  rules: z.string().trim().max(3000).optional(),
+  delivery_days: z.coerce.number().int().min(1).max(90).default(7),
+  max_videos_per_creator: int,
   budget_eur: money,
   platform_pct: z.coerce.number().min(0).max(90).default(20),
   creator_pct: z.coerce.number().min(0).max(90).default(10),
@@ -50,7 +55,12 @@ const clean = (d: z.infer<typeof schema>) => ({
   song_title: d.song_title || null,
   sound_url: d.sound_url || null,
   cover_url: d.cover_url || null,
+  cover_video_url: d.cover_video_url || null,
+  material_url: d.material_url || null,
   brief: d.brief || null,
+  rules: d.rules || null,
+  delivery_days: d.delivery_days,
+  max_videos_per_creator: d.max_videos_per_creator ?? null,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
   platform_pct: d.platform_pct,
   creator_pct: d.creator_pct,
@@ -156,4 +166,41 @@ export async function reviewVideoAdmin(_prev: CampaignState, formData: FormData)
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador", "layout");
   return { ok: true, info: r.info };
+}
+
+export async function duplicateCampaign(id: string): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const admin = createAdminClient();
+  const { data: c } = await admin.from("campaigns").select("*").eq("id", id).maybeSingle();
+  if (!c) return { error: "No encontrada" };
+  const { id: _id, created_at: _ca, updated_at: _ua, org_note: _n, org_decided_at: _da, org_decided_by: _db, ...rest } = c;
+  void _id; void _ca; void _ua; void _n; void _da; void _db;
+  const { data, error } = await admin.from("campaigns").insert({ ...rest, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
+  if (error || !data) return { error: error?.message ?? "No se pudo duplicar" };
+  await log(s.userId, "campaign.duplicate", data.id, { from: id });
+  redirect(`/app/admin/campanas/${data.id}`);
+}
+
+export async function removeCreatorAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo: lo verá el creador").max(500) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const r = await removeCreatorFromCampaign(s.userId, "admin", p.data.id, p.data.reason);
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true };
+}
+
+export async function strikeAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = z.object({ creator_id: z.string().uuid(), campaign_id: z.string().uuid().optional().or(z.literal("")), kind: z.enum(["warning", "penalty"]), reason: z.string().trim().min(3, "Escribe el motivo").max(500), amount_eur: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(100000).optional()) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const r = await issueStrike(s.userId, "admin", { creator_id: p.data.creator_id, campaign_id: p.data.campaign_id || null, kind: p.data.kind, reason: p.data.reason, amount_cents: p.data.amount_eur != null ? Math.round(p.data.amount_eur * 100) : undefined });
+  if (!r.ok) return { error: r.error };
+  if (p.data.campaign_id) revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath(`/app/admin/creadores/${p.data.creator_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: `Lleva ${r.count} aviso(s)/penalización(es).` };
 }

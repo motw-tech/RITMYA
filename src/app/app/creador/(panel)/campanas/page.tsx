@@ -1,9 +1,12 @@
+import Link from "next/link";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
+import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
+import { APPLICATION_STATUS, creatorFacingBudget, split } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
-import { Proposal } from "./ApplyButton";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export default async function CreatorCampaigns() {
   const s = await requireRole("creator");
@@ -14,58 +17,60 @@ export default async function CreatorCampaigns() {
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
   ]);
   const list = campaigns ?? [];
+  // Gasto por campaña (en neto para creadores): vídeos aprobados × precio.
+  const admin = createAdminClient();
+  const { data: approvedVideos } = list.length ? await admin.from("campaign_videos").select("campaign_id, price_cents, platform_pct").in("campaign_id", list.map((c) => c.id)).eq("status", "approved") : { data: [] as { campaign_id: string; price_cents: number | null; platform_pct: number | null }[] };
+  const spentNet = (id: string) => (approvedVideos ?? []).filter((v) => v.campaign_id === id).reduce((a, v) => a + (v.price_cents ?? 0), 0);
+  const mine = list.filter((c) => apps?.some((a) => a.campaign_id === c.id && ["accepted", "requested", "countered"].includes(a.status)));
+  const others = list.filter((c) => !mine.includes(c));
+
+  const card = (c: (typeof list)[number]) => {
+    const app = apps?.find((a) => a.campaign_id === c.id) ?? null;
+    const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
+    const st = app ? APPLICATION_STATUS[app.status] : null;
+    return (
+      <Link key={c.id} href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
+        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" />
+        <div className="flex flex-1 flex-col gap-2 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
+              <p className="truncate text-xs text-white/50">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
+            </div>
+            {st && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>}
+          </div>
+          <BudgetBar total={net} spent={spentNet(c.id)} />
+          <div className="mt-auto flex items-center justify-between pt-1 text-xs text-white/50">
+            <span>{app?.agreed_cents ? `Tu precio: ${formatEur(app.agreed_cents)} → cobras ${formatEur(split(app.agreed_cents, Number(c.creator_pct), 0).creator_net_cents)}` : c.suggested_min_cents || c.suggested_max_cents ? `Orientación ${c.suggested_min_cents ? formatEur(c.suggested_min_cents) : "—"} – ${c.suggested_max_cents ? formatEur(c.suggested_max_cents) : "—"}` : "Tú propones tu precio"}</span>
+            <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
+          </div>
+        </div>
+      </Link>
+    );
+  };
+
   return (
     <>
       <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Tú propones tu precio por vídeo; el artista lo acepta o te hace una contraoferta." />
       {!approved && (
-        <div className="mb-6">
-          <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice>
-        </div>
+        <div className="mb-6"><Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice></div>
       )}
-      {list.length ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {list.map((c) => {
-            const app = apps?.find((a) => a.campaign_id === c.id) ?? null;
-            return (
-              <article key={c.id} className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface">
-                <div className="relative aspect-[16/9] bg-gradient-to-br from-brand/30 to-black/40">
-                  {c.cover_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.cover_url} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-4xl">🎵</div>
-                  )}
-                  <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">{c.status === "active" ? "En marcha" : "Nueva"}</span>
-                </div>
-                <div className="flex flex-1 flex-col p-4">
-                  <p className="font-semibold">{c.name}</p>
-                  <p className="text-xs text-white/50">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
-                  <p className="mt-2 line-clamp-3 text-xs text-white/65">{c.brief || "Sin brief publicado todavía."}</p>
-                  <div className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-white/50">
-                    {(c.suggested_min_cents || c.suggested_max_cents) && <span>Orientación: {c.suggested_min_cents ? formatEur(c.suggested_min_cents) : "—"} – {c.suggested_max_cents ? formatEur(c.suggested_max_cents) : "—"} por vídeo</span>}
-                    {c.end_date && <span>hasta el {new Date(c.end_date).toLocaleDateString("es-ES")}</span>}
-                    {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">Escuchar el sound</a>}
-                  </div>
-                  <div className="mt-auto pt-4">
-                    <Proposal
-                      campaignId={c.id}
-                      app={app}
-                      canApply={approved}
-                      reason={approved ? undefined : "Perfil pendiente de aprobar"}
-                      suggestedCents={bundle?.creator.price_cents ?? bundle?.creator.suggested_price_cents ?? null}
-                      minCents={c.suggested_min_cents}
-                      maxCents={c.suggested_max_cents}
-                      creatorPct={Number(c.creator_pct)}
-                    />
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las primeras con artistas y sellos. Te avisamos por email y aquí en cuanto haya una que encaje con tu contenido." />
+      {mine.length > 0 && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-sm font-bold uppercase tracking-wide">Tus campañas</h2>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{mine.map(card)}</div>
+        </section>
       )}
+      <section>
+        {mine.length > 0 && <h2 className="mb-3 text-sm font-bold uppercase tracking-wide">Abiertas</h2>}
+        {others.length ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{others.map(card)}</div>
+        ) : mine.length ? (
+          <p className="text-sm text-white/50">No hay más campañas abiertas ahora mismo.</p>
+        ) : (
+          <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las primeras con artistas y sellos. Te avisamos por email y aquí en cuanto haya una que encaje con tu contenido." />
+        )}
+      </section>
     </>
   );
 }

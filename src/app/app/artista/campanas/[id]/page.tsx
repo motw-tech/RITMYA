@@ -12,7 +12,8 @@ import { primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Decide } from "./Decide";
-import { OrgFileLink, ProposalDecision, VideoDecision } from "./Review";
+import { CreatorTools, OrgFileLink, ProposalDecision, VideoDecision } from "./Review";
+import { MoneySplit } from "@/components/app/creator/MoneySplit";
 
 export default async function ArtistCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("artist");
@@ -56,7 +57,7 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="money" label="Bolsa de la campaña" value={c.budget_cents != null ? formatEur(c.budget_cents) : "—"} hint="Lo que pagas en total" tone="brand" />
         <Tile icon="check" label="Gastado" value={formatEur(spend.spent_cents)} hint={`${(videos ?? []).filter((v) => v.status === "approved").length} vídeos aprobados`} />
-        <Tile icon="sparkles" label="Queda en la bolsa" value={remaining != null ? formatEur(remaining) : "—"} hint={accepted.length ? `≈ ${formatEur(spend.committed_per_video_cents)} por ronda de vídeos` : undefined} tone="ok" />
+        <Tile icon="sparkles" label="Queda en la bolsa" value={remaining != null ? formatEur(remaining) : "—"} tone="ok" />
         <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={`${pendingProps.length} propuestas · máx. ${c.max_creators ?? "sin límite"}`} />
       </div>
 
@@ -93,7 +94,12 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
                         <span className="text-white/60">Pagas por vídeo: <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong></span>
                       </div>
                       {a.message && <p className="mt-1 text-xs text-white/50">«{a.message}»</p>}
-                      <div className="mt-2"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} /></div>
+                      {a.status === "accepted" && a.deadline_at && (() => { const overdue = new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id); return <p className={`mt-1 text-xs ${overdue ? "font-semibold text-danger" : "text-white/45"}`}>Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleDateString("es-ES")}{overdue ? " · fuera de plazo" : ""}</p>; })()}
+                      {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
+                      <div className="mt-2 space-y-2">
+                        <ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} />
+                        {a.status === "accepted" && <CreatorTools applicationId={a.id} overdue={!!a.deadline_at && new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id)} />}
+                      </div>
                     </li>
                   );
                 })}
@@ -152,13 +158,7 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
           </Panel>
           <Panel>
             <SectionTitle icon="help">Cómo se reparte el dinero</SectionTitle>
-            <ul className="space-y-1.5 text-xs text-white/65">
-              <li>• El creador propone su precio por vídeo (P).</li>
-              <li>• Tú pagas P + <strong className="text-white">{platformPct} %</strong> de comisión de Viralizamos. Sale de la bolsa solo cuando apruebas un vídeo.</li>
-              <li>• El creador recibe P − {creatorPct} % (su comisión con Viralizamos).</li>
-              <li>• Lo que no se gasta de la bolsa se queda como saldo para otras campañas.</li>
-            </ul>
-            <p className="mt-2 text-xs text-white/45">Ejemplo: un vídeo a 50 € te cuesta {formatEur(split(5000, creatorPct, platformPct).artist_total_cents)}; el creador cobra {formatEur(split(5000, creatorPct, platformPct).creator_net_cents)}.</p>
+            <MoneySplit priceCents={accepted[0]?.agreed_cents ?? c.suggested_min_cents ?? 5000} creatorPct={creatorPct} platformPct={platformPct} view="artist" />
           </Panel>
           <Panel>
             <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>

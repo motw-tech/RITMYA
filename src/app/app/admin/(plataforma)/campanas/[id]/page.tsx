@@ -9,7 +9,8 @@ import { campaignSpend } from "@/lib/campaign-flow";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
-import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, StatusButtons, VideoReview } from "../CampaignForms";
+import { MoneySplit } from "@/components/app/creator/MoneySplit";
+import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 
 export default async function AdminCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
@@ -94,7 +95,17 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                         {price > 0 && <span>Creador cobra {formatEur(sp.creator_net_cents)} · artista paga {formatEur(sp.artist_total_cents)} · Viralizamos {formatEur(sp.viralizamos_cents)}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
-                      <div className="mt-2"><ApplicationDecision id={a.id} campaignId={c.id} status={a.status} /></div>
+                      {a.status === "accepted" && a.deadline_at && (
+                        <p className={`mt-1 text-xs ${new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? "font-semibold text-danger" : "text-muted"}`}>
+                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleDateString("es-ES")}{new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? " · FUERA DE PLAZO" : ""}
+                        </p>
+                      )}
+                      {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} />
+                        {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
+                        {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} />}
+                      </div>
                     </div>
                   );
                 })}
@@ -135,6 +146,9 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
         </div>
 
         <div className="space-y-6">
+          <Card title="Cómo se reparte el dinero">
+            <div className="vz-dark rounded-xl bg-background p-1"><MoneySplit priceCents={apps?.find((a) => a.agreed_cents)?.agreed_cents ?? c.suggested_min_cents ?? 5000} creatorPct={Number(c.creator_pct)} platformPct={Number(c.platform_pct)} view="admin" /></div>
+          </Card>
           <Card title="Datos de la campaña">
             <EditCampaignForm campaign={c} orgs={orgs ?? []} />
           </Card>

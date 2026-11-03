@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { formatEur } from "@/lib/pricing";
+import { CampaignRowActions } from "./CampaignForms";
 
 export default async function AdminCampaigns() {
   await requireRole("admin");
@@ -23,7 +24,7 @@ export default async function AdminCampaigns() {
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3">Campaña</th><th className="px-4 py-3">Organización</th><th className="px-4 py-3 text-right">Presupuesto</th><th className="px-4 py-3 text-right">Apuntados</th><th className="px-4 py-3">Fechas</th><th className="px-4 py-3">Estado</th></tr>
+              <tr><th className="px-4 py-3">Campaña</th><th className="px-4 py-3">Organización</th><th className="px-4 py-3 text-right">Presupuesto</th><th className="px-4 py-3 text-right">Apuntados</th><th className="px-4 py-3">Fechas</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3"></th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {campaigns.map((c) => {
@@ -39,6 +40,7 @@ export default async function AdminCampaigns() {
                     <td className="px-4 py-3 text-right">{a.filter((x) => x.status === "accepted").length} <span className="text-xs text-muted">/ {a.length}</span></td>
                     <td className="px-4 py-3 text-xs text-muted">{c.start_date ?? "—"} → {c.end_date ?? "—"}</td>
                     <td className="px-4 py-3"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
+                    <td className="px-2 py-3"><CampaignRowActions id={c.id} name={c.name} status={c.status} /></td>
                   </tr>
                 );
               })}

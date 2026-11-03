@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
-import { createCampaign, decideApplicationAdmin, deleteCampaign, reviewVideoAdmin, setCampaignStatus, updateCampaign, type CampaignState } from "./actions";
+import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign, type CampaignState } from "./actions";
+import { Icon } from "@/components/app/icons";
 
 function Msg({ state }: { state: CampaignState }) {
   if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
@@ -45,8 +46,17 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
         <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} placeholder="https://www.tiktok.com/music/…" />
       </div>
       <div>
-        <label className="label" htmlFor="cover_url">Portada (URL de imagen)</label>
+        <label className="label" htmlFor="cover_url">Portada (URL de imagen o GIF)</label>
         <input className="input" id="cover_url" name="cover_url" defaultValue={v?.cover_url ?? ""} placeholder="https://…" />
+      </div>
+      <div>
+        <label className="label" htmlFor="cover_video_url">Vídeo de portada (URL mp4, opcional)</label>
+        <input className="input" id="cover_video_url" name="cover_video_url" defaultValue={v?.cover_video_url ?? ""} placeholder="https://…/clip.mp4" />
+        <p className="help">10–12 s en bucle, sin sonido. Si lo pones, sustituye a la imagen en la página de la campaña.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="material_url">Material (carpeta de Drive, Dropbox…)</label>
+        <input className="input" id="material_url" name="material_url" defaultValue={v?.material_url ?? ""} placeholder="https://drive.google.com/…" />
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="brief">Brief para los creadores</label>
@@ -80,9 +90,24 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
           <p className="help">Solo informa al creador; él propone su precio.</p>
         </div>
       </div>
-      <div>
-        <label className="label" htmlFor="max_creators">Nº máximo de creadores</label>
-        <input className="input" id="max_creators" name="max_creators" type="number" min="0" defaultValue={v?.max_creators ?? ""} />
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor="rules">Reglas (una por línea)</label>
+        <textarea className="input min-h-20" id="rules" name="rules" defaultValue={v?.rules ?? ""} placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} />
+      </div>
+      <div className="grid grid-cols-3 gap-3 sm:col-span-2">
+        <div>
+          <label className="label" htmlFor="max_creators">Máx. creadores</label>
+          <input className="input" id="max_creators" name="max_creators" type="number" min="0" defaultValue={v?.max_creators ?? ""} />
+        </div>
+        <div>
+          <label className="label" htmlFor="max_videos_per_creator">Máx. vídeos por creador</label>
+          <input className="input" id="max_videos_per_creator" name="max_videos_per_creator" type="number" min="0" defaultValue={v?.max_videos_per_creator ?? ""} />
+        </div>
+        <div>
+          <label className="label" htmlFor="delivery_days">Plazo de entrega (días)</label>
+          <input className="input" id="delivery_days" name="delivery_days" type="number" min="1" max="90" defaultValue={v?.delivery_days ?? 7} />
+          <p className="help">Desde que se acepta al creador.</p>
+        </div>
       </div>
       <div>
         <label className="label" htmlFor="status">Estado</label>
@@ -207,5 +232,80 @@ export function DeleteCampaignButton({ id, name }: { id: string; name: string })
       <button type="button" className="btn-ghost text-xs" onClick={() => setArm(false)}>No</button>
       {err && <span className="text-danger">{err}</span>}
     </span>
+  );
+}
+
+export function CampaignRowActions({ id, name, status }: { id: string; name: string; status: Campaign["status"] }) {
+  const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
+  const [dupPending, startDup] = useTransition();
+  const [arm, setArm] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [delPending, startDel] = useTransition();
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {(status === "active" || status === "paused") && (
+        <form action={action}>
+          <input type="hidden" name="id" value={id} />
+          <button name="status" value={status === "active" ? "paused" : "active"} className="rounded-lg p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" title={status === "active" ? "Pausar" : "Reanudar"} disabled={pending}>
+            <Icon name={status === "active" ? "clock" : "campaigns"} size={16} />
+          </button>
+        </form>
+      )}
+      <button type="button" className="rounded-lg p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" title="Duplicar" disabled={dupPending} onClick={() => startDup(async () => { const r = await duplicateCampaign(id); if (r?.error) setErr(r.error); })}>
+        <Icon name="copy" size={16} />
+      </button>
+      {!arm ? (
+        <button type="button" className="rounded-lg p-1.5 text-muted hover:bg-danger/10 hover:text-danger" title="Borrar" onClick={() => setArm(true)}>
+          <Icon name="trash" size={16} />
+        </button>
+      ) : (
+        <span className="flex items-center gap-1 text-xs">
+          <span className="text-muted">¿Borrar «{name}»?</span>
+          <button type="button" className="btn-secondary px-2 text-xs text-danger" disabled={delPending} onClick={() => startDel(async () => { const r = await deleteCampaign(id); if (r?.error) setErr(r.error); })}>Sí</button>
+          <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setArm(false)}>No</button>
+        </span>
+      )}
+      {(err || state.error) && <span className="text-xs text-danger">{err ?? state.error}</span>}
+    </div>
+  );
+}
+
+export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId: string }) {
+  const [state, action, pending] = useActionState(removeCreatorAdmin, {} as CampaignState);
+  const [open, setOpen] = useState(false);
+  if (state.ok) return <span className="text-xs text-danger">Dado de baja.</span>;
+  if (!open) return <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => setOpen(true)}>Dar de baja</button>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-1">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="campaign_id" value={campaignId} />
+      <input name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required />
+      <button className="btn-secondary px-3 text-xs text-danger" disabled={pending}>Confirmar baja</button>
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      {state.error && <span className="text-xs text-danger">{state.error}</span>}
+    </form>
+  );
+}
+
+export function StrikeAdmin({ creatorId, campaignId }: { creatorId: string; campaignId?: string }) {
+  const [state, action, pending] = useActionState(strikeAdmin, {} as CampaignState);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<"warning" | "penalty">("warning");
+  if (!open) return <button type="button" className="btn-ghost px-2 text-xs text-warn" onClick={() => setOpen(true)}>⚠ Aviso / penalización</button>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-1">
+      <input type="hidden" name="creator_id" value={creatorId} />
+      {campaignId && <input type="hidden" name="campaign_id" value={campaignId} />}
+      <select name="kind" className="input max-w-36 text-xs" value={kind} onChange={(e) => setKind(e.target.value as "warning" | "penalty")}>
+        <option value="warning">Aviso</option>
+        <option value="penalty">Penalización (€)</option>
+      </select>
+      {kind === "penalty" && <input name="amount_eur" type="number" step="0.01" min="0" className="input max-w-24 text-xs" placeholder="€" required />}
+      <input name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required />
+      <button className="btn-secondary px-3 text-xs" disabled={pending}>Aplicar</button>
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      {state.error && <span className="text-xs text-danger">{state.error}</span>}
+      {state.ok && <span className="text-xs text-ok">Hecho. {state.info}</span>}
+    </form>
   );
 }

@@ -195,3 +195,50 @@ export async function orgFileUrl(path: string): Promise<{ ok: boolean; url?: str
   const { data } = await admin.storage.from("privado").createSignedUrl(path, 3600);
   return data?.signedUrl ? { ok: true, url: data.signedUrl } : { ok: false, error: "No se pudo abrir" };
 }
+
+/* ---------- Baja de creadores y avisos ---------- */
+async function assertAppMember(userId: string, appId: string) {
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("campaign_id, creator_id").eq("id", appId).maybeSingle();
+  const { data: c } = app ? await admin.from("campaigns").select("org_id").eq("id", app.campaign_id).maybeSingle() : { data: null };
+  if (!app || !c) throw new Error("No encontrado.");
+  await assertMember(userId, c.org_id);
+  return app;
+}
+
+export async function removeCreatorOrg(input: { application_id: string; reason: string }): Promise<Result> {
+  const s = await requireRole("artist");
+  const p = z.object({ application_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo: lo verá el creador").max(500) }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Datos no válidos");
+  let app;
+  try {
+    app = await assertAppMember(s.userId, p.data.application_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const { removeCreatorFromCampaign } = await import("@/lib/campaign-flow");
+  const r = await removeCreatorFromCampaign(s.userId, "org", p.data.application_id, p.data.reason);
+  if (!r.ok) return fail(r.error ?? "Error");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${app.campaign_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true };
+}
+
+export async function warnCreatorOrg(input: { application_id: string; reason: string }): Promise<Result & { count?: number }> {
+  const s = await requireRole("artist");
+  const p = z.object({ application_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo: lo verá el creador").max(500) }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Datos no válidos");
+  let app;
+  try {
+    app = await assertAppMember(s.userId, p.data.application_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const { issueStrike } = await import("@/lib/campaign-flow");
+  const r = await issueStrike(s.userId, "org", { creator_id: app.creator_id, campaign_id: app.campaign_id, kind: "warning", reason: p.data.reason });
+  if (!r.ok) return fail(r.error ?? "Error");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, count: r.count };
+}

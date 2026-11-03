@@ -323,14 +323,32 @@ export async function acceptCounter(input: { campaign_id: string }): Promise<Res
   return { ok: true };
 }
 
-export async function withdrawApplication(input: { campaign_id: string }): Promise<Result> {
+/** Retira la propuesta o deja la campaña (si ya estaba dentro, avisa al equipo). */
+export async function withdrawApplication(input: { campaign_id: string; reason?: string }): Promise<Result> {
   const s = await requireRole("creator");
-  const p = z.object({ campaign_id: z.string().uuid() }).safeParse(input);
+  const p = z.object({ campaign_id: z.string().uuid(), reason: z.string().trim().max(500).optional() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
   const supabase = await createClient();
-  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", decided_at: new Date().toISOString() }).eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).in("status", ["requested", "countered"]);
+  const { data: app } = await supabase.from("campaign_applications").select("id, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
+  if (!app || !["requested", "countered", "accepted"].includes(app.status)) return fail("No estás en esta campaña.");
+  const wasIn = app.status === "accepted";
+  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", counter_note: p.data.reason || null, decided_at: new Date().toISOString() }).eq("id", app.id);
   if (error) return fail(error.message);
-  revalidatePath("/app/creador/campanas");
+  if (wasIn) {
+    const admin = createAdminClient();
+    await admin.from("campaign_videos").update({ status: "rejected", org_comment: "El creador dejó la campaña", updated_at: new Date().toISOString() }).eq("application_id", app.id).in("status", ["submitted", "changes_requested"]);
+    const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
+    await log(s.userId, "application.left", "campaign", p.data.campaign_id, { reason: p.data.reason });
+    if (c) {
+      const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+      const { notifyOrg } = await import("@/lib/campaign-flow");
+      await notifyOrg(c.org_id, `${s.profile.full_name ?? "Un creador"} ha dejado ${c.name}`, `${s.profile.full_name ?? "un creador"} ha dejado la campaña «${c.name}»${p.data.reason ? `: ${p.data.reason}` : ""}. Sus vídeos ya aprobados se mantienen.`, `${site}/app/artista/campanas/${p.data.campaign_id}`);
+      const admins = adminEmails();
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${p.data.reason ? `: ${p.data.reason}` : ""}.` }));
+    }
+  }
+  revalidatePath("/app/creador", "layout");
+  revalidatePath("/app/artista", "layout");
   return { ok: true };
 }
 

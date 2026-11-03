@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatEur } from "@/lib/pricing";
-import { decideProposal, orgFileUrl, reviewVideoOrg } from "../../actions";
+import { decideProposal, orgFileUrl, removeCreatorOrg, reviewVideoOrg, warnCreatorOrg } from "../../actions";
 
 export function ProposalDecision({ applicationId, status, proposedCents }: { applicationId: string; status: string; proposedCents: number | null }) {
   const router = useRouter();
@@ -87,5 +87,40 @@ export function OrgFileLink({ path, label }: { path: string; label: string }) {
       </button>
       {err && <span className="ml-1 text-xs text-danger">{err}</span>}
     </span>
+  );
+}
+
+export function CreatorTools({ applicationId, overdue }: { applicationId: string; overdue: boolean }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"idle" | "remove" | "warn">("idle");
+  const [reason, setReason] = useState(overdue ? "No ha subido el vídeo en el plazo acordado" : "");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const run = () =>
+    start(async () => {
+      const r = mode === "remove" ? await removeCreatorOrg({ application_id: applicationId, reason }) : await warnCreatorOrg({ application_id: applicationId, reason });
+      if (r.ok) {
+        setMsg({ ok: true, text: mode === "remove" ? "Creador dado de baja." : `Aviso enviado${"count" in r && r.count ? ` (lleva ${r.count})` : ""}.` });
+        setMode("idle");
+        router.refresh();
+      } else setMsg({ ok: false, text: r.error ?? "Error" });
+    });
+  return (
+    <div className="text-xs">
+      {mode === "idle" ? (
+        <div className="flex flex-wrap gap-1.5">
+          <button className="btn-ghost text-xs text-warn" onClick={() => setMode("warn")}>⚠ Dar un aviso</button>
+          <button className="btn-ghost text-xs text-danger" onClick={() => setMode("remove")}>Dar de baja</button>
+          {msg && <span className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input max-w-72" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (lo verá el creador)" />
+          <button className={`btn-secondary text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 3} onClick={run}>{pending ? "…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
+          <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+          {msg && !msg.ok && <span className="text-danger">{msg.text}</span>}
+        </div>
+      )}
+    </div>
   );
 }

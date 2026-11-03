@@ -36,7 +36,8 @@ export const APPLICATION_STATUS: Record<string, { label: string; tone: string; l
   countered: { label: "Contraoferta", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   accepted: { label: "Dentro", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
-  withdrawn: { label: "Retirado", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  withdrawn: { label: "Dejó la campaña", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  removed: { label: "Dado de baja", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
 };
 
 export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: string }> = {
@@ -47,3 +48,9 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
 };
 
 export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", charge: "Cargo por vídeo", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };
+
+/** Bolsa que ven los creadores: lo que paga el artista menos la comisión al artista. */
+export function creatorFacingBudget(budgetCents: number | null, platformPct: number): number | null {
+  if (budgetCents == null) return null;
+  return Math.round(budgetCents / (1 + platformPct / 100));
+}

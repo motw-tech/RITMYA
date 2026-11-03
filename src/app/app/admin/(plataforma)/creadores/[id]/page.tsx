@@ -11,12 +11,13 @@ import { CreatorAdminForms } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { earningKindLabel, earningStatusLabel, payoutStatusLabel } from "@/lib/money";
 import { referralLink } from "@/lib/referrals";
+import { StrikeAdmin } from "../../campanas/CampaignForms";
 
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
   const admin = createAdminClient();
-  const [{ data: creator }, { data: profile }, { data: accounts }, { data: history }, { data: userRes }, { data: earnings }, { data: payouts }, { data: stats }, { data: referred }] = await Promise.all([
+  const [{ data: creator }, { data: profile }, { data: accounts }, { data: history }, { data: userRes }, { data: earnings }, { data: payouts }, { data: stats }, { data: referred }, { data: strikes }] = await Promise.all([
     admin.from("creators").select("*").eq("user_id", id).maybeSingle(),
     admin.from("profiles").select("*").eq("id", id).maybeSingle(),
     admin.from("creator_accounts").select("*").eq("creator_id", id).order("created_at"),
@@ -26,6 +27,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("payouts").select("*").eq("creator_id", id).order("requested_at", { ascending: false }),
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
     admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", id),
+    admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
   ]);
   if (!creator || !profile) notFound();
   const referrer = creator.referred_by ? (await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle()).data : null;
@@ -212,6 +214,19 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         <div className="space-y-6">
           <Card title="Revisión">
             <CreatorAdminForms.Review creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} />
+          </Card>
+          <Card title={`Avisos y penalizaciones (${strikes?.length ?? 0})`}>
+            <StrikeAdmin creatorId={id} />
+            {strikes?.length ? (
+              <ul className="mt-3 divide-y divide-border text-xs">
+                {strikes.map((st) => (
+                  <li key={st.id} className="py-1.5"><span className={`badge ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `−${((st.amount_cents ?? 0) / -100).toFixed(2)} €` : "Aviso"}</span> {st.reason} <span className="text-muted">· {new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "artista" : "admin"}</span></li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-xs text-muted">Ninguno.</p>
+            )}
+            {(strikes?.length ?? 0) >= 3 && <p className="mt-2 text-xs font-semibold text-danger">3 o más avisos: valora suspender el perfil desde Revisión.</p>}
           </Card>
           <Card title="Referidos">
             <p className="text-sm">Código: <code className="font-mono">{creator.referral_code ?? "—"}</code></p>

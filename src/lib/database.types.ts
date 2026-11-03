@@ -17,7 +17,7 @@ export type OrgType = "artist" | "label" | "distributor" | "manager" | "brand";
 export type MemberRole = "owner" | "member";
 export type MemberStatus = "invited" | "active" | "removed";
 export type CampaignStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
-export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn";
+export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn" | "removed";
 export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected";
 export type OrgTxKind = "deposit" | "charge" | "refund" | "adjustment";
 export type ArtistType = "independent" | "manager" | "label" | "brand";
@@ -221,6 +221,11 @@ export type Campaign = {
   creator_pct: number;
   suggested_min_cents: number | null;
   suggested_max_cents: number | null;
+  cover_video_url: string | null;
+  material_url: string | null;
+  rules: string | null;
+  delivery_days: number;
+  max_videos_per_creator: number | null;
   org_note: string | null;
   org_decided_by: string | null;
   org_decided_at: string | null;
@@ -240,8 +245,22 @@ export type CampaignApplication = {
   agreed_cents: number | null;
   counter_note: string | null;
   decided_by: string | null;
+  deadline_at: string | null;
   created_at: string;
   decided_at: string | null;
+}
+
+export type CreatorStrike = {
+  id: string;
+  creator_id: string;
+  campaign_id: string | null;
+  kind: "warning" | "penalty";
+  reason: string;
+  amount_cents: number | null;
+  earning_id: string | null;
+  issued_by: string | null;
+  issued_by_role: "admin" | "org";
+  created_at: string;
 }
 
 export type CampaignVideo = {
@@ -326,6 +345,7 @@ export type Database = {
       campaigns: Table<Campaign>;
       campaign_applications: Table<CampaignApplication>;
       campaign_videos: Table<CampaignVideo>;
+      creator_strikes: Table<CreatorStrike>;
       org_transactions: Table<OrgTransaction>;
       org_invoices: Table<OrgInvoice>;
     };

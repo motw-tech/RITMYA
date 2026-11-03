@@ -11,7 +11,7 @@ export default async function CreatorAccount() {
   const [bundle, params, supabase] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient()]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
-  const { data: { user } } = await supabase.auth.getUser();
+  const [{ data: { user } }, { data: strikes }] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false })]);
   const provider = (user?.app_metadata?.provider as string) ?? "email";
   const main = primaryAccount(accounts);
 
@@ -44,6 +44,25 @@ export default async function CreatorAccount() {
             priceCents={creator.price_cents}
             reviewStatus={creator.review_status}
           />
+        </Panel>
+        <Panel className="lg:col-span-2">
+          <div id="avisos" />
+          <SectionTitle icon="shield" aside={`${strikes?.length ?? 0} / 3`}>Avisos y penalizaciones</SectionTitle>
+          {strikes?.length ? (
+            <ul className="divide-y divide-white/10 text-sm">
+              {strikes.map((st) => (
+                <li key={st.id} className="flex items-start gap-3 py-2.5">
+                  <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? (st.amount_cents / 100).toFixed(2) + " €" : ""}` : "Aviso"}</span>
+                  <div className="min-w-0 flex-1">
+                    <p>{st.reason}</p>
+                    <p className="text-xs text-white/45">{new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-white/50">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos revisamos la cuenta y podemos suspenderla.</p>
+          )}
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
