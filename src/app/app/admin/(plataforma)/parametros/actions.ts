@@ -40,7 +40,7 @@ export async function savePricing(input: unknown): Promise<SaveResult> {
 const commissionsSchema = z
   .object({
     artist_pct: z.coerce.number().min(0).max(90),
-    creator_pct: z.coerce.number().min(0).max(90),
+    creator_withdraw_pct: z.coerce.number().min(0).max(90),
     fixed_pool_pct: z.coerce.number().min(0).max(100),
     bonus_pool_pct: z.coerce.number().min(0).max(100),
     bonus_multiplier: z.coerce.number().min(1).max(20),

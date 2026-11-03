@@ -9,7 +9,6 @@ import { campaignSpend } from "@/lib/campaign-flow";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
-import { MoneySplit } from "@/components/app/creator/MoneySplit";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 
 export default async function AdminCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +17,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
   const admin = createAdminClient();
   const [{ data: c }, { data: orgs }, { data: apps }, { data: videos }] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
-    admin.from("organizations").select("id, name").order("name"),
+    admin.from("organizations").select("id, name, service_pct").order("name"),
     admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at"),
     admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }),
   ]);
@@ -51,8 +50,8 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
           ["Bolsa", c.budget_cents != null ? formatEur(c.budget_cents) : "—"],
           ["Gastado (vídeos aprobados)", formatEur(spend.spent_cents)],
           ["Queda", remaining != null ? formatEur(remaining) : "—"],
-          ["Comisión artista", `${Number(c.platform_pct)} %`],
-          ["Comisión creador", `${Number(c.creator_pct)} %`],
+          ["Servicio a la organización", `${Number(orgs?.find((o) => o.id === c.org_id)?.service_pct ?? 20)} % por ingreso`],
+          ["Por vídeo", Number(c.platform_pct) || Number(c.creator_pct) ? `modelo antiguo: ${Number(c.platform_pct)} % / ${Number(c.creator_pct)} %` : "sin comisión"],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
@@ -92,7 +91,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                         <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
                         {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                         {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
-                        {price > 0 && <span>Creador cobra {formatEur(sp.creator_net_cents)} · artista paga {formatEur(sp.artist_total_cents)} · Viralizamos {formatEur(sp.viralizamos_cents)}</span>}
+                        {price > 0 && <span>{sp.artist_fee_cents ? `Creador cobra ${formatEur(sp.creator_net_cents)} · artista paga ${formatEur(sp.artist_total_cents)} · Viralizamos ${formatEur(sp.viralizamos_cents)}` : `${formatEur(price)} por vídeo, íntegro al creador y descontado de la bolsa`}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -133,7 +132,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">Precio {formatEur(price)} → creador {formatEur(sp.creator_net_cents)} · artista {formatEur(sp.artist_total_cents)}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-muted">{sp.artist_fee_cents ? `Precio ${formatEur(price)} → creador ${formatEur(sp.creator_net_cents)} · artista ${formatEur(sp.artist_total_cents)}` : `${formatEur(price)} al creador, de la bolsa`}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} /></div>
                     </div>
                   );
@@ -147,7 +146,12 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
 
         <div className="space-y-6">
           <Card title="Cómo se reparte el dinero">
-            <div className="vz-dark rounded-xl bg-background p-1"><MoneySplit priceCents={apps?.find((a) => a.agreed_cents)?.agreed_cents ?? c.suggested_min_cents ?? 5000} creatorPct={Number(c.creator_pct)} platformPct={Number(c.platform_pct)} view="admin" /></div>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+              <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
+              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores.</li>
+              <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
+              <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
+            </ol>
           </Card>
           <Card title="Datos de la campaña">
             <EditCampaignForm campaign={c} orgs={orgs ?? []} />

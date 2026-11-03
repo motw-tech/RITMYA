@@ -99,11 +99,11 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     }
     const { data: earning, error: e1 } = await admin
       .from("earnings")
-      .insert({ creator_id: v.creator_id, kind: "video", campaign_name: c.name, sound: c.song_title ? `${c.artist_name ?? ""} – ${c.song_title}`.trim() : null, description: `Precio ${(price / 100).toFixed(2)} € − ${sp.creator_pct} % comisión`, amount_cents: sp.creator_net_cents, status: "available", available_at: now, video_id: v.id, created_by: actorId })
+      .insert({ creator_id: v.creator_id, kind: "video", campaign_name: c.name, sound: c.song_title ? `${c.artist_name ?? ""} – ${c.song_title}`.trim() : null, description: `Vídeo aprobado · ${(price / 100).toFixed(2)} €`, amount_cents: sp.creator_net_cents, status: "available", available_at: now, video_id: v.id, created_by: actorId })
       .select("id")
       .single();
     if (e1 || !earning) return { ok: false, error: e1?.message ?? "No se pudo crear el movimiento" };
-    await admin.from("org_transactions").insert({ org_id: c.org_id, kind: "charge", amount_cents: -sp.artist_total_cents, reason: `Vídeo aprobado de ${name} · ${(price / 100).toFixed(2)} € + ${sp.platform_pct} % Viralizamos`, campaign_id: c.id, video_id: v.id, created_by: actorId });
+    await admin.from("org_transactions").insert({ org_id: c.org_id, kind: "charge", amount_cents: -sp.artist_total_cents, reason: sp.artist_fee_cents ? `Vídeo aprobado de ${name} · ${(price / 100).toFixed(2)} € + ${sp.platform_pct} % Viralizamos` : `Vídeo aprobado de ${name}`, campaign_id: c.id, video_id: v.id, created_by: actorId });
     await admin.from("organizations").update({ balance_cents: (await orgBalance(c.org_id)), updated_at: now }).eq("id", c.org_id);
     const { error } = await admin.from("campaign_videos").update({ status: "approved", org_comment: comment || null, decided_by: actorId, decided_at: now, price_cents: price, creator_pct: sp.creator_pct, platform_pct: sp.platform_pct, earning_id: earning.id, updated_at: now }).eq("id", v.id);
     if (error) return { ok: false, error: error.message };
@@ -119,7 +119,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
       if (refCents > 0) await admin.from("earnings").insert({ creator_id: cr.referred_by, kind: "referral", amount_cents: refCents, campaign_name: c.name, description: `${pct} % de ${cr.display_name ?? "tu invitado"} (${other.size === 0 ? "primera campaña" : "de por vida"})`, status: "available", available_at: now, source_creator_id: v.creator_id, created_by: actorId });
     }
     await log(actorId, `video.approved_by_${by}`, "campaign", c.id, { video: v.id, price, creator_net: sp.creator_net_cents, artist_total: sp.artist_total_cents });
-    info = `El creador recibe ${(sp.creator_net_cents / 100).toFixed(2)} € y se cargan ${(sp.artist_total_cents / 100).toFixed(2)} € a la bolsa.`;
+    info = sp.artist_fee_cents ? `El creador recibe ${(sp.creator_net_cents / 100).toFixed(2)} € y se cargan ${(sp.artist_total_cents / 100).toFixed(2)} € a la bolsa.` : `${(price / 100).toFixed(2)} € al creador, descontados de la bolsa.`;
     if (email) await sendEmail(simpleMail(email, `Vídeo aprobado · ${c.name}`, `Tu vídeo en «${c.name}» está aprobado. Tienes ${(sp.creator_net_cents / 100).toFixed(2)} € nuevos disponibles en Mi dinero.${comment ? ` Comentario: ${comment}` : ""}`, { label: "Ver mi dinero", href: `${site()}/app/creador/dinero` }));
     return { ok: true, info };
   }

@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { serviceFee } from "@/lib/economics";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
@@ -36,6 +37,7 @@ const orgSchema = z.object({
   fiscal_id: z.string().trim().max(40).optional(),
   fiscal_address: z.string().trim().max(300).optional(),
   internal_note: z.string().trim().max(2000).optional(),
+  service_pct: z.coerce.number().min(0).max(90).default(20),
 });
 
 const clean = (d: z.infer<typeof orgSchema>) => ({
@@ -51,6 +53,7 @@ const clean = (d: z.infer<typeof orgSchema>) => ({
   fiscal_id: d.fiscal_id || null,
   fiscal_address: d.fiscal_address || null,
   internal_note: d.internal_note || null,
+  service_pct: d.service_pct,
 });
 
 /** Alta de organización; opcionalmente invita a la primera persona del equipo y devuelve su enlace. */
@@ -169,7 +172,7 @@ export async function removeMember(_prev: OrgState, formData: FormData): Promise
 /* ---------- Saldo de la organización ---------- */
 export async function addOrgTransaction(_prev: OrgState, formData: FormData): Promise<OrgState> {
   const s = await requireRole("admin");
-  const p = z.object({ org_id: z.string().uuid(), kind: z.enum(["deposit", "adjustment", "refund"]), amount_eur: z.coerce.number().min(-1_000_000).max(1_000_000), reason: z.string().trim().min(3, "Escribe el motivo: lo verá la organización").max(300) }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ org_id: z.string().uuid(), kind: z.enum(["deposit", "adjustment", "refund"]), amount_eur: z.coerce.number().min(-1_000_000).max(1_000_000), reason: z.string().trim().min(3, "Escribe el motivo: lo verá la organización").max(300), service_pct: z.coerce.number().min(0).max(90).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
   const d = p.data;
   let cents = Math.round(d.amount_eur * 100);
@@ -177,8 +180,15 @@ export async function addOrgTransaction(_prev: OrgState, formData: FormData): Pr
   if (d.kind === "refund") cents = -Math.abs(cents);
   if (!cents) return { error: "El importe no puede ser 0." };
   const admin = createAdminClient();
-  const { error } = await admin.from("org_transactions").insert({ org_id: d.org_id, kind: d.kind, amount_cents: cents, reason: d.reason, created_by: s.userId });
-  if (error) return { error: error.message };
+  const { data: tx, error } = await admin.from("org_transactions").insert({ org_id: d.org_id, kind: d.kind, amount_cents: cents, reason: d.reason, created_by: s.userId }).select("id").single();
+  if (error || !tx) return { error: error?.message ?? "No se pudo guardar" };
+  // Ingreso → se descuenta el % de servicio de Viralizamos como movimiento aparte (lo ve la organización).
+  if (d.kind === "deposit") {
+    const { data: org } = await admin.from("organizations").select("service_pct").eq("id", d.org_id).maybeSingle();
+    const pct = d.service_pct ?? Number(org?.service_pct ?? 20);
+    const { fee_cents } = serviceFee(cents, pct);
+    if (fee_cents > 0) await admin.from("org_transactions").insert({ org_id: d.org_id, kind: "fee", amount_cents: -fee_cents, reason: `${pct} % de servicio sobre el ingreso de ${(cents / 100).toFixed(2)} €`, parent_id: tx.id, created_by: s.userId });
+  }
   const { orgBalance } = await import("@/lib/campaign-flow");
   await admin.from("organizations").update({ balance_cents: await orgBalance(d.org_id), updated_at: new Date().toISOString() }).eq("id", d.org_id);
   await log(s.userId, `org.tx_${d.kind}`, "organization", d.org_id, { cents, reason: d.reason });

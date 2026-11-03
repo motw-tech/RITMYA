@@ -12,7 +12,7 @@ function Msg({ state }: { state: CampaignState }) {
   return null;
 }
 
-function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: { id: string; name: string }[]; lockOrg?: string; defaults?: { platform_pct: number; creator_pct: number } }) {
+function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: string; name: string }[]; lockOrg?: string }) {
   return (
     <>
       <div className="sm:col-span-2">
@@ -63,21 +63,9 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
         <textarea className="input min-h-32" id="brief" name="brief" defaultValue={v?.brief ?? ""} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" />
       </div>
       <div>
-        <label className="label" htmlFor="budget_eur">Bolsa de la campaña (€, lo que paga el artista)</label>
+        <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" defaultValue={v?.budget_cents != null ? v.budget_cents / 100 : ""} />
-        <p className="help">De aquí sale cada vídeo aprobado: precio del creador + la parte de Viralizamos.</p>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="platform_pct">Comisión al artista (%)</label>
-          <input className="input" id="platform_pct" name="platform_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.platform_pct ?? defaults?.platform_pct ?? 20} />
-          <p className="help">% de lo que paga el artista. Con 20 %, una bolsa de 2.500 € son 2.000 € para creadores.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="creator_pct">Comisión al creador (%)</label>
-          <input className="input" id="creator_pct" name="creator_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.creator_pct ?? defaults?.creator_pct ?? 10} />
-          <p className="help">Se descuenta de lo que cobra.</p>
-        </div>
+        <p className="help">Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. El servicio de Viralizamos ya se cobró en el ingreso de la organización.</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -130,11 +118,11 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
   );
 }
 
-export function NewCampaignForm({ orgs, orgId, defaults }: { orgs: { id: string; name: string }[]; orgId?: string; defaults: { platform_pct: number; creator_pct: number } }) {
+export function NewCampaignForm({ orgs, orgId }: { orgs: { id: string; name: string }[]; orgId?: string }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
     <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
-      <Fields orgs={orgs} lockOrg={orgId} defaults={defaults} />
+      <Fields orgs={orgs} lockOrg={orgId} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear campaña"}</button>
         <Link href="/app/admin/campanas" className="btn-ghost">Cancelar</Link>

@@ -9,19 +9,31 @@ function Msg({ state }: { state: OrgState }) {
   return null;
 }
 
-export function OrgTransactionForm({ orgId }: { orgId: string }) {
+export function OrgTransactionForm({ orgId, servicePct }: { orgId: string; servicePct: number }) {
   const [state, action, pending] = useActionState(addOrgTransaction, {} as OrgState);
+  const [kind, setKind] = useState("deposit");
+  const [amount, setAmount] = useState("");
+  const [pct, setPct] = useState(String(servicePct));
+  const gross = Number(amount) || 0;
+  const fee = Math.round(gross * (Number(pct) || 0)) / 100;
   return (
     <form action={action} className="grid gap-2 sm:grid-cols-[150px_110px_1fr_auto]">
       <input type="hidden" name="org_id" value={orgId} />
-      <select name="kind" className="input text-xs" defaultValue="deposit">
+      <select name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
         <option value="deposit">Ingreso recibido (+)</option>
         <option value="adjustment">Ajuste (+ / −)</option>
         <option value="refund">Devolución (−)</option>
       </select>
-      <input name="amount_eur" type="number" step="0.01" className="input text-xs" placeholder="€" required />
+      <input name="amount_eur" type="number" step="0.01" className="input text-xs" placeholder="€" required value={amount} onChange={(e) => setAmount(e.target.value)} />
       <input name="reason" className="input text-xs" placeholder="Motivo (lo ve la organización): transferencia recibida, compensación por…" required />
       <button className="btn-primary text-xs" disabled={pending}>{pending ? "…" : "Añadir"}</button>
+      {kind === "deposit" && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
+          <span>Servicio Viralizamos</span>
+          <input name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
+          <span>%{gross ? <> → se descuentan <strong className="text-foreground">{fee.toFixed(2)} €</strong> y quedan <strong className="text-foreground">{(gross - fee).toFixed(2)} €</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
+        </div>
+      )}
       <div className="sm:col-span-4"><Msg state={state} /></div>
     </form>
   );

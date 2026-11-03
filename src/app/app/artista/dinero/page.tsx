@@ -27,16 +27,18 @@ export default async function ArtistMoney() {
   const balance = (txs ?? []).reduce((a, t) => a + t.amount_cents, 0);
   const deposits = (txs ?? []).filter((t) => t.kind === "deposit").reduce((a, t) => a + t.amount_cents, 0);
   const charges = (txs ?? []).filter((t) => t.kind === "charge").reduce((a, t) => a + Math.abs(t.amount_cents), 0);
+  const fees = (txs ?? []).filter((t) => t.kind === "fee").reduce((a, t) => a + Math.abs(t.amount_cents), 0);
+  const servicePct = Number(bundle.org.service_pct ?? 20);
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
 
   return (
     <>
-      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle="Cada euro que entra y sale, con su motivo. Y las facturas de Viralizamos para descargar." />
+      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`Cada euro que entra y sale, con su motivo. Tu tarifa de servicio es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="money" label="Saldo disponible" value={formatEur(balance)} hint="Ingresos − cargos" tone="brand" />
-        <Tile icon="check" label="Ingresado" value={formatEur(deposits)} hint="Pagos recibidos" />
-        <Tile icon="videos" label="Gastado en vídeos" value={formatEur(charges)} hint="Precio del creador + comisión" />
+        <Tile icon="money" label="Saldo para campañas" value={formatEur(balance)} hint="Lo que queda para pagar vídeos" tone="brand" />
+        <Tile icon="check" label="Ingresado" value={formatEur(deposits)} hint={fees ? `Servicio Viralizamos ${servicePct} %: ${formatEur(fees)}` : "Pagos recibidos"} />
+        <Tile icon="videos" label="Pagado a creadores" value={formatEur(charges)} hint="Vídeos aprobados, íntegro al creador" />
         <Tile icon="invoice" label="Facturas pendientes" value={formatEur(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -55,7 +57,7 @@ export default async function ArtistMoney() {
               ))}
             </ul>
           ) : (
-            <EmptyState icon="money" title="Sin movimientos todavía" text="Aquí verás cada ingreso, cada vídeo aprobado y cualquier ajuste, siempre con su motivo." />
+            <EmptyState icon="money" title="Sin movimientos todavía" text={`Aquí verás cada ingreso (con el ${servicePct} % de servicio descontado como línea aparte), cada vídeo aprobado y cualquier ajuste, siempre con su motivo.`} />
           )}
         </Panel>
         <Panel>

@@ -44,7 +44,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
               <div key={p.id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
                 <div className="text-sm">
                   <p className="font-semibold">
-                    <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{name(p.creator_id)}</Link> · {formatEur(p.amount_cents)}
+                    <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatEur(p.net_cents ?? p.amount_cents)}{p.fee_cents ? <span className="font-normal text-muted"> ({formatEur(p.amount_cents)} − {Number(p.fee_pct)} % gestión = {formatEur(p.fee_cents)} para Viralizamos)</span> : null}
                     <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
                   </p>
                   <p className="text-xs text-muted">

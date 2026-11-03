@@ -75,7 +75,7 @@ export default async function AdminOrganizationDetail({ params }: { params: Prom
         <div className="space-y-6">
           <Card title={`Saldo: ${formatEur(balance)}`}>
             <p className="mb-3 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
-            <OrgTransactionForm orgId={org.id} />
+            <OrgTransactionForm orgId={org.id} servicePct={Number(org.service_pct ?? 20)} />
             {txs?.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {txs.map((t) => (

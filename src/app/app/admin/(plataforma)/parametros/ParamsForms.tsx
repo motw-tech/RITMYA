@@ -85,8 +85,8 @@ export function CommissionsForm({ initial }: { initial: Commissions }) {
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="artist_pct" label="Comisión al artista (%)" help="Se descuenta del presupuesto que paga el artista." step="0.5" set={set} />
-        <NumberField v={v} k="creator_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador. 0 en fase 1." step="0.5" set={set} />
+        <NumberField v={v} k="artist_pct" label="Servicio al artista (%)" help="Se descuenta de cada ingreso. Es el valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="0.5" set={set} />
+        <NumberField v={v} k="creator_withdraw_pct" label="Gestión al creador al retirar (%)" help="Se descuenta cuando el creador pide su cobro, no por vídeo. Lo ve en Mi dinero antes de pedirlo." step="0.5" set={set} />
         <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Parte del neto que paga los precios fijos por vídeo." set={set} />
         <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Parte reservada para bonus. Fija + bonus = 100." set={set} />
         <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="2 = el vídeo debe doblar la media del creador a los 30 días." step="0.5" set={set} />
@@ -95,7 +95,7 @@ export function CommissionsForm({ initial }: { initial: Commissions }) {
         <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo: con un presupuesto de <strong>1.000 €</strong>, Viralizamos cobra <strong>{Math.round(budget - net)} €</strong>; quedan <strong>{Math.round(net)} €</strong>: {Math.round((net * v.fixed_pool_pct) / 100)} € para precios fijos y {Math.round((net * v.bonus_pool_pct) / 100)} € para bonus. Lo que no se usa vuelve al artista como saldo.
+        Ejemplo: un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que pide retirar 200 € recibe <strong>{Math.round(200 * (1 - v.creator_withdraw_pct / 100))} €</strong>. Dentro de las campañas no hay más comisiones: cada vídeo descuenta su precio.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar comisiones"}</button>

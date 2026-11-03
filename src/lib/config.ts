@@ -14,8 +14,10 @@ export interface FaqItem {
 }
 
 export interface Commissions {
+  /** % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo). */
   artist_pct: number;
-  creator_pct: number;
+  /** % de gestión que se descuenta al creador cuando retira su dinero. */
+  creator_withdraw_pct: number;
   fixed_pool_pct: number;
   bonus_pool_pct: number;
   bonus_multiplier: number;
@@ -28,7 +30,7 @@ export interface Commissions {
 
 const DEFAULT_COMMISSIONS: Commissions = {
   artist_pct: 20,
-  creator_pct: 0,
+  creator_withdraw_pct: 10,
   fixed_pool_pct: 80,
   bonus_pool_pct: 20,
   bonus_multiplier: 2,
@@ -111,7 +113,7 @@ export const DEFAULT_FAQ: FaqItem[] = [
   { q: "¿Necesito muchos seguidores para participar?", a: "No. Necesitas una cuenta real, contenido con cara y vídeos publicados en los últimos 30 días. Tu precio se ajusta a tus views, no a tus seguidores." },
   { q: "¿Cuánto y cuándo cobro?", a: "Tu precio fijo por vídeo, que fijas tú a partir de tus views medias. Cobras a las 48 horas de que tu vídeo publicado quede verificado; el bonus, a los 30 días si superas tu objetivo." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
-  { q: "¿Tendré que pagar algo?", a: "Nada. Registrarse y participar es gratis para los creadores. Viralizamos cobra su comisión al artista que lanza la campaña." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo aprobado cobras íntegro el precio que acuerdas con el artista. Solo cuando retiras tu dinero se descuenta un 10 % de gestión, y lo ves antes de pedir el cobro." },
   { q: "¿Puedo participar desde cualquier país?", a: "España y Latinoamérica de inicio. Pagamos por transferencia en Europa y por Wise o Payoneer fuera." },
   { q: "¿Qué ocurre si rechazan mi vídeo?", a: "Subes un borrador antes de publicar. El artista puede pedir una ronda de cambios como máximo; si cumple el brief y aun así lo rechaza, cobras el 50 %." },
 ];

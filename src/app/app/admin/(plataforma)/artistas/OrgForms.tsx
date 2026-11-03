@@ -78,6 +78,11 @@ function OrgFields({ v }: { v?: Partial<Organization> }) {
         <label className="label" htmlFor="fiscal_address">Dirección de facturación</label>
         <input className="input" id="fiscal_address" name="fiscal_address" defaultValue={v?.fiscal_address ?? ""} />
       </div>
+      <div>
+        <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
+        <input className="input" id="service_pct" name="service_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? 20} />
+        <p className="help">Se descuenta de cada ingreso. Con 20 %, un ingreso de 3.000 € deja 2.400 € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
+      </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>
         <textarea className="input min-h-16" id="internal_note" name="internal_note" defaultValue={v?.internal_note ?? ""} placeholder="Cómo llegó, quién lleva la cuenta, condiciones acordadas…" />

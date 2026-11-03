@@ -1,7 +1,8 @@
 /**
- * Reparto de dinero de un vídeo. El creador pide X y RECIBE X (no ve comisiones).
- * Viralizamos cobra al artista: creatorPct % sobre X ("encima" del precio) + platformPct % del total.
- * total = X·(1 + creatorPct) / (1 − platformPct). Cliente y servidor.
+ * Reparto de dinero de un vídeo.
+ * Modelo actual: el creador pide X y la bolsa de la campaña paga exactamente X (creatorPct = platformPct = 0).
+ * Viralizamos cobra aparte: % de servicio al artista en cada ingreso y % de gestión al creador al retirar.
+ * Se mantienen los porcentajes por vídeo solo para leer vídeos aprobados con el modelo antiguo.
  */
 export interface Split {
   price_cents: number; // lo que pide y recibe el creador
@@ -45,12 +46,24 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
 };
 
-export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", charge: "Cargo por vídeo", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };
+export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Viralizamos", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };
 
-/** Bolsa que ven los creadores: lo que paga el artista menos el % de Viralizamos (2.500 € con 20 % → 2.000 €). */
-export function creatorFacingBudget(budgetCents: number | null, platformPct: number): number | null {
+/** Bolsa que ven los creadores. Hoy la bolsa ya es neta (va íntegra a creadores); platformPct solo cuenta para campañas antiguas. */
+export function creatorFacingBudget(budgetCents: number | null, platformPct = 0): number | null {
   if (budgetCents == null) return null;
-  return Math.round(budgetCents * (1 - platformPct / 100));
+  return platformPct ? Math.round(budgetCents * (1 - platformPct / 100)) : budgetCents;
+}
+
+/** Comisión de servicio al artista sobre un ingreso: 3.000 € al 20 % → fee 600 €, saldo 2.400 €. */
+export function serviceFee(grossCents: number, servicePct: number): { fee_cents: number; net_cents: number } {
+  const fee_cents = Math.round((Math.abs(grossCents) * servicePct) / 100);
+  return { fee_cents, net_cents: Math.abs(grossCents) - fee_cents };
+}
+
+/** Comisión de gestión al creador al retirar: pide 200 € al 10 % → recibe 180 €. */
+export function withdrawFee(grossCents: number, pct: number): { fee_cents: number; net_cents: number } {
+  const fee_cents = Math.round((grossCents * pct) / 100);
+  return { fee_cents, net_cents: grossCents - fee_cents };
 }
 
 /** "24 horas", "48 horas", "1 semana"… a partir de días. */

@@ -50,8 +50,8 @@ export const DEFAULT_PANEL: PanelContent = {
   support_whatsapp: "",
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
-  payout_note: "Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo. Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
-  invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe exacto del cobro. Si no sabes hacerla, en Ayuda tienes una plantilla y los datos que debe llevar.",
+  payout_note: "Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo. Al retirar se descuenta un 10 % de gestión (es lo único que se descuenta: por vídeo cobras tu precio completo). Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
+  invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe que recibes (ya con el 10 % de gestión descontado). Si no sabes hacerla, en Ayuda tienes una plantilla y los datos que debe llevar.",
   stats_instructions:
     "Graba la pantalla de tu TikTok en Perfil → Herramientas del creador → Análisis, con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
   ranking_prizes: ["Bono de 150 € y campaña destacada", "Bono de 75 €", "Bono de 40 €"],
@@ -63,8 +63,9 @@ export const DEFAULT_PANEL: PanelContent = {
     "El vídeo debe quedar publicado al menos 30 días para cobrar el bonus.",
   ],
   help_faq: [
-    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio fijo de cada vídeo pasa a tu saldo disponible cuando el artista lo aprueba. El bonus se calcula a los 30 días de la publicación. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
-    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe exacto del cobro, a nombre de Viralizamos. En la sección Mi dinero te damos los datos y puedes subirla en PDF." },
+    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible cuando el artista lo aprueba. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
+    { category: "Cobros", q: "¿Hay alguna comisión?", a: "Una sola y la ves antes de pedir el cobro: un 10 % de gestión al retirar tu dinero (cubre la gestión, la factura y la transferencia). Por vídeo cobras exactamente el precio que acordaste con el artista; dentro de las campañas no se descuenta nada." },
+    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el 10 % descontado), a nombre de Viralizamos. En la sección Mi dinero te damos los datos y puedes subirla en PDF." },
     { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
     { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado, los artistas ven tu precio y tus cifras. Si tu contenido encaja, te asignan la campaña y te llega un email con el brief y el sound." },
     { category: "Campañas", q: "¿Puedo rechazar una campaña?", a: "Claro. Solo cobras por los vídeos que haces y se aprueban. Si no te encaja una canción, dilo cuanto antes para que el artista busque a otro creador." },

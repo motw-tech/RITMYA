@@ -25,7 +25,7 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
     available_cents: sum(live.filter((e) => e.status === "available" && !e.payout_id)),
     pending_cents: sum(live.filter((e) => e.status === "pending")),
     paid_cents: sum(live.filter((e) => e.status === "paid")),
-    requested_cents: ps.filter((p) => p.status === "requested" || p.status === "invoice_received").reduce((a, p) => a + p.amount_cents, 0),
+    requested_cents: ps.filter((p) => p.status === "requested" || p.status === "invoice_received").reduce((a, p) => a + (p.net_cents ?? p.amount_cents), 0),
   };
   return { earnings: es, payouts: ps, summary };
 }

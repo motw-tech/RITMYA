@@ -19,7 +19,7 @@ export type MemberStatus = "invited" | "active" | "removed";
 export type CampaignStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
 export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn" | "removed";
 export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected";
-export type OrgTxKind = "deposit" | "charge" | "refund" | "adjustment";
+export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
 export type ArtistType = "independent" | "manager" | "label" | "brand";
 
 export type Profile = {
@@ -159,7 +159,10 @@ export type Earning = {
 export type Payout = {
   id: string;
   creator_id: string;
-  amount_cents: number;
+  amount_cents: number; // bruto reservado (suma de movimientos)
+  fee_pct: number;
+  fee_cents: number;
+  net_cents: number | null; // lo que se paga al creador
   status: PayoutStatus;
   invoice_path: string | null;
   invoice_number: string | null;
@@ -182,6 +185,8 @@ export type Organization = {
   fiscal_id: string | null;
   fiscal_address: string | null;
   internal_note: string | null;
+  /** % de servicio de Viralizamos sobre cada ingreso de esta organización. */
+  service_pct: number;
   balance_cents: number;
   status: "active" | "paused";
   created_by: string | null;
@@ -292,6 +297,7 @@ export type OrgTransaction = {
   reason: string | null;
   campaign_id: string | null;
   video_id: string | null;
+  parent_id: string | null; // el "fee" apunta al ingreso del que sale
   created_by: string | null;
   created_at: string;
 }

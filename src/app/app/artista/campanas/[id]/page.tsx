@@ -14,7 +14,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Decide } from "./Decide";
 import { CreatorTools, OrgFileLink, ProposalDecision, VideoDecision } from "./Review";
-import { MoneySplit } from "@/components/app/creator/MoneySplit";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 const TABS: { key: Tab; label: string; icon: "referrals" | "user" | "videos" | "money" }[] = [
@@ -101,7 +100,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <p className="mt-1 text-sm text-white/55">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Tile icon="money" label="Bolsa" value={c.budget_cents != null ? formatEur(c.budget_cents) : "—"} hint="Lo que pagas en total" tone="brand" />
+            <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? formatEur(c.budget_cents) : "—"} hint="Va íntegra a los creadores" tone="brand" />
             <Tile icon="check" label="Gastado" value={formatEur(spend.spent_cents)} hint={`${approvedVideos.length} vídeo${approvedVideos.length !== 1 ? "s" : ""} aprobado${approvedVideos.length !== 1 ? "s" : ""}`} />
             <Tile icon="sparkles" label="Queda" value={remaining != null ? formatEur(remaining) : "—"} tone="ok" />
           </div>
@@ -151,7 +150,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <p className="text-[11px] text-white/45">por vídeo{a.counter_cents ? ` · tu contraoferta ${formatEur(a.counter_cents)}` : ""}</p>
                             </div>
                           </div>
-                          <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/60">Si aceptas, cada vídeo te cuesta <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong>: {formatEur(sp.price_cents)} al creador + {formatEur(sp.artist_fee_cents)} a Viralizamos.{a.message ? ` · «${a.message}»` : ""}</p>
+                          <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/60">Si aceptas, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> de la bolsa{remaining != null ? ` (caben ${Math.max(0, Math.floor(remaining / Math.max(1, sp.artist_total_cents)))} vídeos con lo que queda)` : ""}.{a.message ? ` · «${a.message}»` : ""}</p>
                           <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} /></div>
                         </li>
                       );
@@ -226,7 +225,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {v.file_path && <span className="btn-secondary text-xs"><OrgFileLink path={v.file_path} label="Ver archivo" /></span>}
                           </div>
                         </div>
-                        <p className="mt-2 text-xs text-white/55">{v.status === "approved" ? <>Pagado: <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> ({formatEur(price)} al creador + {formatEur(sp.artist_fee_cents)} Viralizamos)</> : <>Si lo apruebas pagas <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> ({formatEur(price)} al creador + {formatEur(sp.artist_fee_cents)} Viralizamos)</>}{v.org_comment ? ` · tu comentario: ${v.org_comment}` : ""}</p>
+                        <p className="mt-2 text-xs text-white/55">{v.status === "approved" ? <>Pagado al creador: <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong></> : <>Si lo apruebas, el creador cobra <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> de la bolsa</>}{v.org_comment ? ` · tu comentario: ${v.org_comment}` : ""}</p>
                         {(v.status === "submitted" || v.status === "changes_requested") && <div className="mt-3"><VideoDecision videoId={v.id} status={v.status} /></div>}
                       </li>
                     );
@@ -239,27 +238,25 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             {tab === "dinero" && (
               <>
-                <p className="mb-4 text-xs text-white/55">Lo que se ha ido a cada creador y lo que ha cobrado Viralizamos. Solo cuentan los vídeos aprobados.</p>
+                <p className="mb-4 text-xs text-white/55">Lo que se ha llevado cada creador de la bolsa. Solo cuentan los vídeos aprobados y cada uno cobra exactamente su precio.</p>
                 {accepted.length || approvedVideos.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="text-left text-[11px] uppercase tracking-wide text-white/45">
-                        <tr><th className="py-2">Creador</th><th className="text-right">€/vídeo</th><th className="text-right">Aprobados</th><th className="text-right">Al creador</th><th className="text-right">Viralizamos</th><th className="text-right">Total</th></tr>
+                        <tr><th className="py-2">Creador</th><th className="text-right">€/vídeo</th><th className="text-right">Aprobados</th><th className="text-right">Cobrado</th><th className="text-right">% de la bolsa</th></tr>
                       </thead>
                       <tbody className="divide-y divide-white/10">
                         {[...new Set([...accepted.map((a) => a.creator_id), ...approvedVideos.map((v) => v.creator_id)])].map((uid) => {
                           const app = all.find((a) => a.creator_id === uid && a.status === "accepted") ?? all.find((a) => a.creator_id === uid);
                           const mine = approvedVideos.filter((v) => v.creator_id === uid);
-                          const toCreator = mine.reduce((x, v) => x + (v.price_cents ?? 0), 0);
                           const total = mine.reduce((x, v) => x + split(v.price_cents ?? 0, Number(v.creator_pct ?? creatorPct), Number(v.platform_pct ?? platformPct)).artist_total_cents, 0);
                           return (
                             <tr key={uid}>
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{formatEur(app?.agreed_cents ?? null)}</td>
                               <td className="text-right">{mine.length}</td>
-                              <td className="text-right text-ok">{formatEur(toCreator)}</td>
-                              <td className="text-right text-brand">{formatEur(total - toCreator)}</td>
-                              <td className="text-right font-semibold">{formatEur(total)}</td>
+                              <td className="text-right font-semibold text-ok">{formatEur(total)}</td>
+                              <td className="text-right text-white/50">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
                         })}
@@ -267,9 +264,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       <tfoot className="border-t border-white/20 text-sm font-semibold">
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{approvedVideos.length}</td>
-                          <td className="text-right text-ok">{formatEur(approvedVideos.reduce((x, v) => x + (v.price_cents ?? 0), 0))}</td>
-                          <td className="text-right text-brand">{formatEur(spend.spent_cents - approvedVideos.reduce((x, v) => x + (v.price_cents ?? 0), 0))}</td>
-                          <td className="text-right">{formatEur(spend.spent_cents)}</td>
+                          <td className="text-right text-ok">{formatEur(spend.spent_cents)}</td>
+                          <td className="text-right text-white/50">{c.budget_cents ? `${Math.round((spend.spent_cents / c.budget_cents) * 100)} %` : "—"}</td>
                         </tr>
                       </tfoot>
                     </table>
@@ -277,7 +273,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 ) : (
                   <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/50">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
                 )}
-                <div className="mt-4"><MoneySplit priceCents={accepted[0]?.agreed_cents ?? c.suggested_min_cents ?? 5000} creatorPct={creatorPct} platformPct={platformPct} view="artist" /></div>
+                <p className="mt-4 text-xs text-white/45">El servicio de Viralizamos se descontó al hacer el ingreso (lo ves en «Saldo y facturas»); dentro de la campaña no hay ninguna comisión más.</p>
               </>
             )}
           </div>

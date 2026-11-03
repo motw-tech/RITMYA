@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPanelContent } from "@/lib/config";
+import { getCommissions, getPanelContent } from "@/lib/config";
+import { withdrawFee } from "@/lib/economics";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { fetchTikTokBio, normalizeHandle, profileUrl } from "@/lib/scraping/apify";
 import { knownNiches } from "@/lib/niches";
@@ -86,7 +87,7 @@ export async function saveFiscal(input: FiscalInput): Promise<Result> {
 
 export async function requestPayout(): Promise<Result> {
   const s = await requireRole("creator");
-  const [panel, supabase] = await Promise.all([getPanelContent(), createClient()]);
+  const [panel, com, supabase] = await Promise.all([getPanelContent(), getCommissions(), createClient()]);
   const { data: creator } = await supabase.from("creators").select("fiscal, review_status").eq("user_id", s.userId).single();
   const fiscal = (creator?.fiscal ?? null) as { tax_id?: string } | null;
   if (!fiscal?.tax_id) return fail("Antes rellena tus datos de cobro.");
@@ -95,14 +96,15 @@ export async function requestPayout(): Promise<Result> {
   const { data: avail } = await supabase.from("earnings").select("id, amount_cents").eq("creator_id", s.userId).eq("status", "available").is("payout_id", null);
   const total = (avail ?? []).reduce((a, e) => a + e.amount_cents, 0);
   if (total < panel.payout_min_eur * 100) return fail(`El mínimo para pedir un cobro es ${panel.payout_min_eur} €.`);
-  const { data: payout, error } = await supabase.from("payouts").insert({ creator_id: s.userId, amount_cents: total }).select("id").single();
+  const fee = withdrawFee(total, com.creator_withdraw_pct);
+  const { data: payout, error } = await supabase.from("payouts").insert({ creator_id: s.userId, amount_cents: total, fee_pct: com.creator_withdraw_pct, fee_cents: fee.fee_cents, net_cents: fee.net_cents }).select("id").single();
   if (error || !payout) return fail(error?.message ?? "No se pudo crear el cobro.");
   // Los movimientos quedan reservados para este cobro (con la clave de servicio: la RLS solo deja leer al creador).
   const admin = createAdminClient();
   await admin.from("earnings").update({ payout_id: payout.id }).in("id", (avail ?? []).map((e) => e.id));
-  await log(s.userId, "payout.requested", "payout", payout.id, { amount_cents: total });
+  await log(s.userId, "payout.requested", "payout", payout.id, { amount_cents: total, fee_cents: fee.fee_cents, net_cents: fee.net_cents });
   const admins = adminEmails();
-  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro de ${(total / 100).toFixed(2)} €. Revisa Admin → Cobros.` }));
+  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${(total / 100).toFixed(2)} € generados − ${com.creator_withdraw_pct} % gestión = ${(fee.net_cents / 100).toFixed(2)} € a pagar. Revisa Admin → Cobros.` }));
   revalidatePath("/app/creador/dinero");
   return { ok: true };
 }

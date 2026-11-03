@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
-import { getPanelContent } from "@/lib/config";
+import { getCommissions, getPanelContent } from "@/lib/config";
+import { withdrawFee } from "@/lib/economics";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusLabel, getMyEarnings, payoutStatusLabel } from "@/lib/money";
 import { formatEur } from "@/lib/pricing";
@@ -10,7 +11,9 @@ import type { FiscalInput } from "../actions";
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  const [bundle, panel, { earnings, payouts, summary }] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getMyEarnings(s.userId)]);
+  const [bundle, panel, com, { earnings, payouts, summary }] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId)]);
+  const feePct = com.creator_withdraw_pct;
+  const quote = withdrawFee(summary.available_cents, feePct);
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id;
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
@@ -39,9 +42,15 @@ export default async function CreatorMoney() {
               </div>
               <RequestPayoutButton disabled={!canRequest} reason={reason} />
             </div>
+            <div className="mt-4 grid gap-2 rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm sm:grid-cols-3">
+              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Disponible</p><p className="font-semibold">{formatEur(summary.available_cents)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/70">−{formatEur(quote.fee_cents)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Recibes</p><p className="font-display text-lg font-extrabold text-ok">{formatEur(quote.net_cents)}</p></div>
+              <p className="text-xs text-white/45 sm:col-span-3">El {feePct} % cubre la gestión del cobro, la factura y la transferencia. Es lo único que se descuenta: dentro de las campañas cobras exactamente el precio que acordaste.</p>
+            </div>
             {openPayout && (
               <div className="mt-4">
-                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro de ${formatEur(openPayout.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
+                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro de ${formatEur(openPayout.net_cents ?? openPayout.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
                   {openPayout.status === "requested" ? panel.invoice_note : "Tenemos tu factura. Te avisamos por email cuando hagamos la transferencia."}
                 </Notice>
                 {openPayout.status === "requested" && <InvoiceUpload payoutId={openPayout.id} userId={s.userId} />}
@@ -85,7 +94,7 @@ export default async function CreatorMoney() {
                 {payouts.map((p) => (
                   <li key={p.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{formatEur(p.amount_cents)}</p>
+                      <p className="font-medium">{formatEur(p.net_cents ?? p.amount_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-white/45">({formatEur(p.amount_cents)} − {Number(p.fee_pct)} % gestión)</span> : null}</p>
                       <p className="text-xs text-white/50">Pedido el {new Date(p.requested_at).toLocaleDateString("es-ES")}{p.paid_at ? ` · pagado el ${new Date(p.paid_at).toLocaleDateString("es-ES")}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
@@ -103,8 +112,8 @@ export default async function CreatorMoney() {
               cols={2}
               steps={[
                 { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. El bonus, a los 30 días." },
-                { n: "2", title: "Pide el cobro", text: `Cuando tengas ${panel.payout_min_eur} € o más, ${panel.payout_days}.` },
-                { n: "3", title: "Sube tu factura", text: "Por el importe exacto, a nombre de Viralizamos. Te damos los datos." },
+                { n: "2", title: "Pide el cobro", text: `Cuando tengas ${panel.payout_min_eur} € o más, ${panel.payout_days}. Se descuenta el ${feePct} % de gestión.` },
+                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Te damos los datos." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
               ]}
             />
