@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { assertMember } from "@/lib/orgs";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { decideApplication, reviewVideo } from "@/lib/campaign-flow";
 import type { Campaign, Json } from "@/lib/database.types";
 
 export interface Result {
@@ -119,4 +120,78 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   await admin.from("contact_messages").insert({ name: s.profile.full_name ?? s.email, email: s.email, kind: "invitar al equipo", message: `${org?.name ?? "Organización"}: dar acceso a ${p.data.name} (${p.data.email}).` });
   if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "invitar al equipo", message: `${org?.name ?? "Organización"}: dar acceso a ${p.data.name} (${p.data.email}). Admin → Artistas → ${org?.name ?? ""} → Invitar.` }));
   return { ok: true };
+}
+
+/* ---------- Propuestas de creadores ---------- */
+export async function decideProposal(input: { application_id: string; action: "accept" | "counter" | "reject"; counter_eur?: number; note?: string }): Promise<Result> {
+  const s = await requireRole("artist");
+  const p = z.object({ application_id: z.string().uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: z.number().min(1).max(100000).optional(), note: z.string().trim().max(500).optional() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("campaign_id").eq("id", p.data.application_id).maybeSingle();
+  const { data: c } = app ? await admin.from("campaigns").select("org_id").eq("id", app.campaign_id).maybeSingle() : { data: null };
+  if (!app || !c) return fail("Propuesta no encontrada.");
+  try {
+    await assertMember(s.userId, c.org_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const r = await decideApplication(s.userId, "org", p.data.application_id, p.data.action === "counter" ? { action: "counter", counter_cents: Math.round((p.data.counter_eur ?? 0) * 100), note: p.data.note } : p.data.action === "reject" ? { action: "reject", note: p.data.note } : { action: "accept" });
+  if (!r.ok) return fail(r.error ?? "Error");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${app.campaign_id}`);
+  revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+/* ---------- Vídeos ---------- */
+export async function reviewVideoOrg(input: { video_id: string; status: "approved" | "changes_requested" | "rejected"; comment?: string }): Promise<Result & { info?: string }> {
+  const s = await requireRole("artist");
+  const p = z.object({ video_id: z.string().uuid(), status: z.enum(["approved", "changes_requested", "rejected"]), comment: z.string().trim().max(1000).optional() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const admin = createAdminClient();
+  const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("id", p.data.video_id).maybeSingle();
+  const { data: c } = v ? await admin.from("campaigns").select("org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
+  if (!v || !c) return fail("Vídeo no encontrado.");
+  try {
+    await assertMember(s.userId, c.org_id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Sin permiso");
+  }
+  const r = await reviewVideo(s.userId, "org", p.data.video_id, p.data.status, p.data.comment);
+  if (!r.ok) return fail(r.error ?? "Error");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${v.campaign_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: r.info };
+}
+
+/** URL firmada de un archivo de la organización (factura) o de un vídeo de sus campañas. */
+export async function orgFileUrl(path: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+  const s = await requireRole("artist");
+  const admin = createAdminClient();
+  let allowed = false;
+  const m = path.match(/^orgs\/([0-9a-f-]{36})\//i);
+  if (m) {
+    try {
+      await assertMember(s.userId, m[1]);
+      allowed = true;
+    } catch {
+      allowed = false;
+    }
+  } else {
+    const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("file_path", path).maybeSingle();
+    const { data: c } = v ? await admin.from("campaigns").select("org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
+    if (c) {
+      try {
+        await assertMember(s.userId, c.org_id);
+        allowed = true;
+      } catch {
+        allowed = false;
+      }
+    }
+  }
+  if (!allowed) return { ok: false, error: "Sin permiso" };
+  const { data } = await admin.storage.from("privado").createSignedUrl(path, 3600);
+  return data?.signedUrl ? { ok: true, url: data.signedUrl } : { ok: false, error: "No se pudo abrir" };
 }

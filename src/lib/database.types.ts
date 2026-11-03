@@ -17,7 +17,9 @@ export type OrgType = "artist" | "label" | "distributor" | "manager" | "brand";
 export type MemberRole = "owner" | "member";
 export type MemberStatus = "invited" | "active" | "removed";
 export type CampaignStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
-export type ApplicationStatus = "requested" | "accepted" | "rejected" | "withdrawn";
+export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn";
+export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected";
+export type OrgTxKind = "deposit" | "charge" | "refund" | "adjustment";
 export type ArtistType = "independent" | "manager" | "label" | "brand";
 
 export type Profile = {
@@ -148,6 +150,7 @@ export type Earning = {
   status: EarningStatus;
   source_creator_id: string | null;
   payout_id: string | null;
+  video_id: string | null;
   available_at: string | null;
   created_at: string;
   created_by: string | null;
@@ -214,6 +217,10 @@ export type Campaign = {
   start_date: string | null;
   end_date: string | null;
   status: CampaignStatus;
+  platform_pct: number;
+  creator_pct: number;
+  suggested_min_cents: number | null;
+  suggested_max_cents: number | null;
   org_note: string | null;
   org_decided_by: string | null;
   org_decided_at: string | null;
@@ -228,8 +235,59 @@ export type CampaignApplication = {
   creator_id: string;
   status: ApplicationStatus;
   message: string | null;
+  proposed_cents: number | null;
+  counter_cents: number | null;
+  agreed_cents: number | null;
+  counter_note: string | null;
+  decided_by: string | null;
   created_at: string;
   decided_at: string | null;
+}
+
+export type CampaignVideo = {
+  id: string;
+  campaign_id: string;
+  creator_id: string;
+  application_id: string | null;
+  video_url: string | null;
+  file_path: string | null;
+  caption: string | null;
+  status: VideoStatus;
+  org_comment: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  price_cents: number | null;
+  creator_pct: number | null;
+  platform_pct: number | null;
+  earning_id: string | null;
+  views: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type OrgTransaction = {
+  id: string;
+  org_id: string;
+  kind: OrgTxKind;
+  amount_cents: number;
+  reason: string | null;
+  campaign_id: string | null;
+  video_id: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export type OrgInvoice = {
+  id: string;
+  org_id: string;
+  number: string;
+  concept: string | null;
+  amount_cents: number;
+  file_path: string;
+  issued_at: string;
+  status: "pending" | "paid";
+  created_by: string | null;
+  created_at: string;
 }
 
 export type ContactMessage = {
@@ -267,6 +325,9 @@ export type Database = {
       organization_members: Table<OrganizationMember>;
       campaigns: Table<Campaign>;
       campaign_applications: Table<CampaignApplication>;
+      campaign_videos: Table<CampaignVideo>;
+      org_transactions: Table<OrgTransaction>;
+      org_invoices: Table<OrgInvoice>;
     };
     Views: Record<string, never>;
     Functions: {

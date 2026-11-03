@@ -64,7 +64,7 @@ export function AddEarningForm({ creatorId }: { creatorId: string }) {
         <option value="pending">Pendiente</option>
       </select>
       <button className="btn-primary text-xs" disabled={pending}>{pending ? "…" : "Añadir"}</button>
-      <input name="description" className="input text-xs sm:col-span-5" placeholder="Descripción (opcional)" />
+      <input name="description" className="input text-xs sm:col-span-5" placeholder="Motivo (obligatorio en ajustes; lo ve el creador en sus movimientos)" />
       <div className="sm:col-span-6"><Msg state={state} /></div>
     </form>
   );

@@ -63,7 +63,7 @@ export default async function CreatorMoney() {
                 {earnings.map((e) => (
                   <li key={e.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
+                      <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
                       <p className="text-xs text-white/50">{new Date(e.created_at).toLocaleDateString("es-ES")}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
                     </div>
                     <span className={`text-xs ${e.status === "available" ? "text-ok" : e.status === "paid" ? "text-white/50" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusLabel[e.status]}</span>

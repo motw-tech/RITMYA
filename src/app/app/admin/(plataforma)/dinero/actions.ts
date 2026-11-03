@@ -43,6 +43,7 @@ export async function addEarning(_prev: AdminState, formData: FormData): Promise
   const d = p.data;
   const cents = Math.round(d.amount_eur * 100);
   if (!cents) return { error: "El importe no puede ser 0." };
+  if (d.kind === "adjustment" && !d.description) return { error: "Escribe el motivo del ajuste: el creador lo verá en sus movimientos." };
   const admin = createAdminClient();
   const { data: row, error } = await admin
     .from("earnings")

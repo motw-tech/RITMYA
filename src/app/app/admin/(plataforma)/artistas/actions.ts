@@ -165,3 +165,72 @@ export async function removeMember(_prev: OrgState, formData: FormData): Promise
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   return { ok: true };
 }
+
+/* ---------- Saldo de la organización ---------- */
+export async function addOrgTransaction(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireRole("admin");
+  const p = z.object({ org_id: z.string().uuid(), kind: z.enum(["deposit", "adjustment", "refund"]), amount_eur: z.coerce.number().min(-1_000_000).max(1_000_000), reason: z.string().trim().min(3, "Escribe el motivo: lo verá la organización").max(300) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  const d = p.data;
+  let cents = Math.round(d.amount_eur * 100);
+  if (d.kind === "deposit") cents = Math.abs(cents);
+  if (d.kind === "refund") cents = -Math.abs(cents);
+  if (!cents) return { error: "El importe no puede ser 0." };
+  const admin = createAdminClient();
+  const { error } = await admin.from("org_transactions").insert({ org_id: d.org_id, kind: d.kind, amount_cents: cents, reason: d.reason, created_by: s.userId });
+  if (error) return { error: error.message };
+  const { orgBalance } = await import("@/lib/campaign-flow");
+  await admin.from("organizations").update({ balance_cents: await orgBalance(d.org_id), updated_at: new Date().toISOString() }).eq("id", d.org_id);
+  await log(s.userId, `org.tx_${d.kind}`, "organization", d.org_id, { cents, reason: d.reason });
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true };
+}
+
+/* ---------- Facturas a la organización ---------- */
+export async function registerOrgInvoice(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireRole("admin");
+  const p = z.object({ org_id: z.string().uuid(), number: z.string().trim().min(1, "Número de factura").max(60), concept: z.string().trim().max(200).optional(), amount_eur: z.coerce.number().min(0).max(1_000_000), issued_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), file_path: z.string().min(5).max(300), status: z.enum(["pending", "paid"]).default("pending") }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  const d = p.data;
+  if (!d.file_path.startsWith(`orgs/${d.org_id}/facturas/`)) return { error: "Archivo no válido" };
+  const admin = createAdminClient();
+  const { error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: Math.round(d.amount_eur * 100), file_path: d.file_path, issued_at: d.issued_at || new Date().toISOString().slice(0, 10), status: d.status, created_by: s.userId });
+  if (error) return { error: error.message };
+  await log(s.userId, "org.invoice", "organization", d.org_id, { number: d.number, cents: Math.round(d.amount_eur * 100) });
+  // Aviso al equipo
+  const { data: members } = await admin.from("organization_members").select("email, full_name").eq("org_id", d.org_id).eq("status", "active");
+  const { data: org } = await admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle();
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  for (const m of members ?? []) await sendEmail(simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, `Hola ${m.full_name ?? ""}, hemos subido la factura ${d.number} (${d.amount_eur.toFixed(2)} €) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`, { label: "Ver facturas", href: `${site}/app/artista/dinero` }));
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true };
+}
+
+export async function setOrgInvoiceStatus(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), org_id: z.string().uuid(), status: z.enum(["pending", "paid"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { error } = await admin.from("org_invoices").update({ status: p.data.status }).eq("id", p.data.id);
+  if (error) return { error: error.message };
+  await log(s.userId, `org.invoice_${p.data.status}`, "organization", p.data.org_id, { invoice: p.data.id });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true };
+}
+
+export async function deleteOrgInvoice(_prev: OrgState, formData: FormData): Promise<OrgState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), org_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { data: inv } = await admin.from("org_invoices").select("file_path").eq("id", p.data.id).maybeSingle();
+  if (inv) await admin.storage.from("privado").remove([inv.file_path]);
+  const { error } = await admin.from("org_invoices").delete().eq("id", p.data.id);
+  if (error) return { error: error.message };
+  await log(s.userId, "org.invoice_deleted", "organization", p.data.org_id, { invoice: p.data.id });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  return { ok: true };
+}

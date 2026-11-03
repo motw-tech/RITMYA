@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, simpleMail } from "@/lib/email";
+import { decideApplication, reviewVideo } from "@/lib/campaign-flow";
 import type { CampaignStatus, Json } from "@/lib/database.types";
 
 export interface CampaignState {
@@ -32,7 +33,10 @@ const schema = z.object({
   cover_url: url,
   brief: z.string().trim().max(5000).optional(),
   budget_eur: money,
-  price_per_video_eur: money,
+  platform_pct: z.coerce.number().min(0).max(90).default(20),
+  creator_pct: z.coerce.number().min(0).max(90).default(10),
+  suggested_min_eur: money,
+  suggested_max_eur: money,
   max_creators: int,
   start_date: date,
   end_date: date,
@@ -48,7 +52,10 @@ const clean = (d: z.infer<typeof schema>) => ({
   cover_url: d.cover_url || null,
   brief: d.brief || null,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
-  price_per_video_cents: d.price_per_video_eur != null ? Math.round(d.price_per_video_eur * 100) : null,
+  platform_pct: d.platform_pct,
+  creator_pct: d.creator_pct,
+  suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
+  suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
   max_creators: d.max_creators ?? null,
   start_date: d.start_date ?? null,
   end_date: d.end_date ?? null,
@@ -126,29 +133,27 @@ export async function deleteCampaign(id: string): Promise<CampaignState> {
   redirect("/app/admin/campanas");
 }
 
-export async function setApplicationStatus(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function decideApplicationAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), status: z.enum(["requested", "accepted", "rejected"]) }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(1).max(100000).optional()), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return { error: "Datos no válidos" };
-  const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("creator_id").eq("id", p.data.id).maybeSingle();
-  const { error } = await admin.from("campaign_applications").update({ status: p.data.status, decided_at: new Date().toISOString() }).eq("id", p.data.id);
-  if (error) return { error: error.message };
-  await log(s.userId, `application.${p.data.status}`, p.data.campaign_id, { application: p.data.id });
-  let info: string | undefined;
-  if (app && p.data.status !== "requested") {
-    const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(app.creator_id), admin.from("campaigns").select("name, artist_name, song_title").eq("id", p.data.campaign_id).maybeSingle()]);
-    const email = u?.user?.email;
-    if (email && c) {
-      const r = await sendEmail(
-        p.data.status === "accepted"
-          ? simpleMail(email, `¡Estás dentro! ${c.name}`, `Te hemos aceptado en la campaña «${c.name}»${c.song_title ? ` (${c.artist_name ?? ""} – ${c.song_title})` : ""}. Entra en tu panel para ver el brief, el sound y los plazos.`, { label: "Ver la campaña", href: `${process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app"}/app/creador/campanas` })
-          : simpleMail(email, `Campaña ${c.name}: esta vez no`, `Gracias por apuntarte a «${c.name}». Esta vez el artista ha elegido otros perfiles. Sigue atento: hay campañas nuevas cada semana.`),
-      );
-      info = r.ok ? `Correo enviado a ${email}.` : undefined;
-    }
-  }
-  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  const d = p.data;
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: Math.round((d.counter_eur ?? 0) * 100), note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador/campanas");
-  return { ok: true, info };
+  return { ok: true };
+}
+
+export async function reviewVideoAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), status: z.enum(["approved", "changes_requested", "rejected"]), comment: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "Datos no válidos" };
+  const r = await reviewVideo(s.userId, "admin", p.data.id, p.data.status, p.data.comment);
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: r.info };
 }

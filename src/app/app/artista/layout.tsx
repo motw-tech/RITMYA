@@ -8,7 +8,7 @@ import { orgTypeLabel } from "@/lib/org-types";
 
 const GROUPS: PanelNavGroup[] = [
   { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
-  { title: "Campañas", items: [{ href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns" }] },
+  { title: "Campañas", items: [{ href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns" }, { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" }] },
   {
     title: "Organización",
     items: [

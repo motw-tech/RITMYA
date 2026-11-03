@@ -5,6 +5,7 @@ import { getPanelContent } from "@/lib/config";
 import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatEur } from "@/lib/pricing";
+import { orgBalance } from "@/lib/campaign-flow";
 
 export default async function ArtistHome() {
   const s = await requireRole("artist");
@@ -19,7 +20,7 @@ export default async function ArtistHome() {
     );
   }
   const { org } = bundle;
-  const campaigns = await getOrgCampaigns(org.id);
+  const [campaigns, balance] = await Promise.all([getOrgCampaigns(org.id), orgBalance(org.id)]);
   const pending = campaigns.filter((c) => c.status === "pending_approval");
   const active = campaigns.filter((c) => c.status === "active" || c.status === "approved");
   return (
@@ -35,7 +36,7 @@ export default async function ArtistHome() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en marcha" value={active.length} hint={`${campaigns.length} en total`} tone="brand" />
         <Tile icon="clock" label="Esperando aprobación" value={pending.length} hint="Tu decisión" tone={pending.length ? "warn" : undefined} />
-        <Tile icon="money" label="Saldo" value={formatEur(org.balance_cents)} hint="Lo no usado vuelve como saldo" />
+        <Tile icon="money" label="Saldo" value={formatEur(balance)} hint="Ingresos − vídeos aprobados" />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
@@ -60,6 +61,7 @@ export default async function ArtistHome() {
         </Panel>
         <div className="space-y-3">
           <LinkRow href="/app/artista/campanas" icon="campaigns" title="Mis campañas" text="Todas, con su estado y sus creadores." />
+          <LinkRow href="/app/artista/dinero" icon="money" title="Saldo y facturas" text="Movimientos con su motivo y facturas para descargar." />
           <LinkRow href="/app/artista/organizacion" icon="referrals" title="Datos y equipo" text="Quién entra al panel y datos de facturación." />
           <LinkRow href="/app/artista/cuenta" icon="user" title="Mi cuenta" text="Tu acceso personal." />
         </div>

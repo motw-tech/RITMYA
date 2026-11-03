@@ -69,7 +69,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                 <tr key={e.id}>
                   <td className="py-1.5">{new Date(e.created_at).toLocaleDateString("es-ES")}</td>
                   <td><Link href={`/app/admin/creadores/${e.creator_id}`} className="text-brand hover:underline">{name(e.creator_id)}</Link></td>
-                  <td>{earningKindLabel[e.kind]}{e.kind === "referral" && e.source_creator_id ? ` (de ${name(e.source_creator_id)})` : ""}</td>
+                  <td>{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por admin" : "Retirado por admin") : earningKindLabel[e.kind]}{e.kind === "referral" && e.source_creator_id ? ` (de ${name(e.source_creator_id)})` : ""}</td>
                   <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
                   <td>{earningStatusLabel[e.status]}</td>
                   <td className="text-right font-medium">{formatEur(e.amount_cents)}</td>

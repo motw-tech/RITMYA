@@ -35,7 +35,7 @@ export default async function ArtistCampaigns() {
                     <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
                     <p className="mt-1.5 truncate font-semibold group-hover:text-brand">{c.name}</p>
                     <p className="truncate text-xs text-white/50">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
-                    <p className="mt-2 text-xs text-white/60">{c.budget_cents ? `${formatEur(c.budget_cents)} · ` : ""}{a.filter((x) => x.status === "accepted").length} creadores dentro · {a.filter((x) => x.status === "requested").length} esperando</p>
+                    <p className="mt-2 text-xs text-white/60">{c.budget_cents ? `${formatEur(c.budget_cents)} · ` : ""}{a.filter((x) => x.status === "accepted").length} creadores dentro · {a.filter((x) => x.status === "requested").length} propuestas por decidir</p>
                   </div>
                 </div>
               </Link>

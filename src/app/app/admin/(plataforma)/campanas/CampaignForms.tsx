@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
-import { createCampaign, deleteCampaign, setApplicationStatus, setCampaignStatus, updateCampaign, type CampaignState } from "./actions";
+import { createCampaign, decideApplicationAdmin, deleteCampaign, reviewVideoAdmin, setCampaignStatus, updateCampaign, type CampaignState } from "./actions";
 
 function Msg({ state }: { state: CampaignState }) {
   if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
@@ -11,7 +11,7 @@ function Msg({ state }: { state: CampaignState }) {
   return null;
 }
 
-function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: string; name: string }[]; lockOrg?: string }) {
+function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: { id: string; name: string }[]; lockOrg?: string; defaults?: { platform_pct: number; creator_pct: number } }) {
   return (
     <>
       <div className="sm:col-span-2">
@@ -53,13 +53,32 @@ function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: strin
         <textarea className="input min-h-32" id="brief" name="brief" defaultValue={v?.brief ?? ""} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" />
       </div>
       <div>
-        <label className="label" htmlFor="budget_eur">Presupuesto total (€)</label>
+        <label className="label" htmlFor="budget_eur">Bolsa de la campaña (€, lo que paga el artista)</label>
         <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" defaultValue={v?.budget_cents != null ? v.budget_cents / 100 : ""} />
+        <p className="help">De aquí sale cada vídeo aprobado: precio del creador + comisión al artista.</p>
       </div>
-      <div>
-        <label className="label" htmlFor="price_per_video_eur">Precio orientativo por vídeo (€)</label>
-        <input className="input" id="price_per_video_eur" name="price_per_video_eur" type="number" step="1" min="0" defaultValue={v?.price_per_video_cents != null ? v.price_per_video_cents / 100 : ""} />
-        <p className="help">Si lo dejas vacío, cada creador cobra su precio fijado.</p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="platform_pct">Comisión al artista (%)</label>
+          <input className="input" id="platform_pct" name="platform_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.platform_pct ?? defaults?.platform_pct ?? 20} />
+          <p className="help">Se suma al precio del creador.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="creator_pct">Comisión al creador (%)</label>
+          <input className="input" id="creator_pct" name="creator_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.creator_pct ?? defaults?.creator_pct ?? 10} />
+          <p className="help">Se descuenta de lo que cobra.</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
+          <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step="1" min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
+        </div>
+        <div>
+          <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
+          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step="1" min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
+          <p className="help">Solo informa al creador; él propone su precio.</p>
+        </div>
       </div>
       <div>
         <label className="label" htmlFor="max_creators">Nº máximo de creadores</label>
@@ -84,11 +103,11 @@ function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: strin
   );
 }
 
-export function NewCampaignForm({ orgs, orgId }: { orgs: { id: string; name: string }[]; orgId?: string }) {
+export function NewCampaignForm({ orgs, orgId, defaults }: { orgs: { id: string; name: string }[]; orgId?: string; defaults: { platform_pct: number; creator_pct: number } }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
     <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
-      <Fields orgs={orgs} lockOrg={orgId} />
+      <Fields orgs={orgs} lockOrg={orgId} defaults={defaults} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear campaña"}</button>
         <Link href="/app/admin/campanas" className="btn-ghost">Cancelar</Link>
@@ -132,17 +151,46 @@ export function StatusButtons({ id, status }: { id: string; status: Campaign["st
   );
 }
 
-export function ApplicationButtons({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
-  const [state, action, pending] = useActionState(setApplicationStatus, {} as CampaignState);
+export function ApplicationDecision({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
+  const [state, action, pending] = useActionState(decideApplicationAdmin, {} as CampaignState);
+  const [counter, setCounter] = useState(false);
+  if (status === "accepted" || status === "rejected" || status === "withdrawn") return state.error ? <span className="text-xs text-danger">{state.error}</span> : null;
   return (
-    <form action={action} className="flex items-center gap-1">
+    <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="campaign_id" value={campaignId} />
-      {status !== "accepted" && <button name="status" value="accepted" className="btn-primary px-3 text-xs" disabled={pending}>Aceptar</button>}
-      {status !== "rejected" && <button name="status" value="rejected" className="btn-ghost px-2 text-xs text-danger" disabled={pending}>Rechazar</button>}
-      {status !== "requested" && <button name="status" value="requested" className="btn-ghost px-2 text-xs" disabled={pending}>Deshacer</button>}
+      {!counter ? (
+        <>
+          <button name="action" value="accept" className="btn-primary px-3 text-xs" disabled={pending}>Aceptar</button>
+          <button type="button" className="btn-secondary px-3 text-xs" onClick={() => setCounter(true)}>Contraoferta</button>
+          <button name="action" value="reject" className="btn-ghost px-2 text-xs text-danger" disabled={pending}>Rechazar</button>
+        </>
+      ) : (
+        <>
+          <input name="counter_eur" type="number" min="1" className="input max-w-24 text-xs" placeholder="€" required />
+          <input name="note" className="input max-w-40 text-xs" placeholder="Nota (opcional)" />
+          <button name="action" value="counter" className="btn-primary px-3 text-xs" disabled={pending}>Enviar</button>
+          <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setCounter(false)}>Cancelar</button>
+        </>
+      )}
       {state.error && <span className="text-xs text-danger">{state.error}</span>}
-      {state.info && <span className="text-xs text-ok">{state.info}</span>}
+    </form>
+  );
+}
+
+export function VideoReview({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
+  const [state, action, pending] = useActionState(reviewVideoAdmin, {} as CampaignState);
+  if (status === "approved") return state.info ? <span className="text-xs text-ok">{state.info}</span> : null;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-1">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="campaign_id" value={campaignId} />
+      <input name="comment" className="input max-w-52 text-xs" placeholder="Comentario para el creador" />
+      <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending}>Aprobar y pagar</button>
+      <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
+      <button name="status" value="rejected" className="btn-ghost px-2 text-xs text-danger" disabled={pending}>Rechazar</button>
+      {state.error && <span className="w-full text-xs text-danger">{state.error}</span>}
+      {state.ok && <span className="w-full text-xs text-ok">Hecho. {state.info}</span>}
     </form>
   );
 }

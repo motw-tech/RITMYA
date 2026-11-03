@@ -277,24 +277,49 @@ export async function sendHelpMessage(input: { subject: string; message: string 
   return { ok: true };
 }
 
-/* ---------- Campañas ---------- */
-export async function applyToCampaign(input: { campaign_id: string; message?: string }): Promise<Result> {
+/* ---------- Campañas: propuesta de precio ---------- */
+export async function applyToCampaign(input: { campaign_id: string; price_eur: number; message?: string }): Promise<Result> {
   const s = await requireRole("creator");
-  const p = z.object({ campaign_id: z.string().uuid(), message: z.string().trim().max(500).optional() }).safeParse(input);
-  if (!p.success) return fail("Datos no válidos.");
+  const p = z.object({ campaign_id: z.string().uuid(), price_eur: z.number().min(1).max(100000), message: z.string().trim().max(500).optional() }).safeParse(input);
+  if (!p.success) return fail("Indica tu precio por vídeo en euros.");
   const supabase = await createClient();
-  const [{ data: me }, { data: c }] = await Promise.all([
+  const [{ data: me }, { data: c }, { data: existing }] = await Promise.all([
     supabase.from("creators").select("review_status").eq("user_id", s.userId).single(),
     supabase.from("campaigns").select("id, status, name, org_id").eq("id", p.data.campaign_id).maybeSingle(),
+    supabase.from("campaign_applications").select("id, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle(),
   ]);
-  if (me?.review_status !== "approved") return fail("Tu perfil tiene que estar aprobado para apuntarte.");
+  if (me?.review_status !== "approved") return fail("Tu perfil tiene que estar aprobado para proponer.");
   if (!c || (c.status !== "approved" && c.status !== "active")) return fail("Esta campaña no admite creadores ahora mismo.");
-  const { error } = await supabase.from("campaign_applications").upsert({ campaign_id: c.id, creator_id: s.userId, status: "requested", message: p.data.message || null, decided_at: null }, { onConflict: "campaign_id,creator_id" });
+  if (existing?.status === "accepted") return fail("Ya estás dentro de esta campaña.");
+  if (existing?.status === "rejected") return fail("Esta campaña ya rechazó tu propuesta.");
+  const cents = Math.round(p.data.price_eur * 100);
+  const { error } = await supabase
+    .from("campaign_applications")
+    .upsert({ campaign_id: c.id, creator_id: s.userId, status: "requested", proposed_cents: cents, counter_cents: null, agreed_cents: null, message: p.data.message || null, decided_at: null }, { onConflict: "campaign_id,creator_id" });
   if (error) return fail(error.message);
-  await log(s.userId, "application.requested", "campaign", c.id);
-  const admins = adminEmails();
-  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "campaña", message: `Quiere participar en «${c.name}». Acéptalo o recházalo en Admin → Campañas.` }));
+  await log(s.userId, "application.proposed", "campaign", c.id, { cents });
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  const { notifyOrg } = await import("@/lib/campaign-flow");
+  await notifyOrg(c.org_id, `Nueva propuesta en ${c.name}`, `${s.profile.full_name ?? "un creador"} propone ${(cents / 100).toFixed(0)} € por vídeo en «${c.name}». Acéptala, haz una contraoferta o recházala desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
   revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+/** El creador acepta la contraoferta del artista. */
+export async function acceptCounter(input: { campaign_id: string }): Promise<Result> {
+  const s = await requireRole("creator");
+  const p = z.object({ campaign_id: z.string().uuid() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const supabase = await createClient();
+  const { data: app } = await supabase.from("campaign_applications").select("*").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
+  if (!app || app.status !== "countered" || !app.counter_cents) return fail("No hay contraoferta que aceptar.");
+  const { error } = await supabase.from("campaign_applications").update({ status: "accepted", agreed_cents: app.counter_cents, decided_at: new Date().toISOString() }).eq("id", app.id);
+  if (error) return fail(error.message);
+  const admin = createAdminClient();
+  await admin.from("campaigns").update({ status: "active" }).eq("id", p.data.campaign_id).eq("status", "approved");
+  await log(s.userId, "application.counter_accepted", "campaign", p.data.campaign_id, { cents: app.counter_cents });
+  revalidatePath("/app/creador/campanas");
+  revalidatePath("/app/artista", "layout");
   return { ok: true };
 }
 
@@ -303,8 +328,36 @@ export async function withdrawApplication(input: { campaign_id: string }): Promi
   const p = z.object({ campaign_id: z.string().uuid() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
   const supabase = await createClient();
-  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", decided_at: new Date().toISOString() }).eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).eq("status", "requested");
+  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", decided_at: new Date().toISOString() }).eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).in("status", ["requested", "countered"]);
   if (error) return fail(error.message);
   revalidatePath("/app/creador/campanas");
+  return { ok: true };
+}
+
+/* ---------- Mis vídeos ---------- */
+export async function submitVideo(input: { campaign_id: string; video_url?: string; file_path?: string; caption?: string; resubmit_of?: string }): Promise<Result> {
+  const s = await requireRole("creator");
+  const p = z
+    .object({ campaign_id: z.string().uuid(), video_url: z.string().trim().url().max(400).or(z.literal("")).optional(), file_path: z.string().max(300).optional(), caption: z.string().trim().max(500).optional(), resubmit_of: z.string().uuid().optional() })
+    .safeParse(input);
+  if (!p.success) return fail("Pega el enlace del vídeo (https://www.tiktok.com/…).");
+  if (!p.data.video_url && !p.data.file_path) return fail("Pega el enlace del vídeo o sube el archivo.");
+  if (p.data.file_path && !p.data.file_path.startsWith(`${s.userId}/videos/`)) return fail("Ruta no permitida.");
+  const supabase = await createClient();
+  const { data: app } = await supabase.from("campaign_applications").select("id, status, agreed_cents").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
+  if (!app || app.status !== "accepted") return fail("Solo puedes subir vídeos a campañas en las que estás dentro.");
+  const { data: c } = await supabase.from("campaigns").select("id, name, org_id, status, creator_pct, platform_pct").eq("id", p.data.campaign_id).maybeSingle();
+  if (!c || (c.status !== "active" && c.status !== "approved")) return fail("La campaña no está en marcha.");
+  if (p.data.resubmit_of) {
+    await supabase.from("campaign_videos").update({ status: "rejected", org_comment: "Sustituido por una nueva versión", updated_at: new Date().toISOString() }).eq("id", p.data.resubmit_of).eq("creator_id", s.userId).eq("status", "changes_requested");
+  }
+  const { error } = await supabase.from("campaign_videos").insert({ campaign_id: c.id, creator_id: s.userId, application_id: app.id, video_url: p.data.video_url || null, file_path: p.data.file_path || null, caption: p.data.caption || null, price_cents: app.agreed_cents, creator_pct: c.creator_pct, platform_pct: c.platform_pct });
+  if (error) return fail(error.message);
+  await log(s.userId, "video.submitted", "campaign", c.id);
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  const { notifyOrg } = await import("@/lib/campaign-flow");
+  await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${s.profile.full_name ?? "un creador"} ha subido un vídeo a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
+  revalidatePath("/app/creador/videos");
+  revalidatePath("/app/artista", "layout");
   return { ok: true };
 }

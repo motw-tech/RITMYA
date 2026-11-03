@@ -4,28 +4,33 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
+import { APPLICATION_STATUS, VIDEO_STATUS, split } from "@/lib/economics";
+import { campaignSpend } from "@/lib/campaign-flow";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
-import { ApplicationButtons, DeleteCampaignButton, EditCampaignForm, StatusButtons } from "../CampaignForms";
-
-const APP_LABEL: Record<string, [string, string]> = { requested: ["Pide entrar", "bg-warn/15 text-warn"], accepted: ["Dentro", "bg-ok/15 text-ok"], rejected: ["Rechazado", "bg-danger/15 text-danger"], withdrawn: ["Se retiró", "bg-border text-muted"] };
+import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
+import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, StatusButtons, VideoReview } from "../CampaignForms";
 
 export default async function AdminCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
   const admin = createAdminClient();
-  const [{ data: c }, { data: orgs }, { data: apps }] = await Promise.all([
+  const [{ data: c }, { data: orgs }, { data: apps }, { data: videos }] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
     admin.from("organizations").select("id, name").order("name"),
     admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at"),
+    admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }),
   ]);
   if (!c) notFound();
-  const creatorIds = (apps ?? []).map((a) => a.creator_id);
+  const creatorIds = [...new Set([...(apps ?? []).map((a) => a.creator_id), ...(videos ?? []).map((v) => v.creator_id)])];
   const [{ data: creators }, { data: accounts }] = await Promise.all([
-    creatorIds.length ? admin.from("creators").select("user_id, display_name, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
+    creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
     creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
   ]);
+  const spend = await campaignSpend(c.id, Number(c.platform_pct));
   const st = CAMPAIGN_STATUS[c.status];
+  const cr = (uid: string) => creators?.find((x) => x.user_id === uid);
+  const remaining = c.budget_cents != null ? c.budget_cents - spend.spent_cents : null;
 
   return (
     <>
@@ -39,7 +44,20 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
           </div>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          ["Bolsa", c.budget_cents != null ? formatEur(c.budget_cents) : "—"],
+          ["Gastado (vídeos aprobados)", formatEur(spend.spent_cents)],
+          ["Queda", remaining != null ? formatEur(remaining) : "—"],
+          ["Comisión artista", `${Number(c.platform_pct)} %`],
+          ["Comisión creador", `${Number(c.creator_pct)} %`],
+        ].map(([l, v]) => (
+          <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
+        ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         <div className="space-y-6">
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}</p>
@@ -48,34 +66,74 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
               <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Nota de la organización</p>
                 <p className="mt-1 whitespace-pre-wrap">{c.org_note}</p>
-                {c.org_decided_at && <p className="mt-1 text-xs text-muted">{new Date(c.org_decided_at).toLocaleString("es-ES")}</p>}
               </div>
             )}
           </Card>
-          <Card title={`Creadores apuntados (${apps?.length ?? 0})`}>
+
+          <Card title={`Propuestas de creadores (${apps?.length ?? 0})`}>
+            <p className="mb-3 text-xs text-muted">Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis. Al aceptar se fija el precio para todos sus vídeos.</p>
             {apps?.length ? (
-              <ul className="divide-y divide-border text-sm">
+              <div className="divide-y divide-border">
                 {apps.map((a) => {
-                  const cr = creators?.find((x) => x.user_id === a.creator_id);
-                  const main = primaryAccount((accounts ?? []).filter((x) => x.creator_id === a.creator_id));
-                  const [label, cls] = APP_LABEL[a.status] ?? [a.status, ""];
+                  const x = cr(a.creator_id);
+                  const main = primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === a.creator_id));
+                  const price = a.agreed_cents ?? (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
+                  const sp = split(price, Number(c.creator_pct), Number(c.platform_pct));
+                  const as = APPLICATION_STATUS[a.status];
                   return (
-                    <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{cr?.display_name ?? "Creador"}</Link>
-                        <p className="text-xs text-muted">{main ? `${main.platform} @${main.handle} · ${formatNumber(main.median_views_30d)} views` : "sin cuenta"} · {formatEur(cr?.price_cents ?? null)}/vídeo{a.message ? ` · "${a.message}"` : ""}</p>
+                    <div key={a.id} className="py-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-semibold text-brand hover:underline">{x?.display_name ?? "Creador"}</Link>
+                        <span className={`badge ${as.light}`}>{as.label}</span>
+                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
                       </div>
-                      <span className={`badge ${cls}`}>{label}</span>
-                      <ApplicationButtons id={a.id} campaignId={c.id} status={a.status} />
-                    </li>
+                      <div className="mt-1 grid gap-x-4 gap-y-0.5 text-xs text-muted sm:grid-cols-4">
+                        <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
+                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
+                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
+                        {price > 0 && <span>Creador cobra {formatEur(sp.creator_net_cents)} · artista paga {formatEur(sp.artist_total_cents)} · Viralizamos {formatEur(sp.viralizamos_cents)}</span>}
+                      </div>
+                      {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
+                      <div className="mt-2"><ApplicationDecision id={a.id} campaignId={c.id} status={a.status} /></div>
+                    </div>
                   );
                 })}
-              </ul>
+              </div>
             ) : (
               <p className="text-sm text-muted">Nadie todavía. Los creadores ven la campaña cuando está aprobada o en marcha.</p>
             )}
           </Card>
+
+          <Card title={`Vídeos (${videos?.length ?? 0})`}>
+            {videos?.length ? (
+              <div className="divide-y divide-border">
+                {videos.map((v) => {
+                  const vs = VIDEO_STATUS[v.status];
+                  const app = apps?.find((a) => a.id === v.application_id);
+                  const price = v.price_cents ?? app?.agreed_cents ?? 0;
+                  const sp = split(price, Number(v.creator_pct ?? c.creator_pct), Number(v.platform_pct ?? c.platform_pct));
+                  return (
+                    <div key={v.id} className="py-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-semibold text-brand hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
+                        <span className={`badge ${vs.light}`}>{vs.label}</span>
+                        <span className="text-xs text-muted">{new Date(v.created_at).toLocaleString("es-ES")}</span>
+                        {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">Ver en TikTok ↗</a>}
+                        {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
+                      </div>
+                      {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
+                      <p className="mt-1 text-xs text-muted">Precio {formatEur(price)} → creador {formatEur(sp.creator_net_cents)} · artista {formatEur(sp.artist_total_cents)}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Ningún vídeo todavía.</p>
+            )}
+          </Card>
         </div>
+
         <div className="space-y-6">
           <Card title="Datos de la campaña">
             <EditCampaignForm campaign={c} orgs={orgs ?? []} />
