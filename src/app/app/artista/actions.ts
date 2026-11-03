@@ -3,7 +3,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { assertMember } from "@/lib/orgs";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { decideApplication, reviewVideo } from "@/lib/campaign-flow";
@@ -92,16 +91,6 @@ export async function updateMyOrg(input: { org_id: string; name: string; spotify
     .eq("id", d.org_id);
   if (error) return fail(error.message);
   revalidatePath("/app/artista", "layout");
-  return { ok: true };
-}
-
-export async function changeMyPassword(input: { password: string }): Promise<Result> {
-  await requireRole("artist");
-  const p = z.object({ password: z.string().min(8).max(120) }).safeParse(input);
-  if (!p.success) return fail("Mínimo 8 caracteres.");
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password: p.data.password });
-  if (error) return fail(error.message);
   return { ok: true };
 }
 

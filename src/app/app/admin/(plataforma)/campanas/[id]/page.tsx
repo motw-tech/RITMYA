@@ -97,7 +97,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
                         <p className={`mt-1 text-xs ${new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleDateString("es-ES")}{new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? " · FUERA DE PLAZO" : ""}
+                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? " · FUERA DE PLAZO" : ""}
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}

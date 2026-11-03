@@ -65,13 +65,13 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa de la campaña (€, lo que paga el artista)</label>
         <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" defaultValue={v?.budget_cents != null ? v.budget_cents / 100 : ""} />
-        <p className="help">De aquí sale cada vídeo aprobado: precio del creador + comisión al artista.</p>
+        <p className="help">De aquí sale cada vídeo aprobado: precio del creador + la parte de Viralizamos.</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="platform_pct">Comisión al artista (%)</label>
           <input className="input" id="platform_pct" name="platform_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.platform_pct ?? defaults?.platform_pct ?? 20} />
-          <p className="help">Se suma al precio del creador.</p>
+          <p className="help">% de lo que paga el artista. Con 20 %, una bolsa de 2.500 € son 2.000 € para creadores.</p>
         </div>
         <div>
           <label className="label" htmlFor="creator_pct">Comisión al creador (%)</label>
@@ -104,8 +104,10 @@ function Fields({ v, orgs, lockOrg, defaults }: { v?: Partial<Campaign>; orgs: {
           <input className="input" id="max_videos_per_creator" name="max_videos_per_creator" type="number" min="0" defaultValue={v?.max_videos_per_creator ?? ""} />
         </div>
         <div>
-          <label className="label" htmlFor="delivery_days">Plazo de entrega (días)</label>
-          <input className="input" id="delivery_days" name="delivery_days" type="number" min="1" max="90" defaultValue={v?.delivery_days ?? 7} />
+          <label className="label" htmlFor="delivery_days">Plazo del primer vídeo</label>
+          <select className="input" id="delivery_days" name="delivery_days" defaultValue={v?.delivery_days ?? 7}>
+            {[[1, "24 horas"], [2, "48 horas"], [3, "3 días"], [5, "5 días"], [7, "1 semana"], [10, "10 días"], [14, "2 semanas"], [30, "1 mes"]].map(([d, l]) => (<option key={d} value={d}>{l}</option>))}
+          </select>
           <p className="help">Desde que se acepta al creador.</p>
         </div>
       </div>
@@ -179,7 +181,7 @@ export function StatusButtons({ id, status }: { id: string; status: Campaign["st
 export function ApplicationDecision({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
   const [state, action, pending] = useActionState(decideApplicationAdmin, {} as CampaignState);
   const [counter, setCounter] = useState(false);
-  if (status === "accepted" || status === "rejected" || status === "withdrawn") return state.error ? <span className="text-xs text-danger">{state.error}</span> : null;
+  if (status !== "requested" && status !== "countered") return state.error ? <span className="text-xs text-danger">{state.error}</span> : null;
   return (
     <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />

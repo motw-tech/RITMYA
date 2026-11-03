@@ -5,13 +5,14 @@ import { getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
+import { hasPasswordSet } from "@/lib/password-actions";
 
 export default async function CreatorAccount() {
   const s = await requireRole("creator");
   const [bundle, params, supabase] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient()]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
-  const [{ data: { user } }, { data: strikes }] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false })]);
+  const [{ data: { user } }, { data: strikes }, hasPassword] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), hasPasswordSet()]);
   const provider = (user?.app_metadata?.provider as string) ?? "email";
   const main = primaryAccount(accounts);
 
@@ -32,7 +33,7 @@ export default async function CreatorAccount() {
         </Panel>
         <Panel>
           <SectionTitle icon="shield">Acceso</SectionTitle>
-          <AccessForms email={s.email} provider={provider} />
+          <AccessForms email={s.email} provider={provider} hasPassword={hasPassword} />
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="sparkles">Perfil de creador y precio</SectionTitle>

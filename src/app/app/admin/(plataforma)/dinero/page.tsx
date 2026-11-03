@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur } from "@/lib/pricing";
 import { earningKindLabel, earningStatusLabel, payoutStatusLabel } from "@/lib/money";
-import { PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
+import { AddEarningForm, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 
 export default async function AdminMoney({ searchParams }: { searchParams: Promise<{ todos?: string }> }) {
   await requireRole("admin");
@@ -31,6 +31,11 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
       </div>
+
+      <Card title="Añadir o quitar dinero a un creador" className="mb-6">
+        <p className="mb-3 text-xs text-muted">Pago extra, compensación o corrección. El motivo es obligatorio y el creador lo ve en sus movimientos como «Añadido / Retirado por Viralizamos». Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
+        <AddEarningForm creatorId="" creators={(creators ?? []).map((c) => ({ id: c.user_id, name: c.display_name || c.user_id.slice(0, 8) }))} />
+      </Card>
 
       <Card title="Cobros solicitados">
         {payouts?.length ? (

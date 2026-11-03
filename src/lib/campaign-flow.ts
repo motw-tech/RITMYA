@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, simpleMail } from "@/lib/email";
-import { split } from "@/lib/economics";
+import { deliveryLabel, split } from "@/lib/economics";
 import type { Json } from "@/lib/database.types";
 
 /**
@@ -38,6 +38,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, max_creators").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
   if (app.status === "accepted" && d.action !== "reject") return { ok: false, error: "Ya está dentro." };
+  if ((app.status === "removed" || app.status === "withdrawn" || app.status === "rejected") && d.action !== "reject") return { ok: false, error: "Esta propuesta está cerrada (baja, retirada o rechazada). El creador tendría que volver a proponer." };
   const now = new Date().toISOString();
   const { email } = await creatorEmail(app.creator_id);
   const href = `${site()}/app/creador/campanas`;
@@ -55,7 +56,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) return { ok: false, error: error.message };
     if (c.status === "approved") await admin.from("campaigns").update({ status: "active", updated_at: now }).eq("id", c.id);
     await log(actorId, `application.accepted_by_${by}`, "campaign", c.id, { application: appId, price });
-    if (email) await sendEmail(simpleMail(email, `¡Estás dentro! ${c.name}`, `Han aceptado tu propuesta de ${(price / 100).toFixed(0)} € por vídeo en «${c.name}». Tienes ${cd?.delivery_days ?? 7} días para subir tu primer vídeo desde Mis vídeos.`, { label: "Subir mi vídeo", href: `${site()}/app/creador/videos` }));
+    if (email) await sendEmail(simpleMail(email, `¡Estás dentro! ${c.name}`, `Han aceptado tu propuesta de ${(price / 100).toFixed(0)} € por vídeo en «${c.name}». Tienes ${deliveryLabel(cd?.delivery_days ?? 7)} para subir tu primer vídeo desde Mis vídeos.`, { label: "Subir mi vídeo", href: `${site()}/app/creador/videos` }));
     return { ok: true };
   }
   if (d.action === "counter") {

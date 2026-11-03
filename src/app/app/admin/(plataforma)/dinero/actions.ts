@@ -82,7 +82,8 @@ export async function addEarning(_prev: AdminState, formData: FormData): Promise
   }
   revalidatePath(`/app/admin/creadores/${d.creator_id}`);
   revalidatePath("/app/admin/dinero");
-  return { ok: true, info };
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: `Movimiento guardado. ${info}` };
 }
 
 export async function setEarningStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {

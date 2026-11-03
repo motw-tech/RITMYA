@@ -35,7 +35,7 @@ export function RegisterForm({ auth, refCode }: { auth: AuthContent; refCode?: s
         <div>
           <label className="mb-1.5 block text-sm font-semibold" htmlFor="password">Contraseña</label>
           <input className="vz-auth-input" id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
-          <p className="mt-1 text-xs text-white/40">Mínimo 8 caracteres.</p>
+          <p className="mt-1 text-xs text-white/40">Mínimo 8 caracteres, con una mayúscula, un número y un símbolo.</p>
         </div>
         <label className="flex items-start gap-2 text-xs text-white/60">
           <input type="checkbox" name="consent" required className="mt-0.5 accent-[var(--brand)]" />

@@ -6,7 +6,7 @@ import { MoneySplit } from "@/components/app/creator/MoneySplit";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { VIDEO_STATUS, creatorFacingBudget, split } from "@/lib/economics";
+import { VIDEO_STATUS, creatorFacingBudget, deliveryLabel, split } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -59,7 +59,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <p className="text-[11px] uppercase tracking-wide text-white/45">Bolsa para creadores</p>
             <p className="font-display text-3xl font-extrabold">{net != null ? formatEur(net) : "—"}</p>
             <div className="mt-2"><BudgetBar total={net} spent={spentNet} /></div>
-            <p className="mt-1 text-[11px] text-white/45">{creatorsIn ?? 0} creadores dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo del primer vídeo: {c.delivery_days} días desde que te aceptan{c.max_videos_per_creator ? ` · máx. ${c.max_videos_per_creator} vídeos por creador` : ""}</p>
+            <p className="mt-1 text-[11px] text-white/45">{creatorsIn ?? 0} creadores dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo del primer vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan{c.max_videos_per_creator ? ` · máx. ${c.max_videos_per_creator} vídeos por creador` : ""}</p>
           </div>
           <div className="mt-auto space-y-3">
             {open ? (
@@ -74,10 +74,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
       </div>
 
       {overdue && (
-        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {new Date(app!.deadline_at!).toLocaleDateString("es-ES")} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
+        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {new Date(app!.deadline_at!).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {isIn && !overdue && app?.deadline_at && !(myVideos ?? []).length && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${new Date(app.deadline_at).toLocaleDateString("es-ES")} para subir tu primer vídeo`}>Precio acordado {formatEur(app.agreed_cents)} → cobras {formatEur(split(app.agreed_cents ?? 0, creatorPct, 0).creator_net_cents)} por vídeo aprobado.</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${new Date(app.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} para subir tu primer vídeo`}>Precio acordado {formatEur(app.agreed_cents)} → cobras {formatEur(split(app.agreed_cents ?? 0, creatorPct, 0).creator_net_cents)} por vídeo aprobado.</Notice></div>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -131,7 +131,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               {rules.map((r, i) => (
                 <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" />{r}</li>
               ))}
-              <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{c.delivery_days} días</strong></li>
+              <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
               {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{new Date(c.end_date).toLocaleDateString("es-ES")}</strong></li>}
             </ul>

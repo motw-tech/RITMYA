@@ -9,8 +9,8 @@ export function MoneySplit({ priceCents, creatorPct, platformPct, view }: { pric
   const sp = split(priceCents, creatorPct, platformPct);
   const steps = [
     { k: "price", label: "Precio del creador", value: sp.price_cents, note: "Lo que propone y se acuerda por vídeo", tone: "text-white" },
-    ...(view !== "creator" ? [{ k: "artist", label: `+ ${platformPct} % comisión al artista`, value: sp.artist_fee_cents, note: "Lo cobra Viralizamos", tone: "text-brand" }] : []),
     ...(view !== "creator" ? [{ k: "total", label: "El artista paga", value: sp.artist_total_cents, note: "Sale de la bolsa al aprobar el vídeo", tone: "text-white" }] : []),
+    ...(view !== "creator" ? [{ k: "artist", label: `Comisión de Viralizamos: ${platformPct} % de lo que paga el artista`, value: sp.artist_fee_cents, note: "El resto es el precio del creador", tone: "text-brand" }] : []),
     ...(view !== "artist" ? [{ k: "creatorfee", label: `− ${creatorPct} % comisión al creador`, value: sp.creator_fee_cents, note: "Lo cobra Viralizamos", tone: "text-brand" }] : []),
     { k: "net", label: "El creador recibe", value: sp.creator_net_cents, note: "A su saldo al aprobar el vídeo", tone: "text-ok" },
   ];

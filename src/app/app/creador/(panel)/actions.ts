@@ -171,16 +171,6 @@ export async function changeEmail(input: { email: string }): Promise<Result> {
   return { ok: true };
 }
 
-export async function changePassword(input: { password: string }): Promise<Result> {
-  await requireRole("creator");
-  const p = z.object({ password: z.string().min(8, "Mínimo 8 caracteres").max(120) }).safeParse(input);
-  if (!p.success) return fail(p.error.issues[0]?.message ?? "Contraseña no válida.");
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password: p.data.password });
-  if (error) return fail(error.message);
-  return { ok: true };
-}
-
 export async function deleteMyAccount(input: { confirm: string }): Promise<Result> {
   const s = await requireRole("creator");
   if (input.confirm.trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");

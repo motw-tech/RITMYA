@@ -65,7 +65,7 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="referrals" aside={`${apps?.length ?? 0} propuestas`}>Creadores y precios</SectionTitle>
-            <p className="mb-3 text-xs text-white/55">Cada creador propone su precio por vídeo. Tú decides: aceptar, contraoferta o rechazar. Lo que pagas es el precio del creador + {platformPct} % de Viralizamos; sale de la bolsa solo cuando apruebas un vídeo.</p>
+            <p className="mb-3 text-xs text-white/55">Cada creador propone su precio por vídeo. Tú decides: aceptar, contraoferta o rechazar. De cada euro que pagas, el {platformPct} % es de Viralizamos y el resto va al creador; sale de la bolsa solo cuando apruebas un vídeo.</p>
             {apps?.length ? (
               <ul className="divide-y divide-white/10">
                 {apps.map((a) => {
@@ -90,11 +90,11 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
                       </div>
                       <div className="mt-2 grid gap-1 rounded-lg bg-white/[.03] px-3 py-2 text-xs sm:grid-cols-3">
                         <span className="text-white/60">Propone <strong className="text-white">{formatEur(a.proposed_cents)}</strong>{a.counter_cents != null ? <> · tu contraoferta <strong className="text-brand">{formatEur(a.counter_cents)}</strong></> : null}{a.agreed_cents != null ? <> · acordado <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></> : null}</span>
-                        <span className="text-white/60">Comisión Viralizamos {platformPct} %: <strong className="text-white">{formatEur(sp.artist_fee_cents)}</strong></span>
+                        <span className="text-white/60">Viralizamos ({platformPct} %): <strong className="text-white">{formatEur(sp.artist_fee_cents)}</strong></span>
                         <span className="text-white/60">Pagas por vídeo: <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong></span>
                       </div>
                       {a.message && <p className="mt-1 text-xs text-white/50">«{a.message}»</p>}
-                      {a.status === "accepted" && a.deadline_at && (() => { const overdue = new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id); return <p className={`mt-1 text-xs ${overdue ? "font-semibold text-danger" : "text-white/45"}`}>Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleDateString("es-ES")}{overdue ? " · fuera de plazo" : ""}</p>; })()}
+                      {a.status === "accepted" && a.deadline_at && (() => { const overdue = new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id); return <p className={`mt-1 text-xs ${overdue ? "font-semibold text-danger" : "text-white/45"}`}>Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{overdue ? " · fuera de plazo" : ""}</p>; })()}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
                       <div className="mt-2 space-y-2">
                         <ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} />
@@ -129,7 +129,7 @@ export default async function ArtistCampaignDetail({ params }: { params: Promise
                         {v.file_path && <span className="text-xs"><OrgFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-white/55">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-white/50">Al aprobarlo pagas <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> ({formatEur(price)} + {sp.platform_pct} %).{v.org_comment ? ` Tu comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-white/50">Al aprobarlo pagas <strong className="text-white">{formatEur(sp.artist_total_cents)}</strong> ({formatEur(price)} al creador + {formatEur(sp.artist_fee_cents)} Viralizamos).{v.org_comment ? ` Tu comentario: ${v.org_comment}` : ""}</p>
                       {v.status !== "approved" && v.status !== "rejected" && <div className="mt-2"><VideoDecision videoId={v.id} status={v.status} /></div>}
                     </li>
                   );

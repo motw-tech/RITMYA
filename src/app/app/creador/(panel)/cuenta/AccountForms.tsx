@@ -7,7 +7,8 @@ import { signOut } from "@/app/(auth)/actions";
 import { COUNTRIES, LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES, audienceFactor, creatorPriceBounds, formatEur, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { savePrice } from "../../onboarding/actions";
-import { changeEmail, changePassword, deleteMyAccount, resubmitProfile, saveAccountBasics, saveCreatorProfile } from "../actions";
+import { changeEmail, deleteMyAccount, resubmitProfile, saveAccountBasics, saveCreatorProfile } from "../actions";
+import { PasswordChange } from "@/components/app/PasswordChange";
 
 type Msg = { ok: boolean; text: string } | null;
 const MsgLine = ({ msg }: { msg: Msg }) => (msg ? <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p> : null);
@@ -158,16 +159,13 @@ export function ProfileForm({ initial, params, views30, suggestedCents, priceCen
   );
 }
 
-export function AccessForms({ email, provider }: { email: string; provider: string }) {
+export function AccessForms({ email, provider, hasPassword }: { email: string; provider: string; hasPassword: boolean }) {
   const [newEmail, setNewEmail] = useState(email);
-  const [pw, setPw] = useState("");
   const [m1, setM1] = useState<Msg>(null);
-  const [m2, setM2] = useState<Msg>(null);
   const [p1, s1] = useTransition();
-  const [p2, s2] = useTransition();
   const social = provider !== "email";
   return (
-    <div className="grid gap-5 sm:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); s1(async () => { const r = await changeEmail({ email: newEmail }); setM1(r.ok ? { ok: true, text: "Te hemos enviado un correo al email nuevo para confirmarlo." } : { ok: false, text: r.error ?? "Error" }); }); }}>
         <label className="label" htmlFor="email">Email</label>
         <input id="email" type="email" className="input" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
@@ -175,13 +173,10 @@ export function AccessForms({ email, provider }: { email: string; provider: stri
         <button className="btn-secondary text-xs" disabled={p1 || newEmail === email}>{p1 ? "Enviando…" : "Cambiar email"}</button>
         <MsgLine msg={m1} />
       </form>
-      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); s2(async () => { const r = await changePassword({ password: pw }); setM2(r.ok ? { ok: true, text: "Contraseña cambiada." } : { ok: false, text: r.error ?? "Error" }); if (r.ok) setPw(""); }); }}>
-        <label className="label" htmlFor="pw">{social ? "Crear una contraseña (opcional)" : "Nueva contraseña"}</label>
-        <input id="pw" type="password" className="input" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} autoComplete="new-password" />
-        <p className="help">Mínimo 8 caracteres.</p>
-        <button className="btn-secondary text-xs" disabled={p2 || pw.length < 8}>{p2 ? "Guardando…" : "Guardar contraseña"}</button>
-        <MsgLine msg={m2} />
-      </form>
+      <div>
+        <p className="label">Contraseña</p>
+        <PasswordChange hasPassword={hasPassword} />
+      </div>
     </div>
   );
 }

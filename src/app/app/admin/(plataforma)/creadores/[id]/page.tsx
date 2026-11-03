@@ -13,7 +13,24 @@ import { earningKindLabel, earningStatusLabel, payoutStatusLabel } from "@/lib/m
 import { referralLink } from "@/lib/referrals";
 import { StrikeAdmin } from "../../campanas/CampaignForms";
 
-export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
+/** Envuelve la ficha: si algo falla al cargar, el admin ve el error real en vez de una página en blanco. */
+export default async function AdminCreatorDetail(props: { params: Promise<{ id: string }> }) {
+  try {
+    return await Detail(props);
+  } catch (e) {
+    const digest = (e as { digest?: string })?.digest ?? "";
+    if (digest.startsWith("NEXT_")) throw e; // redirect() / notFound()
+    const message = e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ""}` : String(e);
+    return (
+      <>
+        <PageTitle title="No se ha podido cargar la ficha" intro="Copia este error y pásaselo a quien mantiene la plataforma." actions={<Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>} />
+        <pre className="card overflow-x-auto whitespace-pre-wrap text-xs text-danger">{message}</pre>
+      </>
+    );
+  }
+}
+
+async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
   const admin = createAdminClient();

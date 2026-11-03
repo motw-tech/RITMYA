@@ -46,11 +46,18 @@ export function PayoutActions({ id, status }: { id: string; status: string }) {
   );
 }
 
-export function AddEarningForm({ creatorId }: { creatorId: string }) {
+export function AddEarningForm({ creatorId, creators }: { creatorId: string; creators?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(addEarning, {} as AdminState);
   return (
     <form action={action} className="grid gap-2 sm:grid-cols-6">
-      <input type="hidden" name="creator_id" value={creatorId} />
+      {creators ? (
+        <select name="creator_id" className="input text-xs sm:col-span-6" required defaultValue="">
+          <option value="">Elige creador…</option>
+          {creators.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
+        </select>
+      ) : (
+        <input type="hidden" name="creator_id" value={creatorId} />
+      )}
       <select name="kind" className="input text-xs">
         <option value="video">Vídeo aprobado</option>
         <option value="bonus">Bonus por views</option>
