@@ -41,7 +41,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           <ul className="divide-y divide-white/10">
             {toReview.map(({ c, proposals, vids, approval }) => (
               <li key={c.id}>
-                <Link href={`/app/artista/campanas/${c.id}`} className="group flex items-center gap-3 py-3">
+                <Link href={`/app/artista/campanas/${c.id}${vids && !proposals ? "?t=videos" : "?t=propuestas"}`} className="group flex items-center gap-3 py-3">
                   <CampaignCover image={c.cover_url} video={null} className="h-12 w-12 shrink-0" rounded="rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
@@ -73,9 +73,9 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             const v = by(videos, c.id);
             const spent = by(txs, c.id).reduce((x, t) => x + Math.abs(t.amount_cents), 0);
             return (
-              <Link key={c.id} href={`/app/artista/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
-                <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/9]" rounded="rounded-none" />
-                <div className="flex flex-1 flex-col gap-2 p-4">
+              <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
+                <Link href={`/app/artista/campanas/${c.id}`}><CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/9]" rounded="rounded-none" /></Link>
+                <Link href={`/app/artista/campanas/${c.id}`} className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
@@ -86,8 +86,13 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                   <p className="text-xs text-white/60"><strong className="text-white">{a.filter((x) => x.status === "accepted").length}</strong> creadores · <strong className="text-white">{v.filter((x) => x.status === "approved").length}</strong> vídeos aprobados{a.filter((x) => x.status === "requested").length ? <> · <span className="text-warn">{a.filter((x) => x.status === "requested").length} propuestas</span></> : null}{v.filter((x) => x.status === "submitted").length ? <> · <span className="text-warn">{v.filter((x) => x.status === "submitted").length} vídeos por revisar</span></> : null}</p>
                   <BudgetBar total={c.budget_cents} spent={spent} label="quedan en la bolsa" />
                   {c.budget_cents == null && <p className="text-xs text-white/45">Sin bolsa definida{spent ? ` · gastado ${formatEur(spent)}` : ""}</p>}
+                </Link>
+                <div className="grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 text-[11px] font-semibold text-white/60">
+                  {([["propuestas", "Propuestas", "referrals"], ["creadores", "Creadores", "user"], ["videos", "Vídeos", "videos"], ["dinero", "Dinero", "money"]] as const).map(([k, l, ic]) => (
+                    <Link key={k} href={`/app/artista/campanas/${c.id}?t=${k}`} className="flex items-center justify-center gap-1 py-2 transition hover:bg-white/[.05] hover:text-white"><Icon name={ic} size={12} /> {l}</Link>
+                  ))}
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>
