@@ -13,7 +13,7 @@ export default async function Page() {
         title="6 · Testimonios"
         intro="Frases de creadores y artistas en tarjetas, debajo de Historias. Usa Historias para resultados de campañas (con portada y cifras) y Testimonios para opiniones en texto. Sin testimonios la sección no se muestra."
       />
-      <TestimonialsForm initial={testimonials} hasDraft={drafts.has("public.testimonials")} />
+      <TestimonialsForm initial={testimonials} hasDraft={drafts.has("public.testimonials")} version={drafts.version("public.testimonials")} />
       <History sectionKey="public.testimonials" />
     </>
   );

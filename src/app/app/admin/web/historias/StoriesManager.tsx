@@ -8,8 +8,8 @@ const STAT_LABELS = ["Creadores", "Vídeos", "Views a 30 días", "CPM real"];
 const emptyResult = (): StoryCard => ({ kind: "result", title: "", subtitle: "", stats: STAT_LABELS.map((label) => ({ label, value: "" })) });
 const emptyReview = (): StoryCard => ({ kind: "review", title: "", subtitle: "", quote: "" });
 
-export function StoriesManager({ initial, hasDraft, navLinks }: { initial: StoriesContent; hasDraft: boolean; navLinks: number }) {
-  const ed = useSectionEditor("public.stories", initial, { hasDraft });
+export function StoriesManager({ initial, hasDraft, version, navLinks }: { initial: StoriesContent; hasDraft: boolean; version: string; navLinks: number }) {
+  const ed = useSectionEditor("public.stories", initial, { hasDraft, version });
   const [busy, setBusy] = useState(0);
   const c = ed.value;
   const patch = (p: Partial<StoriesContent>) => ed.set((x) => ({ ...x, ...p }));

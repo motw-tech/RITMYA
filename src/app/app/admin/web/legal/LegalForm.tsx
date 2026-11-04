@@ -11,13 +11,14 @@ const HOLDER: { key: keyof LegalContent; label: string; help?: string; type?: st
   { key: "dpo_email", label: "Email del delegado de protección de datos (si lo hay)", type: "email", max: 80 },
 ];
 
-export function LegalForm({ initial, hasDraft, defaults }: { initial: LegalContent; hasDraft: boolean; defaults: Record<LegalSectionId, string> }) {
+export function LegalForm({ initial, hasDraft, version, defaults }: { initial: LegalContent; hasDraft: boolean; version: string; defaults: Record<LegalSectionId, string> }) {
   // En el editor cada sección muestra su texto actual (el guardado o el de por defecto) para poder retocarlo.
   const ed = useSectionEditor(
     "public.legal",
     { ...initial, sections: Object.fromEntries(LEGAL_SECTIONS.map((s) => [s.id, initial.sections[s.id] || defaults[s.id]])) as LegalContent["sections"] },
     {
       hasDraft,
+      version,
       // Lo que coincide con el texto por defecto se guarda vacío: así sigue al día si mejora el texto por defecto.
       toPayload: (v) => ({ ...v, sections: Object.fromEntries(LEGAL_SECTIONS.map((s) => [s.id, v.sections[s.id].trim() === defaults[s.id].trim() ? "" : v.sections[s.id]])) }),
     },

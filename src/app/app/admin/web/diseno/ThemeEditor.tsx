@@ -15,8 +15,8 @@ const COLORS: { key: keyof ThemeContent & string; label: string; help: string }[
   { key: "border", label: "Bordes", help: "Líneas y separadores." },
 ];
 
-export function ThemeEditor({ initial, hasDraft }: { initial: ThemeContent; hasDraft: boolean }) {
-  const ed = useSectionEditor("public.theme", initial, { hasDraft, toPayload: (t) => ({ ...t, logo_url: t.logo_url ?? "", favicon_url: t.favicon_url ?? "" }) });
+export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeContent; hasDraft: boolean; version: string }) {
+  const ed = useSectionEditor("public.theme", initial, { hasDraft, version, toPayload: (t) => ({ ...t, logo_url: t.logo_url ?? "", favicon_url: t.favicon_url ?? "" }) });
   const [busy, setBusy] = useState(0);
   const t = ed.value;
   const patch = (p: Partial<ThemeContent>) => ed.set((x) => ({ ...x, ...p }));

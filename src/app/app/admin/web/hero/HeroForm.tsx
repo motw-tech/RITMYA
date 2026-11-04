@@ -3,9 +3,10 @@ import type { HeroContent } from "@/lib/site-content";
 import { Field, numText, numValue, SaveBar, useSectionEditor } from "../_shared/editor";
 
 /** Campos controlados: un error al guardar nunca vacía el formulario. */
-export function HeroForm({ initial, hasDraft }: { initial: HeroContent; hasDraft: boolean }) {
+export function HeroForm({ initial, hasDraft, version }: { initial: HeroContent; hasDraft: boolean; version: string }) {
   const ed = useSectionEditor("public.hero", { ...initial, wordsText: initial.words.join("\n") }, {
     hasDraft,
+    version,
     toPayload: ({ wordsText, ...v }) => ({ ...v, words: wordsText.split("\n").map((w) => w.trim()).filter(Boolean) }),
   });
   const c = ed.value;

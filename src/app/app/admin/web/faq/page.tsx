@@ -11,7 +11,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="7 · Preguntas frecuentes" intro="Las preguntas del final de la home. La primera aparece abierta. Puedes ocultar la sección o dejarla sin preguntas." />
-      <FaqForm initial={faq} hasDraft={drafts.has("public.faq")} navLinks={links} />
+      <FaqForm initial={faq} hasDraft={drafts.has("public.faq")} version={drafts.version("public.faq")} navLinks={links} />
       <History sectionKey="public.faq" />
     </>
   );

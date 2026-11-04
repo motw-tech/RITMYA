@@ -83,8 +83,8 @@ function Links({ title, help, items, onChange, max, unavailable }: { title: stri
   );
 }
 
-export function NavForm({ initial, hasDraft, unavailable }: { initial: NavContent; hasDraft: boolean; unavailable: string[] }) {
-  const ed = useSectionEditor("public.nav", initial, { hasDraft });
+export function NavForm({ initial, hasDraft, version, unavailable }: { initial: NavContent; hasDraft: boolean; version: string; unavailable: string[] }) {
+  const ed = useSectionEditor("public.nav", initial, { hasDraft, version });
   const c = ed.value;
   const f = (k: keyof NavContent) => ({ value: String(c[k] ?? ""), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });
   return (

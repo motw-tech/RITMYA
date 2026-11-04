@@ -24,7 +24,7 @@ export default async function Page() {
         title="Páginas"
         intro="Título y descripción para buscadores de cada página y la cabecera (texto pequeño, titular e introducción) de las páginas interiores. El resto de cada página se calcula con los porcentajes y precios de Parámetros para que nunca se contradigan."
       />
-      <PagesForm initial={pages} hasDraft={drafts.has("public.pages")} pages={PAGES} />
+      <PagesForm initial={pages} hasDraft={drafts.has("public.pages")} version={drafts.version("public.pages")} pages={PAGES} />
       <History sectionKey="public.pages" />
     </>
   );

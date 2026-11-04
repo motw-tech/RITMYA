@@ -12,7 +12,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="5 · Historias" intro="Carrusel de resultados de campañas reales y reseñas de creadores, tras los pasos. Para opiniones en texto sin cifras usa 6 · Testimonios." />
-      <StoriesManager initial={stories} hasDraft={drafts.has("public.stories")} navLinks={links} />
+      <StoriesManager initial={stories} hasDraft={drafts.has("public.stories")} version={drafts.version("public.stories")} navLinks={links} />
       <History sectionKey="public.stories" />
       <Card title="Vista previa (lo guardado)" className="mt-8 overflow-hidden">
         <p className="help mb-3">{stories.cards.length ? "Así se ve la sección con lo último guardado." : "Sin tarjetas reales la sección no se publica. Así quedaría, con tarjetas de ejemplo:"}</p>

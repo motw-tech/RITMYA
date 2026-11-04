@@ -10,7 +10,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="Casos de éxito" intro="Las fichas de la página /casos: artista, canción y resultados de cada campaña real. Con al menos un caso, /casos se indexa y aparece en el menú y el footer." />
-      <CasesForm initial={cases} hasDraft={drafts.has("public.cases")} />
+      <CasesForm initial={cases} hasDraft={drafts.has("public.cases")} version={drafts.version("public.cases")} />
       <History sectionKey="public.cases" />
     </>
   );

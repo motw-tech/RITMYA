@@ -3,8 +3,8 @@ import { useState } from "react";
 import type { ShowcaseContent } from "@/lib/site-content";
 import { Field, MediaPicker, moveItem, NavLinksWarning, RowTools, SaveBar, useSectionEditor } from "../_shared/editor";
 
-export function ShowcaseManager({ initial, hasDraft, navLinks }: { initial: ShowcaseContent; hasDraft: boolean; navLinks: number }) {
-  const ed = useSectionEditor("public.showcase", initial, { hasDraft });
+export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { initial: ShowcaseContent; hasDraft: boolean; version: string; navLinks: number }) {
+  const ed = useSectionEditor("public.showcase", initial, { hasDraft, version });
   const [busy, setBusy] = useState(0);
   const c = ed.value;
   const f = (k: keyof ShowcaseContent) => ({ value: String(c[k] ?? ""), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });

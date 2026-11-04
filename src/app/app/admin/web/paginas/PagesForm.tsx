@@ -12,9 +12,10 @@ export interface PageInfo {
 
 const EMPTY: PageMeta = { seo_title: "", seo_description: "", eyebrow: "", title: "", intro: "" };
 
-export function PagesForm({ initial, hasDraft, pages }: { initial: PagesContent; hasDraft: boolean; pages: PageInfo[] }) {
+export function PagesForm({ initial, hasDraft, version, pages }: { initial: PagesContent; hasDraft: boolean; version: string; pages: PageInfo[] }) {
   const ed = useSectionEditor("public.pages", Object.fromEntries(pages.map((p) => [p.slug, { ...EMPTY, ...(initial[p.slug] ?? {}) }])) as Record<PageSlug, PageMeta>, {
     hasDraft,
+    version,
     // Solo se guardan los campos rellenos: lo vacío usa el texto por defecto de la página.
     toPayload: (v) => Object.fromEntries(Object.entries(v).map(([slug, m]) => [slug, Object.fromEntries(Object.entries(m).filter(([, x]) => String(x).trim()))])),
   });

@@ -10,7 +10,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="8 · Cierre" intro="La banda oscura final con el último llamamiento y sus botones." />
-      <ClosingForm initial={closing} hasDraft={drafts.has("public.closing")} />
+      <ClosingForm initial={closing} hasDraft={drafts.has("public.closing")} version={drafts.version("public.closing")} />
       <History sectionKey="public.closing" />
     </>
   );
