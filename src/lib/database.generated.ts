@@ -2352,7 +2352,9 @@ export type Database = {
         }[]
       }
       application_overdue: {
-        Args: { a: Database["public"]["Tables"]["campaign_applications"]["Row"] }
+        Args: {
+          a: Database["public"]["Tables"]["campaign_applications"]["Row"]
+        }
         Returns: boolean
       }
       apply_budget_requests: {
