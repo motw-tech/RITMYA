@@ -6,6 +6,13 @@ import { safeNext } from "@/lib/safe-next";
 const PUBLIC_APP = ["/app/suspendido"];
 
 /**
+ * Rutas sin sesión de usuario (#340): notificaciones de las pasarelas, Vercel Cron e informes de CSP.
+ * No necesitan refrescar la sesión y las pasarelas reintentan si tardan; también se excluyen en el matcher.
+ */
+const NO_SESSION = ["/api/pagos/", "/api/cron/", "/api/csp-report"];
+export const skipsSession = (pathname: string) => NO_SESSION.some((p) => pathname.startsWith(p));
+
+/**
  * Refresca la sesión de Supabase en cada petición y protege /app.
  * La autorización fina por rol se hace en los layouts de cada área.
  * Además: guarda la ruta pedida en la cabecera x-vz-path (para volver a ella y para la auditoría)
@@ -13,6 +20,7 @@ const PUBLIC_APP = ["/app/suspendido"];
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (skipsSession(pathname)) return NextResponse.next();
   const path = `${pathname}${search}`;
   // Solo /app y sus subrutas (no /apple-icon ni otras rutas que empiezan por "/app").
   const isApp = pathname === "/app" || pathname.startsWith("/app/");
@@ -77,5 +85,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/pagos/|api/cron/|api/csp-report|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
 };
