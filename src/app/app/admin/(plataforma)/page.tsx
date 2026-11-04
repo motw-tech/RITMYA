@@ -57,8 +57,16 @@ export default async function AdminInbox() {
       admin.from("organizations").select("id", { count: "exact", head: true }),
       admin.from("campaigns").select("id", { count: "exact", head: true }).in("status", ["approved", "active"]),
     ]),
-    // Enlaces publicados que la verificación automática no pudo dar por buenos (o sin Apify) (#291).
-    admin.from("campaign_videos").select("id, campaign_id, creator_id, publication_submitted_at, verification_note").eq("status", "approved").eq("publication_status", "submitted").order("publication_submitted_at").limit(LIMIT),
+    // Enlaces publicados que la verificación automática no pudo dar por buenos (o sin Apify) (#291): el mismo
+    // filtro que el contador (ya intentada o más de una hora esperando), así número y filas coinciden (#324).
+    admin
+      .from("campaign_videos")
+      .select("id, campaign_id, creator_id, publication_submitted_at, verification_note")
+      .eq("status", "approved")
+      .eq("publication_status", "submitted")
+      .or(`verification.not.is.null,publication_submitted_at.lt.${isoDaysAgo(1 / 24)}`)
+      .order("publication_submitted_at")
+      .limit(LIMIT),
   ]);
   const pendingCreators = must(pendingCreatorsRes, "creadores pendientes") ?? [];
   const links = must(linksRes, "cuentas por verificar") ?? [];

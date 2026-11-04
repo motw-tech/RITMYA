@@ -3,6 +3,7 @@ import { Card } from "@/components/app/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { formatDateTimeEs } from "@/lib/dates";
+import { must } from "@/lib/must";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "./RevisionButtons";
 
@@ -19,23 +20,32 @@ const show = (k: string, v: unknown) => {
  */
 export async function CampaignReviewInbox() {
   const admin = createAdminClient();
-  const [{ data: inReview }, { data: changes }, { data: budgets }] = await Promise.all([
+  // Si una consulta falla se enseña el error de la página, no un bloque vacío (#171, #324).
+  const [inReviewRes, changesRes, budgetsRes] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, budget_cents, submitted_at, review_note").eq("status", "pending_review").order("submitted_at", { ascending: true }).limit(30),
     admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at").eq("status", "pending").order("created_at").limit(30),
     admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at").eq("status", "pending").order("created_at").limit(30),
   ]);
-  if (!inReview?.length && !changes?.length && !budgets?.length) return null;
-  const orgIds = [...new Set([...(inReview ?? []), ...(changes ?? []), ...(budgets ?? [])].map((x) => x.org_id))];
-  const campIds = [...new Set([...(changes ?? []), ...(budgets ?? [])].map((x) => x.campaign_id))];
-  const [{ data: orgs }, { data: camps }] = await Promise.all([
+  const all = must(inReviewRes, "campañas en revisión") ?? [];
+  const changes = must(changesRes, "cambios en campañas publicadas") ?? [];
+  const budgets = must(budgetsRes, "ampliaciones de bolsa") ?? [];
+  // Las devueltas con comentarios esperan a la organización (no cuentan en la bandeja): van aparte.
+  const inReview = all.filter((c) => !c.review_note);
+  const returned = all.filter((c) => !!c.review_note);
+  if (!all.length && !changes.length && !budgets.length) return null;
+  const orgIds = [...new Set([...all, ...changes, ...budgets].map((x) => x.org_id))];
+  const campIds = [...new Set([...changes, ...budgets].map((x) => x.campaign_id))];
+  const [orgsRes, campsRes] = await Promise.all([
     admin.from("organizations").select("id, name").in("id", orgIds),
-    campIds.length ? admin.from("campaigns").select("id, name").in("id", campIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    campIds.length ? admin.from("campaigns").select("id, name").in("id", campIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
   ]);
+  const orgs = must(orgsRes, "organizaciones");
+  const camps = must(campsRes, "campañas");
   const org = (id: string) => orgs?.find((o) => o.id === id)?.name ?? "Organización";
   const camp = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   return (
     <Card title="Campañas de las organizaciones" className="mb-6">
-      {!!inReview?.length && (
+      {!!inReview.length && (
         <>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReview.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
@@ -43,7 +53,7 @@ export async function CampaignReviewInbox() {
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <Link href={`/app/admin/campanas/${c.id}`} className="font-semibold hover:text-brand">{c.name}</Link>
-                  <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}{c.review_note ? " · devuelta con comentarios" : ""}</p>
+                  <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
                 </div>
                 <CampaignReviewButtons id={c.id} />
               </li>
@@ -51,7 +61,23 @@ export async function CampaignReviewInbox() {
           </ul>
         </>
       )}
-      {!!changes?.length && (
+      {!!returned.length && (
+        <>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Devueltas: esperando a la organización ({returned.length})</p>
+          <ul className="mb-4 divide-y divide-border text-sm">
+            {returned.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/app/admin/campanas/${c.id}`} className="font-semibold hover:text-brand">{c.name}</Link>
+                  <p className="text-xs text-muted">{org(c.org_id)} · le pediste: «{show("note", c.review_note)}»</p>
+                </div>
+                <CampaignReviewButtons id={c.id} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!changes.length && (
         <>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Cambios en campañas publicadas ({changes.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
@@ -74,7 +100,7 @@ export async function CampaignReviewInbox() {
           </ul>
         </>
       )}
-      {!!budgets?.length && (
+      {!!budgets.length && (
         <>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ampliaciones de bolsa pendientes de ingreso ({budgets.length})</p>
           <ul className="divide-y divide-border text-sm">
