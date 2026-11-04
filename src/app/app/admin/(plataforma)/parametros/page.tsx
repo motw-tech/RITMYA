@@ -4,11 +4,12 @@ import { readMoneyConfig } from "@/lib/config";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
+import { configVersion } from "@/lib/config-write";
 
 export default async function AdminParams() {
   await requireRole("admin");
   // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
-  const [cfg, flow] = await Promise.all([readMoneyConfig(), getCampaignFlow()]);
+  const [cfg, flow, flowVersion] = await Promise.all([readMoneyConfig(), getCampaignFlow(), configVersion("campaigns").catch(() => undefined)]);
   if (!cfg.ok) {
     return (
       <>
@@ -38,7 +39,11 @@ export default async function AdminParams() {
           {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {new Date(cfg.commissionsAt).toLocaleString("es-ES")}.</p>}
         </Card>
         <Card title="Vídeos: publicación y bonus">
-          <CampaignFlowForm initial={flow} apify={!!process.env.APIFY_TOKEN} />
+          {flowVersion === undefined ? (
+            <p role="alert" className="text-sm text-danger">No se ha podido leer la versión actual: recarga la página antes de cambiar el flujo.</p>
+          ) : (
+            <CampaignFlowForm initial={flow} version={flowVersion} apify={!!process.env.APIFY_TOKEN} />
+          )}
         </Card>
       </div>
     </>

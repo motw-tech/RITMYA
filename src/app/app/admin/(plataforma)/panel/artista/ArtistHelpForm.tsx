@@ -4,8 +4,9 @@ import { saveArtistHelp } from "./actions";
 
 type Faq = { category: string; q: string; a: string };
 
-export function ArtistHelpForm({ initial, defaults }: { initial: { intro: string; faq: Faq[] }; defaults: { intro: string; faq: Faq[] } }) {
+export function ArtistHelpForm({ initial, defaults, version: initialVersion }: { initial: { intro: string; faq: Faq[] }; defaults: { intro: string; faq: Faq[] }; version: string | null }) {
   const [intro, setIntro] = useState(initial.intro);
+  const [version, setVersion] = useState(initialVersion);
   const [faq, setFaq] = useState<Faq[]>(initial.faq);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -16,7 +17,8 @@ export function ArtistHelpForm({ initial, defaults }: { initial: { intro: string
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveArtistHelp({ intro, faq });
+          const r = await saveArtistHelp({ intro, faq }, version);
+          if (r.ok && r.version !== undefined) setVersion(r.version);
           setMsg(r.ok ? { ok: true, text: "Guardado. Ya lo ven las organizaciones." } : { ok: false, text: r.error ?? "Error" });
         });
       }}

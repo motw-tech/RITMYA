@@ -18,8 +18,9 @@ const pathFromUrl = (url?: string) => {
   return m ? decodeURIComponent(m[1]) : undefined;
 };
 
-export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthContent; callbackUrl: string; enabled: OAuthProvider[] | null }) {
+export function AuthForm({ initial, version: initialVersion, callbackUrl, enabled }: { initial: AuthContent; version: string | null; callbackUrl: string; enabled: OAuthProvider[] | null }) {
   const [c, setC] = useState<AuthContent>(initial);
+  const [version, setVersion] = useState(initialVersion);
   // Lo publicado: los logos que usa ahora la web. Sus archivos solo se borran después de guardar.
   const [saved, setSaved] = useState<AuthContent>(initial);
   const [toDelete, setToDelete] = useState<string[]>([]);
@@ -49,8 +50,9 @@ export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthConte
 
   const save = () =>
     start(async () => {
-      const r = await saveAuth({ ...c, icons: c.icons ?? {} });
+      const r = await saveAuth({ ...c, icons: c.icons ?? {} }, version);
       if (!r.ok) return setMsg({ ok: false, text: r.error ?? "Error" });
+      if (r.version !== undefined) setVersion(r.version);
       for (const path of toDelete) await deleteMediaFile(path);
       setToDelete([]);
       setSaved(c);

@@ -4,8 +4,9 @@ import type { CampaignFlowSettings } from "@/lib/campaign-settings";
 import { saveCampaignFlow } from "./flow-actions";
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
-export function CampaignFlowForm({ initial, apify }: { initial: CampaignFlowSettings; apify: boolean }) {
+export function CampaignFlowForm({ initial, version: initialVersion, apify }: { initial: CampaignFlowSettings; version: string | null; apify: boolean }) {
   const [v, setV] = useState(initial);
+  const [version, setVersion] = useState(initialVersion);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const set = (p: Partial<CampaignFlowSettings>) => setV((x) => ({ ...x, ...p }));
@@ -46,7 +47,8 @@ export function CampaignFlowForm({ initial, apify }: { initial: CampaignFlowSett
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await saveCampaignFlow(v);
+              const r = await saveCampaignFlow(v, version);
+              if (r.ok && r.version !== undefined) setVersion(r.version);
               setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });
             })
           }

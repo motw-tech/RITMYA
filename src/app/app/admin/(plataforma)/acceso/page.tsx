@@ -6,10 +6,11 @@ import { getEnabledProviders } from "@/lib/auth-settings";
 import { VideoManager } from "@/app/app/admin/web/videos/VideoManager";
 import { AuthForm } from "./AuthForm";
 import { siteUrl } from "@/lib/env";
+import { configVersion } from "@/lib/config-write";
 
 export default async function Page() {
   await requireRole("admin");
-  const [auth, videos, enabled] = await Promise.all([getAuthContent(), getAuthVideos(), getEnabledProviders()]);
+  const [auth, videos, enabled, version] = await Promise.all([getAuthContent(), getAuthVideos(), getEnabledProviders(), configVersion("public.auth").catch(() => undefined)]);
   const site = siteUrl();
   return (
     <>
@@ -19,7 +20,11 @@ export default async function Page() {
           <p className="help mb-4">Los clips que flotan detrás del titular en /entrar y /registro. Sube mp4 en vertical (se reproducen en silencio y en bucle). Si no pones ninguno, se usan los vídeos del móvil de la home; sin ninguno de los dos, tarjetas de color.</p>
           <VideoManager initial={videos} configKey="public.auth_videos" folder="auth" saveLabel="Guardar vídeos de fondo" savedText="Guardado. La pantalla de acceso ya los muestra." />
         </Card>
-        <AuthForm initial={auth} callbackUrl={`${site}/auth/callback`} enabled={enabled ? Array.from(enabled) : null} />
+        {version === undefined ? (
+          <p role="alert" className="card text-sm text-danger">No se ha podido leer la versión actual de la pantalla de acceso: recarga la página antes de editarla.</p>
+        ) : (
+          <AuthForm initial={auth} version={version} callbackUrl={`${site}/auth/callback`} enabled={enabled ? Array.from(enabled) : null} />
+        )}
       </div>
     </>
   );

@@ -1,10 +1,8 @@
 "use server";
-import { toJson } from "@/lib/db";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { saveConfig } from "@/lib/config-write";
 import { requireRole } from "@/lib/auth";
 import { permissionError } from "@/lib/admin-permissions";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { isMediaUrl, OAUTH_PROVIDERS, type AuthContent } from "@/lib/auth-providers";
 
 const ids = OAUTH_PROVIDERS.map((p) => p.id) as [string, ...string[]];
@@ -23,7 +21,8 @@ const schema = z.object({
   age_note: z.string().trim().max(120),
 });
 
-export async function saveAuth(input: unknown): Promise<{ ok: boolean; error?: string }> {
+/** Pantalla de entrar y registro: con «Cambiar parámetros», antes → después y sin pisar otra versión (#303). */
+export async function saveAuth(input: unknown, version: string | null): Promise<{ ok: boolean; error?: string; version?: string }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "config.edit");
   if (denied) return { ok: false, error: denied };
@@ -31,10 +30,6 @@ export async function saveAuth(input: unknown): Promise<{ ok: boolean; error?: s
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const icons = Object.fromEntries(Object.entries(parsed.data.icons).filter(([, v]) => v)) as AuthContent["icons"];
   const value = { ...parsed.data, icons } as AuthContent;
-  const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "public.auth", value: toJson(value), updated_at: new Date().toISOString() });
-  if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.auth", details: toJson(value) });
-  revalidatePath("/", "layout");
-  return { ok: true };
+  const r = await saveConfig("public.auth", value, s.userId, { expectedUpdatedAt: version, revalidate: [["/", "layout"]] });
+  return r.ok ? { ok: true, version: r.updatedAt } : { ok: false, error: r.error };
 }

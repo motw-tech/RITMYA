@@ -18,6 +18,13 @@ export interface SaveConfigOptions {
   revalidate?: [string, ("layout" | "page")?][];
 }
 
+/** Versión (updated_at) de una clave para el bloqueo optimista de los formularios (null = no existe todavía). */
+export async function configVersion(key: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().from("config").select("updated_at").eq("key", key).maybeSingle();
+  if (error) throw new Error(`No se pudo leer la versión de ${key}: ${error.message}`);
+  return data?.updated_at ?? null;
+}
+
 export async function saveConfig(key: string, value: unknown, actorId: string, opts: SaveConfigOptions = {}): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
   const admin = createAdminClient();
   const { data: before, error: readError } = await admin.from("config").select("value, updated_at").eq("key", key).maybeSingle();
