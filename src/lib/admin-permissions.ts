@@ -9,8 +9,8 @@ export const ADMIN_PERMISSIONS = [
   { id: "money.adjust", label: "Mover dinero", help: "Bonus y ajustes a creadores, ingresos y ajustes de organizaciones, facturas y aprobaciones de importes altos." },
   { id: "config.edit", label: "Cambiar parámetros", help: "Precios, comisiones, textos del panel y recálculo de precios sugeridos." },
   { id: "creator.delete", label: "Dar de baja creadores", help: "Borrar o anonimizar cuentas de creadores y bloquear su acceso." },
-  { id: "org.delete", label: "Borrar organizaciones", help: "Borrar organizaciones sin actividad y quitar miembros." },
-  { id: "access.links", label: "Enlaces de acceso", help: "Generar enlaces de acceso a cuentas de creadores y organizaciones." },
+  { id: "org.delete", label: "Organizaciones y equipos", help: "Invitar y quitar personas de los equipos y borrar organizaciones sin actividad." },
+  { id: "access.links", label: "Enlaces de acceso", help: "Generar y ver enlaces de acceso a cuentas de creadores y organizaciones (también al invitar) y cambiar el email de una cuenta." },
   { id: "admins.manage", label: "Gestionar admins", help: "Dar y quitar estos permisos y fijar el importe de doble aprobación." },
 ] as const;
 

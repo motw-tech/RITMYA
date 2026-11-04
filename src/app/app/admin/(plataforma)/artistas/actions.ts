@@ -10,7 +10,7 @@ import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getCommissions } from "@/lib/config";
-import { permissionError } from "@/lib/admin-permissions";
+import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { execOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -73,6 +73,10 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
   if (!p.success) return invalid(p.error, LABELS);
   const first = firstMemberSchema.safeParse(raw);
   if (!first.success) return invalid(first.error, LABELS);
+  if (first.data.member_email) {
+    const denied = permissionError(s.profile, "org.delete");
+    if (denied) return { error: denied, fieldErrors: { member_email: "Sin permiso para invitar: deja el email vacío." } };
+  }
   const admin = createAdminClient();
   // Aviso de duplicado: mismo nombre (sin distinguir mayúsculas) salvo que se confirme.
   if (!raw.confirm_duplicate) {
@@ -97,10 +101,12 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
 
   if (first.data.member_email) {
     const name = first.data.member_name || p.data.name;
-    const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, name, "owner", false);
+    const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, name, "owner", false, hasPermission(s.profile, "access.links"));
     // La organización ya existe: a su ficha, con el error, para reintentar desde «Equipo».
     if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada, pero la invitación falló: ${r.error}. Invita desde «Equipo».`)}`);
-    return { ok: true, link: r.link, name, email: first.data.member_email, id: org.id };
+    // Sin «Enlaces de acceso» no se enseña el enlace: la invitación va solo por correo (#301).
+    if (!r.link) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada. ${r.mailInfo ?? ""}`.trim())}`);
+    return { ok: true, link: r.link, name, email: first.data.member_email, id: org.id, info: r.mailInfo };
   }
   redirect(`/app/admin/artistas/${org.id}`);
 }
@@ -157,16 +163,23 @@ export async function deleteOrganization(id: string): Promise<ActionState> {
 }
 
 /* ---------- Equipo ---------- */
-async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMail: boolean): Promise<{ link?: string; error?: string; mailInfo?: string }> {
+/**
+ * Añade a una persona al equipo de una organización (#301): el enlace de acceso solo se devuelve a quien tiene el
+ * permiso «Enlaces de acceso»; si no, se envía por correo a la persona. Si el email ya tenía cuenta (por ejemplo,
+ * de otra organización), se le avisa siempre por correo de que tiene acceso a esta.
+ */
+async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMailRequested: boolean, canSeeLink: boolean): Promise<{ link?: string; error?: string; mailInfo?: string }> {
   const admin = createAdminClient();
   const email = emailRaw.trim().toLowerCase();
   let userId: string;
+  let existed = false;
   try {
     // Una cuenta existente nunca cambia de rol: un creador o un admin no se convierten en artista.
     const r = await createUserAsAdmin({ email, fullName, role: "artist", invite: false });
     if (r.existed && r.role === "creator") return { error: "Ese email ya tiene una cuenta de creador. Usa otro email para el equipo." };
     if (r.existed && r.role === "admin") return { error: "Ese email es de un administrador. Usa otro email para el equipo." };
     userId = r.userId;
+    existed = r.existed;
     const finalRole = await ensureProfile(userId, "artist", fullName, { created: !r.existed });
     if (finalRole !== "artist") return { error: "Ese email ya tiene una cuenta que no es de artista. Usa otro email para el equipo." };
   } catch (e) {
@@ -175,7 +188,8 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
 
   const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active", invited_by: actorId, joined_at: new Date().toISOString() }, { onConflict: "org_id,email" });
   if (error) return { error: dbErrorMessage(error) };
-  await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId });
+  const sendMail = sendMailRequested || !canSeeLink || existed;
+  await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });
 
   let link: string;
   try {
@@ -186,20 +200,28 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   let info: string | undefined;
   if (sendMail) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
-    info = mailInfo(r, email);
+    const intro = existed
+      ? `Hola ${fullName}, tu cuenta de Viralizamos ahora también tiene acceso al panel de ${org?.name ?? "otra organización"}. Si no lo esperabas, escríbenos.`
+      : `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores.`;
+    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `${intro} Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
+    info = `${existed ? "Ya tenía cuenta: le hemos dado acceso a esta organización. " : ""}${mailInfo(r, email)}`;
   }
-  return { link, mailInfo: info };
+  return { link: canSeeLink ? link : undefined, mailInfo: info };
 }
 
 export async function inviteMember(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) {
+    await audit(s.userId, "org.invite_denied", "organization", String(formData.get("org_id") ?? ""), { email: String(formData.get("email") ?? "") });
+    return { error: denied };
+  }
   const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
-  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail);
+  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail, hasPermission(s.profile, "access.links"));
   if (r.error) return { error: r.error };
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
-  return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.mailInfo };
+  return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.link ? r.mailInfo : `${p.data.full_name} añadido al equipo. ${r.mailInfo ?? ""}`.trim() };
 }
 
 /** Enlace de acceso para una persona del equipo (de esa organización). Queda registrado en accessLinkFor. */
