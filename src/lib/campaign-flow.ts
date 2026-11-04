@@ -102,10 +102,23 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
   if (status === "approved") {
     const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId, p_by: by, p_comment: comment || null });
     if (error) return { ok: false, error: dbErrorMessage(error) };
-    const r = data as { price_cents: number };
+    // Borrador aprobado (#291): el creador ya puede publicarlo y pegar el enlace. Con pay_on = 'publication' el pago
+    // llega al verificar la publicación.
+    const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null };
+    const paid = r.paid !== false;
+    const deadline = r.publish_deadline_at ? new Date(r.publish_deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" }) : null;
     const { email } = await creatorEmail(v.creator_id);
-    if (email) await sendEmail(simpleMail(email, `Vídeo aprobado · ${name}`, `Tu vídeo en «${name}» está aprobado. Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.${comment ? ` Comentario: ${comment}` : ""}`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
-    return { ok: true, info: `${formatMoney(r.price_cents)} al creador, descontados de la bolsa.` };
+    if (email) {
+      await sendEmail(
+        simpleMail(
+          email,
+          `Borrador aprobado · ${name}`,
+          `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(r.price_cents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${comment ? ` Comentario: ${comment}` : ""}`,
+          { label: "Publicar y pegar el enlace", href: `${siteUrl()}/app/creador/videos` },
+        ),
+      );
+    }
+    return { ok: true, info: paid ? `${formatMoney(r.price_cents)} al creador, descontados de la bolsa. Ahora tiene que publicarlo y pegar el enlace.` : `Aprobado. ${formatMoney(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.` };
   }
 
   const { error } = await admin.rpc("decide_video", { p_video: videoId, p_actor: actorId, p_by: by, p_status: status, p_comment: comment || null });

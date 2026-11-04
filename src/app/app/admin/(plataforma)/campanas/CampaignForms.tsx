@@ -67,6 +67,11 @@ function Fields({ v, orgs, lockOrg, lockReason, money }: { v?: Partial<Campaign>
         <label className="label" htmlFor="material_url">Material (carpeta de Drive, Dropbox…)</label>
         <input className="input" id="material_url" name="material_url" defaultValue={v?.material_url ?? ""} placeholder="https://drive.google.com/…" />
       </div>
+      <div>
+        <label className="label" htmlFor="hashtags">Hashtags obligatorios</label>
+        <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#viralizamos #nombredelacancion" />
+        <p className="help">Se comprueban al verificar el enlace de cada vídeo publicado.</p>
+      </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="brief">Brief para los creadores</label>
         <textarea className="input min-h-32" id="brief" name="brief" defaultValue={v?.brief ?? ""} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" />

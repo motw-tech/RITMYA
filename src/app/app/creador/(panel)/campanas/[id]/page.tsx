@@ -15,6 +15,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
+import { BonusHint } from "@/components/app/creator/BonusHint";
 
 export default async function CreatorCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("creator");
@@ -138,6 +139,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
               {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{new Date(c.end_date).toLocaleDateString("es-ES")}</strong></li>}
+              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
+              <BonusHint creatorId={s.userId} priceCents={app?.agreed_cents ?? app?.proposed_cents ?? range.suggestedCents ?? null} fixed={isIn ? { target: app?.bonus_target_views ?? null, cents: app?.bonus_cents ?? null } : null} />
             </ul>
           </Panel>
           <Panel>

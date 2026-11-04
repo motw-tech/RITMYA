@@ -30,7 +30,20 @@ export default async function CreatorMoney() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
         <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
-        <Tile icon="clock" label="Pendiente" value={formatMoney(summary.pending_cents)} hint={summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "Bonus a 30 días y retenidos"} />
+        <Tile
+          icon="clock"
+          label="Pendiente"
+          value={formatMoney(summary.pending_cents + summary.awaiting_publication_cents)}
+          hint={
+            [
+              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a 30 días` : "",
+              summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
+              summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
+              summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
+              summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
+            ].filter(Boolean).join(" · ") || "Bonus a 30 días y retenidos"
+          }
+        />
         <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />
       </div>
 

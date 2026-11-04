@@ -17,6 +17,10 @@ export interface MoneySummary {
   paid_cents: number; // neto transferido
   paid_gross_cents: number;
   requested_cents: number; // neto de los cobros abiertos
+  pending_bonus_cents: number; // bonus con el objetivo alcanzado, a la espera del día 30
+  bonus_possible_cents: number; // bonus reservados de vídeos que aún pueden llegar al objetivo
+  in_review_cents: number; // borradores en revisión, al precio acordado
+  awaiting_publication_cents: number; // aprobados que se pagan al verificar la publicación (pay_on = publication)
 }
 
 const EMPTY: CreatorMoneySummary = { generated_cents: 0, available_cents: 0, reserved_cents: 0, pending_cents: 0, paid_gross_cents: 0, paid_net_cents: 0, requested_net_cents: 0, requested_gross_cents: 0, open_payouts: 0 };
@@ -38,6 +42,10 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
     paid_cents: t.paid_net_cents,
     paid_gross_cents: t.paid_gross_cents,
     requested_cents: t.requested_net_cents,
+    pending_bonus_cents: t.pending_bonus_cents ?? 0,
+    bonus_possible_cents: t.bonus_possible_cents ?? 0,
+    in_review_cents: t.in_review_cents ?? 0,
+    awaiting_publication_cents: t.awaiting_publication_cents ?? 0,
   };
   return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
 }
