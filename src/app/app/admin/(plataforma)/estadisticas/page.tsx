@@ -68,7 +68,7 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
                   <span className="text-xs text-muted">· enviado el {new Date(u.created_at).toLocaleString("es-ES")}{u.note ? ` · "${u.note}"` : ""}</span>
                   <span className="ml-auto text-xs"><PrivateFileLink path={u.video_path} label="▶ Ver grabación" /></span>
                 </div>
-                <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} />
+                <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} />
               </Card>
             );
           })}

@@ -125,19 +125,22 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
 }
 
 /**
- * El creador acepta la contraoferta (#138): mismas reglas que la aceptación de la organización (estado de la
- * campaña, plazas, plazo, update condicional, registro) en accept_application, y aviso al equipo.
+ * El creador acepta la contraoferta que ha visto (#138, #36): accept_counter comprueba bajo bloqueo que no ha
+ * cambiado, el perfil, la cuenta vinculada y la disponibilidad, y acepta con las mismas reglas que la organización
+ * (accept_application). Confirmación al creador y aviso por email al equipo (la notificación del panel la crea el
+ * trigger applications_notify_org).
  */
-export async function acceptCounterOffer(creatorId: string, appId: string): Promise<Res> {
+export async function acceptCounterOffer(creatorId: string, campaignId: string, expectedCents: number): Promise<Res & { price_cents?: number }> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("accept_application", { p_app: appId, p_actor: creatorId, p_by: "creator", p_expected_cents: null });
+  const { data, error } = await admin.rpc("accept_counter", { p_creator: creatorId, p_campaign: campaignId, p_expected_cents: expectedCents });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { price_cents: number; campaign_id: string; org_id: string };
-  const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
+  const r = data as { price_cents: number; delivery_days: number };
+  const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
   const who = cr?.display_name ?? "Un creador";
-  // La notificación del panel la crea el trigger applications_notify_org; aquí solo el email.
-  await notifyOrg(r.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${formatMoney(r.price_cents)} por vídeo en «${c?.name ?? "la campaña"}». Ya está dentro y le corre el plazo del primer vídeo.`, `/app/artista/campanas/${r.campaign_id}?t=creadores`, { kind: "counter_accepted", panel: false });
-  return { ok: true };
+  const name = c?.name ?? "la campaña";
+  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(r.price_cents)} por vídeo en «${name}». Tienes ${deliveryLabel(r.delivery_days)} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
+  if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${formatMoney(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo del primer vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
+  return { ok: true, price_cents: r.price_cents };
 }
 
 /* ---------- Vídeos ---------- */

@@ -4,7 +4,7 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { APPLICATION_STATUS, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -100,7 +100,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   const x = cr(a.creator_id);
                   const main = primaryAccount(accByCreator.get(a.creator_id) ?? []);
                   const price = a.agreed_cents ?? (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
-                  const as = APPLICATION_STATUS[a.status];
+                  const as = applicationStatusOf(a);
                   return (
                     <div key={a.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">

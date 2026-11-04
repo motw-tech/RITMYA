@@ -58,7 +58,7 @@ export async function submitVideo(input: { campaign_id: string; file_path?: stri
     const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).maybeSingle();
     if (!c) return;
     const { notifyOrg } = await import("@/lib/campaign-flow");
-    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha subido ${p.data.resubmit_of ? "una nueva versión de su borrador" : "el borrador de un vídeo"} a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
+    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha subido ${p.data.resubmit_of ? "una nueva versión de su borrador" : "el borrador de un vídeo"} a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true });
   });
   revalidatePath("/app/creador/videos");
   revalidatePath(`/app/creador/campanas/${p.data.campaign_id}`);

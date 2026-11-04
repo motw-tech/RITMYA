@@ -183,12 +183,16 @@ const statsSchema = z
     // Views medias por vídeo para actualizar la cuenta de TikTok y el sugerido (#176).
     account_median: optionalInt(0, 1_000_000_000),
     apply_to_account: z.literal("1").optional(),
+    // Periodo de las estadísticas: lo fija el equipo al revisar (el creador ya no lo escribe, #116).
+    period_start: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional()),
+    period_end: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional()),
   })
+  .refine((d) => !d.period_start || !d.period_end || d.period_start <= d.period_end, { message: "El periodo termina antes de empezar.", path: ["period_end"] })
   // Margen de ±1 punto por redondeos (#164).
   .refine((d) => (d.female_pct ?? 0) + (d.male_pct ?? 0) <= 101, { message: "Mujeres + hombres no puede pasar de 100 %.", path: ["male_pct"] })
   .refine((d) => [d.age_13_17, d.age_18_24, d.age_25_34, d.age_35_44, d.age_45].reduce<number>((a, b) => a + (b ?? 0), 0) <= 101, { message: "Los tramos de edad suman más de 100 %.", path: ["age_45"] });
 
-const STATS_LABELS = { views_30d: "Views 30 días", female_pct: "Mujeres", male_pct: "Hombres", age_45: "Edades", countries: "Países", account_median: "Views medias por vídeo" };
+const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "Views 30 días", female_pct: "Mujeres", male_pct: "Hombres", age_45: "Edades", countries: "Países", account_median: "Views medias por vídeo" };
 
 export async function reviewStats(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -196,7 +200,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   if (!p.success) return invalid(p.error, STATS_LABELS);
   const d = p.data;
   const admin = createAdminClient();
-  const { data: row, error: readError } = await admin.from("stats_uploads").select("creator_id, status, audience").eq("id", d.id).maybeSingle();
+  const { data: row, error: readError } = await admin.from("stats_uploads").select("creator_id, status, audience, created_at, period_start, period_end").eq("id", d.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!row) return { error: "No encontrado" };
 
@@ -226,7 +230,14 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   if (d.age_35_44 != null) ages["35-44"] = d.age_35_44;
   if (d.age_45 != null) ages["45+"] = d.age_45;
   const audience = { views_30d: d.views_30d, female_pct: d.female_pct, male_pct: d.male_pct, ages: Object.keys(ages).length ? ages : undefined, countries: Object.keys(countries.shares).length ? countries.shares : undefined };
-  const { error } = await admin.from("stats_uploads").update({ status: "reviewed", admin_note: d.admin_note || null, audience: JSON.parse(JSON.stringify(audience)), reviewed_by: s.userId, reviewed_at: new Date().toISOString() }).eq("id", d.id);
+  // Sin fechas, los 30 días anteriores a la subida (lo que pide grabar el panel del creador).
+  const periodEnd = d.period_end ?? row.period_end ?? row.created_at.slice(0, 10);
+  const periodStart = d.period_start ?? row.period_start ?? new Date(new Date(`${periodEnd}T00:00:00Z`).getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
+  if (periodStart > periodEnd) return { error: "El periodo termina antes de empezar.", fieldErrors: { period_end: "Anterior al inicio." } };
+  const { error } = await admin
+    .from("stats_uploads")
+    .update({ status: "reviewed", admin_note: d.admin_note || null, audience: JSON.parse(JSON.stringify(audience)), period_start: periodStart, period_end: periodEnd, reviewed_by: s.userId, reviewed_at: new Date().toISOString() })
+    .eq("id", d.id);
   if (error) return { error: dbErrorMessage(error) };
 
   const info: string[] = [];
@@ -279,7 +290,12 @@ export async function setLinkStatus(_prev: ActionState, formData: FormData): Pro
   const { data: acc, error: readError } = await admin.from("creator_accounts").select("creator_id, handle, platform, link_status").eq("id", p.data.account_id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!acc) return { error: "Cuenta no encontrada." };
-  const { error } = await admin.from("creator_accounts").update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null }).eq("id", p.data.account_id);
+  // Al rechazar, el motivo queda en la cuenta (link_note): el creador lo ve en Cuentas vinculadas y le llega por email.
+  if (p.data.status === "rejected" && !p.data.note) return { error: "Escribe el motivo del rechazo: lo verá el creador.", fieldErrors: { note: "Obligatorio al rechazar." } };
+  const { error } = await admin
+    .from("creator_accounts")
+    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null })
+    .eq("id", p.data.account_id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });
   let info: string | undefined;

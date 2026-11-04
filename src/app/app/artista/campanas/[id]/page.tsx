@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { APPLICATION_STATUS, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
 import { campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
@@ -261,7 +261,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                     <summary className="min-h-11 cursor-pointer py-3">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
                     <ul className="mt-2 space-y-1">
                       {closedApps.map((a) => (
-                        <li key={a.id}>{cr(a.creator_id)?.display_name ?? "Creador"} · <span className={APPLICATION_STATUS[a.status].tone.split(" ")[1]}>{APPLICATION_STATUS[a.status].label}</span>{a.counter_note ? ` · motivo: ${a.counter_note}` : ""}</li>
+                        <li key={a.id}>{cr(a.creator_id)?.display_name ?? "Creador"} · <span className={applicationStatusOf(a).tone.split(" ")[1]}>{applicationStatusOf(a).label}</span>{a.counter_note ? ` · motivo: ${a.counter_note}` : ""}</li>
                       ))}
                     </ul>
                   </details>

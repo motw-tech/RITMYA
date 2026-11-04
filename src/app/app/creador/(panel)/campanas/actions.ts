@@ -4,9 +4,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { adminEmails, contactNotificationMail, sendEmail, simpleMail } from "@/lib/email";
+import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
-import { deliveryLabel } from "@/lib/economics";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
@@ -19,7 +18,8 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
 const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string) => {
   const { notifyOrg: send } = await import("@/lib/campaign-flow");
-  await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`);
+  // Ya estamos fuera del camino de la respuesta (notifyLater): se espera a los correos.
+  await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`, { wait: true });
 };
 
 /** Propone (o cambia) el precio por vídeo en una campaña, con la red con la que participa (#30, #31, #290). */
@@ -86,18 +86,10 @@ export async function acceptCounter(input: { campaign_id: string; expected_cents
   if (!p.success) return fail("Datos no válidos. Recarga la página.");
   const blocked = await creatorCannot(s.userId, "campaigns");
   if (blocked) return fail(blocked);
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("accept_counter", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_expected_cents: p.data.expected_cents });
-  if (error) return fail(toUserError(error, "acceptCounter"));
-  const r = data as { price_cents: number; delivery_days: number; deadline_at: string };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).maybeSingle();
-  if (c) {
-    const name = s.profile.full_name ?? "Un creador";
-    notifyLater("acceptCounter", async () => {
-      await sendEmail(simpleMail(s.email, `¡Estás dentro! ${c.name}`, `Has aceptado ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${deliveryLabel(r.delivery_days)} para subir tu primer vídeo.`, { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${c.id}` }));
-      await notifyOrg(c.org_id, `${name} ha aceptado tu contraoferta en ${c.name}`, `${name} ha aceptado ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Ya está dentro de la campaña.`, c.id);
-    });
-  }
+  // Misma lógica que el resto de decisiones de propuestas (src/lib/campaign-flow.ts): email al creador y al equipo.
+  const { acceptCounterOffer } = await import("@/lib/campaign-flow");
+  const r = await acceptCounterOffer(s.userId, p.data.campaign_id, p.data.expected_cents);
+  if (!r.ok) return fail(r.error ?? "No se ha podido aceptar.");
   revalidatePath("/app/creador", "layout");
   revalidatePath("/app/artista", "layout");
   return ok();

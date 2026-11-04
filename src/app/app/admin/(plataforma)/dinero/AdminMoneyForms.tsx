@@ -264,7 +264,7 @@ export function LinkStatusButtons({ accountId, status, handle }: { accountId: st
       {status !== "linked" && (
         <>
           <label className="sr-only" htmlFor={noteId}>Motivo del rechazo</label>
-          <input id={noteId} name="note" className="input max-w-40 text-xs" placeholder="Motivo (opcional)" />
+          <input id={noteId} name="note" className="input max-w-40 text-xs" placeholder="Motivo (obligatorio para rechazar)" maxLength={300} />
         </>
       )}
       {status === "linked" && <ConfirmButton label="Quitar vinculación" name="status" value="pending" className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, quitar" effect={`@${handle ?? "la cuenta"} deja de estar vinculada y el creador tendrá que volver a vincularla. Recibe un correo.`} />}

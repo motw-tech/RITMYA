@@ -69,7 +69,14 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
         <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatEur(app.agreed_cents)} por vídeo aprobado</p>
       </div>
     );
-  if (app?.status === "rejected") return <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/70">Esta vez no</span>;
+  // El motivo, si el artista o Viralizamos lo escribieron, se enseña junto al estado (#149).
+  if (app?.status === "rejected")
+    return (
+      <div className="flex flex-col items-start gap-1 text-xs">
+        <span className="rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/70">Esta vez no</span>
+        {app.counter_note ? <p className="max-w-xs text-subtle">Motivo: {app.counter_note}</p> : null}
+      </div>
+    );
   if (app?.status === "removed") return null;
   if (app?.status === "countered" && !open)
     return (

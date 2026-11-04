@@ -15,7 +15,7 @@ const AGES: [string, string, string][] = [["age_13_17", "13–17 %", "13-17"], [
  * grabación si ya se revisó, si no las de la última revisión del creador y las views de su cuenta), con límites en
  * cada campo; la audiencia principal viene en «no cambiar»; rechazar no toca la audiencia guardada.
  */
-export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, audienceCountry, accountMedian, hasTiktok }: { id: string; status: string; adminNote: string; audience: Audience; prefillFrom?: string; audienceCountry: string; accountMedian: number | null; hasTiktok: boolean }) {
+export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, audienceCountry, accountMedian, hasTiktok, period }: { id: string; status: string; adminNote: string; audience: Audience; prefillFrom?: string; audienceCountry: string; accountMedian: number | null; hasTiktok: boolean; period?: { start: string | null; end: string | null } }) {
   const [state, action, pending] = useActionState(reviewStats, {} as ActionState);
   const uid = useId();
   const a = audience ?? {};
@@ -28,6 +28,16 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
     <form action={action} className="grid gap-2 text-xs sm:grid-cols-4" noValidate>
       <input type="hidden" name="id" value={id} />
       {prefillFrom && <p className="rounded-lg bg-brand-soft/60 px-3 py-2 sm:col-span-4">Prerrellenado con {prefillFrom}. Compáralo con la grabación y corrige lo que haya cambiado.</p>}
+      <div>
+        <label className="label" htmlFor={`${uid}-period_start`}>Periodo: desde</label>
+        <input {...f("period_start")} type="date" className="input" defaultValue={period?.start ?? ""} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${uid}-period_end`}>Hasta</label>
+        <input {...f("period_end")} type="date" className="input" defaultValue={period?.end ?? ""} />
+        <FieldError state={state} name="period_end" />
+      </div>
+      <p className="help self-end sm:col-span-2">Si lo dejas vacío, se guardan los 30 días anteriores a la subida.</p>
       <div>
         <label className="label" htmlFor={`${uid}-views_30d`}>Views 30 días</label>
         <input {...f("views_30d")} type="number" min={0} step={1} className="input" defaultValue={a.views_30d ?? ""} />
