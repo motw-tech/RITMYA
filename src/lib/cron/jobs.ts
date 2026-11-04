@@ -6,6 +6,8 @@ import { formatMoney } from "@/lib/pricing";
 import { evaluateBonuses, measurePublishedVideos, verifyPendingPublications } from "@/lib/views";
 import { snapshotPreviousQuarter } from "@/lib/ranking";
 import { claimNotice } from "@/lib/cron/run";
+import { alertCronProblems } from "@/lib/cron/status";
+import { reportError } from "@/lib/db";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -104,6 +106,7 @@ export async function reconcile() {
         video_unpaid: "vídeos que deberían estar pagados y no lo están",
         org_negative: "organizaciones por debajo de su crédito",
         campaign_overspent: "campañas que han gastado más que su bolsa",
+        payment_incident: "incidencias de la pasarela sin resolver (importes distintos, devoluciones o contracargos)",
       };
       const lines = Object.entries(byType).map(([k, n]) => `${n} ${labels[k] ?? k}`).join("; ");
       for (const to of admins) await sendEmail(simpleMail(to, "Conciliación: hay diferencias", `La conciliación diaria ha encontrado: ${lines}. El detalle está en la tabla cron_runs (tarea «conciliacion») y en la consulta reconciliation_report().`, { label: "Ir a Cobros", href: `${siteUrl()}/app/admin/dinero` }));
@@ -111,6 +114,47 @@ export async function reconcile() {
     return { ok: false, issues: r.issues.length, by_type: byType, detail: r.issues.slice(0, 50) };
   }
   return { ok: true, issues: 0 };
+}
+
+/** Pedidos de recarga sin respuesta del banco en 24 h: pasan a cancelados con la nota «Caducado sin pago» (#339). */
+export async function expireTopUps() {
+  const { data, error } = await db().rpc("expire_payment_orders", { p_hours: 24 });
+  if (error) throw new Error(error.message);
+  return { expired_orders: data ?? 0 };
+}
+
+/**
+ * Limpieza del bucket privado (#312): archivos de vídeo o grabaciones que no usa nadie tras 7 días (subidas
+ * abandonadas) y borradores rechazados o sustituidos hace más de 90 días. Nunca toca vídeos aprobados ni facturas.
+ */
+export async function cleanPrivateStorage(opts: { orphanDays?: number; oldDays?: number; limit?: number } = {}) {
+  const admin = db();
+  const { data, error } = await admin.rpc("storage_cleanup_candidates", { p_orphan_days: opts.orphanDays ?? 7, p_old_days: opts.oldDays ?? 90, p_limit: opts.limit ?? 500 });
+  if (error) throw new Error(error.message);
+  const rows = data ?? [];
+  let removed = 0;
+  let errors = 0;
+  for (let i = 0; i < rows.length; i += 100) {
+    const chunk = rows.slice(i, i + 100);
+    const { error: e } = await admin.storage.from("privado").remove(chunk.map((r) => r.name));
+    if (e) {
+      errors += chunk.length;
+      reportError("limpieza: borrar archivos", e, { n: chunk.length });
+      continue;
+    }
+    removed += chunk.length;
+    // Los borradores antiguos se quedan sin archivo (el registro se conserva).
+    const ids = chunk.filter((r) => r.reason === "old_version" && r.video_id).map((r) => r.video_id as string);
+    if (ids.length) {
+      const { error: u } = await admin.from("campaign_videos").update({ file_path: null }).in("id", ids).in("status", ["rejected", "replaced"]);
+      if (u) {
+        errors++;
+        reportError("limpieza: quitar file_path", u, { n: ids.length });
+      }
+    }
+  }
+  const by = rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.reason]: (acc[r.reason] ?? 0) + 1 }), {});
+  return { candidates: rows.length, removed, errors, ...by };
 }
 
 /** Resumen de saldo pendiente de pago al cierre (para el registro de la ejecución). */
@@ -129,6 +173,11 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   bonus: async () => ({ ...(await evaluateBonuses()), ...(await pendingBonusSummary()) }),
   /** Diario: avisos de plazos (solo avisos; sin acciones automáticas hasta decidir #288). */
   plazos: () => deadlineNotices(),
-  /** Diario: conciliación de saldos y cobros; además guarda la foto del ranking al cerrar cada trimestre. */
-  conciliacion: async () => ({ ...(await reconcile()), ranking: await snapshotPreviousQuarter() }),
+  /**
+   * Diario: caduca los pedidos de recarga abandonados (#339), concilia saldos y cobros, guarda la foto del ranking al
+   * cerrar cada trimestre y revisa que las demás tareas se ejecuten (#313).
+   */
+  conciliacion: async () => ({ ...(await expireTopUps()), ...(await reconcile()), ranking: await snapshotPreviousQuarter(), cron: await alertCronProblems() }),
+  /** Diario: limpieza de archivos abandonados del bucket privado (#312). */
+  limpieza: () => cleanPrivateStorage(),
 };

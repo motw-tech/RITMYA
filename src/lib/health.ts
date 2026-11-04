@@ -4,12 +4,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getEnabledProviders } from "@/lib/auth-settings";
 import { siteUrl } from "@/lib/env";
 import { emailFromStatus } from "@/lib/email";
+import { cronRunsCheck, cronSecretCheck, paymentCheck, sepaCheck, type HealthItem } from "@/lib/health-checks";
+import { cronStatus } from "@/lib/cron/status";
 
-export interface HealthItem {
-  ok: boolean;
-  label: string;
-  detail: string;
-}
+export type { HealthItem } from "@/lib/health-checks";
 
 /** Etiqueta de caché: el botón «Volver a comprobar» de la bandeja la invalida. */
 export const HEALTH_TAG = "system-health";
@@ -112,6 +110,14 @@ async function computeHealth(): Promise<HealthItem[]> {
   items.push({ ok: !!enabled && enabled.size > 0, label: "Acceso con redes (Supabase)", detail: enabled ? (enabled.size ? `Activados: ${Array.from(enabled).join(", ")}` : "Ningún proveedor activado en Supabase → Authentication → Providers.") : "No se pudo consultar Supabase." });
 
   items.push({ ok: !!process.env.APIFY_TOKEN, label: "Lectura automática de perfiles (Apify)", detail: process.env.APIFY_TOKEN ? "Configurado." : "Sin APIFY_TOKEN: los creadores introducen sus cifras a mano (previsto para más adelante)." });
+
+  // Tareas programadas, pasarela y remesas (#313).
+  items.push(cronSecretCheck(), paymentCheck(), sepaCheck());
+  try {
+    items.push(cronRunsCheck(await cronStatus()));
+  } catch (e) {
+    items.push({ ok: false, label: "Ejecución de las tareas programadas", detail: `No se pudo leer cron_runs: ${e instanceof Error ? e.message : "error"}` });
+  }
 
   return items;
 }

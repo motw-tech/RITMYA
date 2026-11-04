@@ -15,6 +15,7 @@ import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
 import { QuickReview, RecheckHealthButton, RetryEmailButton } from "./InboxActions";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
+import { CronInbox } from "./CronInbox";
 
 const LIMIT = 20;
 
@@ -118,6 +119,8 @@ export default async function AdminInbox() {
       )}
 
       <div className="space-y-6">
+        {/* Tareas programadas que fallan o no se ejecutan (#313). */}
+        <CronInbox />
         {counts.approvals > 0 && (
           <Section title="Aprobaciones de dinero" total={counts.approvals} shown={approvals.length} href="/app/admin/dinero">
             <ul className="divide-y divide-border text-sm">

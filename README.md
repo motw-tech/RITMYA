@@ -44,9 +44,12 @@ Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migr
 | --- | --- | --- |
 | `publicaciones` | 03:00 | Verifica con Apify los enlaces pegados pendientes |
 | `views` | 03:30 | Mide las views de los vídeos publicados |
+| `limpieza` | 04:30 | Borra del bucket `privado` los vídeos y grabaciones subidos y no usados en 7 días y los borradores rechazados o sustituidos hace más de 90 días (#312) |
 | `bonus` | 05:30 | Bonus a 30 días (pendiente → disponible, o anulado) |
-| `conciliacion` | 06:00 | Saldos, cargos y cobros (avisa a `ADMIN_EMAILS` si algo no cuadra) y foto del ranking al cerrar cada trimestre (`ranking_snapshots`) |
+| `conciliacion` | 06:00 | Caduca los pedidos de recarga sin pagar de más de 24 h, concilia saldos, cargos, cobros e incidencias de la pasarela (avisa a `ADMIN_EMAILS` si algo no cuadra), foto del ranking al cerrar cada trimestre (`ranking_snapshots`) y revisa las demás tareas |
 | `plazos` | 08:00 | Avisos de plazos (borrador y publicación): 24 h antes y al vencer. Sin acciones automáticas hasta decidir el flujo (#288) |
+
+La bandeja del admin muestra las tareas que han fallado, han tenido errores por elemento, no terminaron o llevan más de 26 h sin ejecutarse, y se avisa por correo a `ADMIN_EMAILS` (una vez al día). La comprobación del sistema revisa además `CRON_SECRET`, la pasarela y las variables SEPA (#313).
 
 Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/views`.
 
@@ -106,8 +109,8 @@ La CI (`.github/workflows/ci.yml`) ejecuta todo esto en cada PR, además del bui
 - Producción: la 0005 está aplicada pero no figura en `supabase_migrations.schema_migrations`; antes del primer `db push` hay que marcarla con `supabase migration repair --status applied 0005`.
 - Antes de aplicar las migraciones de la auditoría (`20261104090000`, `…090100`, `…090200`) haz copia de seguridad y revisa los avisos (WARNING) que puedan salir al validar restricciones y las consultas de duplicados de la sección siguiente.
 - Los tipos de TypeScript se generan desde las migraciones (`npm run db:types`); `src/lib/database.types.ts` solo afina uniones y exporta alias.
-- Orden de las migraciones de los paneles y funcionalidades: `20261104150000_panel_creador`, `…160000_panel_artista`, `…170000_admin_plataforma`, `…180000_borrador_views_bonus`, `…180100_pagos_remesas` y `…190000_integracion_final` (ranking único en SQL, enlace de la publicación con red, cuenta vinculada y `video_key`, borrador siempre archivo, contadores del admin y privilegios). Después, `…200000_repaso_altas` (repaso final: cobros bloqueados en remesas y transferencias de Adyen, reclamo atómico de Adyen, anulación de aprobaciones antes de publicar, saldo libre con lo comprometido, bonus sin saldo y reintentos de la verificación de publicaciones).
-- **Privilegios de funciones:** `20261104190000` deja el EXECUTE de todas las funciones de `public` solo para `service_role`, salvo una lista blanca para `authenticated` (helpers de RLS y `creator_campaigns`, `creator_money_summary`, `creator_video_totals`, que se llaman con la sesión del usuario). `anon` no ejecuta ninguna. Si una función nueva la tiene que llamar el usuario, añádela a esa lista y a `supabase/tests/04_privilegios_funciones.test.sql`.
+- Orden de las migraciones de los paneles y funcionalidades: `20261104150000_panel_creador`, `…160000_panel_artista`, `…170000_admin_plataforma`, `…180000_borrador_views_bonus`, `…180100_pagos_remesas` y `…190000_integracion_final` (ranking único en SQL, enlace de la publicación con red, cuenta vinculada y `video_key`, borrador siempre archivo, contadores del admin y privilegios). Después, `…200000_repaso_altas` (repaso final: cobros bloqueados en remesas y transferencias de Adyen, reclamo atómico de Adyen, anulación de aprobaciones antes de publicar, saldo libre con lo comprometido, bonus sin saldo y reintentos de la verificación de publicaciones). Y `…210000_repaso_nucleo` (views sin contador, incidencias de la pasarela y pedidos caducados, baja de creadores con saldo, sin UPDATE directo en `profiles`/`creators`, cuota y limpieza del Storage privado, informes de CSP y fuera la tabla `artists`).
+- **Privilegios de funciones:** `20261104190000` deja el EXECUTE de todas las funciones de `public` solo para `service_role`, salvo una lista blanca para `authenticated` (helpers de RLS y `creator_campaigns`, `creator_money_summary`, `creator_video_totals`, que se llaman con la sesión del usuario). `anon` no ejecuta ninguna. Si una función nueva la tiene que llamar el usuario, añádela a esa lista y a `supabase/tests/04_privilegios_funciones.test.sql`. Excepción: `private.my_private_usage()` (cuota del bucket privado, `20261104210000`) la ejecuta `authenticated` desde la política de Storage; está en el esquema `private`, que no expone la API.
 
 ### Conciliación y auditoría (SQL Editor)
 
@@ -154,7 +157,7 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 - Tareas programadas: añade `CRON_SECRET` en Vercel (Production) antes de desplegar `vercel.json`; los crons solo corren en Production.
 - Pasarela: en el panel de Redsys activa la notificación online («HTTP» + «síncrona») apuntando a `/api/pagos/redsys`; en Adyen crea un webhook estándar JSON a `/api/pagos/adyen` con clave HMAC (y Basic Auth). Prueba primero con `REDSYS_ENV=test` / `ADYEN_ENV=test`.
 - Vercel despliega `main`. Las previews deben usar un proyecto o rama de Supabase de pruebas, con sus propias claves (nunca la service role de producción).
-- Cabeceras de seguridad y CSP (en modo Report-Only) en `next.config.ts`.
+- Cabeceras de seguridad y CSP (en modo Report-Only) en `next.config.ts`. Las violaciones llegan a `/api/csp-report` y se agrupan en la tabla `csp_reports` (`select * from csp_reports order by hits desc`). Fecha prevista para hacerla obligatoria (con nonces y sin `'unsafe-inline'` en `script-src`): 1 de febrero de 2027, tras revisar los informes (#336).
 - Errores de servidor: `src/instrumentation.ts` los registra con su digest; las páginas `error.tsx`, `global-error.tsx` y `not-found.tsx` muestran pantallas propias.
 - Copias de seguridad: activa las copias diarias o el PITR del plan de Supabase y prueba una restauración periódicamente.
 
