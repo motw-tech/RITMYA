@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 
@@ -75,13 +75,48 @@ export function CreatorShell({
   const setOpen = (v: boolean) => setOpenAt(v ? pathname : null);
 
   const current = groups.flatMap((g) => g.items).find((it) => isActive(pathname, it));
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
+
+  // Cajón móvil como diálogo (#128): foco dentro al abrir, Tab atrapado, Escape cierra y el foco vuelve al botón.
+  useEffect(() => {
+    if (!open) return;
+    const el = drawer.current;
+    const focusables = () => [...(el?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
+    focusables()[0]?.focus();
+    const button = menuButton.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpenAt(null);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      button?.focus();
+    };
+  }, [open]);
 
   const nav = (
     <>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Panel">
         {groups.map((g, gi) => (
           <div key={gi}>
-            {g.title && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">{g.title}</p>}
+            {g.title && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{g.title}</p>}
             <ul className="space-y-0.5">
               {g.items.map((it) => {
                 const active = isActive(pathname, it);
@@ -89,10 +124,11 @@ export function CreatorShell({
                   <li key={it.href}>
                     <Link
                       href={it.href}
-                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${active ? "bg-white/[.07] text-white" : "text-white/60 hover:bg-white/[.05] hover:text-white"}`}
+                      aria-current={active ? "page" : undefined}
+                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${active ? "bg-white/[.07] text-white" : "text-subtle hover:bg-white/[.05] hover:text-white"}`}
                     >
                       {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-brand" />}
-                      <Icon name={it.icon} size={17} className={active ? "text-brand" : "text-white/45 group-hover:text-white/80"} />
+                      <Icon name={it.icon} size={17} className={active ? "text-brand" : "text-dim group-hover:text-white/80"} />
                       <span className="flex-1">{it.label}</span>
                       {it.badge && <span className="rounded-full bg-brand/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand">{it.badge}</span>}
                     </Link>
@@ -109,7 +145,7 @@ export function CreatorShell({
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-brand">{l.kicker}</p>
                 <p className="flex items-center justify-between text-[13px] font-semibold text-white">
                   {l.label}
-                  <Icon name="external" size={14} className="text-white/40 group-hover:text-white" />
+                  <Icon name="external" size={14} className="text-dim group-hover:text-white" />
                 </p>
               </a>
             ))}
@@ -117,15 +153,15 @@ export function CreatorShell({
         )}
       </nav>
       <div className="border-t border-white/10 p-3">
-        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/30">{kicker}</p>
+        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{kicker}</p>
         <div className="flex items-center gap-2.5">
           <Avatar src={user.avatar} name={user.name} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-white">{user.name}</p>
-            <p className="truncate text-[11px] text-white/45">{roleLabel} · {user.status}</p>
+            <p className="truncate text-[11px] text-dim">{roleLabel} · {user.status}</p>
           </div>
           <form action={viewingAs ? viewingAs.exitAction : signOutAction}>
-            <button className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
+            <button className="rounded-lg p-1.5 text-dim transition hover:bg-white/10 hover:text-white" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
               <Icon name="logout" size={17} />
             </button>
           </form>
@@ -155,8 +191,8 @@ export function CreatorShell({
       {/* Cajón móvil */}
       {open && (
         <div className="fixed inset-0 z-50 md:hidden">
-          <button className="absolute inset-0 bg-black/70" aria-label="Cerrar menú" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-white/10 bg-[#0c0c0e] shadow-2xl">
+          <button className="absolute inset-0 bg-black/70" aria-label="Cerrar menú" tabIndex={-1} onClick={() => setOpen(false)} />
+          <div ref={drawer} id="vz-panel-drawer" role="dialog" aria-modal="true" aria-label="Menú del panel" className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-white/10 bg-[#0c0c0e] shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
               <Logo href={homeHref} image={logo} className="text-white" />
               <button className="rounded-lg p-1.5 text-white/60 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Cerrar">
@@ -164,13 +200,13 @@ export function CreatorShell({
               </button>
             </div>
             {nav}
-          </aside>
+          </div>
         </div>
       )}
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/10 bg-[#0c0c0e]/90 px-4 backdrop-blur sm:px-6">
-          <button className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú">
+          <button ref={menuButton} className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="vz-panel-drawer">
             <Icon name="menu" />
           </button>
           <span className="md:hidden"><Logo href={homeHref} image={logo} className="text-white" /></span>
@@ -189,11 +225,11 @@ export function CreatorShell({
         <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
-        <footer className="px-4 pb-6 text-center text-[11px] text-white/30 sm:px-8">
+        <footer className="px-4 pb-6 text-center text-[11px] text-dim sm:px-8">
           © {new Date().getFullYear()} Viralizamos ·{" "}
-          <Link href="/legal" className="hover:text-white/60">Aviso legal</Link> ·{" "}
-          <Link href="/legal#terminos" className="hover:text-white/60">Términos</Link> ·{" "}
-          <Link href="/legal#privacidad" className="hover:text-white/60">Privacidad</Link>
+          <Link href="/legal" className="hover:text-white">Aviso legal</Link> ·{" "}
+          <Link href="/legal#terminos" className="hover:text-white">Términos</Link> ·{" "}
+          <Link href="/legal#privacidad" className="hover:text-white">Privacidad</Link>
         </footer>
       </div>
     </div>

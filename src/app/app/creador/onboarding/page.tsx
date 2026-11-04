@@ -2,8 +2,14 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { getPricingParams } from "@/lib/config";
+import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
 import { ensureProfile } from "@/lib/admin-users";
+
+export const metadata = { title: "Alta de creador" };
+
+/** Medir un perfil con Apify puede tardar hasta ~80 s (#39). */
+export const maxDuration = 90;
 
 export default async function OnboardingPage() {
   const s = await requireRole("creator");
@@ -17,7 +23,8 @@ export default async function OnboardingPage() {
     if (!bundle) redirect("/app/sin-perfil");
   }
   const { creator, accounts } = bundle;
-  const scrapingEnabled = !!process.env.APIFY_TOKEN;
+  // El asistente es solo para perfiles sin enviar: el resto edita desde su panel (#110).
+  if (creator.review_status !== "incomplete") redirect("/app/creador");
   return (
     <div className="w-full max-w-2xl">
       <Wizard
@@ -27,15 +34,12 @@ export default async function OnboardingPage() {
           country: s.profile.country ?? "ES",
           niches: creator.niches,
           content_language: creator.content_language ?? "es",
-          accepts_ugc: creator.accepts_ugc,
           audience_country: creator.audience_country ?? "ES",
-          suggested_price_cents: creator.suggested_price_cents,
           price_cents: creator.price_cents,
-          metrics_verified: creator.metrics_verified,
         }}
         accounts={accounts}
         params={params}
-        scrapingEnabled={scrapingEnabled}
+        scrapingEnabled={scrapingEnabled()}
       />
     </div>
   );

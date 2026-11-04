@@ -1,0 +1,36 @@
+import { Icon } from "@/components/app/icons";
+import { VIDEO_STATUS } from "@/lib/economics";
+import { formatMoney } from "@/lib/pricing";
+import type { CampaignVideo } from "@/lib/database.types";
+import { VideoSubmit } from "@/app/app/creador/(panel)/videos/VideoSubmit";
+
+/**
+ * Lista de los vídeos del creador en una campaña (#237): la usan la ficha de campaña y Mis vídeos. Si la campaña
+ * sigue en marcha, los vídeos con cambios pedidos llevan su formulario de nueva versión.
+ */
+export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false }: { videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean }) {
+  if (!videos.length) return <p className="text-sm text-subtle">Aún no has subido ningún vídeo.</p>;
+  return (
+    <ul className="divide-y divide-white/10 text-sm">
+      {videos.map((v) => {
+        const vs = VIDEO_STATUS[v.status] ?? { label: v.status, tone: "bg-white/10 text-white/70" };
+        return (
+          <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5">
+            <Icon name="videos" size={18} className="text-dim" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate">{v.video_url ? <a href={v.video_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">{v.video_url}</a> : "Archivo subido para revisión"}</p>
+              <p className="text-xs text-subtle">
+                {new Date(v.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}
+                {showCaption && v.caption ? ` · «${v.caption}»` : ""}
+                {v.org_comment ? ` · Comentario del artista: ${v.org_comment}` : ""}
+              </p>
+            </div>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
+            {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span>}
+            {v.status === "changes_requested" && canResubmit && <VideoSubmit campaignId={campaignId} userId={userId} platform={platform} resubmitOf={v.id} compact />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

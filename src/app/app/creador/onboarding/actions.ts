@@ -2,141 +2,147 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { measureAndStoreAccount, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
-import { getPricingParams } from "@/lib/config";
-import { creatorPriceBounds } from "@/lib/pricing";
-import type { CreatorAccount, Platform } from "@/lib/database.types";
-import { adminEmails, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
-import { checked, dbErrorMessage } from "@/lib/db";
+import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
+import { platformSchema } from "@/lib/platforms";
+import type { CreatorAccount } from "@/lib/database.types";
+import { basicsSchema, firstIssue, nicheSchema } from "@/lib/creator/validation";
+import { saveProfileAndPrice } from "@/lib/creator/profile";
+import { allowed, toUserError } from "@/lib/creator/server";
+import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
-export interface ActionResult<T = undefined> {
-  ok: boolean;
-  error?: string;
-  data?: T;
+/*
+ * Asistente de alta del creador. Solo funciona mientras el perfil está incompleto (#110): una vez enviado, el perfil
+ * se edita desde Mi cuenta y las cuentas desde Cuentas vinculadas. Todas las escrituras van con la service role.
+ */
+
+const DONE = "Tu perfil ya está enviado. Puedes cambiarlo desde Mi cuenta.";
+
+/** ¿Sigue el creador en el asistente? Devuelve el paso guardado o un error. */
+async function onboardingState(userId: string): Promise<{ step: number } | { error: string }> {
+  const { data, error } = await createAdminClient().from("creators").select("review_status, onboarding_step").eq("user_id", userId).maybeSingle();
+  if (error || !data) return { error: toUserError(error, "onboarding: estado", "No encontramos tu ficha de creador. Recarga la página.") };
+  if (data.review_status !== "incomplete") return { error: DONE };
+  return { step: data.onboarding_step };
 }
 
-const platformSchema = z.enum(["tiktok", "instagram", "youtube"]);
+/** Avanza el paso guardado sin retroceder nunca (#110). */
+async function advanceTo(userId: string, step: number): Promise<string | null> {
+  const { error } = await createAdminClient().from("creators").update({ onboarding_step: step }).eq("user_id", userId).lt("onboarding_step", step);
+  return error ? toUserError(error, "onboarding: paso") : null;
+}
 
 export async function saveBasics(input: { display_name: string; country: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const parsed = z.object({ display_name: z.string().trim().min(2).max(80), country: z.string().trim().length(2) }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Nombre (mínimo 2 letras) y país." };
-  const supabase = await createClient();
-  const { error } = await supabase.from("creators").update({ display_name: parsed.data.display_name, onboarding_step: 2 }).eq("user_id", s.userId);
-  if (error) return { ok: false, error: error.message };
-  checked("onboarding: perfil", await supabase.from("profiles").update({ full_name: parsed.data.display_name, country: parsed.data.country.toUpperCase() }).eq("id", s.userId));
-  return { ok: true };
+  const p = basicsSchema.safeParse(input);
+  if (!p.success) {
+    const i = firstIssue(p.error);
+    return fail(i.error, i.field);
+  }
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  const admin = createAdminClient();
+  const { error } = await admin.from("creators").update({ display_name: p.data.display_name }).eq("user_id", s.userId);
+  if (error) return fail(toUserError(error, "onboarding: nombre"));
+  const { error: e2 } = await admin.from("profiles").update({ full_name: p.data.display_name, country: p.data.country }).eq("id", s.userId);
+  if (e2) return fail(toUserError(e2, "onboarding: país"));
+  const e3 = await advanceTo(s.userId, 2);
+  return e3 ? fail(e3) : ok();
 }
 
-/** Precio sugerido del propio creador (lectura con su sesión: la RLS le deja leer su fila). */
-async function mySuggested(): Promise<number | null> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data: c } = await supabase.from("creators").select("suggested_price_cents").eq("user_id", user.id).maybeSingle();
-  return c?.suggested_price_cents ?? null;
-}
-
-export async function measureAccount(input: { platform: Platform; handle: string }): Promise<ActionResult<{ account: CreatorAccount; suggested: number | null }>> {
+/** Mide una cuenta con Apify (máximo 5 mediciones al día, #39). El resultado es orientativo hasta vincularla (#32). */
+export async function measureAccount(input: { platform: string; handle: string }): Promise<ActionResult<{ account: CreatorAccount }>> {
   const s = await requireRole("creator");
-  const parsed = z.object({ platform: platformSchema, handle: z.string().trim().min(2).max(120) }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Indica la plataforma y tu usuario." };
+  const p = z.object({ platform: platformSchema, handle: z.string().trim().min(1, "Escribe tu usuario.").max(200) }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Indica la red y tu usuario.", "handle");
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Introduce tus cifras a mano o vuelve mañana.");
   try {
-    const { account } = await measureAndStoreAccount(s.userId, parsed.data.platform, parsed.data.handle);
-    return { ok: true, data: { account, suggested: await mySuggested() } };
+    const { account } = await measureAndStoreAccount(s.userId, p.data.platform, p.data.handle);
+    return ok({ account });
   } catch (e) {
-    return { ok: false, error: scrapeErrorMessage(e) };
+    return fail(scrapeErrorMessage(e), "handle");
   }
 }
 
-export async function saveManualAccount(input: { platform: Platform; handle: string; followers: number | null; median_views: number | null }): Promise<ActionResult<{ account: CreatorAccount; suggested: number | null }>> {
+/**
+ * Cuenta con cifras escritas a mano: quedan como «declaradas» (solo referencia para el equipo) y no dan precio
+ * sugerido (#100). Si las cifras no son coherentes, se avisa.
+ */
+export async function saveManualAccount(input: { platform: string; handle: string; followers: number | null; median_views: number | null }): Promise<ActionResult<{ account: CreatorAccount; warning?: string }>> {
   const s = await requireRole("creator");
-  const parsed = z
+  const p = z
     .object({
       platform: platformSchema,
-      handle: z.string().trim().min(2).max(120),
-      followers: z.number().int().min(0).max(500_000_000).nullable(),
-      median_views: z.number().int().min(0).max(1_000_000_000).nullable(),
+      handle: z.string().trim().min(1, "Escribe tu usuario.").max(200),
+      followers: z.number().int().min(0, "Los seguidores no pueden ser negativos.").max(1_000_000_000, "Revisa los seguidores.").nullable(),
+      median_views: z.number().int().min(0, "Las views no pueden ser negativas.").max(1_000_000_000, "Revisa las views.").nullable(),
     })
     .safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Revisa el usuario y las cifras." };
+  if (!p.success) {
+    const i = firstIssue(p.error);
+    return fail(i.error, i.field);
+  }
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
   try {
-    const account = await storeManualAccount(s.userId, parsed.data.platform, parsed.data.handle, parsed.data.followers, parsed.data.median_views);
-    return { ok: true, data: { account, suggested: await mySuggested() } };
+    const account = await storeManualAccount(s.userId, p.data.platform, p.data.handle, p.data.followers, p.data.median_views);
+    const { followers, median_views } = p.data;
+    const warning = followers != null && median_views != null && followers > 0 && median_views > followers * 10 ? "Tus views habituales son más de 10 veces tus seguidores. Si es así, perfecto: lo comprobaremos al revisar tu perfil." : undefined;
+    return ok({ account, warning });
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Error al guardar" };
+    return fail(scrapeErrorMessage(e), "handle");
   }
 }
 
+/** Quita una cuenta del asistente: no se borra (se conservan sus cifras e historial), queda desvinculada (#111). */
 export async function removeAccount(accountId: string): Promise<ActionResult> {
   const s = await requireRole("creator");
-  // Las cuentas solo las escribe el servidor (RLS): borrado con la service role, limitado a las del creador.
-  const { error } = await createAdminClient().from("creator_accounts").delete().eq("id", accountId).eq("creator_id", s.userId);
-  if (error) return { ok: false, error: dbErrorMessage(error) };
-  const { recomputeCreatorPrice } = await import("@/lib/metrics");
+  if (!z.uuid().safeParse(accountId).success) return fail("Cuenta no encontrada.");
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  const { data, error } = await createAdminClient().from("creator_accounts").update({ link_status: "unlinked", link_code: null, linked_at: null }).eq("id", accountId).eq("creator_id", s.userId).select("id");
+  if (error) return fail(toUserError(error, "onboarding: quitar cuenta"));
+  if (!data?.length) return fail("Cuenta no encontrada. Recarga la página.");
   await recomputeCreatorPrice(s.userId);
-  return { ok: true };
+  return ok();
 }
 
 export async function finishAccountsStep(): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const supabase = await createClient();
-  const { count } = await supabase.from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId);
-  if (!count) return { ok: false, error: "Añade al menos una cuenta." };
-  checked("onboarding: paso 3", await supabase.from("creators").update({ onboarding_step: 3 }).eq("user_id", s.userId));
-  return { ok: true };
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  const { count, error } = await createAdminClient().from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId).neq("link_status", "unlinked");
+  if (error) return fail(toUserError(error, "onboarding: cuentas"));
+  if (!count) return fail("Añade al menos una cuenta.");
+  const e = await advanceTo(s.userId, 3);
+  return e ? fail(e) : ok();
 }
 
 export async function saveNiche(input: { niches: string[]; content_language: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const parsed = z
-    .object({
-      niches: z.array(z.string().max(30)).min(1, "Elige al menos un tipo de contenido").max(3, "Como máximo 3 tipos de contenido"),
-      content_language: z.string().length(2),
-    })
-    .safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
-  const supabase = await createClient();
-  const { error } = await supabase.from("creators").update({ ...parsed.data, onboarding_step: 4 }).eq("user_id", s.userId);
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  const p = nicheSchema.safeParse(input);
+  if (!p.success) {
+    const i = firstIssue(p.error);
+    return fail(i.error, i.field);
+  }
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  const { error } = await createAdminClient().from("creators").update({ niches: p.data.niches, content_language: p.data.content_language }).eq("user_id", s.userId);
+  if (error) return fail(toUserError(error, "onboarding: nicho"));
+  const e = await advanceTo(s.userId, 4);
+  return e ? fail(e) : ok();
 }
 
-export async function savePrice(input: { price_eur: number; audience_country?: string }): Promise<ActionResult> {
+/** Último paso: audiencia y precio, validados juntos, y el perfil pasa a revisión (#29, #112, #115). */
+export async function savePrice(input: { price_eur: number; audience_country: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const parsed = z.object({ price_eur: z.number().int().min(10).max(10_000), audience_country: z.string().min(2).max(10).optional() }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Indica un precio en euros, sin decimales." };
-  const supabase = await createClient();
-  const params = await getPricingParams();
-  if (parsed.data.audience_country) {
-    if (!(parsed.data.audience_country in params.audience_factors)) return { ok: false, error: "Elige un país de la lista." };
-    checked("savePrice: audiencia", await supabase.from("creators").update({ audience_country: parsed.data.audience_country }).eq("user_id", s.userId));
-    const { recomputeCreatorPrice } = await import("@/lib/metrics");
-    await recomputeCreatorPrice(s.userId); // el sugerido depende de la audiencia
-  }
-  const { data: c } = await supabase.from("creators").select("suggested_price_cents, review_status").eq("user_id", s.userId).single();
-  const cents = parsed.data.price_eur * 100;
-  if (c?.suggested_price_cents) {
-    const { minCents, maxCents } = creatorPriceBounds(c.suggested_price_cents, params);
-    if (cents < minCents || cents > maxCents) {
-      return { ok: false, error: `Tu precio debe estar entre ${minCents / 100} € y ${maxCents / 100} € (del ${params.creator_min_pct} % al ${params.creator_max_pct} % del sugerido).` };
-    }
-  }
-  if (c?.review_status === "suspended") return { ok: false, error: "Tu perfil está suspendido. Escríbenos desde Ayuda." };
-  const nextStatus = c?.review_status === "approved" ? "approved" : "pending";
-  // Precio y estado de revisión solo los escribe el servidor (RLS), después de validar contra el sugerido.
-  const { error } = await createAdminClient().from("creators").update({ price_cents: cents, onboarding_step: 5, review_status: nextStatus }).eq("user_id", s.userId);
-  if (error) return { ok: false, error: dbErrorMessage(error) };
-  if (nextStatus === "pending" && c?.review_status !== "pending") {
-    // Primera vez que envía el perfil (o lo reenvía tras cambios): confirmación al creador y aviso al equipo.
-    const name = s.profile.full_name ?? "creador";
-    await sendEmail(creatorSubmittedMail(s.email, name));
-    const admins = adminEmails();
-    if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha enviado su perfil (${parsed.data.price_eur} €/vídeo). Apruébalo en Admin → Bandeja.` }));
-  }
-  revalidatePath("/app/creador");
+  const st = await onboardingState(s.userId);
+  if ("error" in st) return fail(st.error);
+  const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur }, { onboarding: true });
+  if (!r.ok) return fail(r.error ?? "No se ha podido guardar.", r.field);
+  revalidatePath("/app/creador", "layout");
   revalidatePath("/app/admin");
-  return { ok: true };
+  return ok();
 }

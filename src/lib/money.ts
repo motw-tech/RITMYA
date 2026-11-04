@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
-import type { CreatorMoneySummary, Earning, Payout } from "@/lib/database.types";
+import type { CreatorMoneySummary, CreatorVideoTotals, Earning, Payout } from "@/lib/database.types";
 
 /**
  * Resumen de dinero del creador. Los totales salen de la función SQL creator_money_summary (sin tope de filas);
@@ -42,6 +42,18 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
   return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
 }
 
+/**
+ * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). Son los
+ * movimientos de vídeo no cancelados (los mismos que suman al saldo), contados en SQL.
+ */
+export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("creator_video_totals", { p_creator: userId });
+  if (error) reportError("creator_video_totals", error, { userId });
+  const t = (data as unknown as CreatorVideoTotals | null) ?? { videos: 0, cents: 0 };
+  return { videos: Number(t.videos ?? 0), cents: Number(t.cents ?? 0) };
+}
+
 /** Desglose de un cobro: bruto − gestión = neto (lo que se transfiere). Una sola definición para pantallas y correos (#53). */
 export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "fee_pct" | "net_cents">) {
   const net = p.net_cents ?? p.amount_cents - (p.fee_cents ?? 0);
@@ -63,12 +75,15 @@ export interface SoundRow {
   bonus_cents: number;
 }
 
-/** Ganancias agrupadas por sound: precio fijo de los vídeos + bonus. */
+/**
+ * Ganancias agrupadas por sound y campaña (#108): dos campañas con el mismo sound salen en filas distintas.
+ * Mismos movimientos que getVideoTotals (vídeo y bonus no cancelados).
+ */
 export function bySound(earnings: Earning[]): SoundRow[] {
   const map = new Map<string, SoundRow>();
   for (const e of earnings) {
     if (e.status === "cancelled" || (e.kind !== "video" && e.kind !== "bonus")) continue;
-    const key = e.sound || e.campaign_name || "Sin sound";
+    const key = `${e.sound || "—"}|${e.campaign_id ?? e.campaign_name ?? "—"}`;
     const row = map.get(key) ?? { sound: e.sound || "—", campaign: e.campaign_name || "—", videos: 0, fixed_cents: 0, bonus_cents: 0 };
     if (e.kind === "video") {
       row.videos += 1;

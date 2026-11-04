@@ -26,7 +26,8 @@ export interface PanelContent {
   support_whatsapp: string;
   /** Cobros */
   payout_min_eur: number;
-  payout_days: string; // texto: "del 1 al 15 de cada mes"
+  /** Obsoleto en el panel del creador (#235): el cobro se pide cuando se quiera; se paga en 15 días desde la factura. */
+  payout_days: string;
   payout_note: string;
   invoice_note: string;
   /** Estadísticas */
@@ -51,46 +52,46 @@ export const DEFAULT_PANEL: PanelContent = {
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
   payout_note: "Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo ({payout_min} €). Al retirar se descuenta un {fee_pct} % de gestión (es lo único que se descuenta: por vídeo cobras tu precio completo). Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
-  invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe que recibes (ya con el {fee_pct} % de gestión descontado). Si no sabes hacerla, en Ayuda tienes una plantilla y los datos que debe llevar.",
+  invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe que recibes (ya con el {fee_pct} % de gestión descontado). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
   stats_instructions:
-    "Graba la pantalla de tu TikTok en Perfil → Herramientas del creador → Análisis, con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
+    "Graba la pantalla de las estadísticas de tu cuenta principal (en TikTok: Perfil → Herramientas del creador → Análisis) con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
   ranking_prizes: ["Bono de 150 € y campaña destacada", "Bono de 75 €", "Bono de 40 €"],
   help_rules: [
     "Vídeos con tu cara y grabados por ti: nada de reposts ni contenido de terceros.",
     "Usa el sound oficial de la campaña, sin cortar ni acelerar salvo que el brief lo permita.",
     "No compres views, likes ni seguidores: se detecta y se retira el pago.",
-    "Sin contenido ofensivo, político o que incumpla las normas de TikTok.",
+    "Sin contenido ofensivo, político o que incumpla las normas de la red donde publicas.",
     "El vídeo debe quedar publicado al menos 30 días para cobrar el bonus.",
   ],
   help_faq: [
     { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible cuando el artista lo aprueba. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
     { category: "Cobros", q: "¿Hay alguna comisión?", a: "Una sola y la ves antes de pedir el cobro: un {fee_pct} % de gestión al retirar tu dinero (cubre la gestión, la factura y la transferencia). Por vídeo cobras exactamente el precio que acordaste con el artista; dentro de las campañas no se descuenta nada." },
-    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el {fee_pct} % descontado), a nombre de Viralizamos. En la sección Mi dinero te damos los datos y puedes subirla en PDF." },
+    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el {fee_pct} % descontado), a nombre de Viralizamos. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
     { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
-    { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado, los artistas ven tu precio y tus cifras. Si tu contenido encaja, te asignan la campaña y te llega un email con el brief y el sound." },
-    { category: "Campañas", q: "¿Puedo rechazar una campaña?", a: "Claro. Solo cobras por los vídeos que haces y se aprueban. Si no te encaja una canción, dilo cuanto antes para que el artista busque a otro creador." },
+    { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado y tienes vinculada la cuenta de la red de la campaña, entra en Campañas y propón tu precio por vídeo (dentro de tu rango, que sale de tus views). El artista acepta tu propuesta, te hace una contraoferta o la rechaza. Si aceptas o te aceptan, estás dentro: tienes un plazo para subir tu primer vídeo." },
+    { category: "Campañas", q: "¿Puedo retirarme de una campaña?", a: "Sí: desde la ficha de la campaña puedes retirar tu propuesta o, si ya estás dentro, dejar la campaña. Solo cobras por los vídeos que haces y se aprueban. Si ya estás dentro, avísalo cuanto antes para que el artista busque a otro creador." },
     { category: "Campañas", q: "¿Qué pasa si no aprueban mi vídeo?", a: "Te diremos qué cambiar (por ejemplo, el sound no se oye bien o falta tu cara). Puedes volver a subirlo. Si no se aprueba, no se cobra." },
     { category: "Estadísticas", q: "¿Para qué sirve subir mis estadísticas?", a: "Para ajustar tu precio sugerido a tu audiencia real (país, edad y sexo) y para que los artistas confíen en tus cifras. Un creador con audiencia verificada recibe más campañas." },
     { category: "Aprobación", q: "¿Cuánto tarda la revisión de mi perfil?", a: "Normalmente menos de 24 horas en días laborables. Comprobamos que tu cuenta es real, que sales en tus vídeos y que tus cifras cuadran." },
     { category: "Aprobación", q: "Mi perfil está rechazado, ¿qué hago?", a: "En la nota de revisión te explicamos qué cambiar. Corrígelo desde Mi cuenta y vuelve a enviarlo. Si crees que es un error, escríbenos." },
-    { category: "Cuentas vinculadas", q: "¿Cómo vinculo mi TikTok?", a: "En Cuentas vinculadas escribe tu usuario, pon el código que te damos en tu bio y pulsa Verificar. Cuando lo comprobemos puedes quitar el código." },
-    { category: "Cuentas vinculadas", q: "¿Puedo vincular varias cuentas?", a: "Una cuenta por red. De momento solo trabajamos campañas en TikTok; Instagram, YouTube y Facebook llegarán más adelante." },
+    { category: "Cuentas vinculadas", q: "¿Cómo vinculo mi cuenta?", a: "En Cuentas vinculadas escribe tu usuario de TikTok, Instagram o YouTube, pon el código que te damos en tu bio (en YouTube, en la descripción del canal) y pulsa Verificar. Cuando esté vinculada puedes quitar el código." },
+    { category: "Cuentas vinculadas", q: "¿Puedo vincular varias cuentas?", a: "Una cuenta por red: TikTok, Instagram y YouTube. Cada campaña dice en qué redes se publica y participas con tu cuenta vinculada de esa red." },
     { category: "Referidos", q: "¿Cómo funcionan los referidos?", a: "Comparte tu enlace. Si un creador se registra con él y hace campañas, cobras un porcentaje de su primera campaña y otro, menor, de todas las siguientes para siempre. Solo un nivel: lo que generen sus referidos no te da nada a ti." },
-    { category: "Normas", q: "¿Qué no puedo hacer en un vídeo de campaña?", a: "Comprar views o interacciones, usar contenido que no sea tuyo, cortar o acelerar el sound sin permiso, o publicar algo que incumpla las normas de TikTok. Cualquiera de estas cosas retira el pago y puede suspender tu cuenta." },
+    { category: "Normas", q: "¿Qué no puedo hacer en un vídeo de campaña?", a: "Comprar views o interacciones, usar contenido que no sea tuyo, cortar o acelerar el sound sin permiso, o publicar algo que incumpla las normas de la red. Cualquiera de estas cosas retira el pago y puede suspender tu cuenta." },
   ],
   help_guides: [
-    { section: "Primeros pasos", title: "Qué es Viralizamos y cómo funciona", text: "Artistas y sellos pagan a creadores por vídeos con sus canciones. Tú pones la cara; ellos, el sound." },
-    { section: "Primeros pasos", title: "Registro y aprobación", text: "Qué revisamos antes de aprobar tu perfil y cómo acelerarlo." },
-    { section: "Primeros pasos", title: "Tu precio por vídeo", text: "Cómo se calcula el precio sugerido y qué pasa si lo subes o lo bajas." },
-    { section: "Cuentas", title: "Vincular y verificar tu TikTok", text: "El código en la bio, cuánto tarda y qué hacer si falla." },
-    { section: "Cuentas", title: "Subir tus estadísticas", text: "Qué grabar en Análisis de TikTok para que podamos verificar tu audiencia." },
-    { section: "Campañas", title: "Recibir y aceptar una campaña", text: "El brief, el sound, los plazos y qué hacer si no te encaja." },
-    { section: "Campañas", title: "Aprobación del vídeo", text: "Qué miramos antes de aprobarlo y cómo corregirlo si no pasa." },
-    { section: "Campañas", title: "El bonus por views", text: "Cómo se calcula el bonus a los 30 días y cuándo se cobra." },
-    { section: "Dinero", title: "Cómo cobrar: saldo, factura y transferencia", text: "Del saldo disponible a tu cuenta, paso a paso." },
-    { section: "Dinero", title: "Qué debe llevar tu factura", text: "Datos obligatorios y una plantilla para copiar." },
-    { section: "Dinero", title: "Referidos", text: "Tu enlace, qué cobras y cuándo." },
-    { section: "Normas", title: "Normas de la comunidad", text: "Lo que retira un pago o suspende una cuenta." },
+    { section: "Primeros pasos", title: "Qué es Viralizamos y cómo funciona", text: "Artistas y sellos financian campañas para que creadores como tú hagan vídeos con sus canciones en TikTok, Instagram o YouTube. Tú propones tu precio por vídeo; si el artista acepta (o aceptas su contraoferta), entras en la campaña, subes tus vídeos y cada vídeo aprobado suma su precio a tu saldo." },
+    { section: "Primeros pasos", title: "Registro y aprobación", text: "Revisamos que la cuenta es real, que sales en tus vídeos y que tus cifras cuadran. Suele tardar menos de 24 horas en días laborables. Para ir más rápido: vincula tu cuenta con el código en la bio y sube la grabación de tus estadísticas." },
+    { section: "Primeros pasos", title: "Tu precio por vídeo", text: "Leemos la mediana de views de tus vídeos de los últimos 30 días y la multiplicamos por un precio orientativo por cada 1.000 views, ajustado por el país de tu audiencia. Solo cuenta para tu rango la cuenta vinculada: con cifras escritas a mano propones dentro del rango por defecto. El precio de tu perfil es el punto de partida de tus propuestas." },
+    { section: "Cuentas", title: "Vincular y verificar tu cuenta", text: "En Cuentas vinculadas escribe tu usuario, copia el código y pégalo en tu bio (en YouTube, en la descripción del canal). Guarda los cambios, espera un minuto y pulsa Verificar. Si la lectura automática no puede, lo comprobamos a mano en menos de 24 horas. Si se rechaza, verás el motivo y podrás volver a intentarlo con un código nuevo." },
+    { section: "Cuentas", title: "Subir tus estadísticas", text: "Graba la pantalla de las estadísticas de tu cuenta con el periodo de los últimos 30 días: visión general (views) y espectadores (sexo, edad y países). Máximo 2 minutos y 200 MB. Al revisarla indicamos el periodo que cubre y ajustamos tu audiencia." },
+    { section: "Campañas", title: "Proponer tu precio y entrar en una campaña", text: "En la ficha de la campaña eliges con qué cuenta participas y propones tu precio dentro de tu rango. El artista puede aceptarlo, hacerte una contraoferta (la aceptas tú) o rechazarlo. Una vez dentro tienes un plazo para subir tu primer vídeo; lo ves en la ficha." },
+    { section: "Campañas", title: "Aprobación del vídeo", text: "El artista revisa que se oye el sound, sales tú y se cumple el brief. Puede aprobarlo (su precio pasa a tu saldo), pedirte cambios (subes una nueva versión) o rechazarlo. El enlace tiene que ser de un vídeo de tu cuenta vinculada." },
+    { section: "Campañas", title: "El bonus por views", text: "Algunas campañas pagan un bonus si el vídeo supera el objetivo de views. Lo ves en la ficha de la campaña y en Mi dinero, como movimiento aparte." },
+    { section: "Dinero", title: "Cómo cobrar: saldo, factura y transferencia", text: "Cuando tu saldo disponible llega al mínimo, pide el cobro en Mi dinero (se descuenta el % de gestión). Sube tu factura por el importe que recibes y te pagamos por transferencia en un máximo de 15 días desde que la recibimos." },
+    { section: "Dinero", title: "Qué debe llevar tu factura", text: "Tus datos (nombre o razón social, NIF y dirección), los de Viralizamos, número y fecha, el concepto y el importe exacto del cobro. Cuando tienes un cobro abierto, en Mi dinero te enseñamos todos esos datos y una plantilla ya rellenada para guardarla en PDF. Si tu factura debe llevar IVA o retención de IRPF, escríbenos antes de emitirla." },
+    { section: "Dinero", title: "Referidos", text: "Comparte tu enlace desde Referidos. Si un creador se registra con él, cobras un porcentaje de lo que gane en su primera campaña y otro menor de todas las siguientes. Solo un nivel." },
+    { section: "Normas", title: "Normas de la comunidad", text: "Vídeos con tu cara y grabados por ti, con el sound oficial y sin comprar views ni interacciones. Incumplirlo retira el pago y, con 3 avisos, revisamos la cuenta y podemos suspenderla." },
   ],
 };
 

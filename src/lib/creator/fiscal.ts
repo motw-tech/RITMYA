@@ -1,0 +1,69 @@
+/**
+ * Validación de los datos fiscales del creador (#233): IBAN con dígito de control (mod 97) y longitud por país,
+ * y NIF/NIE/CIF españoles con su letra o dígito de control. Sin dependencias: se usa en cliente y servidor.
+ */
+
+/** Longitud del IBAN por país (registro SWIFT). Países fuera de la lista: 15–34. */
+const IBAN_LENGTH: Record<string, number> = {
+  AD: 24, AT: 20, BE: 16, BG: 22, CH: 21, CY: 28, CZ: 24, DE: 22, DK: 18, EE: 20, ES: 24, FI: 18, FR: 27, GB: 22, GI: 23,
+  GR: 27, HR: 21, HU: 28, IE: 22, IS: 26, IT: 27, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MT: 31, NL: 18, NO: 15, PL: 28,
+  PT: 25, RO: 24, SE: 24, SI: 19, SK: 24, SM: 27, DO: 28, BR: 29,
+};
+
+export const cleanIban = (v: string) => v.replace(/[\s-]+/g, "").toUpperCase();
+
+export function ibanError(raw: string): string | null {
+  const iban = cleanIban(raw);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return "El IBAN empieza por dos letras del país y dos dígitos (ES00 0000…).";
+  const len = IBAN_LENGTH[iban.slice(0, 2)];
+  if (len && iban.length !== len) return `Un IBAN de ${iban.slice(0, 2)} tiene ${len} caracteres y este tiene ${iban.length}.`;
+  // mod 97 sobre el IBAN reordenado y con las letras pasadas a números (A = 10 … Z = 35).
+  const moved = iban.slice(4) + iban.slice(0, 4);
+  let rest = 0;
+  for (const ch of moved) {
+    const n = ch >= "A" && ch <= "Z" ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const d of n) rest = (rest * 10 + Number(d)) % 97;
+  }
+  return rest === 1 ? null : "El IBAN no es correcto (los dígitos de control no cuadran). Revísalo.";
+}
+
+/** "ES12 3456 …" con los 4 últimos visibles: para avisos y registros. */
+export const maskIban = (raw: string | null | undefined) => {
+  const iban = cleanIban(raw ?? "");
+  return iban ? `${iban.slice(0, 4)} ···· ${iban.slice(-4)}` : "—";
+};
+
+const NIF_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE";
+
+/** NIF (DNI + letra), NIE (X/Y/Z + 7 dígitos + letra) o CIF (letra + 7 dígitos + control). null si es válido. */
+export function spanishTaxIdError(raw: string): string | null {
+  const v = raw.replace(/[\s.-]+/g, "").toUpperCase();
+  if (/^\d{8}[A-Z]$/.test(v)) {
+    return NIF_LETTERS[Number(v.slice(0, 8)) % 23] === v[8] ? null : "La letra del NIF no corresponde al número.";
+  }
+  if (/^[XYZ]\d{7}[A-Z]$/.test(v)) {
+    const n = Number(String("XYZ".indexOf(v[0])) + v.slice(1, 8));
+    return NIF_LETTERS[n % 23] === v[8] ? null : "La letra del NIE no corresponde al número.";
+  }
+  if (/^[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]$/.test(v)) {
+    const digits = v.slice(1, 8);
+    let sum = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = Number(digits[i]);
+      if (i % 2 === 0) {
+        const x = d * 2;
+        sum += Math.floor(x / 10) + (x % 10);
+      } else sum += d;
+    }
+    const control = (10 - (sum % 10)) % 10;
+    const letter = "JABCDEFGHI"[control];
+    const last = v[8];
+    // Según el tipo de entidad, el control es letra, número o cualquiera de los dos.
+    const ok = "PQRSNW".includes(v[0]) ? last === letter : "ABEH".includes(v[0]) ? last === String(control) : last === letter || last === String(control);
+    return ok ? null : "El dígito de control del CIF no es correcto.";
+  }
+  return "Escribe un NIF (12345678Z), NIE (X1234567L) o CIF (B12345678) válido.";
+}
+
+/** Normaliza el identificador fiscal para guardarlo (sin espacios ni guiones, en mayúsculas). */
+export const cleanTaxId = (v: string) => v.replace(/[\s.-]+/g, "").toUpperCase();

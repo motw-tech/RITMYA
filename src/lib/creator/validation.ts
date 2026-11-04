@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { COUNTRIES, FISCAL_COUNTRIES, LANGS, MAX_NICHES, NICHES } from "@/lib/niches";
+import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
+import { cleanIban, cleanTaxId, ibanError, spanishTaxIdError } from "@/lib/creator/fiscal";
+
+/**
+ * Esquemas compartidos del perfil del creador (#115, #233): listas cerradas para nichos, idioma y países, y un
+ * mensaje por campo. Los usan el onboarding y Mi cuenta; las acciones validan todo antes de escribir nada.
+ */
+
+const keys = <T extends readonly (readonly [string, string])[]>(xs: T) => xs.map(([k]) => k) as [T[number][0], ...T[number][0][]];
+
+export const displayNameSchema = z.string().trim().min(2, "Tu nombre necesita al menos 2 letras.").max(80, "Tu nombre admite 80 caracteres como mucho.");
+export const countrySchema = z.enum(keys(COUNTRIES), { error: "Elige tu país de la lista." });
+export const languageSchema = z.enum(keys(LANGS), { error: "Elige el idioma de la lista." });
+export const audienceSchema = z.enum(AUDIENCE_COUNTRIES.map(([k]) => k) as [string, ...string[]], { error: "Elige de dónde es tu audiencia de la lista." });
+export const nichesSchema = z
+  .array(z.enum(keys(NICHES), { error: "Ese tipo de contenido no está en la lista." }))
+  .min(1, "Elige al menos un tipo de contenido.")
+  .max(MAX_NICHES, `Como máximo ${MAX_NICHES} tipos de contenido.`)
+  .transform((xs) => [...new Set(xs)]);
+
+export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema });
+export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema });
+export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
+/** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */
+export const priceEurSchema = z.number({ error: "Indica tu precio en euros." }).int("Indica el precio en euros, sin decimales.").min(1, "El precio mínimo es 1 €.").max(10_000, "El precio máximo es 10.000 €.");
+
+export const fiscalSchema = z
+  .object({
+    fiscal_name: z.string().trim().min(3, "Escribe tu nombre completo o la razón social.").max(120, "Nombre demasiado largo (120 caracteres)."),
+    tax_id: z.string().trim().min(5, "Escribe tu NIF, NIE, CIF o pasaporte.").max(30, "Identificador demasiado largo.").transform(cleanTaxId),
+    address: z.string().trim().min(5, "Escribe tu dirección completa (calle y número).").max(200, "Dirección demasiado larga."),
+    city: z.string().trim().min(2, "Escribe la ciudad.").max(80, "Ciudad demasiado larga."),
+    postal_code: z.string().trim().min(3, "Escribe el código postal.").max(12, "Código postal demasiado largo."),
+    country: z.enum(keys(FISCAL_COUNTRIES), { error: "Elige el país de la lista." }),
+    iban: z.string().trim().transform(cleanIban),
+    is_company: z.boolean().optional(),
+    vat_registered: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    const iban = ibanError(v.iban);
+    if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
+    if (v.country === "ES") {
+      const tax = spanishTaxIdError(v.tax_id);
+      if (tax) ctx.addIssue({ code: "custom", path: ["tax_id"], message: tax });
+      if (!/^\d{5}$/.test(v.postal_code)) ctx.addIssue({ code: "custom", path: ["postal_code"], message: "El código postal español tiene 5 dígitos." });
+    }
+  });
+export type FiscalInput = z.input<typeof fiscalSchema>;
+export type FiscalData = z.output<typeof fiscalSchema>;
+
+/** Primer error de zod como { error, field }. */
+export function firstIssue(error: z.ZodError): { error: string; field?: string } {
+  const i = error.issues[0];
+  return { error: i?.message ?? "Revisa los datos.", field: i?.path?.[0] != null ? String(i.path[0]) : undefined };
+}
