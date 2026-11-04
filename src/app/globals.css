@@ -262,6 +262,9 @@ h3,
 .vz-auth-primary:disabled { opacity: .6; }
 .vz-auth-card { animation: vz-card-in .45s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes vz-card-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+/* Fondo de acceso en pausa (botón "Pausar fondo") y sin animaciones con "reducir movimiento". */
+.vz-still .vz-float { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vz-auth-card { animation: none; } }
 .vz-auth-input option { color: #111; }
 .vz-auth-input[type="number"] { -moz-appearance: textfield; }
 

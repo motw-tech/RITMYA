@@ -3,10 +3,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { OAUTH_PROVIDERS, type AuthContent } from "@/lib/auth-providers";
+import { isMediaUrl, OAUTH_PROVIDERS, type AuthContent } from "@/lib/auth-providers";
 
 const ids = OAUTH_PROVIDERS.map((p) => p.id) as [string, ...string[]];
-const url = z.string().url().optional().or(z.literal(""));
+// Logos personalizados: solo archivos del bucket media de Supabase (nada de dominios de terceros).
+const url = z.string().url().refine(isMediaUrl, { message: "El logo tiene que subirse desde aquí (bucket media)." }).optional().or(z.literal(""));
 const schema = z.object({
   providers: z.array(z.enum(ids)).max(ids.length),
   icons: z.record(z.enum(ids), url),

@@ -35,16 +35,12 @@ export const PROVIDER_LABEL: Record<OAuthProvider, string> = {
   twitter: "X",
 };
 
-/** Iconos por defecto: la "G" multicolor oficial servida por Google y, para el resto, el logo de cada marca vía Simple Icons. Se pueden sustituir desde el admin. */
-export const DEFAULT_ICONS: Record<OAuthProvider, string> = {
-  google: "https://developers.google.com/identity/images/g-logo.png",
-  apple: "https://cdn.simpleicons.org/apple/ffffff",
-  facebook: "https://cdn.simpleicons.org/facebook/0866FF",
-  discord: "https://cdn.simpleicons.org/discord/5865F2",
-  twitch: "https://cdn.simpleicons.org/twitch/9146FF",
-  spotify: "https://cdn.simpleicons.org/spotify/1DB954",
-  twitter: "https://cdn.simpleicons.org/x/ffffff",
-};
+/**
+ * Los logos por defecto se dibujan en el propio proyecto (src/app/(auth)/ProviderIcon.tsx): la pantalla de acceso
+ * no carga nada de CDNs de terceros. Los logos personalizados solo se aceptan del bucket "media" de Supabase.
+ */
+export const MEDIA_PREFIX = () => `${(process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "")}/storage/v1/object/public/media/`;
+export const isMediaUrl = (url: string | undefined | null): url is string => !!url && !!process.env.NEXT_PUBLIC_SUPABASE_URL && url.startsWith(MEDIA_PREFIX()) && !url.includes("..");
 
 export const DEFAULT_AUTH: AuthContent = {
   providers: ["google", "discord"],
@@ -59,4 +55,5 @@ export const DEFAULT_AUTH: AuthContent = {
   age_note: "Solo pueden cobrar mayores de 18 años.",
 };
 
-export const providerIcon = (auth: AuthContent, p: OAuthProvider) => auth.icons?.[p] || DEFAULT_ICONS[p];
+/** Logo personalizado del proveedor (solo si es del bucket media); undefined = logo por defecto. */
+export const providerIcon = (auth: AuthContent, p: OAuthProvider) => (isMediaUrl(auth.icons?.[p]) ? auth.icons?.[p] : undefined);
