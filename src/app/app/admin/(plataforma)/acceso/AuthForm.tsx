@@ -67,7 +67,8 @@ export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthConte
   };
 
   const uploadIcon = async (id: OAuthProvider, file: File) => {
-    if (!/^image\/(png|svg\+xml|webp|jpeg)$/.test(file.type)) return setMsg({ ok: false, text: "Sube un png o svg." });
+    // Sin SVG: el bucket media no lo admite (un SVG con <script> se ejecutaría en el dominio de Storage).
+    if (!/^image\/(png|webp|jpeg)$/.test(file.type)) return setMsg({ ok: false, text: "Sube un png, webp o jpg." });
     if (file.size > 1024 * 1024) return setMsg({ ok: false, text: "Máximo 1 MB." });
     const supabase = createClient();
     const path = mediaPath(`${id}-${file.name}`);
@@ -104,7 +105,7 @@ export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthConte
 
       <div className="card">
         <p className="font-semibold">Botones “Continuar con…”</p>
-        <p className="help mb-4">Marca los que quieras mostrar y ordénalos. Un proveedor marcado aquí solo aparece en la web cuando además está activado en Supabase (pasos abajo); si no, el botón se oculta solo para que nadie vea un error. El logo por defecto es el oficial de cada marca; puedes subir el tuyo (png o svg).</p>
+        <p className="help mb-4">Marca los que quieras mostrar y ordénalos. Un proveedor marcado aquí solo aparece en la web cuando además está activado en Supabase (pasos abajo); si no, el botón se oculta solo para que nadie vea un error. El logo por defecto es el oficial de cada marca; puedes subir el tuyo (png, webp o jpg).</p>
         <div className="space-y-3">
           {OAUTH_PROVIDERS.map((p) => {
             const on = c.providers.includes(p.id);
@@ -134,7 +135,7 @@ export function AuthForm({ initial, callbackUrl, enabled }: { initial: AuthConte
                 )}
                 <label className="btn-ghost cursor-pointer text-xs">
                   {busy === p.id ? "Subiendo…" : "Subir logo"}
-                  <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" className="hidden" onChange={(e) => e.target.files?.[0] && uploadIcon(p.id, e.target.files[0])} />
+                  <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={(e) => e.target.files?.[0] && uploadIcon(p.id, e.target.files[0])} />
                 </label>
                 {c.icons?.[p.id] && <button type="button" className="btn-ghost text-xs text-danger" onClick={() => resetIcon(p.id)}>Logo por defecto</button>}
               </div>

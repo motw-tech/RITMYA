@@ -48,12 +48,12 @@ export function BasicsForm({ userId, initial }: { userId: string; initial: { dis
             <Icon name="upload" size={14} /> {progress === "uploading" ? "Subiendo…" : "Cambiar foto"}
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               className="hidden"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                const up = await upload(f, `avatars/${userId}`, { maxMb: 5, accept: /^image\//, acceptText: "Sube una imagen." });
+                const up = await upload(f, `avatars/${userId}`, { maxMb: 5, accept: /^image\/(jpeg|png|webp|gif)$/, acceptText: "Sube una imagen jpg, png, webp o gif." });
                 if (up?.publicUrl) setAvatar(up.publicUrl);
               }}
             />
