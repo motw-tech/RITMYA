@@ -48,7 +48,12 @@ export function normalizeHandle(platform: Platform, input: string): string {
 
 export const profileUrl = (platform: Platform, handle: string) => urlFor(platform, handle);
 
-async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs = RUN_TIMEOUT_SECS): Promise<unknown[]> {
+/**
+ * Única llamada a Apify de la app (perfiles y vídeos publicados, #337). El token va siempre en la cabecera
+ * Authorization, nunca en la URL (que puede acabar en registros de proxies o en trazas de error).
+ * `graceSecs`: margen sobre el timeout del run antes de cortar la petición.
+ */
+export async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs = RUN_TIMEOUT_SECS, graceSecs = 10): Promise<unknown[]> {
   const token = process.env.APIFY_TOKEN;
   if (!token) throw new ScrapeError("APIFY_TOKEN no configurado", "no_token");
   const url = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=${timeoutSecs}&clean=true`;
@@ -58,7 +63,7 @@ async function runActor(actor: string, input: Record<string, unknown>, timeoutSe
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(input),
-      signal: AbortSignal.timeout((timeoutSecs + 10) * 1000),
+      signal: AbortSignal.timeout((timeoutSecs + graceSecs) * 1000),
     });
   } catch (e) {
     throw new ScrapeError(`Apify sin respuesta: ${e instanceof Error ? e.message : String(e)}`, "actor_failed");

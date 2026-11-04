@@ -23,9 +23,11 @@ const supabaseOrigin = supabaseHost ? `${supabaseUrl.startsWith("http://") ? "ht
 const dev = process.env.NODE_ENV !== "production";
 
 /**
- * Content-Security-Policy en modo Report-Only: no bloquea nada todavía; sirve para ver en la consola qué
- * habría que permitir antes de hacerla obligatoria. Las imágenes y vídeos de campañas pueden venir de URLs
- * externas que pega el admin, por eso img-src/media-src admiten https:.
+ * Content-Security-Policy en modo Report-Only: no bloquea nada todavía. Las violaciones se envían a /api/csp-report
+ * (report-uri y report-to) y quedan en la tabla csp_reports para ver qué habría que permitir (#336). Plan: revisar
+ * los informes y, a partir del 1 de febrero de 2027, pasar a `Content-Security-Policy` obligatoria con nonces en el
+ * proxy y sin 'unsafe-inline' en script-src. Las imágenes y vídeos de campañas pueden venir de URLs externas que
+ * pega el admin, por eso img-src/media-src admiten https:.
  */
 const csp = [
   "default-src 'self'",
@@ -40,6 +42,8 @@ const csp = [
   // Redsys: el pago se hace enviando un formulario a su TPV (src/lib/payments/redsys.ts).
   "form-action 'self' https://sis.redsys.es https://sis-t.redsys.es:25443",
   "object-src 'none'",
+  "report-uri /api/csp-report",
+  "report-to csp",
 ].join("; ");
 
 const securityHeaders = [
@@ -49,6 +53,7 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "Content-Security-Policy-Report-Only", value: csp },
+  { key: "Reporting-Endpoints", value: 'csp="/api/csp-report"' },
 ];
 
 const nextConfig: NextConfig = {

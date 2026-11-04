@@ -1,5 +1,5 @@
 import { createCipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { CheckoutInput, CheckoutStart, PaymentNotification } from "@/lib/payments/types";
+import type { CheckoutInput, CheckoutStart, PaymentEvent, PaymentNotification } from "@/lib/payments/types";
 
 /**
  * Redsys · TPV Virtual por redirección (firma HMAC_SHA256_V1).
@@ -124,5 +124,27 @@ export function parseRedsysNotification(cfg: RedsysConfig, form: { Ds_SignatureV
     providerRef: p.Ds_AuthorisationCode?.trim() || null,
     error: ok ? null : `Pago no autorizado (código ${p.Ds_Response ?? "?"})`,
     raw: p,
+  };
+}
+
+/**
+ * Las devoluciones (Ds_TransactionType 3) también llegan por la notificación online, con el mismo número de pedido:
+ * no son un pago (#309). Devuelve el evento a registrar como incidencia, o null si es una autorización normal.
+ */
+export function redsysEvent(n: PaymentNotification): PaymentEvent | null {
+  const type = String(n.raw.Ds_TransactionType ?? n.raw.DS_TRANSACTIONTYPE ?? "0").trim();
+  if (type !== "3") return null;
+  // En las devoluciones Redsys responde 0900 si se ha hecho.
+  const code = Number.parseInt(String(n.raw.Ds_Response ?? ""), 10);
+  const success = n.ok || code === 900;
+  return {
+    kind: "refund",
+    orderRef: n.orderRef,
+    providerRef: n.providerRef,
+    eventCode: "DEVOLUCION",
+    success,
+    amountCents: n.amountCents,
+    detail: success ? "Devolución con tarjeta (Redsys)" : `Devolución no realizada (código ${String(n.raw.Ds_Response ?? "?")})`,
+    raw: n.raw,
   };
 }

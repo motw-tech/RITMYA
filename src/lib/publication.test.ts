@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPublication, type PublicationContext } from "@/lib/publication";
+import { checkPublication, measureOutcome, type PublicationContext } from "@/lib/publication";
 import { hashtagsIn, instagramAudioId, parseVideoLink, tiktokMusicId } from "@/lib/video-links";
 
 describe("enlaces de vídeos publicados", () => {
@@ -72,5 +72,19 @@ describe("verificación de la publicación", () => {
   it("datos que la red no da → revisión manual; en YouTube el sound no cuenta", () => {
     expect(checkPublication({ ...post, handle: null }, ctx).verdict).toBe("review");
     expect(checkPublication({ ...post, musicId: null, musicTitle: null }, { ...ctx, platform: "youtube" }).verdict).toBe("verified");
+  });
+});
+
+describe("medición diaria de views (#307)", () => {
+  it("encontrado con views → medido", () => {
+    expect(measureOutcome({ found: true, views: 1200 })).toBe("measured");
+    expect(measureOutcome({ found: true, views: 0 })).toBe("measured");
+  });
+  it("encontrado sin contador → sin views (no cuenta como retirado)", () => {
+    expect(measureOutcome({ found: true, views: null })).toBe("no_views");
+    expect(measureOutcome({ found: true })).toBe("no_views");
+  });
+  it("no encontrado → no encontrado", () => {
+    expect(measureOutcome({ found: false })).toBe("not_found");
   });
 });

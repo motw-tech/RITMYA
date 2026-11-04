@@ -26,6 +26,10 @@ const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, "Falta SUPABASE_SERVICE_ROLE_KEY"),
   NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
   ADMIN_EMAILS: optional,
+  // Firma de las cookies del modo «ver como» y de recuperación; si falta se usa la service role key.
+  VIEW_AS_SECRET: z.string().trim().min(16, "VIEW_AS_SECRET debe tener al menos 16 caracteres (mejor 32 o más, aleatorios)").optional().or(z.literal("")),
+  // true = todos los admins con verificación en dos pasos.
+  REQUIRE_ADMIN_MFA: z.enum(["true", "false"]).optional().or(z.literal("")),
   RESEND_API_KEY: optional,
   EMAIL_FROM: optional,
   APIFY_TOKEN: optional,

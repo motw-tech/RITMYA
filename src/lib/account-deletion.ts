@@ -1,17 +1,35 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checked, logActivity, reportError } from "@/lib/db";
+import { formatMoney } from "@/lib/pricing";
 
 /**
  * Baja de un creador (#19, #35). Los registros económicos (movimientos, cobros, facturas, vídeos aprobados)
  * se conservan por obligación fiscal (RGPD art. 17.3.b): si existen, la cuenta se anonimiza y se banea en Auth
  * en lugar de borrarse. Si no hay ninguna actividad económica, se borra entera. En ambos casos se eliminan de
  * Storage los archivos personales que no justifican ningún pago.
+ *
+ * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, la baja se para y devuelve el importe
+ * (`balanceCents`); solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). En ese caso se
+ * conservan sus datos fiscales (IBAN) para poder pagarle. Los vídeos aprobados que aún no ha publicado se liberan.
  */
-export async function removeCreatorAccount(userId: string, actorId: string, reason: string): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized" }> {
+export async function removeCreatorAccount(
+  userId: string,
+  actorId: string,
+  reason: string,
+  opts: { confirmBalanceCents?: number } = {},
+): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number }> {
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", userId).in("status", ["requested", "invoice_received"]).limit(1);
   if (open?.length) return { ok: false, error: "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." };
+
+  const { data: summary, error: se } = await admin.rpc("creator_money_summary", { p_creator: userId });
+  if (se) return { ok: false, error: "No se ha podido comprobar el saldo. Inténtalo de nuevo." };
+  const m = (summary ?? {}) as { available_cents?: number; pending_cents?: number };
+  const balanceCents = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.pending_cents ?? 0);
+  if (balanceCents > 0 && opts.confirmBalanceCents !== balanceCents) {
+    return { ok: false, balanceCents, error: `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(m.available_cents ?? 0)} disponibles y ${formatMoney(m.pending_cents ?? 0)} pendientes).` };
+  }
 
   const count = async (table: "earnings" | "payouts" | "campaign_videos" | "campaign_applications", col: string) => {
     const { count: n } = await admin.from(table).select("id", { count: "exact", head: true }).eq(col, userId);
@@ -42,6 +60,10 @@ export async function removeCreatorAccount(userId: string, actorId: string, reas
     return { ok: true, mode: "deleted" };
   }
 
+  // Vídeos aprobados que ya no se publicarán: se liberan de la bolsa de la organización (#310).
+  const { error: re } = await admin.rpc("release_creator_commitments", { p_creator: userId, p_actor: actorId === userId ? null : actorId, p_reason: "" });
+  if (re) return { ok: false, error: "No se han podido liberar sus vídeos aprobados sin publicar. Inténtalo de nuevo." };
+
   // Anonimizar: fuera los datos personales que no hacen falta para la contabilidad.
   const now = new Date().toISOString();
   checked("baja: retirar propuestas", await admin.from("campaign_applications").update({ status: "withdrawn", counter_note: "Cuenta dada de baja", decided_at: now }).eq("creator_id", userId).in("status", ["requested", "countered", "accepted"]));
@@ -51,7 +73,7 @@ export async function removeCreatorAccount(userId: string, actorId: string, reas
   checked("baja: notas internas", await admin.from("creator_private").delete().eq("user_id", userId));
   const { error: e1 } = await admin
     .from("creators")
-    .update({ display_name: "Creador dado de baja", avatar_url: null, niches: [], review_status: "suspended", review_note: "Cuenta dada de baja", fiscal: payouts > 0 ? undefined : null })
+    .update({ display_name: "Creador dado de baja", avatar_url: null, niches: [], review_status: "suspended", review_note: "Cuenta dada de baja", fiscal: payouts > 0 || balanceCents > 0 ? undefined : null })
     .eq("user_id", userId);
   if (e1) return { ok: false, error: e1.message };
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
@@ -63,7 +85,7 @@ export async function removeCreatorAccount(userId: string, actorId: string, reas
     user_metadata: { deleted: true },
   });
   if (e3) reportError("baja: auth", e3, { userId });
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos });
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents });
   return { ok: true, mode: "anonymized" };
 }
 

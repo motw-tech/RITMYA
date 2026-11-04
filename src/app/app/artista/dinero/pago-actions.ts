@@ -32,7 +32,7 @@ export async function startTopUp(input: { org_id: string; amount_eur: number }):
   // Pedidos abandonados: se marcan como caducados para que no se queden «Sin completar» para siempre (#355).
   const { error: expErr } = await admin
     .from("payment_orders")
-    .update({ status: "cancelled", error: "Caducado: no se completó en 24 h" })
+    .update({ status: "cancelled", error: "Caducado sin pago" })
     .eq("org_id", g.orgId)
     .eq("status", "created")
     .lt("created_at", new Date(Date.now() - TOPUP_EXPIRY_MS).toISOString());
@@ -53,6 +53,7 @@ export async function startTopUp(input: { org_id: string; amount_eur: number }):
       description: `Recarga de saldo · ${org.name}`,
       okUrl: `${back}?pago=ok&pedido=${orderRef}`,
       koUrl: `${back}?pago=ko&pedido=${orderRef}`,
+      returnUrl: `${back}?pedido=${orderRef}`,
       notifyUrl: `${siteUrl()}/api/pagos/redsys`,
     });
     if (checkout.kind === "redirect" && checkout.providerRef) await admin.from("payment_orders").update({ provider_ref: checkout.providerRef }).eq("id", order.id);

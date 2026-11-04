@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { Remesas } from "./Remesas";
+import { IncidenciasPago } from "./IncidenciasPago";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { adminPayoutStatusLabel, waitingFor } from "@/lib/admin-labels";
@@ -78,6 +79,8 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         ))}
       </div>
 
+      {/* Incidencias de la pasarela sin resolver (#309). */}
+      <IncidenciasPago />
       <Remesas />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvals.length})`} className="mb-6">

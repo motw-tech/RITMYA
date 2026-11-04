@@ -3,7 +3,7 @@ import { cronAuthorized, runJob } from "@/lib/cron/run";
 import { CRON_JOBS } from "@/lib/cron/jobs";
 
 /**
- * Tareas programadas (#222): /api/cron/views | publicaciones | bonus | plazos | conciliacion.
+ * Tareas programadas (#222): /api/cron/views | publicaciones | limpieza | bonus | plazos | conciliacion.
  * Las llama Vercel Cron (vercel.json) con `Authorization: Bearer <CRON_SECRET>`; sin el secreto, 401.
  */
 export const dynamic = "force-dynamic";

@@ -1,0 +1,66 @@
+/**
+ * Comprobaciones de configuración sin llamadas externas (#313): tareas programadas, pasarela de pago y remesas
+ * SEPA. Sin dependencias de servidor (las usa systemHealth y los tests).
+ */
+import { adyenConfig } from "@/lib/payments/adyen";
+import { redsysConfig } from "@/lib/payments/redsys";
+import { isValidIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
+import { CRON_STATE_LABEL, CRON_TASKS, cronProblem, type CronState } from "@/lib/cron/state";
+
+export interface HealthItem {
+  ok: boolean;
+  label: string;
+  detail: string;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** CRON_SECRET: sin él Vercel Cron recibe 401 y no se mide nada, no se pagan bonus ni se concilia. */
+export function cronSecretCheck(env: Env = process.env): HealthItem {
+  const secret = env.CRON_SECRET?.trim();
+  if (!secret) return { ok: false, label: "Tareas programadas", detail: "Falta CRON_SECRET: Vercel Cron recibe 401 y no se miden views, no se pagan bonus ni se concilian saldos." };
+  if (secret.length < 16) return { ok: false, label: "Tareas programadas", detail: "CRON_SECRET es demasiado corto (mínimo 16 caracteres): cámbialo por uno largo y aleatorio." };
+  return { ok: true, label: "Tareas programadas", detail: "CRON_SECRET configurado." };
+}
+
+/** Pasarela: PAYMENT_PROVIDER con claves incompletas desactiva la recarga en silencio. */
+export function paymentCheck(env: Env = process.env): HealthItem {
+  const p = env.PAYMENT_PROVIDER?.trim().toLowerCase();
+  const label = "Pasarela de pago";
+  if (!p) return { ok: true, label, detail: "Sin PAYMENT_PROVIDER: los ingresos los registra el admin a mano." };
+  if (p === "redsys") {
+    if (!redsysConfig(env)) return { ok: false, label, detail: "PAYMENT_PROVIDER=redsys pero faltan REDSYS_MERCHANT_CODE o REDSYS_SECRET_KEY: el botón de recarga no aparece." };
+    return { ok: true, label, detail: `Redsys (${env.REDSYS_ENV === "production" ? "producción" : "pruebas"}).` };
+  }
+  if (p === "adyen") {
+    if (!adyenConfig(env)) return { ok: false, label, detail: "PAYMENT_PROVIDER=adyen pero faltan ADYEN_API_KEY, ADYEN_MERCHANT_ACCOUNT o ADYEN_HMAC_KEY (o ADYEN_LIVE_PREFIX en live): el botón de recarga no aparece." };
+    const basic = !!env.ADYEN_WEBHOOK_USERNAME?.trim() && !!env.ADYEN_WEBHOOK_PASSWORD?.trim();
+    return { ok: true, label, detail: `Adyen (${env.ADYEN_ENV === "live" ? "live" : "pruebas"})${basic ? "" : ", webhook sin Basic Auth (solo HMAC)"}.` };
+  }
+  return { ok: false, label, detail: `PAYMENT_PROVIDER=${p} no es válido (redsys o adyen).` };
+}
+
+/** Remesas SEPA: cuenta de Viralizamos que paga a los creadores. */
+export function sepaCheck(env: Env = process.env): HealthItem {
+  const label = "Remesas SEPA";
+  const d = sepaDebtorFromEnv(env);
+  if (!d) {
+    const partial = !!(env.SEPA_DEBTOR_NAME?.trim() || env.SEPA_DEBTOR_IBAN?.trim());
+    return partial
+      ? { ok: false, label, detail: "Faltan SEPA_DEBTOR_NAME o SEPA_DEBTOR_IBAN: no se pueden generar remesas." }
+      : { ok: true, label, detail: "Sin configurar: los cobros se pagan uno a uno (transferencia o Adyen)." };
+  }
+  if (!isValidIban(d.iban)) return { ok: false, label, detail: "SEPA_DEBTOR_IBAN no es un IBAN válido: el banco rechazará la remesa." };
+  return { ok: true, label, detail: `Cuenta pagadora configurada (${d.name}).` };
+}
+
+/** Resumen de la última ejecución de cada tarea programada (ok si todas van bien). */
+export function cronRunsCheck(states: { job: string; label: string; state: CronState; detail: string }[]): HealthItem {
+  const bad = states.filter((s) => cronProblem(s.state));
+  if (!bad.length) return { ok: true, label: "Ejecución de las tareas programadas", detail: `Las ${CRON_TASKS.length} tareas diarias van al día.` };
+  return {
+    ok: false,
+    label: "Ejecución de las tareas programadas",
+    detail: bad.map((s) => `${s.label}: ${CRON_STATE_LABEL[s.state].toLowerCase()}${s.detail ? ` (${s.detail})` : ""}`).join(" · "),
+  };
+}

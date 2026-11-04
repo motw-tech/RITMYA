@@ -22,7 +22,9 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
     supabase.rpc("creator_money_summary", { p_creator: s.userId }),
   ]);
   const { provider, hasPassword } = access;
-  const available = (money as { available_cents?: number } | null)?.available_cents ?? 0;
+  const m = (money ?? {}) as { available_cents?: number; pending_cents?: number };
+  // Saldo sin cobrar (disponible + pendiente): con él no se puede borrar la cuenta (#310).
+  const balance = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.pending_cents ?? 0);
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
 
   return (
@@ -80,7 +82,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone hasPassword={hasPassword} availableLabel={available > 0 ? formatMoney(available) : null} viewing={!!s.viewingAs} />
+          <DangerZone hasPassword={hasPassword} balanceLabel={balance > 0 ? formatMoney(balance) : null} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

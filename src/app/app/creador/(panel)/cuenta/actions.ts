@@ -77,21 +77,18 @@ export async function saveProfile(input: { niches: string[]; content_language: s
 /* El cambio de email está en @/lib/password-actions (requestEmailChange): reautenticación y doble confirmación. */
 
 /**
- * Baja de la cuenta. Reautenticación (contraseña actual, o haber entrado hace poco si la cuenta no tiene) y,
- * si queda saldo, confirmación explícita de que se pierde. Con historial de pagos la cuenta se anonimiza y se
- * conservan los registros económicos (ver account-deletion).
+ * Baja de la cuenta. Reautenticación (contraseña actual, o haber entrado hace poco si la cuenta no tiene). Con saldo
+ * sin cobrar (disponible o pendiente) no se puede: primero se pide el cobro o se escribe al equipo (#310). Con
+ * historial de pagos la cuenta se anonimiza y se conservan los registros económicos (ver account-deletion).
  */
-export async function deleteMyAccount(input: { confirm: string; password?: string; accept_balance_loss?: boolean }): Promise<ActionResult> {
+export async function deleteMyAccount(input: { confirm: string; password?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   if (String(input.confirm ?? "").trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");
   const reauthError = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
   if (reauthError) return fail(reauthError);
-  const { data: summary, error } = await createAdminClient().rpc("creator_money_summary", { p_creator: s.userId });
-  if (error) return fail(toUserError(error, "deleteMyAccount: saldo"));
-  const available = (summary as { available_cents?: number } | null)?.available_cents ?? 0;
-  if (available > 0 && input.accept_balance_loss !== true) return fail(`Tienes ${formatMoney(available)} disponibles. Pide el cobro antes o confirma que renuncias a ese saldo.`);
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
-  const r = await removeCreatorAccount(s.userId, s.userId, available > 0 ? `Baja con ${formatMoney(available)} sin cobrar (aceptado)` : "Baja solicitada por el creador");
+  const r = await removeCreatorAccount(s.userId, s.userId, "Baja solicitada por el creador");
+  if (r.balanceCents) return fail(`Tienes ${formatMoney(r.balanceCents)} sin cobrar. Pide el cobro en Mi dinero antes de borrar la cuenta (si parte está pendiente, espera a que esté disponible o escríbenos a hola@viralizamos.es).`);
   if (!r.ok) return fail(r.error ?? "No se ha podido dar de baja la cuenta. Escríbenos a hola@viralizamos.es.");
   // Sin cookies de sesión de una cuenta que ya no existe (o que queda anonimizada y bloqueada).
   const supabase = await createClient();

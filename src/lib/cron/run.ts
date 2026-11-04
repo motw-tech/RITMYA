@@ -2,6 +2,7 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError, toJson } from "@/lib/db";
+import { itemErrors } from "@/lib/cron/state";
 
 /**
  * Tareas programadas (#222): Vercel Cron llama a /api/cron/<tarea> con la cabecera
@@ -34,13 +35,27 @@ export async function runJob(job: string, fn: () => Promise<Record<string, unkno
   const { data: run } = await admin.from("cron_runs").insert({ job }).select("id").single();
   try {
     const summary = await fn();
-    if (run) await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ok: true, summary: toJson(summary) }).eq("id", run.id);
+    // Errores por elemento (#313): la tarea termina, pero queda anotado y se avisa al equipo.
+    const errors = itemErrors(summary);
+    if (run) await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ok: true, summary: toJson(summary), error: errors ? `${errors} elemento(s) con error` : null }).eq("id", run.id);
+    if (errors) await notifyProblems(job);
     return { ok: true, summary };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     reportError(`cron ${job}`, e);
     if (run) await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ok: false, error: error.slice(0, 2000) }).eq("id", run.id);
+    await notifyProblems(job);
     return { ok: false, error };
+  }
+}
+
+/** Aviso al equipo de una tarea fallida (una vez al día, ver alertCronProblems). Nunca rompe la tarea. */
+async function notifyProblems(job: string) {
+  try {
+    const { alertCronProblems } = await import("@/lib/cron/status");
+    await alertCronProblems();
+  } catch (e) {
+    reportError(`cron ${job}: aviso de fallo`, e);
   }
 }
 

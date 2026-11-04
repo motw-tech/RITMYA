@@ -1,5 +1,6 @@
 import "server-only";
 import type { PostStats } from "@/lib/publication";
+import { runActor } from "@/lib/scraping/apify";
 import type { ParsedVideoLink, VideoPlatform } from "@/lib/video-links";
 
 /**
@@ -15,21 +16,6 @@ const POST_ACTORS: Record<VideoPlatform, string> = {
 };
 
 export const apifyConfigured = () => !!process.env.APIFY_TOKEN;
-
-async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs: number): Promise<unknown[]> {
-  const token = process.env.APIFY_TOKEN;
-  if (!token) throw new Error("APIFY_TOKEN no configurado");
-  const url = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=${timeoutSecs}&clean=true`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout((timeoutSecs + 15) * 1000),
-  });
-  if (!res.ok) throw new Error(`Apify ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-  const data = (await res.json()) as unknown;
-  return Array.isArray(data) ? data : [];
-}
 
 type AnyRecord = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -124,7 +110,7 @@ export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink
   if (!links.length) return out;
   // maxSecs: tope de la ejecución para no pasarse del tiempo de la tarea programada (#298).
   const timeout = Math.max(30, Math.min(300, 60 + links.length * 10, opts.maxSecs ?? 300));
-  const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), timeout);
+  const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), timeout, 15);
   const parsed = items.map((it) => parsePostItem(platform, it)).filter((p): p is PostStats & { externalId: string | null } => p !== null);
   for (const link of links) {
     // Enlaces cortos sin id: solo se pueden emparejar si se leyeron de uno en uno.

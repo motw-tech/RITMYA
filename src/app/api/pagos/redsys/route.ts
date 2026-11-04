@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { parseRedsysNotification, redsysConfig } from "@/lib/payments/redsys";
-import { completePayment } from "@/lib/payments/complete";
+import { parseRedsysNotification, redsysConfig, redsysEvent } from "@/lib/payments/redsys";
+import { completePayment, recordPaymentEvent } from "@/lib/payments/complete";
 import { reportError } from "@/lib/db";
 
 /**
  * Notificación online de Redsys (DS_MERCHANT_MERCHANTURL): POST application/x-www-form-urlencoded con
- * Ds_SignatureVersion, Ds_MerchantParameters y Ds_Signature. Solo se acepta con la firma correcta.
+ * Ds_SignatureVersion, Ds_MerchantParameters y Ds_Signature. Solo se acepta con la firma correcta. Las devoluciones
+ * (tipo 3) no son pagos: se registran como incidencia y se avisa al equipo (#309).
  */
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
     reportError("pago redsys: firma no válida", new Error("firma"), { ip: req.headers.get("x-forwarded-for") });
     return new NextResponse("Firma no válida", { status: 400 });
   }
-  const r = await completePayment("redsys", n);
+  const event = redsysEvent(n);
+  const r = event ? await recordPaymentEvent("redsys", event) : await completePayment("redsys", n);
   return r.retry ? new NextResponse("Error", { status: 500 }) : new NextResponse("OK", { status: 200 });
 }
