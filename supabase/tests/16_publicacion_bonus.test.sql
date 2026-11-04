@@ -53,7 +53,7 @@ select throws_like($$ select public.verify_publication((select id from vids wher
 
 -- ---------- G3. Verificada sin saldo: reintentos ----------
 select public.submit_publication('b6111111-1111-1111-1111-111111111111', (select id from vids where n = 'v1'), 'https://www.tiktok.com/@creadorapb/video/16002', 'tiktok', '16002');
-select public.org_transaction('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -10000, 'Devolución', null, 'b6444444-4444-4444-4444-444444444444', null);
+select public.org_transaction('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', -10000, 'Ajuste', null, 'b6444444-4444-4444-4444-444444444444', null);
 select is((public.verify_publication((select id from vids where n = 'v1'), 'b6444444-4444-4444-4444-444444444444', 'admin', true, null, null, null,
                                      'https://www.tiktok.com/@creadorapb/video/16002', 'submitted') ->> 'no_balance')::boolean, true,
   'con el enlace y el estado que vio, se verifica (sin saldo: pago pendiente)');
