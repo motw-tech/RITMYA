@@ -14,7 +14,6 @@ export type UserRole = Gen["Enums"]["user_role"];
 export type AccountStatus = Gen["Enums"]["account_status"];
 export type ReviewStatus = Gen["Enums"]["review_status"];
 export type Platform = Gen["Enums"]["platform"];
-export type ArtistType = Gen["Enums"]["artist_type"];
 export type LinkStatus = "pending" | "linked" | "rejected" | "unlinked";
 export type EarningKind = "video" | "bonus" | "referral" | "adjustment";
 export type EarningStatus = "pending" | "available" | "paid" | "cancelled";

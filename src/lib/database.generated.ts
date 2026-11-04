@@ -72,59 +72,6 @@ export type Database = {
           },
         ]
       }
-      artists: {
-        Row: {
-          artist_name: string | null
-          balance_cents: number
-          created_at: string
-          fiscal_address: string | null
-          fiscal_id: string | null
-          fiscal_name: string | null
-          instagram_url: string | null
-          spotify_url: string | null
-          tiktok_url: string | null
-          type: Database["public"]["Enums"]["artist_type"]
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          artist_name?: string | null
-          balance_cents?: number
-          created_at?: string
-          fiscal_address?: string | null
-          fiscal_id?: string | null
-          fiscal_name?: string | null
-          instagram_url?: string | null
-          spotify_url?: string | null
-          tiktok_url?: string | null
-          type?: Database["public"]["Enums"]["artist_type"]
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          artist_name?: string | null
-          balance_cents?: number
-          created_at?: string
-          fiscal_address?: string | null
-          fiscal_id?: string | null
-          fiscal_name?: string | null
-          instagram_url?: string | null
-          spotify_url?: string | null
-          tiktok_url?: string | null
-          type?: Database["public"]["Enums"]["artist_type"]
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "artists_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: true
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       auth_rate_limits: {
         Row: {
           hits: number
@@ -1151,6 +1098,39 @@ export type Database = {
         }
         Relationships: []
       }
+      csp_reports: {
+        Row: {
+          blocked_uri: string
+          directive: string
+          document_path: string
+          first_seen: string
+          hits: number
+          id: number
+          last_seen: string
+          sample: string | null
+        }
+        Insert: {
+          blocked_uri?: string
+          directive: string
+          document_path?: string
+          first_seen?: string
+          hits?: number
+          id?: number
+          last_seen?: string
+          sample?: string | null
+        }
+        Update: {
+          blocked_uri?: string
+          directive?: string
+          document_path?: string
+          first_seen?: string
+          hits?: number
+          id?: number
+          last_seen?: string
+          sample?: string | null
+        }
+        Relationships: []
+      }
       earnings: {
         Row: {
           amount_cents: number
@@ -1755,6 +1735,85 @@ export type Database = {
           {
             foreignKeyName: "organizations_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_incidents: {
+        Row: {
+          amount_cents: number | null
+          created_at: string
+          detail: string | null
+          event_code: string | null
+          id: string
+          kind: string
+          order_id: string | null
+          order_ref: string | null
+          org_id: string | null
+          provider: string
+          provider_ref: string | null
+          raw: Json | null
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          success: boolean | null
+        }
+        Insert: {
+          amount_cents?: number | null
+          created_at?: string
+          detail?: string | null
+          event_code?: string | null
+          id?: string
+          kind: string
+          order_id?: string | null
+          order_ref?: string | null
+          org_id?: string | null
+          provider: string
+          provider_ref?: string | null
+          raw?: Json | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          success?: boolean | null
+        }
+        Update: {
+          amount_cents?: number | null
+          created_at?: string
+          detail?: string | null
+          event_code?: string | null
+          id?: string
+          kind?: string
+          order_id?: string | null
+          order_ref?: string | null
+          org_id?: string | null
+          provider?: string
+          provider_ref?: string | null
+          raw?: Json | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          success?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_incidents_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "payment_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_incidents_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_incidents_resolved_by_fkey"
+            columns: ["resolved_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -2488,6 +2547,7 @@ export type Database = {
         Args: { p_actor?: string; p_video: string }
         Returns: Json
       }
+      expire_payment_orders: { Args: { p_hours?: number }; Returns: number }
       extend_campaign_budget: {
         Args: {
           p_actor: string
@@ -2603,6 +2663,29 @@ export type Database = {
         Returns: undefined
       }
       reconciliation_report: { Args: never; Returns: Json }
+      record_csp_report: {
+        Args: {
+          p_blocked_uri: string
+          p_directive: string
+          p_document_path: string
+          p_sample: string
+        }
+        Returns: boolean
+      }
+      record_payment_incident: {
+        Args: {
+          p_amount_cents: number
+          p_detail: string
+          p_event_code: string
+          p_kind: string
+          p_order_ref: string
+          p_provider: string
+          p_provider_ref: string
+          p_raw: Json
+          p_success: boolean
+        }
+        Returns: Json
+      }
       record_video_metrics: {
         Args: {
           p_actor: string
@@ -2617,12 +2700,20 @@ export type Database = {
         }
         Returns: Json
       }
+      release_creator_commitments: {
+        Args: { p_actor: string; p_creator: string; p_reason?: string }
+        Returns: Json
+      }
       release_payout_transfer: {
         Args: { p_actor: string; p_note: string; p_payout: string }
         Returns: Json
       }
       request_payout: {
         Args: { p_creator: string; p_fee_pct: number; p_min_cents: number }
+        Returns: Json
+      }
+      resolve_payment_incident: {
+        Args: { p_actor: string; p_incident: string; p_note: string }
         Returns: Json
       }
       reverse_earning_charges: {
@@ -2660,6 +2751,14 @@ export type Database = {
           p_without_invoice?: boolean
         }
         Returns: Json
+      }
+      storage_cleanup_candidates: {
+        Args: { p_limit?: number; p_old_days?: number; p_orphan_days?: number }
+        Returns: {
+          name: string
+          reason: string
+          video_id: string
+        }[]
       }
       submit_publication: {
         Args: {
@@ -2709,7 +2808,6 @@ export type Database = {
     }
     Enums: {
       account_status: "active" | "suspended"
-      artist_type: "independent" | "manager" | "label" | "brand"
       platform: "tiktok" | "instagram" | "youtube" | "facebook"
       review_status:
         | "incomplete"
@@ -2849,7 +2947,6 @@ export const Constants = {
   public: {
     Enums: {
       account_status: ["active", "suspended"],
-      artist_type: ["independent", "manager", "label", "brand"],
       platform: ["tiktok", "instagram", "youtube", "facebook"],
       review_status: [
         "incomplete",

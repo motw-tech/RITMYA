@@ -51,8 +51,8 @@ select throws_ok($$ update public.profiles set role = 'admin' where id = '111111
   '#1 el creador no puede hacerse admin');
 select throws_ok($$ update public.profiles set status = 'active', suspended_reason = null where id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#1 el creador no puede tocar su estado');
-select lives_ok($$ update public.profiles set full_name = 'Nuevo nombre', country = 'MX' where id = '11111111-1111-1111-1111-111111111111' $$,
-  'el creador puede cambiar nombre y país');
+select throws_ok($$ update public.profiles set full_name = 'Nuevo nombre', country = 'MX' where id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
+  '#311 nombre y país solo por el servidor (validación y registro de actividad)');
 select throws_ok($$ update public.creators set review_status = 'approved' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#3 el creador no puede autoaprobarse');
 select throws_ok($$ update public.creators set price_cents = 150000 where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
@@ -61,8 +61,8 @@ select throws_ok($$ update public.creators set referred_by = '22222222-2222-2222
   '#3 el creador no puede cambiar de padrino');
 select throws_ok($$ update public.creators set metrics_verified = true, suggested_price_cents = 1, audience_factor = 3 where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#3 el creador no puede tocar métricas ni sugerido');
-select lives_ok($$ update public.creators set display_name = 'Creadora' where user_id = '11111111-1111-1111-1111-111111111111' $$,
-  'el creador puede editar su nombre');
+select throws_ok($$ update public.creators set display_name = 'Creadora' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
+  '#311 el nombre público solo por el servidor');
 select throws_ok($$ update public.creators set fiscal = '{"tax_id":"Y"}', avatar_url = 'https://otra.web/x.png' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#99 #103 IBAN y foto solo por el servidor (reautenticación y archivo de su carpeta)');
 select throws_ok($$ insert into public.creators (user_id) values ('11111111-1111-1111-1111-111111111111') $$, '42501', null,
@@ -114,10 +114,9 @@ reset role;
 -- ---------- Suspendido (#73) ----------
 select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', true);
 set local role authenticated;
-update public.profiles set full_name = 'Intento' where id = '66666666-6666-6666-6666-666666666666';
-reset role;
-select is((select full_name from public.profiles where id = '66666666-6666-6666-6666-666666666666'), 'Suspendido',
+select throws_ok($$ update public.profiles set full_name = 'Intento' where id = '66666666-6666-6666-6666-666666666666' $$, '42501', null,
   '#73 un usuario suspendido no puede escribir aunque conserve el JWT');
+reset role;
 
 -- ---------- Admin ----------
 select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
