@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
 import { adminEmails, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
 import { creatorPricing } from "@/lib/pricing";
-import { reportError } from "@/lib/db";
+import { logActivity } from "@/lib/db";
 import type { ReviewStatus } from "@/lib/database.types";
 import { audienceSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
 import { notifyLater, toUserError } from "@/lib/creator/server";
@@ -72,8 +72,7 @@ export async function saveProfileAndPrice(
   if (submitted) {
     // Primera vez que envía el perfil (o lo reenvía tras cambios): confirmación al creador y aviso al equipo.
     const name = s.profile.full_name ?? creator.display_name ?? "creador";
-    const { error: logError } = await admin.from("activity_log").insert({ actor_id: s.userId, action: from === "rejected" ? "creator.resubmit" : "creator.submitted", object_type: "creator", object_id: s.userId });
-    if (logError) reportError("saveProfileAndPrice: registro", logError);
+    await logActivity(s.userId, from === "rejected" ? "creator.resubmit" : "creator.submitted", "creator", s.userId);
     notifyLater("perfil enviado a revisión", async () => {
       await sendEmail(creatorSubmittedMail(s.email, name));
       const admins = adminEmails();

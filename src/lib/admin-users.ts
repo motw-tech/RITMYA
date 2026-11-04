@@ -5,6 +5,7 @@ import { safeNext } from "@/lib/safe-next";
 import { sendEmail, simpleMail } from "@/lib/email";
 import type { UserRole } from "@/lib/database.types";
 import { siteUrl } from "@/lib/env";
+import { logActivity } from "@/lib/db";
 
 export interface AccountByEmail {
   id: string;
@@ -123,6 +124,9 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
   const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: acc.email });
   if (error || !data.properties?.hashed_token) throw new Error(authErrorEs(error, "No se pudo generar el enlace."));
   const dest = safeNext(next);
-  await admin.from("activity_log").insert({ actor_id: actorId, action: "auth.access_link_generated", object_type: "profile", object_id: acc.id, details: { email: acc.email, role: acc.role, next: dest } });
+  // Sin rastro no hay enlace (#345): un enlace de acceso a la cuenta de otra persona siempre queda registrado.
+  if (!(await logActivity(actorId, "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
+    throw new Error("No se ha podido registrar el enlace de acceso en la actividad: por seguridad no se entrega. Inténtalo de nuevo.");
+  }
   return confirmLink(data.properties.hashed_token, data.properties.verification_type, dest, maskEmail(acc.email));
 }

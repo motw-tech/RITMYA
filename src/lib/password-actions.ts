@@ -8,6 +8,7 @@ import { passwordMessage, passwordOk } from "@/lib/password";
 import { reauthenticate } from "@/lib/reauth";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
+import { logActivity } from "@/lib/db";
 
 export interface PwResult {
   ok: boolean;
@@ -43,7 +44,7 @@ export async function changePasswordSecure(input: { current?: string; next: stri
   const supabase = await createClient();
   const { error: e2 } = await supabase.auth.signInWithPassword({ email, password: p.data.next });
   if (e2) console.warn("[auth] no se pudo reabrir la sesión tras cambiar la contraseña", e2.code);
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.password_changed", object_type: "profile", object_id: s.userId, details: null });
+  await logActivity(s.userId, "auth.password_changed", "profile", s.userId);
   await sendEmail(simpleMail(s.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Viralizamos y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
   return { ok: true };
 }
@@ -73,6 +74,6 @@ export async function requestEmailChange(input: { email: string; password?: stri
     if (error.code === "email_exists" || error.code === "user_already_exists" || error.code === "email_address_invalid") return { ok: false, error: "No se ha podido cambiar el email. Si ya lo usas en otra cuenta, escríbenos a hola@viralizamos.es." };
     return { ok: false, error: authErrorEs(error) };
   }
-  await createAdminClient().from("activity_log").insert({ actor_id: s.userId, action: "auth.email_change_requested", object_type: "profile", object_id: s.userId, details: { from: s.email, to: p.data.email } });
+  await logActivity(s.userId, "auth.email_change_requested", "profile", s.userId, { from: s.email, to: p.data.email });
   return { ok: true, info: "Te hemos enviado un enlace a tu email actual y otro al nuevo: confírmalo en los dos para completar el cambio." };
 }

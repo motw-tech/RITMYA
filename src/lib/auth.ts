@@ -10,6 +10,7 @@ import { safeNext } from "@/lib/safe-next";
 import { TERMS_VERSION } from "@/lib/terms";
 import type { Profile, UserRole } from "@/lib/database.types";
 import { amrWithin } from "@/lib/auth-amr";
+import { logActivity } from "@/lib/db";
 
 export interface SessionInfo {
   userId: string;
@@ -52,7 +53,7 @@ async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Pro
   await admin.auth.admin.updateUserById(user.id, { app_metadata: { role: "admin" } });
   // La ficha de creador que creó el trigger sobra si nunca se usó.
   await admin.from("creators").delete().eq("user_id", user.id).eq("review_status", "incomplete");
-  await admin.from("activity_log").insert({ actor_id: user.id, action: "auth.admin_promoted", object_type: "profile", object_id: user.id, details: { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role } });
+  await logActivity(user.id, "auth.admin_promoted", "profile", user.id, { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role });
   return { ...profile, role: "admin" };
 }
 
@@ -119,7 +120,7 @@ async function logViewAsAccess(adminId: string, targetId: string) {
   if (h.get("next-router-prefetch")) return;
   const path = h.get("x-vz-path") ?? null;
   const action = h.get("next-action") ? "blocked_action" : "page";
-  await createAdminClient().from("activity_log").insert({ actor_id: adminId, action: "admin.view_as_access", object_type: "profile", object_id: targetId, details: { path, kind: action } });
+  await logActivity(adminId, "admin.view_as_access", "profile", targetId, { path, kind: action });
 }
 
 /** Devuelve el usuario y su perfil, o null si no hay sesión (o no hay perfil). Una vez por petición. */

@@ -15,6 +15,7 @@ import { endViewAs } from "@/lib/view-as";
 import { TERMS_VERSION } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
+import { logActivity } from "@/lib/db";
 
 export interface AuthState {
   error?: string;
@@ -66,7 +67,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (data.user && (data.user.identities?.length ?? 0) > 0) {
     const admin = createAdminClient();
     await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", data.user.id);
-    await admin.from("activity_log").insert({ actor_id: data.user.id, action: "auth.terms_accepted", object_type: "profile", object_id: data.user.id, details: { version: TERMS_VERSION, source: "signup" } });
+    await logActivity(data.user.id, "auth.terms_accepted", "profile", data.user.id, { version: TERMS_VERSION, source: "signup" });
     if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 
@@ -198,7 +199,7 @@ export async function setNewPassword(_prev: AuthState, formData: FormData): Prom
   // La marca de recuperación es de un solo uso. El resto de dispositivos tienen que volver a entrar.
   await clearRecovery();
   await supabase.auth.signOut({ scope: "others" });
-  await createAdminClient().from("activity_log").insert({ actor_id: user.id, action: "auth.password_reset", object_type: "profile", object_id: user.id, details: null });
+  await logActivity(user.id, "auth.password_reset", "profile", user.id);
   if (user.email) await sendEmail(simpleMail(user.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Viralizamos y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
   redirect("/app");
 }
@@ -212,7 +213,7 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   const admin = createAdminClient();
   const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.terms_accepted", object_type: "profile", object_id: s.userId, details: { version: TERMS_VERSION, source: "app" } });
+  await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version: TERMS_VERSION, source: "app" });
   redirect(safeNext(formData.get("next")));
 }
 

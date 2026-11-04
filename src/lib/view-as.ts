@@ -5,6 +5,7 @@ import { z } from "zod";
 import { adminMfaStatus, getAuthUser, homeFor } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readViewAs, signViewAs, VIEW_AS_COOKIE, viewAsCookieOptions } from "@/lib/view-as-cookie";
+import { logActivity } from "@/lib/db";
 
 /** Comprueba que quien llama es admin de verdad (ignora el modo vista) y con la verificación en dos pasos al día. */
 async function realAdminId(): Promise<string | null> {
@@ -26,7 +27,8 @@ export async function startViewAs(formData: FormData) {
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("id, role").eq("id", p.data.user_id).maybeSingle();
   if (!target || target.role === "admin" || target.id === me) redirect("/app/admin");
-  await admin.from("activity_log").insert({ actor_id: me, action: "admin.view_as", object_type: "profile", object_id: target.id, details: null });
+  // Sin rastro no se entra en «ver como» (#345).
+  if (!(await logActivity(me, "admin.view_as", "profile", target.id))) throw new Error("No se ha podido registrar el acceso «ver como» en la actividad. Inténtalo de nuevo.");
   const store = await cookies();
   store.set(VIEW_AS_COOKIE, signViewAs(me, target.id), viewAsCookieOptions);
   redirect(homeFor(target.role));
@@ -44,7 +46,7 @@ export async function endViewAs(): Promise<boolean> {
   const user = await getAuthUser();
   const target = user ? readViewAs(raw, user.id) : null;
   if (user && target) {
-    await createAdminClient().from("activity_log").insert({ actor_id: user.id, action: "admin.view_as_stop", object_type: "profile", object_id: target, details: null });
+    await logActivity(user.id, "admin.view_as_stop", "profile", target);
     return true;
   }
   return false;

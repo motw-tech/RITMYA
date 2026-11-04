@@ -22,12 +22,13 @@ export interface AuditDetails {
   [key: string]: unknown;
 }
 
-export async function audit(actorId: string | null, action: string, objectType: string, objectId: string, details: AuditDetails = {}) {
+/** Devuelve false si no se ha podido registrar (ya queda en los logs del servidor). */
+export async function audit(actorId: string | null, action: string, objectType: string, objectId: string, details: AuditDetails = {}): Promise<boolean> {
   const { before, after, ...rest } = details;
   const out: Record<string, unknown> = { ...rest };
   if (after) {
     const c = changes(before, after);
     out.changes = c;
   }
-  await logActivity(actorId, action, objectType, objectId, Object.keys(out).length ? out : undefined);
+  return logActivity(actorId, action, objectType, objectId, Object.keys(out).length ? out : undefined);
 }
