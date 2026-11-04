@@ -1,0 +1,126 @@
+import { Card, PageTitle } from "@/components/app/ui";
+import { Pagination, pageRange } from "@/components/app/Pagination";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
+import { must } from "@/lib/must";
+import { z } from "@/lib/validation";
+
+const filtersSchema = z.object({
+  actor: z.string().uuid().optional().catch(undefined),
+  accion: z.string().regex(/^[a-z_.]{1,60}$/).optional().catch(undefined),
+  tipo: z.string().regex(/^[a-z_]{1,40}$/).optional().catch(undefined),
+  objeto: z.string().max(64).regex(/^[\w-]+$/).optional().catch(undefined),
+  creador: z.string().uuid().optional().catch(undefined),
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
+  pagina: z.string().optional(),
+});
+
+const ACTION_PREFIXES: [string, string][] = [
+  ["", "Todas"],
+  ["creator.", "Creadores"],
+  ["account.", "Cuentas y acceso"],
+  ["payout.", "Cobros"],
+  ["earning.", "Movimientos"],
+  ["money.", "Aprobaciones de dinero"],
+  ["org.", "Organizaciones"],
+  ["campaign.", "Campañas"],
+  ["application.", "Propuestas"],
+  ["video.", "Vídeos"],
+  ["config.", "Configuración"],
+  ["auth.", "Enlaces de acceso"],
+  ["admin.", "Accesos del admin"],
+  ["contact.", "Mensajes"],
+];
+
+/** Registro de actividad con filtros y paginación (#180). */
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireRole("admin");
+  const f = filtersSchema.parse(await searchParams);
+  const { page, from, to, size } = pageRange(f.pagina);
+  const admin = createAdminClient();
+  const [{ rows, count, actors }, admins] = await Promise.all([
+    fetchActivity({ actor: f.actor, action: f.accion, type: f.tipo, object: f.objeto, creatorId: f.creador, from: f.desde, to: f.hasta }, { from, to }),
+    admin.from("profiles").select("id, full_name").eq("role", "admin").order("full_name").then((r) => must(r, "admins")),
+  ]);
+  const params = { actor: f.actor, accion: f.accion, tipo: f.tipo, objeto: f.objeto, creador: f.creador, desde: f.desde, hasta: f.hasta };
+
+  return (
+    <>
+      <PageTitle title="Actividad" intro="Quién hizo qué y cuándo: aprobaciones, cobros, cambios de comisiones, enlaces de acceso, consultas de documentos privados… Cada ficha tiene además su propio historial." />
+      <Card className="mb-6">
+        <form className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Filtros">
+          <div>
+            <label className="label" htmlFor="f-actor">Quién</label>
+            <select id="f-actor" name="actor" className="input" defaultValue={f.actor ?? ""}>
+              <option value="">Cualquiera</option>
+              {(admins ?? []).map((a) => (<option key={a.id} value={a.id}>{a.full_name || a.id.slice(0, 8)}</option>))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="f-accion">Tipo de acción</label>
+            <select id="f-accion" name="accion" className="input" defaultValue={f.accion ?? ""}>
+              {ACTION_PREFIXES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="f-tipo">Sobre</label>
+            <select id="f-tipo" name="tipo" className="input" defaultValue={f.tipo ?? ""}>
+              <option value="">Cualquier cosa</option>
+              {OBJECT_TYPES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="f-objeto">Id del objeto</label>
+            <input id="f-objeto" name="objeto" className="input" defaultValue={f.objeto ?? f.creador ?? ""} placeholder="uuid" />
+          </div>
+          <div>
+            <label className="label" htmlFor="f-desde">Desde</label>
+            <input id="f-desde" name="desde" type="date" className="input" defaultValue={f.desde ?? ""} />
+          </div>
+          <div>
+            <label className="label" htmlFor="f-hasta">Hasta</label>
+            <input id="f-hasta" name="hasta" type="date" className="input" defaultValue={f.hasta ?? ""} />
+          </div>
+          <div className="flex gap-2 sm:col-span-3 lg:col-span-6">
+            <button className="btn-primary">Filtrar</button>
+            <a href="/app/admin/actividad" className="btn-ghost">Quitar filtros</a>
+          </div>
+        </form>
+      </Card>
+
+      {rows.length ? (
+        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
+          <table className="w-full text-sm">
+            <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
+              <tr><th className="px-4 py-3">Cuándo</th><th className="px-4 py-3">Quién</th><th className="px-4 py-3">Qué</th><th className="px-4 py-3">Sobre</th><th className="px-4 py-3">Detalle</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((r) => (
+                <tr key={r.id} className="align-top">
+                  <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{new Date(r.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "medium" })}</td>
+                  <td className="px-4 py-2 text-xs">{r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</td>
+                  <td className="px-4 py-2"><span className="font-medium">{describeAction(r.action)}</span><div className="font-mono text-[11px] text-muted">{r.action}</div></td>
+                  <td className="px-4 py-2 text-xs">
+                    {r.object_type}
+                    {r.object_id && <div className="font-mono text-[11px] text-muted">{objectLink(r.object_type, r.object_id)}</div>}
+                  </td>
+                  <td className="max-w-md break-words px-4 py-2 text-xs text-muted">{summarizeDetails(r.details)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Card><p className="text-sm text-muted">No hay actividad con estos filtros.</p></Card>
+      )}
+      <Pagination base="/app/admin/actividad" params={params} page={page} size={size} total={count} shown={rows.length} label="entradas" />
+    </>
+  );
+}
+
+function objectLink(type: string | null, id: string) {
+  const href = type === "creator" ? `/app/admin/creadores/${id}` : type === "organization" ? `/app/admin/artistas/${id}` : type === "campaign" ? `/app/admin/campanas/${id}` : null;
+  return href ? <a href={href} className="text-brand hover:underline">{id.slice(0, 8)}…</a> : <span title={id}>{id.slice(0, 8)}…</span>;
+}

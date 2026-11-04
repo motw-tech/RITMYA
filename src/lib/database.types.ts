@@ -29,6 +29,9 @@ export type ApplicationStatus = "requested" | "countered" | "accepted" | "reject
 export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected" | "cancelled";
 export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
 export type OrgInvoiceStatus = "pending" | "paid" | "void";
+export type EmailStatus = "sent" | "failed" | "skipped";
+export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction";
+export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {
@@ -44,6 +47,9 @@ type Overrides = {
   org_transactions: { kind: OrgTxKind };
   org_invoices: { status: OrgInvoiceStatus };
   creator_strikes: { kind: "warning" | "penalty"; issued_by_role: "admin" | "org" };
+  email_log: { status: EmailStatus };
+  contact_replies: { email_status: EmailStatus };
+  money_approvals: { kind: MoneyApprovalKind; status: MoneyApprovalStatus };
 };
 
 /** Sustituye el tipo de las columnas indicadas conservando si son opcionales o admiten null. */
@@ -91,6 +97,9 @@ export type CreatorStrike = Row<"creator_strikes">;
 export type OrgTransaction = Row<"org_transactions">;
 export type OrgInvoice = Row<"org_invoices">;
 export type ContactMessage = Row<"contact_messages">;
+export type ContactReply = Row<"contact_replies">;
+export type EmailLog = Row<"email_log">;
+export type MoneyApproval = Row<"money_approvals">;
 
 /** Resultados de las funciones de lectura agregada (devuelven jsonb). */
 export interface OrgMoneySummary {
@@ -130,4 +139,21 @@ export interface AdminMoneyTotals {
   paid_net_cents: number;
   open_payouts: number;
   open_payouts_net_cents: number;
+}
+
+/** Contadores de la bandeja y del menú del admin (función admin_counts). */
+export interface AdminCounts {
+  pending_creators: number;
+  messages: number;
+  payouts_open: number;
+  payouts_stuck: number;
+  stats_pending: number;
+  applications: number;
+  links: number;
+  videos_submitted: number;
+  overdue: number;
+  campaigns_pending: number;
+  invoices_overdue: number;
+  emails_failed: number;
+  approvals: number;
 }

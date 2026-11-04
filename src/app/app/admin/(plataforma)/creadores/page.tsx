@@ -1,64 +1,69 @@
 import Link from "next/link";
 import { PageTitle, StatusBadge, Empty } from "@/components/app/ui";
+import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
-import type { ReviewStatus } from "@/lib/database.types";
+import { must } from "@/lib/must";
+import { authEmails } from "@/lib/admin-data";
+import { z } from "@/lib/validation";
+import type { CreatorAccount } from "@/lib/database.types";
 import { DeleteCreatorButton } from "./DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 
-const FILTERS: { value: ReviewStatus | "all"; label: string }[] = [
-  { value: "all", label: "Todos" },
-  { value: "pending", label: "Pendientes" },
-  { value: "approved", label: "Aprobados" },
-  { value: "rejected", label: "Rechazados" },
-  { value: "incomplete", label: "Incompletos" },
-  { value: "suspended", label: "Suspendidos" },
+const FILTERS: [string, string][] = [
+  ["all", "Todos"],
+  ["pending", "Pendientes"],
+  ["approved", "Aprobados"],
+  ["rejected", "Rechazados"],
+  ["incomplete", "Incompletos"],
+  ["suspended", "Ocultos"],
 ];
 
-export default async function AdminCreators({ searchParams }: { searchParams: Promise<{ estado?: string; q?: string }> }) {
-  await requireRole("admin");
-  const { estado = "all", q = "" } = await searchParams;
-  const admin = createAdminClient();
+const filters = z.object({
+  estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended"]).catch("all"),
+  q: z.string().trim().max(80).catch(""),
+  pagina: z.string().optional(),
+});
 
-  let query = admin.from("creators").select("*").order("updated_at", { ascending: false }).limit(200);
-  if (estado !== "all") query = query.eq("review_status", estado as ReviewStatus);
-  if (q) query = query.ilike("display_name", `%${q}%`);
-  const { data: creators } = await query;
-  const ids = (creators ?? []).map((c) => c.user_id);
-  const [{ data: accounts }, { data: profiles }] = await Promise.all([
-    ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
-    ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as never[] }),
+export default async function AdminCreators({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireRole("admin");
+  const f = filters.parse({ q: "", ...(await searchParams) });
+  const { page, from, size } = pageRange(f.pagina);
+  const admin = createAdminClient();
+  // Búsqueda por nombre, email, usuario de redes o país, con el total para paginar (#184, #188).
+  const hits = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: size, p_offset: from }), "búsqueda de creadores") ?? [];
+  const ids = hits.map((h) => h.user_id);
+  const total = Number(hits[0]?.total ?? 0);
+  const [creatorsRes, accountsRes, profilesRes, emails] = await Promise.all([
+    ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
+    ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
+    ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as { id: string; country: string | null; status: string }[], error: null }),
+    authEmails(ids),
   ]);
-  const emails = new Map<string, string>();
-  if (ids.length) {
-    // Solo los emails de los creadores de esta página (sin descargar toda la lista de usuarios de Auth).
-    const { data } = await admin.rpc("auth_users_by_ids", { p_ids: ids });
-    for (const u of data ?? []) emails.set(u.id, u.email ?? "");
-  }
-  const accByCreator = new Map<string, typeof accounts>();
-  for (const a of accounts ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
-  const profById = new Map((profiles ?? []).map((p) => [p.id, p]));
+  const byId = new Map((must(creatorsRes, "creadores") ?? []).map((c) => [c.user_id, c]));
+  const creators = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
+  const accByCreator = new Map<string, CreatorAccount[]>();
+  for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
+  const profById = new Map((must(profilesRes, "perfiles") ?? []).map((p) => [p.id, p]));
+  const params = { estado: f.estado, q: f.q || undefined };
 
   return (
     <>
       <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={<Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {FILTERS.map((f) => (
-          <Link key={f.value} href={`/app/admin/creadores?estado=${f.value}${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={`rounded-full px-3 py-1.5 text-sm ${estado === f.value ? "bg-foreground text-white" : "border border-border hover:bg-foreground/5"}`}>
-            {f.label}
-          </Link>
-        ))}
-        <form className="ml-auto flex gap-2">
-          <input type="hidden" name="estado" value={estado} />
-          <input className="input max-w-56" name="q" defaultValue={q} placeholder="Buscar por nombre" />
+        <FilterPills base="/app/admin/creadores" params={params} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
+        <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
+          <input type="hidden" name="estado" value={f.estado} />
+          <label className="sr-only" htmlFor="buscar-creador">Buscar creadores</label>
+          <input id="buscar-creador" className="input sm:max-w-64" name="q" defaultValue={f.q} placeholder="Nombre, email, @usuario o país (ES)" />
           <button className="btn-secondary">Buscar</button>
         </form>
       </div>
 
-      {!creators?.length ? (
-        <Empty title="No hay creadores en este estado" />
+      {!creators.length ? (
+        <Empty title={f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
@@ -71,7 +76,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-3 text-right">Precio</th>
                 <th className="px-4 py-3">Audiencia</th>
                 <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3"></th>
+                <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -84,7 +89,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium text-brand hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
-                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.status === "suspended" ? " · cuenta suspendida" : ""}</div>
+                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" ? " · acceso bloqueado" : ""}</div>
                     </td>
                     <td className="px-4 py-3">
                       {main ? (
@@ -97,11 +102,11 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       {main && <div className="text-xs text-muted">{main.verified ? "verificado" : "sin verificar"}</div>}
                     </td>
                     <td className="px-4 py-3 text-right">{formatNumber(main?.median_views_30d)}</td>
-                    <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}</td>
+                    <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
                     <td className="px-4 py-3"><StatusBadge status={c.review_status} /></td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap"><ViewAsButton userId={c.user_id} label="Ver panel" /> <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
                   </tr>
                 );
               })}
@@ -109,6 +114,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
           </table>
         </div>
       )}
+      <Pagination base="/app/admin/creadores" params={params} page={page} size={size} total={total} shown={creators.length} label="creadores" />
     </>
   );
 }

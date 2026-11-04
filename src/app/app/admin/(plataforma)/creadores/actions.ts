@@ -1,21 +1,37 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
+import { approvalChecklist } from "@/lib/creator-review";
 import type { ReviewStatus, TablesUpdate } from "@/lib/database.types";
-import { adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, sendEmail } from "@/lib/email";
+import { accountBlockedMail, accountReactivatedMail, adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, mailInfo, sendEmail } from "@/lib/email";
 import { authErrorEs } from "@/lib/auth-errors";
-import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { checked, dbErrorMessage, reportError } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { userContact } from "@/lib/notify";
+import { permissionError } from "@/lib/admin-permissions";
+import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
+import { formatMoney } from "@/lib/pricing";
+import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 
-export interface AdminState {
-  ok?: boolean;
-  error?: string;
-  info?: string;
-}
-
-const log = (actorId: string, action: string, objectId: string, details?: Record<string, unknown>) => logActivity(actorId, action, "creator", objectId, details);
+const LABELS: Record<string, string> = {
+  display_name: "Nombre",
+  email: "Email",
+  country: "País",
+  content_language: "Idioma",
+  audience_country: "Audiencia principal",
+  suggested_override_eur: "Precio sugerido manual",
+  price_eur: "Precio fijado",
+  internal_rating: "Valoración interna",
+  internal_note: "Nota interna",
+  handle: "Usuario",
+  followers: "Seguidores",
+  median_views: "Views medias",
+  note: "Nota",
+  reason: "Motivo",
+};
 
 /** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
 async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null }) {
@@ -23,217 +39,291 @@ async function saveCreatorPrivate(userId: string, patch: { internal_note?: strin
   return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
 
-export async function setReviewStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
-  const s = await requireRole("admin");
-  const parsed = z
-    .object({ id: z.string().uuid(), status: z.enum(["pending", "approved", "rejected", "suspended"]), note: z.string().trim().max(500).optional() })
-    .safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
-  const { id, status, note } = parsed.data;
-  const admin = createAdminClient();
-  const { error } = await admin.from("creators").update({ review_status: status as ReviewStatus, review_note: note || null }).eq("user_id", id);
-  if (error) return { error: error.message };
-  await log(s.userId, `creator.${status}`, id, { note });
+/** Cuenta social del creador: se lee de la base de datos y se comprueba que es de ese creador (#157). */
+async function ownedAccount(creatorId: string, accountId: string) {
+  const { data, error } = await createAdminClient().from("creator_accounts").select("*").eq("id", accountId).maybeSingle();
+  if (error) return { error: dbErrorMessage(error, "No se pudo leer la cuenta.") };
+  if (!data || data.creator_id !== creatorId) return { error: "Esa cuenta no es de este creador." };
+  return { account: data };
+}
 
-  // Correo al creador (si hay RESEND_API_KEY). "Pendiente" no avisa.
-  let mailInfo: string | undefined;
+/** Campañas aceptadas y cobros abiertos del creador (para avisar al admin antes de ocultarlo o bloquearlo) (#265). */
+async function openCommitments(creatorId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const [{ count: apps }, { data: payouts }] = await Promise.all([
+    admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("creator_id", creatorId).eq("status", "accepted"),
+    admin.from("payouts").select("net_cents, amount_cents").eq("creator_id", creatorId).in("status", ["requested", "invoice_received"]),
+  ]);
+  const parts = [
+    apps ? `está aceptado en ${apps} campaña(s)` : "",
+    payouts?.length ? `tiene ${payouts.length} cobro(s) abierto(s) por ${formatMoney(payouts.reduce((s, p) => s + (p.net_cents ?? p.amount_cents), 0))}` : "",
+  ].filter(Boolean);
+  return parts.length ? `Ojo: ${parts.join(" y ")}. Revisa sus campañas (darle de baja si procede) y sus cobros en Dinero.` : null;
+}
+
+const reviewSchema = z.object({
+  id: uuid(),
+  // changes = pedir cambios (nota obligatoria); rejected = rechazo definitivo; suspended = ocultar a los artistas.
+  status: z.enum(["pending", "approved", "changes", "rejected", "suspended"]),
+  note: z.string().trim().max(500).optional(),
+  force: z.literal("1").optional(),
+});
+
+/**
+ * Revisión del perfil (#170, #183, #265): aprobar exige los requisitos mínimos (o forzarlo con confirmación, que
+ * queda registrada); «Pedir cambios» exige nota y «Rechazar» es una acción distinta con su propio correo.
+ */
+export async function setReviewStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, LABELS);
+  const { id, status, note, force } = parsed.data;
+  if (status === "changes" && (note ?? "").length < 3) return { error: "Para pedir cambios escribe qué debe cambiar: es lo que recibirá el creador por correo.", fieldErrors: { note: "Obligatoria para pedir cambios." } };
+  const admin = createAdminClient();
+  const { data: before, error: readError } = await admin.from("creators").select("review_status, review_note").eq("user_id", id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!before) return { error: "Creador no encontrado." };
+
+  let missing: string[] = [];
+  if (status === "approved") {
+    missing = (await approvalChecklist(id)).filter((r) => !r.ok).map((r) => r.label.toLowerCase());
+    if (missing.length && !force) return { error: `Le falta: ${missing.join("; ")}.`, confirm: "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste." };
+  }
+
+  const dbStatus: ReviewStatus = status === "changes" ? "rejected" : status;
+  const { error } = await admin.from("creators").update({ review_status: dbStatus, review_note: note || null }).eq("user_id", id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}) });
+
+  // Correo al creador. "Pendiente" no avisa.
+  const info: string[] = [];
   if (status !== "pending") {
-    const [{ data: userRes }, { data: profile }] = await Promise.all([admin.auth.admin.getUserById(id), admin.from("profiles").select("full_name").eq("id", id).maybeSingle()]);
-    const email = userRes?.user?.email;
-    const name = profile?.full_name || "creador";
+    const { email, name } = await userContact(id);
     if (email) {
-      const mail = status === "approved" ? creatorApprovedMail(email, name) : status === "rejected" ? (note ? creatorChangesMail(email, name, note) : creatorRejectedMail(email, name)) : creatorSuspendedMail(email, name, note ?? "");
-      const r = await sendEmail(mail);
-      mailInfo = r.ok ? `Correo enviado a ${email}.` : r.skipped ? "Correo no enviado: falta RESEND_API_KEY." : `Correo no enviado (${r.error}).`;
-      await log(s.userId, "creator.email", id, { status, sent: r.ok, skipped: r.skipped ?? false });
-    }
+      const mail = status === "approved" ? creatorApprovedMail(email, name) : status === "changes" ? creatorChangesMail(email, name, note ?? "") : status === "rejected" ? creatorRejectedMail(email, name, note) : creatorSuspendedMail(email, name, note ?? "");
+      const r = await sendEmail(mail, { creator_id: id });
+      info.push(mailInfo(r, email));
+    } else info.push("No tiene email: no se ha enviado correo.");
+  }
+  if (status === "suspended") {
+    const warn = await openCommitments(id);
+    if (warn) info.push(warn);
   }
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${id}`);
   revalidatePath("/app/admin");
-  return { ok: true, info: mailInfo };
+  return { ok: true, info: info.join(" ") || undefined };
 }
 
-export async function updateCreatorAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {
+export async function refreshMetrics(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const parsed = z
-    .object({
-      id: z.string().uuid(),
-      suggested_eur: z.coerce.number().int().min(0).max(100000).optional(),
-      price_eur: z.coerce.number().int().min(0).max(100000).optional(),
-      internal_rating: z.coerce.number().int().min(1).max(5).optional().or(z.literal("")),
-      internal_note: z.string().trim().max(2000).optional(),
-    })
-    .safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
-  const d = parsed.data;
-  const admin = createAdminClient();
-  const patch: TablesUpdate<"creators"> = {};
-  if (d.suggested_eur) patch.suggested_price_cents = d.suggested_eur * 100;
-  if (d.price_eur) patch.price_cents = d.price_eur * 100;
-  if (Object.keys(patch).length) {
-    const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
-    if (error) return { error: dbErrorMessage(error) };
-  }
-  const priv: { internal_note: string | null; internal_rating?: number } = { internal_note: d.internal_note || null };
-  if (d.internal_rating !== "" && d.internal_rating != null) priv.internal_rating = d.internal_rating;
-  if (!(await saveCreatorPrivate(d.id, priv))) return { error: "No se pudo guardar la nota interna." };
-  await log(s.userId, "creator.update", d.id, { ...patch, internal: true });
-  revalidatePath(`/app/admin/creadores/${d.id}`);
-  return { ok: true };
-}
-
-export async function refreshMetrics(_prev: AdminState, formData: FormData): Promise<AdminState> {
-  const s = await requireRole("admin");
-  const parsed = z.object({ id: z.string().uuid(), account_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
-  const admin = createAdminClient();
-  const { data: acc } = await admin.from("creator_accounts").select("*").eq("id", parsed.data.account_id).single();
-  if (!acc) return { error: "Cuenta no encontrada" };
+  const parsed = z.object({ id: uuid(), account_id: uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const own = await ownedAccount(parsed.data.id, parsed.data.account_id);
+  if (!own.account) return { error: own.error };
+  const acc = own.account;
   try {
     await measureAndStoreAccount(acc.creator_id, acc.platform, acc.handle);
-    await log(s.userId, "creator.refresh_metrics", acc.creator_id, { platform: acc.platform, handle: acc.handle });
-    revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
+    await audit(s.userId, "creator.refresh_metrics", "creator", acc.creator_id, { platform: acc.platform, handle: acc.handle, before: { followers: acc.followers, median_views_30d: acc.median_views_30d } });
+    revalidatePath(`/app/admin/creadores/${acc.creator_id}`);
     return { ok: true };
   } catch (e) {
     return { error: scrapeErrorMessage(e) };
   }
 }
 
-export async function markVerified(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/**
+ * Bloquear o desbloquear el ACCESO a la cuenta (#265): distinto de ocultar el perfil a los artistas. Bloquear pide
+ * motivo, banea en Auth y avisa al usuario por correo con el motivo.
+ */
+export async function setAccountStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const parsed = z.object({ id: z.string().uuid(), account_id: z.string().uuid(), verified: z.enum(["1", "0"]) }).safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
+  const denied = permissionError(s.profile, "creator.delete");
+  if (denied) return { error: denied };
+  const parsed = z.object({ id: uuid(), status: z.enum(["active", "suspended"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, LABELS);
+  const { id, status, reason } = parsed.data;
+  if (id === s.userId) return { error: "No puedes bloquear tu propia cuenta." };
+  if (status === "suspended" && (reason ?? "").length < 3) return { error: "Escribe el motivo del bloqueo: lo recibirá el usuario por correo.", fieldErrors: { reason: "Obligatorio para bloquear." } };
   const admin = createAdminClient();
-  const { error } = await admin.from("creator_accounts").update({ verified: parsed.data.verified === "1" }).eq("id", parsed.data.account_id);
-  if (error) return { error: error.message };
-  await recomputeCreatorPrice(parsed.data.id);
-  await log(s.userId, "creator.account_verified", parsed.data.id, { account_id: parsed.data.account_id, verified: parsed.data.verified === "1" });
-  revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
-  return { ok: true };
-}
-
-export async function setAccountStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
-  const s = await requireRole("admin");
-  const parsed = z.object({ id: z.string().uuid(), status: z.enum(["active", "suspended"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
-  if (parsed.data.id === s.userId) return { error: "No puedes suspender tu propia cuenta." };
-  const admin = createAdminClient();
-  const { error } = await admin.from("profiles").update({ status: parsed.data.status, suspended_reason: parsed.data.status === "suspended" ? parsed.data.reason || null : null }).eq("id", parsed.data.id);
+  const { data: before, error: readError } = await admin.from("profiles").select("status, suspended_reason, role").eq("id", id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!before) return { error: "Usuario no encontrado." };
+  if (before.role === "admin") return { error: "No se puede bloquear a un administrador desde aquí." };
+  const after = { status, suspended_reason: status === "suspended" ? reason || null : null };
+  const { error } = await admin.from("profiles").update(after).eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
   // La base de datos ya bloquea las escrituras de una cuenta suspendida (is_active); además se banea en Auth para
   // que no se emitan tokens nuevos ni se renueve la sesión (#73). Reactivar quita el baneo.
-  const { error: banError } = await admin.auth.admin.updateUserById(parsed.data.id, { ban_duration: parsed.data.status === "suspended" ? "876000h" : "none" });
-  if (banError) reportError("setAccountStatus: ban", banError, { id: parsed.data.id });
-  await log(s.userId, `account.${parsed.data.status}`, parsed.data.id, { reason: parsed.data.reason, auth_ban: !banError });
-  revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
-  return banError ? { ok: true, info: `Estado guardado, pero no se pudo ${parsed.data.status === "suspended" ? "bloquear" : "desbloquear"} el acceso en Auth (${banError.message}).` } : { ok: true };
+  const { error: banError } = await admin.auth.admin.updateUserById(id, { ban_duration: status === "suspended" ? "876000h" : "none" });
+  if (banError) reportError("setAccountStatus: ban", banError, { id });
+  await audit(s.userId, `account.${status}`, "creator", id, { before: { status: before.status, suspended_reason: before.suspended_reason }, after, auth_ban: !banError });
+
+  const info: string[] = [];
+  if (banError) info.push(`Estado guardado, pero no se pudo ${status === "suspended" ? "bloquear" : "desbloquear"} el acceso en Auth (${banError.message}).`);
+  if (before.status !== status) {
+    const { email, name } = await userContact(id);
+    if (email) info.push(mailInfo(await sendEmail(status === "suspended" ? accountBlockedMail(email, name, reason ?? "") : accountReactivatedMail(email, name), { creator_id: id }), email));
+  }
+  if (status === "suspended") {
+    const warn = await openCommitments(id);
+    if (warn) info.push(warn);
+  }
+  revalidatePath(`/app/admin/creadores/${id}`);
+  revalidatePath("/app/admin/creadores");
+  return { ok: true, info: info.join(" ") || undefined };
+}
+
+const profileSchema = z.object({
+  id: uuid(),
+  display_name: z.string().trim().min(1, "Falta el nombre.").max(80),
+  email: z.string().trim().toLowerCase().email("Email no válido."),
+  country: z.string().trim().refine((c) => COUNTRIES.some(([k]) => k === c), "Elige un país de la lista."),
+  content_language: z.string().trim().refine((c) => LANGS.some(([k]) => k === c), "Elige un idioma de la lista."),
+  audience_country: z.string().trim().min(2).max(10),
+  niches: z.string().optional(),
+  suggested_override_eur: optionalNumber(z.number().min(0).max(100_000)),
+  price_eur: optionalNumber(z.number().min(0).max(100_000)),
+  internal_rating: optionalInt(1, 5),
+  internal_note: z.string().trim().max(2000).optional(),
+});
+
+/** Nichos: en minúsculas, solo los conocidos y sin repetir (igual que en el alta manual) (#168). */
+function cleanNiches(raw: string | undefined): string[] {
+  const known = new Set<string>(NICHES.map(([k]) => k));
+  return [...new Set((raw ?? "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => x && known.has(x)))].slice(0, 5);
 }
 
 /** Edición completa de la ficha por el admin. */
-export async function updateCreatorProfile(_prev: AdminState, formData: FormData): Promise<AdminState> {
+export async function updateCreatorProfile(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const parsed = z
-    .object({
-      id: z.string().uuid(),
-      display_name: z.string().trim().min(1, "Falta el nombre").max(80),
-      email: z.string().trim().email("Email no válido"),
-      country: z.string().trim().length(2),
-      content_language: z.string().trim().length(2),
-      audience_country: z.string().trim().min(2).max(10),
-      niches: z.string().optional(),
-      suggested_eur: z.coerce.number().int().min(0).max(100000).optional().or(z.literal("")),
-      price_eur: z.coerce.number().int().min(0).max(100000).optional().or(z.literal("")),
-      internal_rating: z.coerce.number().int().min(1).max(5).optional().or(z.literal("")),
-      internal_note: z.string().trim().max(2000).optional(),
-    })
-    .safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos no válidos" };
+  const parsed = profileSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
   const admin = createAdminClient();
+  const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
+    admin.from("creators").select("display_name, content_language, audience_country, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
+    admin.from("profiles").select("full_name, country").eq("id", d.id).maybeSingle(),
+  ]);
+  if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
+  if (!before) return { error: "Creador no encontrado." };
 
-  // Email (auth) y nombre (profile)
+  // Email (auth): el cambio queda registrado con el anterior y el nuevo (#158).
   const { data: u } = await admin.auth.admin.getUserById(d.id);
-  if (u?.user && u.user.email?.toLowerCase() !== d.email.toLowerCase()) {
+  const oldEmail = u?.user?.email ?? null;
+  if (u?.user && oldEmail?.toLowerCase() !== d.email) {
     // Un email de ADMIN_EMAILS confirmado convierte la cuenta en admin: no se asigna a un creador desde aquí.
-    if (adminEmails().map((e) => e.toLowerCase()).includes(d.email.trim().toLowerCase())) return { error: "Ese email está reservado para administradores." };
+    if (adminEmails().map((e) => e.toLowerCase()).includes(d.email)) return { error: "Ese email está reservado para administradores.", fieldErrors: { email: "Reservado para administradores." } };
     const { error } = await admin.auth.admin.updateUserById(d.id, { email: d.email, email_confirm: true });
-    if (error) return { error: `No se pudo cambiar el email: ${authErrorEs(error)}` };
+    if (error) return { error: `No se pudo cambiar el email: ${authErrorEs(error)}`, fieldErrors: { email: authErrorEs(error) } };
+    await audit(s.userId, "creator.email_changed", "creator", d.id, { before: { email: oldEmail }, after: { email: d.email } });
   }
-  checked("updateCreatorProfile: perfil", await admin.from("profiles").update({ full_name: d.display_name, country: d.country }).eq("id", d.id));
+  const profilePatch = { full_name: d.display_name, country: d.country };
+  const { error: pe } = await admin.from("profiles").update(profilePatch).eq("id", d.id);
+  if (pe) return { error: dbErrorMessage(pe) };
 
   const patch: TablesUpdate<"creators"> = {
     display_name: d.display_name,
     content_language: d.content_language,
     audience_country: d.audience_country,
-    niches: (d.niches ?? "").split(",").map((x) => x.trim()).filter(Boolean),
-    price_cents: d.price_eur === "" || d.price_eur == null ? null : d.price_eur * 100,
+    niches: cleanNiches(d.niches),
+    price_cents: d.price_eur == null ? null : Math.round(d.price_eur * 100),
+    // Vacío = sin valor manual: se usa el calculado (#166).
+    suggested_override_cents: d.suggested_override_eur == null ? null : Math.round(d.suggested_override_eur * 100),
   };
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
-  if (!(await saveCreatorPrivate(d.id, { internal_note: d.internal_note || null, internal_rating: d.internal_rating === "" || d.internal_rating == null ? null : d.internal_rating }))) return { error: "Ficha guardada, pero no la nota interna." };
-  // Recalcular sugerido con la audiencia; si el admin fijó uno a mano, respetarlo.
-  await recomputeCreatorPrice(d.id);
-  if (d.suggested_eur !== "" && d.suggested_eur != null && d.suggested_eur > 0) await admin.from("creators").update({ suggested_price_cents: d.suggested_eur * 100 }).eq("user_id", d.id);
-  await log(s.userId, "creator.update", d.id, patch as Record<string, unknown>);
+  if (!(await saveCreatorPrivate(d.id, { internal_note: d.internal_note || null, internal_rating: d.internal_rating ?? null }))) return { error: "Ficha guardada, pero no la nota interna." };
+  // Con la audiencia y el valor manual nuevos: si no hay valor manual, el sugerido se recalcula (#166).
+  let suggested: number | null = null;
+  try {
+    suggested = await recomputeCreatorPrice(d.id);
+  } catch (e) {
+    return { ok: true, info: `Ficha guardada, pero no se pudo recalcular el sugerido: ${e instanceof Error ? e.message : "error"}` };
+  }
+  await audit(s.userId, "creator.update", "creator", d.id, { before: { ...before, ...profileBefore }, after: { ...patch, ...profilePatch, suggested_price_cents: suggested }, internal_note_changed: true });
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
-  return { ok: true };
+  return { ok: true, info: suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : undefined };
 }
 
-/** Edita las cifras de una cuenta social (y su verificación). */
-export async function updateAccountAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/** Edita las cifras de una cuenta social (y su verificación). Vacío = sin dato (null), nunca 0 (#167). */
+export async function updateAccountAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const parsed = z
     .object({
-      id: z.string().uuid(),
-      account_id: z.string().uuid(),
-      handle: z.string().trim().min(1).max(120),
-      followers: z.coerce.number().int().min(0).max(500_000_000).optional().or(z.literal("")),
-      median_views: z.coerce.number().int().min(0).max(1_000_000_000).optional().or(z.literal("")),
+      id: uuid(),
+      account_id: uuid(),
+      handle: z.string().trim().min(1, "Falta el usuario.").max(120),
+      followers: optionalInt(0, 500_000_000),
+      median_views: optionalInt(0, 1_000_000_000),
       verified: z.enum(["1", "0"]).default("0"),
     })
     .safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
+  if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
+  const own = await ownedAccount(d.id, d.account_id);
+  if (!own.account) return { error: own.error };
   const admin = createAdminClient();
-  const { error } = await admin
-    .from("creator_accounts")
-    .update({ handle: d.handle.replace(/^@/, ""), followers: d.followers === "" || d.followers == null ? null : d.followers, median_views_30d: d.median_views === "" || d.median_views == null ? null : d.median_views, verified: d.verified === "1", measured_at: new Date().toISOString() })
-    .eq("id", d.account_id);
-  if (error) return { error: error.message };
-  await recomputeCreatorPrice(d.id);
-  await log(s.userId, "creator.account_update", d.id, { account_id: d.account_id });
+  const after = { handle: d.handle.replace(/^@/, ""), followers: d.followers ?? null, median_views_30d: d.median_views ?? null, verified: d.verified === "1" };
+  const { error } = await admin.from("creator_accounts").update({ ...after, measured_at: new Date().toISOString() }).eq("id", d.account_id).eq("creator_id", d.id);
+  if (error) return { error: dbErrorMessage(error) };
+  try {
+    await recomputeCreatorPrice(d.id);
+  } catch (e) {
+    reportError("updateAccountAdmin: recompute", e, { id: d.id });
+  }
+  const a = own.account;
+  await audit(s.userId, "creator.account_update", "creator", d.id, { account_id: d.account_id, platform: a.platform, before: { handle: a.handle, followers: a.followers, median_views_30d: a.median_views_30d, verified: a.verified }, after });
   revalidatePath(`/app/admin/creadores/${d.id}`);
   return { ok: true };
 }
 
-export async function deleteAccountAdmin(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/** Quita una cuenta social (con su historial de mediciones). Guarda una copia en el registro (#158). */
+export async function deleteAccountAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const parsed = z.object({ id: z.string().uuid(), account_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Datos no válidos" };
+  const parsed = z.object({ id: uuid(), account_id: uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const own = await ownedAccount(parsed.data.id, parsed.data.account_id);
+  if (!own.account) return { error: own.error };
+  const a = own.account;
   const admin = createAdminClient();
-  const { error } = await admin.from("creator_accounts").delete().eq("id", parsed.data.account_id);
-  if (error) return { error: error.message };
-  await recomputeCreatorPrice(parsed.data.id);
-  await log(s.userId, "creator.account_delete", parsed.data.id, { account_id: parsed.data.account_id });
+  const { error } = await admin.from("creator_accounts").delete().eq("id", a.id).eq("creator_id", parsed.data.id);
+  if (error) return { error: dbErrorMessage(error) };
+  try {
+    await recomputeCreatorPrice(parsed.data.id);
+  } catch (e) {
+    reportError("deleteAccountAdmin: recompute", e, { id: parsed.data.id });
+  }
+  await audit(s.userId, "creator.account_delete", "creator", parsed.data.id, { account_id: a.id, snapshot: { platform: a.platform, handle: a.handle, url: a.url, followers: a.followers, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status } });
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
   return { ok: true };
 }
 
 /**
  * Da de baja una cuenta. Sin actividad económica se borra entera; con movimientos, cobros o vídeos se anonimiza y
- * se banea en Auth, conservando el historial económico (#19).
+ * se banea en Auth, conservando el historial económico (#19). Antes se guarda una copia mínima en el registro (#158).
  */
-export async function deleteCreator(id: string): Promise<{ ok: boolean; error?: string; info?: string }> {
+export async function deleteCreator(id: string): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "creator.delete");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(id).success) return { ok: false, error: "Identificador no válido." };
   if (id === s.userId) return { ok: false, error: "No puedes borrar tu propia cuenta." };
   const admin = createAdminClient();
-  const { data: p } = await admin.from("profiles").select("role").eq("id", id).maybeSingle();
-  if (p?.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
+  const [{ data: p }, { data: c }, contact, { data: money }] = await Promise.all([
+    admin.from("profiles").select("role, full_name, country, status").eq("id", id).maybeSingle(),
+    admin.from("creators").select("display_name, review_status, price_cents, created_at").eq("user_id", id).maybeSingle(),
+    userContact(id),
+    admin.rpc("creator_money_summary", { p_creator: id }),
+  ]);
+  if (!p) return { ok: false, error: "Usuario no encontrado." };
+  if (p.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
+  const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
   const r = await removeCreatorAccount(id, s.userId, "Baja desde el admin");
   if (!r.ok) return { ok: false, error: r.error };
+  await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");
   return { ok: true, info: r.mode === "anonymized" ? "Tenía historial de pagos: la cuenta se ha anonimizado y bloqueado, y se conservan sus movimientos y cobros." : "Cuenta borrada." };

@@ -1,56 +1,66 @@
 "use server";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
-import { checked, reportError } from "@/lib/db";
+import { dbErrorMessage } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
+import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
+import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
 
-export interface NewCreatorState {
-  error?: string;
-}
+const LABELS = { full_name: "Nombre", email: "Email", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", internal_note: "Nota interna" };
 
+/** Mismos campos y valores que la ficha (#168): selectores de país, idioma y audiencia; cifras con coma decimal. */
 const schema = z.object({
-  full_name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email(),
-  country: z.string().trim().length(2).default("ES"),
+  full_name: z.string().trim().min(2, "Escribe el nombre (mínimo 2 letras).").max(80),
+  email: z.string().trim().toLowerCase().email("Email no válido."),
+  country: z.string().refine((c) => COUNTRIES.some(([k]) => k === c), "Elige un país de la lista."),
+  content_language: z.string().refine((c) => LANGS.some(([k]) => k === c), "Elige un idioma de la lista."),
+  audience_country: z.string().refine((c) => AUDIENCE_COUNTRIES.some(([k]) => k === c), "Elige una audiencia de la lista."),
   platform: z.enum(["tiktok", "instagram", "youtube"]),
-  handle: z.string().trim().min(2).max(120),
-  followers: z.string().optional(),
-  median_views: z.string().optional(),
+  handle: z.string().trim().min(2, "Escribe el usuario o el enlace.").max(120),
+  followers: optionalInt(0, 500_000_000),
+  median_views: optionalInt(0, 1_000_000_000),
   measure: z.string().optional(),
-  niches: z.string().optional(),
-  content_language: z.string().length(2).default("es"),
+  niches: z.array(z.string()).optional(),
   accepts_ugc: z.string().optional(),
-  price_eur: z.string().optional(),
-  status: z.enum(["pending", "approved"]).default("approved"),
+  // «90,50» es 90,50 €; «1.5k» o «9.050,00» se rechazan con un mensaje (nunca se quedan con los dígitos sueltos).
+  price_eur: optionalNumber(z.number("Escribe el precio en euros, p. ej. 90 o 90,50.").min(1).max(100_000)),
+  // Pendiente por defecto: aprobar exige revisar la cuenta (#168, #170).
+  status: z.enum(["pending", "approved"]).default("pending"),
   invite: z.string().optional(),
   internal_note: z.string().trim().max(2000).optional(),
 });
 
-const num = (v?: string) => (v && v.replace(/\D/g, "") ? Number(v.replace(/\D/g, "")) : null);
-
-export async function createCreator(_prev: NewCreatorState, formData: FormData): Promise<NewCreatorState> {
+export async function createCreator(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Revisa los campos: nombre, email válido, plataforma y usuario." };
+  const raw = { ...Object.fromEntries(formData), niches: formData.getAll("niches").map(String) };
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
+  const known = new Set<string>(NICHES.map(([k]) => k));
+  const niches = [...new Set((d.niches ?? []).map((n) => n.toLowerCase()).filter((n) => known.has(n)))].slice(0, 5);
   const admin = createAdminClient();
 
   let userId: string;
   try {
     // Un email que ya tiene cuenta no se toca: ni se cambia su rol ni se sobrescribe su ficha.
     const r = await createUserAsAdmin({ email: d.email, fullName: d.full_name, role: "creator", invite: d.invite === "on" });
-    if (r.existed) return { error: r.role === "creator" ? "Ya existe un creador con ese email. Búscalo en la lista de creadores y edítalo desde su ficha." : "Ese email ya tiene una cuenta de artista o de administrador. Usa otro email." };
+    if (r.existed) return { error: r.role === "creator" ? "Ya existe un creador con ese email. Búscalo en la lista de creadores y edítalo desde su ficha." : "Ese email ya tiene una cuenta de artista o de administrador. Usa otro email.", fieldErrors: { email: "Ya tiene cuenta." } };
     userId = r.userId;
     const finalRole = await ensureProfile(userId, "creator", d.full_name, { created: true });
     if (finalRole !== "creator") return { error: "No se pudo crear la ficha de creador para ese email." };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "No se pudo crear el usuario" };
   }
+  // A partir de aquí la cuenta existe: si algo falla, se dice qué y se enlaza a la ficha para terminarla (no se redirige como si todo fuera bien).
+  const partial = (what: string, detail: string): ActionState => ({ error: `La cuenta se ha creado, pero ${what}: ${detail}. Termínalo desde su ficha.`, id: userId });
 
-  await admin.from("profiles").update({ country: d.country.toUpperCase() }).eq("id", userId);
+  const { error: pe } = await admin.from("profiles").update({ country: d.country }).eq("id", userId);
+  if (pe) return partial("no se guardó el país", dbErrorMessage(pe));
 
   // Cuenta: medición automática si se pide y hay token; si no, cifras manuales.
   const wantMeasure = d.measure === "on" && !!process.env.APIFY_TOKEN;
@@ -64,36 +74,43 @@ export async function createCreator(_prev: NewCreatorState, formData: FormData):
   }
   if (!wantMeasure || measureError) {
     try {
-      await storeManualAccount(userId, d.platform, d.handle, num(d.followers), num(d.median_views));
+      await storeManualAccount(userId, d.platform, d.handle, d.followers ?? null, d.median_views ?? null);
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "No se pudo guardar la cuenta" };
+      return partial("no se guardó la cuenta social", e instanceof Error ? e.message : "error");
     }
   }
 
-  const niches = (d.niches || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 5);
-  const price = num(d.price_eur);
   const { error: updateError } = await admin
     .from("creators")
     .update({
       display_name: d.full_name,
       niches,
       content_language: d.content_language,
+      audience_country: d.audience_country,
       accepts_ugc: d.accepts_ugc === "on",
-      price_cents: price ? price * 100 : null,
+      price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       review_status: d.status,
       onboarding_step: 5,
     })
     .eq("user_id", userId);
-  if (updateError) reportError("alta manual de creador: ficha", updateError, { userId });
+  if (updateError) return partial("no se guardó la ficha", dbErrorMessage(updateError));
   // La nota interna va a creator_private (solo admin), no a la fila que lee el creador.
   const internalNote = [d.internal_note, measureError ? `Lectura automática falló: ${measureError}` : null].filter(Boolean).join("\n");
-  if (internalNote) checked("alta manual de creador: nota interna", await admin.from("creator_private").upsert({ user_id: userId, internal_note: internalNote }, { onConflict: "user_id" }));
-  await recomputeCreatorPrice(userId);
-  if (!price) {
-    const { data: c } = await admin.from("creators").select("suggested_price_cents").eq("user_id", userId).single();
-    if (c?.suggested_price_cents) await admin.from("creators").update({ price_cents: c.suggested_price_cents }).eq("user_id", userId);
+  if (internalNote) {
+    const { error } = await admin.from("creator_private").upsert({ user_id: userId, internal_note: internalNote }, { onConflict: "user_id" });
+    if (error) return partial("no se guardó la nota interna", dbErrorMessage(error));
+  }
+  let suggested: number | null;
+  try {
+    suggested = await recomputeCreatorPrice(userId);
+  } catch (e) {
+    return partial("no se pudo calcular el precio sugerido", e instanceof Error ? e.message : "error");
+  }
+  if (d.price_eur == null && suggested) {
+    const { error } = await admin.from("creators").update({ price_cents: suggested }).eq("user_id", userId);
+    if (error) return partial("no se guardó el precio", dbErrorMessage(error));
   }
 
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "creator.create_manual", object_type: "creator", object_id: userId, details: { invite: d.invite === "on", platform: d.platform, handle: d.handle } });
+  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
   redirect(`/app/admin/creadores/${userId}`);
 }

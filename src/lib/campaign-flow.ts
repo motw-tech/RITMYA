@@ -5,6 +5,7 @@ import { deliveryLabel } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { notifyOrg, userContact } from "@/lib/notify";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
 /**
@@ -14,23 +15,9 @@ import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
  * (supabase/migrations/*_rpc_dinero.sql); aquí quedan los avisos por correo, que se envían tras el commit.
  */
 
-async function creatorEmail(id: string) {
-  const admin = createAdminClient();
-  const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(id), admin.from("creators").select("display_name").eq("user_id", id).maybeSingle()]);
-  return { email: u?.user?.email ?? null, name: c?.display_name ?? "creador" };
-}
-
-export async function notifyOrg(orgId: string, subject: string, text: string, href: string): Promise<number> {
-  const admin = createAdminClient();
-  const { data: members, error } = await admin.from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active");
-  if (error) reportError("notifyOrg: miembros", error, { orgId });
-  let sent = 0;
-  for (const m of members ?? []) {
-    const r = await sendEmail(simpleMail(m.email, subject, `Hola ${m.full_name ?? ""}, ${text}`, { label: "Ver en mi panel", href }));
-    if (r.ok) sent++;
-  }
-  return sent;
-}
+// Contacto del creador y avisos al equipo de la organización: una sola implementación en src/lib/notify.ts (#190).
+const creatorEmail = userContact;
+export { notifyOrg };
 
 export type Decision = { action: "accept" } | { action: "counter"; counter_cents: number; note?: string } | { action: "reject"; note?: string };
 

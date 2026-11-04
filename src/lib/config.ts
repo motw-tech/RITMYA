@@ -135,16 +135,43 @@ export async function getConfigUpdatedAt(): Promise<Date | undefined> {
 
 /* ---------- Claves privadas ---------- */
 
-const getPrivate = cache(async (key: string): Promise<unknown> => {
+/**
+ * Lectura de una clave privada (#174). Hay que distinguir dos casos:
+ * - la clave no existe → `value` undefined y se usan los valores por defecto;
+ * - la lectura falla → error: nunca se calcula dinero ni se enseña un formulario con valores por defecto
+ *   como si fueran los reales (un "Guardar" los pisaría).
+ */
+export class ConfigReadError extends Error {
+  constructor(key: string, cause: string) {
+    super(`No se ha podido leer la configuración «${key}»: ${cause}`);
+    this.name = "ConfigReadError";
+  }
+}
+
+export interface PrivateConfig {
+  value: unknown;
+  /** updated_at de la fila (versión de los parámetros), null si la clave no existe. */
+  updatedAt: string | null;
+}
+
+const readPrivate = cache(async (key: string): Promise<PrivateConfig> => {
+  const { data, error } = await createAdminClient().from("config").select("value, updated_at").eq("key", key).maybeSingle();
+  if (error) throw new ConfigReadError(key, error.message);
+  return { value: data?.value, updatedAt: data?.updated_at ?? null };
+});
+
+/** Durante `next build` no hay base de datos (variables ficticias): ahí sí se usan los valores por defecto. */
+const isBuild = () => process.env.NEXT_PHASE === "phase-production-build";
+
+async function getPrivate(key: string): Promise<unknown> {
   try {
-    const { data, error } = await createAdminClient().from("config").select("value").eq("key", key).maybeSingle();
-    if (error) throw new Error(error.message);
-    return data?.value;
+    return (await readPrivate(key)).value;
   } catch (e) {
     console.error(`[config] no se pudo leer ${key}:`, e);
-    return undefined;
+    if (isBuild()) return undefined;
+    throw e;
   }
-});
+}
 
 /** Mezcla un objeto guardado con los valores por defecto, aceptando solo números finitos donde el defecto es numérico. */
 function numericObject<T extends object>(stored: unknown, fallback: T): T {
@@ -191,11 +218,41 @@ export async function getPricingParams(): Promise<PricingParams> {
 }
 export const getCommissions = async () => numericObject<Commissions>(await getPrivate("commissions"), DEFAULT_COMMISSIONS);
 
+/**
+ * Parámetros y comisiones con su versión (updated_at), para la página de Parámetros: si la lectura falla, devuelve
+ * el error en lugar de los valores por defecto (la página lo enseña y desactiva «Guardar») (#174).
+ */
+export async function readMoneyConfig(): Promise<
+  { ok: true; pricing: PricingParams; commissions: Commissions; pricingAt: string | null; commissionsAt: string | null } | { ok: false; error: string }
+> {
+  try {
+    const [p, c] = await Promise.all([readPrivate("pricing"), readPrivate("commissions")]);
+    const v = numericObject<PricingParams>(p.value, DEFAULT_PRICING);
+    const factors = v.audience_factors && typeof v.audience_factors === "object" ? v.audience_factors : {};
+    return {
+      ok: true,
+      pricing: { ...v, audience_factors: { ...DEFAULT_PRICING.audience_factors, ...factors } },
+      commissions: numericObject<Commissions>(c.value, DEFAULT_COMMISSIONS),
+      pricingAt: p.updatedAt,
+      commissionsAt: c.updatedAt,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
+/** Versión (updated_at) de los parámetros de precio vigentes, o null si nunca se han guardado. */
+export async function getPricingVersion(): Promise<string | null> {
+  return (await readPrivate("pricing")).updatedAt;
+}
+
 /* ---------- Panel de creador ---------- */
 export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
 import { DEFAULT_PANEL as _DEFAULT_PANEL, type PanelContent as _PanelContent } from "@/lib/panel-content";
 export const getPanelContent = async (): Promise<_PanelContent> => {
-  const v = await getPrivate("app.panel");
+  // Textos del panel: si la lectura falla se usan los de ejemplo (no hay dinero en juego; el mínimo de cobro lo
+  // vuelve a comprobar la función request_payout).
+  const v = await getPrivate("app.panel").catch(() => undefined);
   return v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL;
 };
 

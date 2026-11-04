@@ -1,0 +1,30 @@
+/**
+ * Permisos por admin (#264). `profiles.admin_permissions`:
+ * - null → todos los permisos (así siguen los admins que ya existían);
+ * - lista → solo esos (vacía = solo lectura).
+ * Sin "server-only": la lista y las etiquetas las usa también la página de gestión de admins.
+ */
+export const ADMIN_PERMISSIONS = [
+  { id: "money.pay", label: "Pagar cobros", help: "Marcar cobros como pagados o rechazarlos." },
+  { id: "money.adjust", label: "Mover dinero", help: "Bonus y ajustes a creadores, ingresos y ajustes de organizaciones, facturas y aprobaciones de importes altos." },
+  { id: "config.edit", label: "Cambiar parámetros", help: "Precios, comisiones, textos del panel y recálculo de precios sugeridos." },
+  { id: "creator.delete", label: "Dar de baja creadores", help: "Borrar o anonimizar cuentas de creadores y bloquear su acceso." },
+  { id: "org.delete", label: "Borrar organizaciones", help: "Borrar organizaciones sin actividad y quitar miembros." },
+  { id: "access.links", label: "Enlaces de acceso", help: "Generar enlaces de acceso a cuentas de creadores y organizaciones." },
+  { id: "admins.manage", label: "Gestionar admins", help: "Dar y quitar estos permisos y fijar el importe de doble aprobación." },
+] as const;
+
+export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number]["id"];
+
+export const ALL_PERMISSIONS = ADMIN_PERMISSIONS.map((p) => p.id) as AdminPermission[];
+
+export function hasPermission(profile: { role: string; admin_permissions?: string[] | null }, perm: AdminPermission): boolean {
+  if (profile.role !== "admin") return false;
+  return profile.admin_permissions == null || profile.admin_permissions.includes(perm);
+}
+
+export function permissionError(profile: { role: string; admin_permissions?: string[] | null }, perm: AdminPermission): string | null {
+  if (hasPermission(profile, perm)) return null;
+  const p = ADMIN_PERMISSIONS.find((x) => x.id === perm);
+  return `No tienes permiso para esto («${p?.label ?? perm}»). Pídeselo a quien gestiona los admins.`;
+}
