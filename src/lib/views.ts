@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmail, simpleMail } from "@/lib/email";
+import { adminEmails, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
@@ -8,7 +8,8 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { checkPublication, type PostStats } from "@/lib/publication";
 import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
-import { notifyPublicationCharge } from "@/lib/campaign-flow";
+import { notifyOrg, notifyPublicationCharge } from "@/lib/campaign-flow";
+import { claimNotice } from "@/lib/cron/run";
 
 /**
  * Vídeos publicados: verificación del enlace (#291), medición de views (#146, #117) y bonus a 30 días (#289).
@@ -211,7 +212,11 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   return { due: due.length, measured, not_found: notFound, removed, errors };
 }
 
-/** Evalúa los bonus en juego (tarea diaria, después de medir). Avisa al creador cuando llega al objetivo y al cobrarlo. */
+/**
+ * Evalúa los bonus en juego (tarea diaria, después de medir). Avisa al creador UNA vez cuando llega al objetivo
+ * ('reached', #297) y otra al cobrarlo ('granted'); cada aviso se reserva con claimNotice por si se relanza la tarea.
+ * Si la organización no tiene saldo para el bonus ('no_balance', #305) avisa una vez a Viralizamos y a la organización.
+ */
 export async function evaluateBonuses() {
   const admin = db();
   const { data } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, bonus_reserved_cents, bonus_target_views, views").in("bonus_status", ["reserved", "pending"]).limit(2000);
@@ -224,21 +229,38 @@ export async function evaluateBonuses() {
       reportError("evaluate_video_bonus", error, { video: v.id });
       continue;
     }
-    const result = (r as { result: string }).result;
-    counts[result] = (counts[result] ?? 0) + 1;
-    if (result === "pending" || result === "granted") {
-      const email = await userEmail(v.creator_id);
-      const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
-      if (email) {
-        await sendEmail(
-          result === "granted"
-            ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los 30 días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
-            : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los 30 días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
-        );
-      }
+    const res = r as { result: string; first?: boolean; org_id?: string; cents?: number; balance_cents?: number };
+    counts[res.result] = (counts[res.result] ?? 0) + 1;
+    if (res.result === "no_balance") {
+      if (res.first && (await claimNotice(`bonus-no-balance:${v.id}`))) await notifyBonusWithoutBalance(v.campaign_id, v.id, res.cents ?? v.bonus_reserved_cents ?? 0, res.balance_cents ?? 0);
+      continue;
+    }
+    if (res.result !== "reached" && res.result !== "granted") continue;
+    if (!(await claimNotice(`bonus-${res.result}:${v.id}`))) continue;
+    const email = await userEmail(v.creator_id);
+    const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
+    if (email) {
+      await sendEmail(
+        res.result === "granted"
+          ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los 30 días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
+          : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los 30 días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+      );
     }
   }
   return { evaluated: data?.length ?? 0, errors, ...counts };
+}
+
+/** Bonus alcanzado sin saldo de la organización: aviso a Viralizamos y a los responsables (una vez por vídeo). */
+async function notifyBonusWithoutBalance(campaignId: string, videoId: string, cents: number, balanceCents: number) {
+  const { data: c } = await db().from("campaigns").select("id, name, org_id").eq("id", campaignId).maybeSingle();
+  if (!c) return;
+  const text = `Un vídeo de «${c.name}» ha superado su objetivo de views y tiene un bonus de ${formatMoney(cents)}, pero el saldo de la organización (${formatMoney(balanceCents)}) no llega. El bonus queda reservado y se cobra en cuanto haya saldo.`;
+  for (const to of adminEmails()) await sendEmail(simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` }));
+  try {
+    await notifyOrg(c.org_id, `Bonus pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero`, { kind: "budget", onlyOwners: true, wait: true });
+  } catch (e) {
+    reportError("notifyBonusWithoutBalance", e, { campaignId, videoId });
+  }
 }
 
 /** Avisa a la organización de que tiene un enlace que revisar a mano (desde la acción del creador). */
