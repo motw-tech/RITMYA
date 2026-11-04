@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { Card, PageTitle, StatusBadge } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { AUDIENCE_COUNTRIES, formatEur, formatNumber } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CreatorAdminForms } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
-import { earningKindLabel, earningStatusLabel, payoutStatusLabel } from "@/lib/money";
+import { earningKindLabel, earningStatusText, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
+import type { CreatorMoneySummary } from "@/lib/database.types";
 import { referralLink } from "@/lib/referrals";
 import { StrikeAdmin } from "../../campanas/CampaignForms";
 
@@ -34,7 +35,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
   const admin = createAdminClient();
-  const [{ data: creator }, { data: profile }, { data: accounts }, { data: history }, { data: userRes }, { data: earnings }, { data: payouts }, { data: stats }, { data: referred }, { data: strikes }] = await Promise.all([
+  const [{ data: creator }, { data: profile }, { data: accounts }, { data: history }, { data: userRes }, { data: earnings }, { data: payouts }, { data: stats }, { data: referred }, { data: strikes }, { data: priv }, { data: moneyRaw }, { data: campaigns }] = await Promise.all([
     admin.from("creators").select("*").eq("user_id", id).maybeSingle(),
     admin.from("profiles").select("*").eq("id", id).maybeSingle(),
     admin.from("creator_accounts").select("*").eq("creator_id", id).order("created_at"),
@@ -45,12 +46,15 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
     admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", id),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
+    admin.from("creator_private").select("internal_note, internal_rating").eq("user_id", id).maybeSingle(),
+    admin.rpc("creator_money_summary", { p_creator: id }),
+    admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).limit(300),
   ]);
   if (!creator || !profile) notFound();
   const referrer = creator.referred_by ? (await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle()).data : null;
   const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
-  const live = (earnings ?? []).filter((e) => e.status !== "cancelled");
-  const sum = (xs: typeof live) => xs.reduce((a, e) => a + e.amount_cents, 0);
+  // Totales de todos sus movimientos, calculados en SQL; "Disponible" = sin cobro asignado, igual que en Cobros (#52).
+  const money = moneyRaw as unknown as CreatorMoneySummary | null;
   const email = userRes?.user?.email ?? "";
   const provider = userRes?.user?.app_metadata?.provider ?? "email";
   const scrapingEnabled = !!process.env.APIFY_TOKEN;
@@ -100,8 +104,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 niches: creator.niches,
                 suggested_eur: creator.suggested_price_cents ? creator.suggested_price_cents / 100 : null,
                 price_eur: creator.price_cents ? creator.price_cents / 100 : null,
-                internal_rating: creator.internal_rating,
-                internal_note: creator.internal_note ?? "",
+                internal_rating: priv?.internal_rating ?? null,
+                internal_note: priv?.internal_note ?? "",
               }}
             />
           </Card>
@@ -127,13 +131,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
           <Card title="Dinero: movimientos y cobros">
             <div className="mb-4 grid gap-2 text-xs sm:grid-cols-4">
-              {[["Generado", sum(live)], ["Disponible", sum(live.filter((e) => e.status === "available" && !e.payout_id))], ["Pendiente", sum(live.filter((e) => e.status === "pending"))], ["Pagado", sum(live.filter((e) => e.status === "paid"))]].map(([l, v]) => (
-                <div key={l as string} className="rounded-lg border border-border px-3 py-2"><p className="text-muted">{l}</p><p className="text-base font-bold">{formatEur(v as number)}</p></div>
+              {([["Generado", money?.generated_cents ?? 0, "bruto"], ["Disponible", money?.available_cents ?? 0, money?.reserved_cents ? `+ ${formatMoney(money.reserved_cents)} en cobro` : "sin pedir"], ["Pendiente", money?.pending_cents ?? 0, "retenido"], ["Pagado", money?.paid_net_cents ?? 0, `neto · ${formatMoney(money?.paid_gross_cents ?? 0)} bruto`]] as const).map(([l, v, hint]) => (
+                <div key={l} className="rounded-lg border border-border px-3 py-2"><p className="text-muted">{l}</p><p className="text-base font-bold">{formatMoney(v)}</p><p className="text-[11px] text-muted">{hint}</p></div>
               ))}
             </div>
-            <p className="label">Añadir movimiento</p>
-            <AddEarningForm creatorId={id} />
-            {creator.referred_by && <p className="help">Tiene padrino: al añadir un vídeo o bonus se genera sola la comisión de referido.</p>}
+            <p className="label">Añadir bonus o ajuste</p>
+            <AddEarningForm creatorId={id} campaigns={campaigns ?? []} />
+            {creator.referred_by && <p className="help">Tiene padrino: al añadir un bonus se genera sola la comisión de referido.</p>}
             {earnings?.length ? (
               <table className="mt-4 w-full text-xs">
                 <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Tipo</th><th>Campaña / sound</th><th>Estado</th><th className="text-right">Importe</th><th></th></tr></thead>
@@ -143,9 +147,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                       <td className="py-1.5">{new Date(e.created_at).toLocaleDateString("es-ES")}</td>
                       <td>{earningKindLabel[e.kind]}</td>
                       <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
-                      <td>{earningStatusLabel[e.status]}</td>
-                      <td className="text-right font-medium">{formatEur(e.amount_cents)}</td>
-                      <td className="text-right"><EarningStatusButtons id={e.id} creatorId={id} status={e.status} locked={!!e.payout_id} /></td>
+                      <td>{earningStatusText(e)}</td>
+                      <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
+                      <td className="text-right"><EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -159,7 +163,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 <ul className="divide-y divide-border">
                   {payouts.map((p) => (
                     <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                      <span className="font-medium">{formatEur(p.amount_cents)}</span>
+                      <span className="font-medium">pagar {formatMoney(payoutBreakdown(p).net_cents)}</span>
+                      {p.fee_cents ? <span className="text-muted">({payoutBreakdown(p).text})</span> : null}
                       <span className="badge bg-border">{payoutStatusLabel[p.status]}</span>
                       <span className="text-muted">{new Date(p.requested_at).toLocaleDateString("es-ES")}</span>
                       {p.invoice_path && <PrivateFileLink path={p.invoice_path} label="Ver factura" />}

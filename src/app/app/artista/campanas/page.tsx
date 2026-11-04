@@ -5,7 +5,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { formatEur } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ArtistCampaigns({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
@@ -19,9 +19,10 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     ? await Promise.all([
         supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", ids),
         supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", ids),
-        supabase.from("org_transactions").select("campaign_id, amount_cents").in("campaign_id", ids).eq("kind", "charge"),
+        // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
+        supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", ids).not("budget_used_cents", "is", null),
       ])
-    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string; amount_cents: number }[] }];
+    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string; budget_used_cents: number | null }[] }];
   const by = <T extends { campaign_id: string | null }>(xs: T[] | null, id: string): T[] => (xs ?? []).filter((x) => x.campaign_id === id);
   const toReview = campaigns
     .map((c) => ({ c, proposals: by(apps, c.id).filter((a) => a.status === "requested").length, vids: by(videos, c.id).filter((v) => v.status === "submitted").length, approval: c.status === "pending_approval" }))
@@ -71,7 +72,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             const st = CAMPAIGN_STATUS[c.status];
             const a = by(apps, c.id);
             const v = by(videos, c.id);
-            const spent = by(txs, c.id).reduce((x, t) => x + Math.abs(t.amount_cents), 0);
+            const spent = by(txs, c.id).reduce((x, t) => x + (t.budget_used_cents ?? 0), 0);
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 <Link href={`/app/artista/campanas/${c.id}`}><CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/9]" rounded="rounded-none" /></Link>
@@ -85,7 +86,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                   </div>
                   <p className="text-xs text-white/60"><strong className="text-white">{a.filter((x) => x.status === "accepted").length}</strong> creadores · <strong className="text-white">{v.filter((x) => x.status === "approved").length}</strong> vídeos aprobados{a.filter((x) => x.status === "requested").length ? <> · <span className="text-warn">{a.filter((x) => x.status === "requested").length} propuestas</span></> : null}{v.filter((x) => x.status === "submitted").length ? <> · <span className="text-warn">{v.filter((x) => x.status === "submitted").length} vídeos por revisar</span></> : null}</p>
                   <BudgetBar total={c.budget_cents} spent={spent} label="quedan en la bolsa" />
-                  {c.budget_cents == null && <p className="text-xs text-white/45">Sin bolsa definida{spent ? ` · gastado ${formatEur(spent)}` : ""}</p>}
+                  {c.budget_cents == null && <p className="text-xs text-white/45">Sin bolsa definida{spent ? ` · gastado ${formatMoney(spent)}` : ""}</p>}
                 </Link>
                 <div className="grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 text-[11px] font-semibold text-white/60">
                   {([["propuestas", "Propuestas", "referrals"], ["creadores", "Creadores", "user"], ["videos", "Vídeos", "videos"], ["dinero", "Dinero", "money"]] as const).map(([k, l, ic]) => (

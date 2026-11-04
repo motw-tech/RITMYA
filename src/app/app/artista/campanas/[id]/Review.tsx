@@ -52,7 +52,8 @@ export function ProposalDecision({ applicationId, status, proposedCents }: { app
   );
 }
 
-export function VideoDecision({ videoId, status }: { videoId: string; status: string }) {
+/** `priceLabel`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede aprobar. */
+export function VideoDecision({ videoId, status, priceLabel, blocked }: { videoId: string; status: string; priceLabel?: string; blocked?: string }) {
   const router = useRouter();
   const [comment, setComment] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -68,10 +69,11 @@ export function VideoDecision({ videoId, status }: { videoId: string; status: st
     <div className="space-y-2 text-xs">
       <input className="input" placeholder="Comentario para el creador (qué cambiar, qué te ha gustado…)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} />
       <div className="flex flex-wrap gap-1.5">
-        <button className="btn-primary text-xs" disabled={pending} onClick={() => run("approved")}><Icon name="check" size={12} /> Aprobar vídeo</button>
+        <button className="btn-primary text-xs" disabled={pending || !!blocked} title={blocked} onClick={() => run("approved")}><Icon name="check" size={12} /> {priceLabel ? `Aprobar y pagar ${priceLabel}` : "Aprobar vídeo"}</button>
         <button className="btn-secondary text-xs" disabled={pending} onClick={() => run("changes_requested")}>Pedir cambios</button>
         <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => run("rejected")}>Rechazar</button>
       </div>
+      {blocked && <p className="text-white/50">{blocked}</p>}
       {msg && <p className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</p>}
     </div>
   );

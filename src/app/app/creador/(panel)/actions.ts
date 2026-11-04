@@ -5,11 +5,19 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCommissions, getPanelContent } from "@/lib/config";
-import { withdrawFee } from "@/lib/economics";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { fetchTikTokBio, normalizeHandle, profileUrl } from "@/lib/scraping/apify";
 import { knownNiches } from "@/lib/niches";
-import type { Creator, Json, Platform } from "@/lib/database.types";
+import { formatMoney } from "@/lib/pricing";
+import { siteUrl, supabasePublicEnv } from "@/lib/env";
+import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import type { Json, Platform, TablesInsert, TablesUpdate } from "@/lib/database.types";
+
+/*
+ * Acciones del panel del creador. La RLS solo le deja escribir directamente su perfil (columnas no sensibles),
+ * sus datos fiscales y sus grabaciones de estadísticas pendientes. Todo lo demás (cuentas, propuestas, vídeos,
+ * cobros) se valida aquí y se escribe con la service role o con funciones RPC transaccionales.
+ */
 
 export interface Result<T = undefined> {
   ok: boolean;
@@ -18,11 +26,7 @@ export interface Result<T = undefined> {
 }
 
 const fail = <T = undefined,>(error: string): Result<T> => ({ ok: false, error });
-
-async function log(actorId: string, action: string, objectType: string, objectId: string, details?: Record<string, unknown>) {
-  const admin = createAdminClient();
-  await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: objectType, object_id: objectId, details: (details ?? null) as Json });
-}
+const log = logActivity;
 
 /* ---------- Estadísticas ---------- */
 export async function registerStatsUpload(input: { path: string; note?: string }): Promise<Result> {
@@ -34,7 +38,7 @@ export async function registerStatsUpload(input: { path: string; note?: string }
   const end = new Date();
   const start = new Date(end.getTime() - 30 * 86400000);
   const { error } = await supabase.from("stats_uploads").insert({ creator_id: s.userId, video_path: p.data.path, note: p.data.note || null, period_start: start.toISOString().slice(0, 10), period_end: end.toISOString().slice(0, 10) });
-  if (error) return fail(error.message);
+  if (error) return fail(dbErrorMessage(error));
   await log(s.userId, "stats.upload", "creator", s.userId);
   revalidatePath("/app/creador/estadisticas");
   revalidatePath("/app/creador");
@@ -46,10 +50,12 @@ export async function deleteStatsUpload(id: string): Promise<Result> {
   const supabase = await createClient();
   const { data: row } = await supabase.from("stats_uploads").select("id, video_path, status").eq("id", id).eq("creator_id", s.userId).maybeSingle();
   if (!row) return fail("No encontrado.");
-  if (row.status === "reviewed") return fail("Ya está revisado; no se puede borrar.");
-  await supabase.storage.from("privado").remove([row.video_path]);
-  const { error } = await supabase.from("stats_uploads").delete().eq("id", id);
-  if (error) return fail(error.message);
+  if (row.status !== "pending") return fail("Ya está revisado; no se puede borrar.");
+  // Primero el archivo (la política de Storage solo deja borrarlo mientras la fila siga pendiente) y luego la fila.
+  const { error: e1 } = await supabase.storage.from("privado").remove([row.video_path]);
+  if (e1) reportError("deleteStatsUpload: archivo", e1, { path: row.video_path });
+  const { error } = await supabase.from("stats_uploads").delete().eq("id", id).eq("status", "pending");
+  if (error) return fail(dbErrorMessage(error));
   revalidatePath("/app/creador/estadisticas");
   return { ok: true };
 }
@@ -77,50 +83,44 @@ export async function saveFiscal(input: FiscalInput): Promise<Result> {
   const p = fiscalSchema.safeParse(input);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Revisa los datos.");
   const supabase = await createClient();
-  const { error } = await supabase.from("creators").update({ fiscal: p.data as Json }).eq("user_id", s.userId);
-  if (error) return fail(error.message);
+  const { error } = await supabase.from("creators").update({ fiscal: p.data satisfies Json }).eq("user_id", s.userId);
+  if (error) return fail(dbErrorMessage(error));
   await log(s.userId, "creator.fiscal", "creator", s.userId);
   revalidatePath("/app/creador/dinero");
   revalidatePath("/app/creador");
   return { ok: true };
 }
 
+/** Pide el cobro de todo el saldo disponible: importe, reserva de movimientos y "un solo cobro abierto", en una transacción. */
 export async function requestPayout(): Promise<Result> {
   const s = await requireRole("creator");
-  const [panel, com, supabase] = await Promise.all([getPanelContent(), getCommissions(), createClient()]);
-  const { data: creator } = await supabase.from("creators").select("fiscal, review_status").eq("user_id", s.userId).single();
-  const fiscal = (creator?.fiscal ?? null) as { tax_id?: string } | null;
-  if (!fiscal?.tax_id) return fail("Antes rellena tus datos de cobro.");
-  const { data: open } = await supabase.from("payouts").select("id").eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]).limit(1);
-  if (open?.length) return fail("Ya tienes un cobro en curso. Espera a que se pague.");
-  const { data: avail } = await supabase.from("earnings").select("id, amount_cents").eq("creator_id", s.userId).eq("status", "available").is("payout_id", null);
-  const total = (avail ?? []).reduce((a, e) => a + e.amount_cents, 0);
-  if (total < panel.payout_min_eur * 100) return fail(`El mínimo para pedir un cobro es ${panel.payout_min_eur} €.`);
-  const fee = withdrawFee(total, com.creator_withdraw_pct);
-  const { data: payout, error } = await supabase.from("payouts").insert({ creator_id: s.userId, amount_cents: total, fee_pct: com.creator_withdraw_pct, fee_cents: fee.fee_cents, net_cents: fee.net_cents }).select("id").single();
-  if (error || !payout) return fail(error?.message ?? "No se pudo crear el cobro.");
-  // Los movimientos quedan reservados para este cobro (con la clave de servicio: la RLS solo deja leer al creador).
+  const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);
   const admin = createAdminClient();
-  await admin.from("earnings").update({ payout_id: payout.id }).in("id", (avail ?? []).map((e) => e.id));
-  await log(s.userId, "payout.requested", "payout", payout.id, { amount_cents: total, fee_cents: fee.fee_cents, net_cents: fee.net_cents });
+  const { data, error } = await admin.rpc("request_payout", { p_creator: s.userId, p_fee_pct: com.creator_withdraw_pct, p_min_cents: Math.round(panel.payout_min_eur * 100) });
+  if (error) return fail(error.code === "23505" ? "Ya tienes un cobro en curso. Espera a que se pague." : dbErrorMessage(error, "No se pudo crear el cobro."));
+  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
   const admins = adminEmails();
-  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${(total / 100).toFixed(2)} € generados − ${com.creator_withdraw_pct} % gestión = ${(fee.net_cents / 100).toFixed(2)} € a pagar. Revisa Admin → Cobros.` }));
+  if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${formatMoney(r.amount_cents)} generados − ${com.creator_withdraw_pct} % gestión (${formatMoney(r.fee_cents)}) = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }));
   revalidatePath("/app/creador/dinero");
+  revalidatePath("/app/creador");
   return { ok: true };
 }
 
+/** Adjunta (o sustituye) la factura de un cobro abierto. Un cobro pagado o rechazado no se reabre. */
 export async function attachInvoice(input: { payout_id: string; path: string; invoice_number?: string }): Promise<Result> {
   const s = await requireRole("creator");
   const p = z.object({ payout_id: z.string().uuid(), path: z.string().min(5).max(300), invoice_number: z.string().trim().max(60).optional() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
   if (!p.data.path.startsWith(`${s.userId}/facturas/`)) return fail("Ruta no permitida.");
   const admin = createAdminClient();
-  const { data: payout } = await admin.from("payouts").select("id, creator_id, status").eq("id", p.data.payout_id).maybeSingle();
-  if (!payout || payout.creator_id !== s.userId) return fail("Cobro no encontrado.");
-  if (payout.status === "paid") return fail("Este cobro ya está pagado.");
-  const { error } = await admin.from("payouts").update({ invoice_path: p.data.path, invoice_number: p.data.invoice_number || null, status: "invoice_received" }).eq("id", payout.id);
-  if (error) return fail(error.message);
-  await log(s.userId, "payout.invoice", "payout", payout.id);
+  const { data, error } = await admin.rpc("attach_payout_invoice", { p_payout: p.data.payout_id, p_creator: s.userId, p_path: p.data.path, p_number: p.data.invoice_number || null });
+  if (error) return fail(dbErrorMessage(error));
+  // La factura sustituida ya no justifica nada: se borra (la sustitución queda en activity_log).
+  const previous = (data as { previous_path: string | null }).previous_path;
+  if (previous) {
+    const { error: e } = await admin.storage.from("privado").remove([previous]);
+    if (e) reportError("attachInvoice: borrar factura anterior", e, { previous });
+  }
   revalidatePath("/app/creador/dinero");
   return { ok: true };
 }
@@ -131,11 +131,11 @@ export async function saveAccountBasics(input: { display_name: string; avatar_ur
   const p = z.object({ display_name: z.string().trim().min(2).max(80), avatar_url: z.string().url().nullable().optional(), country: z.string().length(2).optional() }).safeParse(input);
   if (!p.success) return fail("Nombre de 2 a 80 letras.");
   const supabase = await createClient();
-  const patch: Partial<Creator> = { display_name: p.data.display_name };
+  const patch: TablesUpdate<"creators"> = { display_name: p.data.display_name };
   if (p.data.avatar_url !== undefined) patch.avatar_url = p.data.avatar_url;
   const { error } = await supabase.from("creators").update(patch).eq("user_id", s.userId);
-  if (error) return fail(error.message);
-  await supabase.from("profiles").update({ full_name: p.data.display_name, ...(p.data.country ? { country: p.data.country.toUpperCase() } : {}) }).eq("id", s.userId);
+  if (error) return fail(dbErrorMessage(error));
+  checked("saveAccountBasics: perfil", await supabase.from("profiles").update({ full_name: p.data.display_name, ...(p.data.country ? { country: p.data.country.toUpperCase() } : {}) }).eq("id", s.userId));
   revalidatePath("/app/creador", "layout");
   return { ok: true };
 }
@@ -146,7 +146,7 @@ export async function saveCreatorProfile(input: { niches: string[]; content_lang
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Revisa los campos.");
   const supabase = await createClient();
   const { error } = await supabase.from("creators").update({ niches: p.data.niches, content_language: p.data.content_language, audience_country: p.data.audience_country }).eq("user_id", s.userId);
-  if (error) return fail(error.message);
+  if (error) return fail(dbErrorMessage(error));
   const { recomputeCreatorPrice } = await import("@/lib/metrics");
   await recomputeCreatorPrice(s.userId);
   revalidatePath("/app/creador", "layout");
@@ -155,9 +155,10 @@ export async function saveCreatorProfile(input: { niches: string[]; content_lang
 
 export async function resubmitProfile(): Promise<Result> {
   const s = await requireRole("creator");
-  const supabase = await createClient();
-  const { error } = await supabase.from("creators").update({ review_status: "pending" }).eq("user_id", s.userId).eq("review_status", "rejected");
-  if (error) return fail(error.message);
+  // review_status solo lo escribe el servidor (la RLS no deja al creador tocarlo).
+  const { data: rows, error } = await createAdminClient().from("creators").update({ review_status: "pending" }).eq("user_id", s.userId).eq("review_status", "rejected").select("user_id");
+  if (error) return fail(dbErrorMessage(error));
+  if (!rows?.length) return fail("Tu perfil no está pendiente de cambios.");
   await log(s.userId, "creator.resubmit", "creator", s.userId);
   revalidatePath("/app/creador", "layout");
   return { ok: true };
@@ -173,20 +174,37 @@ export async function changeEmail(input: { email: string }): Promise<Result> {
   return { ok: true };
 }
 
-export async function deleteMyAccount(input: { confirm: string }): Promise<Result> {
+/**
+ * Baja de la cuenta. Pide la contraseña (si la tiene) y, si queda saldo, confirmación explícita de que se pierde.
+ * Con historial de pagos la cuenta se anonimiza y se conservan los registros económicos (ver account-deletion).
+ */
+export async function deleteMyAccount(input: { confirm: string; password?: string; accept_balance_loss?: boolean }): Promise<Result> {
   const s = await requireRole("creator");
   if (input.confirm.trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");
-  const admin = createAdminClient();
-  const { data: open } = await admin.from("payouts").select("id").eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]).limit(1);
-  if (open?.length) return fail("Tienes un cobro en curso. Escríbenos y lo cerramos antes de borrar la cuenta.");
-  await log(s.userId, "creator.self_delete", "creator", s.userId, { email: s.email });
-  const { error } = await admin.auth.admin.deleteUser(s.userId);
-  if (error) return fail(error.message);
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return fail("Sesión caducada.");
+  if (user.user_metadata?.has_password === true) {
+    if (!input.password) return fail("Escribe tu contraseña para confirmar.");
+    // Verificamos la contraseña con un cliente aparte para no tocar la sesión.
+    const { createClient: createBare } = await import("@supabase/supabase-js");
+    const env = supabasePublicEnv();
+    const bare = createBare(env.url, env.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error: pwError } = await bare.auth.signInWithPassword({ email: user.email!, password: input.password });
+    if (pwError) return fail("La contraseña no es correcta.");
+  }
+  const { data: summary } = await createAdminClient().rpc("creator_money_summary", { p_creator: s.userId });
+  const available = (summary as { available_cents?: number } | null)?.available_cents ?? 0;
+  if (available > 0 && !input.accept_balance_loss) return fail(`Tienes ${formatMoney(available)} disponibles. Pide el cobro antes o confirma que renuncias a ese saldo.`);
+  const { removeCreatorAccount } = await import("@/lib/account-deletion");
+  const r = await removeCreatorAccount(s.userId, s.userId, available > 0 ? `Baja con ${formatMoney(available)} sin cobrar (aceptado)` : "Baja solicitada por el creador");
+  if (!r.ok) return fail(r.error ?? "No se pudo dar de baja la cuenta.");
+  await supabase.auth.signOut();
   return { ok: true };
 }
 
 /* ---------- Cuentas vinculadas ---------- */
-const platformSchema = z.enum(["tiktok", "instagram", "youtube", "facebook"]);
+const platformSchema = z.enum(["tiktok", "instagram", "youtube"]);
 const makeCode = () => "VZ-" + Math.random().toString(36).slice(2, 7).toUpperCase();
 
 export async function startLink(input: { platform: Platform; handle: string }): Promise<Result<{ code: string }>> {
@@ -202,12 +220,15 @@ export async function startLink(input: { platform: Platform; handle: string }): 
   const admin = createAdminClient();
   const { data: taken } = await admin.from("creator_accounts").select("creator_id").eq("platform", p.data.platform).eq("handle", handle).neq("creator_id", s.userId).eq("link_status", "linked").maybeSingle();
   if (taken) return fail("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos.");
-  const supabase = await createClient();
-  const { data: existing } = await supabase.from("creator_accounts").select("id, link_code, link_status, handle").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
+  const { data: existing } = await admin.from("creator_accounts").select("id, link_code, link_status, handle").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
+  if (existing?.link_status === "linked" && existing.handle === handle) return fail("Esa cuenta ya está vinculada.");
   const code = existing?.link_code && existing.handle === handle && existing.link_status !== "linked" ? existing.link_code : makeCode();
-  const patch = { creator_id: s.userId, platform: p.data.platform, handle, url: profileUrl(p.data.platform, handle), link_code: code, link_status: "pending" as const, link_requested_at: new Date().toISOString(), linked_at: null };
-  const { error } = await supabase.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" });
-  if (error) return fail(error.message);
+  // Escritura con la service role (la RLS no deja al creador escribir cuentas): la vinculación queda pendiente;
+  // si cambia el usuario se reinician también la verificación y las cifras medidas de la cuenta anterior.
+  const patch: TablesInsert<"creator_accounts"> = { creator_id: s.userId, platform: p.data.platform, handle, url: profileUrl(p.data.platform, handle), link_code: code, link_status: "pending", link_requested_at: new Date().toISOString(), linked_at: null };
+  if (existing && existing.handle !== handle) Object.assign(patch, { verified: false, followers: null, median_views_30d: null, mean_views_30d: null, videos_30d: null, measured_at: null, raw: null });
+  const { error } = await admin.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" });
+  if (error) return fail(dbErrorMessage(error));
   revalidatePath("/app/creador/cuentas-vinculadas");
   return { ok: true, data: { code } };
 }
@@ -225,7 +246,9 @@ export async function verifyLink(input: { platform: Platform }): Promise<Result<
     const bio = await fetchTikTokBio(acc.handle);
     if (bio != null) {
       if (bio.toUpperCase().includes(acc.link_code.toUpperCase())) {
-        await supabase.from("creator_accounts").update({ link_status: "linked", linked_at: new Date().toISOString() }).eq("id", acc.id);
+        // Solo el servidor marca la cuenta como vinculada, después de leer la bio.
+        const { error } = await createAdminClient().from("creator_accounts").update({ link_status: "linked", linked_at: new Date().toISOString() }).eq("id", acc.id).eq("creator_id", s.userId);
+        if (error) return fail(error.code === "23505" ? "Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos." : dbErrorMessage(error));
         await log(s.userId, "account.linked", "creator_account", acc.id, { platform: acc.platform, handle: acc.handle, auto: true });
         revalidatePath("/app/creador/cuentas-vinculadas");
         revalidatePath("/app/creador");
@@ -245,9 +268,8 @@ export async function unlinkAccount(input: { platform: Platform }): Promise<Resu
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("creator_accounts").delete().eq("creator_id", s.userId).eq("platform", p.data.platform);
-  if (error) return fail(error.message);
+  const { error } = await createAdminClient().from("creator_accounts").delete().eq("creator_id", s.userId).eq("platform", p.data.platform);
+  if (error) return fail(dbErrorMessage(error));
   const { recomputeCreatorPrice } = await import("@/lib/metrics");
   await recomputeCreatorPrice(s.userId);
   revalidatePath("/app/creador/cuentas-vinculadas");
@@ -263,7 +285,7 @@ export async function sendHelpMessage(input: { subject: string; message: string 
   const admin = createAdminClient();
   const name = s.profile.full_name ?? s.email;
   const { error } = await admin.from("contact_messages").insert({ name, email: s.email, kind: `panel: ${p.data.subject}`, message: p.data.message });
-  if (error) return fail(error.message);
+  if (error) return fail(dbErrorMessage(error));
   const admins = adminEmails();
   if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: p.data.subject, message: p.data.message }));
   return { ok: true };
@@ -274,48 +296,33 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const s = await requireRole("creator");
   const p = z.object({ campaign_id: z.string().uuid(), price_eur: z.number().min(1).max(100000), message: z.string().trim().max(500).optional() }).safeParse(input);
   if (!p.success) return fail("Indica tu precio por vídeo en euros.");
-  const supabase = await createClient();
-  const [{ data: me }, { data: c }, { data: existing }] = await Promise.all([
-    supabase.from("creators").select("review_status").eq("user_id", s.userId).single(),
-    supabase.from("campaigns").select("id, status, name, org_id").eq("id", p.data.campaign_id).maybeSingle(),
-    supabase.from("campaign_applications").select("id, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle(),
-  ]);
-  if (me?.review_status !== "approved") return fail("Tu perfil tiene que estar aprobado para proponer.");
-  if (!c || (c.status !== "approved" && c.status !== "active")) return fail("Esta campaña no admite creadores ahora mismo.");
-  if (existing?.status === "accepted") return fail("Ya estás dentro de esta campaña.");
-  if (existing?.status === "rejected") return fail("Esta campaña ya rechazó tu propuesta.");
-  if (existing?.status === "removed") return fail("Te dieron de baja de esta campaña; no puedes volver a proponer.");
   const cents = Math.round(p.data.price_eur * 100);
-  const { error } = await supabase
-    .from("campaign_applications")
-    .upsert({ campaign_id: c.id, creator_id: s.userId, status: "requested", proposed_cents: cents, counter_cents: null, agreed_cents: null, message: p.data.message || null, decided_at: null }, { onConflict: "campaign_id,creator_id" });
-  if (error) return fail(error.message);
+  const admin = createAdminClient();
+  // Perfil aprobado, campaña abierta y estado de la propuesta se comprueban y escriben en una transacción.
+  const { error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_cents: cents, p_message: p.data.message || null });
+  if (error) return fail(dbErrorMessage(error));
   try {
-    await log(s.userId, "application.proposed", "campaign", c.id, { cents });
-    const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+    const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).single();
     const { notifyOrg } = await import("@/lib/campaign-flow");
-    await notifyOrg(c.org_id, `Nueva propuesta en ${c.name}`, `${s.profile.full_name ?? "un creador"} propone ${(cents / 100).toFixed(0)} € por vídeo en «${c.name}». Acéptala, haz una contraoferta o recházala desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
+    if (c) await notifyOrg(c.org_id, `Nueva propuesta en ${c.name}`, `${s.profile.full_name ?? "un creador"} propone ${formatMoney(cents)} por vídeo en «${c.name}». Acéptala, haz una contraoferta o recházala desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
   } catch (e) {
-    console.error("[applyToCampaign] aviso no enviado", e);
+    reportError("applyToCampaign: aviso no enviado", e);
   }
   revalidatePath("/app/creador/campanas");
-  revalidatePath(`/app/creador/campanas/${c.id}`);
+  revalidatePath(`/app/creador/campanas/${p.data.campaign_id}`);
   return { ok: true };
 }
 
-/** El creador acepta la contraoferta del artista. */
+/** El creador acepta la contraoferta del artista (precio = contraoferta y max_creators, en la base de datos). */
 export async function acceptCounter(input: { campaign_id: string }): Promise<Result> {
   const s = await requireRole("creator");
   const p = z.object({ campaign_id: z.string().uuid() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
   const supabase = await createClient();
-  const { data: app } = await supabase.from("campaign_applications").select("*").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
-  if (!app || app.status !== "countered" || !app.counter_cents) return fail("No hay contraoferta que aceptar.");
-  const { error } = await supabase.from("campaign_applications").update({ status: "accepted", agreed_cents: app.counter_cents, decided_at: new Date().toISOString() }).eq("id", app.id);
-  if (error) return fail(error.message);
-  const admin = createAdminClient();
-  await admin.from("campaigns").update({ status: "active" }).eq("id", p.data.campaign_id).eq("status", "approved");
-  await log(s.userId, "application.counter_accepted", "campaign", p.data.campaign_id, { cents: app.counter_cents });
+  const { data: app } = await supabase.from("campaign_applications").select("id").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
+  if (!app) return fail("No hay contraoferta que aceptar.");
+  const { error } = await createAdminClient().rpc("accept_application", { p_app: app.id, p_actor: s.userId, p_by: "creator" });
+  if (error) return fail(dbErrorMessage(error));
   revalidatePath("/app/creador/campanas");
   revalidatePath("/app/artista", "layout");
   return { ok: true };
@@ -326,21 +333,14 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
   const s = await requireRole("creator");
   const p = z.object({ campaign_id: z.string().uuid(), reason: z.string().trim().max(500).optional() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
-  const supabase = await createClient();
-  const { data: app } = await supabase.from("campaign_applications").select("id, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
-  if (!app || !["requested", "countered", "accepted"].includes(app.status)) return fail("No estás en esta campaña.");
-  const wasIn = app.status === "accepted";
-  const { error } = await supabase.from("campaign_applications").update({ status: "withdrawn", counter_note: p.data.reason || null, decided_at: new Date().toISOString() }).eq("id", app.id);
-  if (error) return fail(error.message);
-  if (wasIn) {
-    const admin = createAdminClient();
-    await admin.from("campaign_videos").update({ status: "rejected", org_comment: "El creador dejó la campaña", updated_at: new Date().toISOString() }).eq("application_id", app.id).in("status", ["submitted", "changes_requested"]);
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("withdraw_application", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_reason: p.data.reason || null });
+  if (error) return fail(dbErrorMessage(error));
+  if ((data as { was_in: boolean }).was_in) {
     const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
-    await log(s.userId, "application.left", "campaign", p.data.campaign_id, { reason: p.data.reason });
     if (c) {
-      const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
       const { notifyOrg } = await import("@/lib/campaign-flow");
-      await notifyOrg(c.org_id, `${s.profile.full_name ?? "Un creador"} ha dejado ${c.name}`, `${s.profile.full_name ?? "un creador"} ha dejado la campaña «${c.name}»${p.data.reason ? `: ${p.data.reason}` : ""}. Sus vídeos ya aprobados se mantienen.`, `${site}/app/artista/campanas/${p.data.campaign_id}`);
+      await notifyOrg(c.org_id, `${s.profile.full_name ?? "Un creador"} ha dejado ${c.name}`, `${s.profile.full_name ?? "un creador"} ha dejado la campaña «${c.name}»${p.data.reason ? `: ${p.data.reason}` : ""}. Sus vídeos ya aprobados se mantienen.`, `${siteUrl()}/app/artista/campanas/${p.data.campaign_id}`);
       const admins = adminEmails();
       if (admins.length) await sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${p.data.reason ? `: ${p.data.reason}` : ""}.` }));
     }
@@ -359,20 +359,15 @@ export async function submitVideo(input: { campaign_id: string; video_url?: stri
   if (!p.success) return fail("Pega el enlace del vídeo (https://www.tiktok.com/…).");
   if (!p.data.video_url && !p.data.file_path) return fail("Pega el enlace del vídeo o sube el archivo.");
   if (p.data.file_path && !p.data.file_path.startsWith(`${s.userId}/videos/`)) return fail("Ruta no permitida.");
-  const supabase = await createClient();
-  const { data: app } = await supabase.from("campaign_applications").select("id, status, agreed_cents").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
-  if (!app || app.status !== "accepted") return fail("Solo puedes subir vídeos a campañas en las que estás dentro.");
-  const { data: c } = await supabase.from("campaigns").select("id, name, org_id, status, creator_pct, platform_pct").eq("id", p.data.campaign_id).maybeSingle();
-  if (!c || (c.status !== "active" && c.status !== "approved")) return fail("La campaña no está en marcha.");
-  if (p.data.resubmit_of) {
-    await supabase.from("campaign_videos").update({ status: "rejected", org_comment: "Sustituido por una nueva versión", updated_at: new Date().toISOString() }).eq("id", p.data.resubmit_of).eq("creator_id", s.userId).eq("status", "changes_requested");
+  const admin = createAdminClient();
+  // Propuesta aceptada, campaña en marcha, máximo de vídeos y precio de la propuesta: lo comprueba la función.
+  const { error } = await admin.rpc("submit_video", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_video_url: p.data.video_url || null, p_file_path: p.data.file_path || null, p_caption: p.data.caption || null, p_resubmit_of: p.data.resubmit_of ?? null });
+  if (error) return fail(dbErrorMessage(error));
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).maybeSingle();
+  if (c) {
+    const { notifyOrg } = await import("@/lib/campaign-flow");
+    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${s.profile.full_name ?? "un creador"} ha subido un vídeo a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
   }
-  const { error } = await supabase.from("campaign_videos").insert({ campaign_id: c.id, creator_id: s.userId, application_id: app.id, video_url: p.data.video_url || null, file_path: p.data.file_path || null, caption: p.data.caption || null, price_cents: app.agreed_cents, creator_pct: c.creator_pct, platform_pct: c.platform_pct });
-  if (error) return fail(error.message);
-  await log(s.userId, "video.submitted", "campaign", c.id);
-  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
-  const { notifyOrg } = await import("@/lib/campaign-flow");
-  await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${s.profile.full_name ?? "un creador"} ha subido un vídeo a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${site}/app/artista/campanas/${c.id}`);
   revalidatePath("/app/creador/videos");
   revalidatePath("/app/artista", "layout");
   return { ok: true };

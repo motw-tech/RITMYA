@@ -6,7 +6,10 @@ import { requestTeammate, updateMyOrg } from "../actions";
 
 type Msg = { ok: boolean; text: string } | null;
 
-export function OrgDataForm({ org }: { org: Organization }) {
+/** Solo los campos que se editan: nada interno (service_pct, created_by…) viaja al navegador (#72). */
+export type OrgEditable = Pick<Organization, "id" | "name" | "spotify_url" | "instagram_url" | "tiktok_url" | "website" | "contact_email" | "contact_phone" | "fiscal_name" | "fiscal_id" | "fiscal_address">;
+
+export function OrgDataForm({ org }: { org: OrgEditable }) {
   const router = useRouter();
   const [v, setV] = useState({
     name: org.name,

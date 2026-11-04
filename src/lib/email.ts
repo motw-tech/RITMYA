@@ -6,7 +6,7 @@ import "server-only";
  * Sin clave no falla nada: se registra en consola y se devuelve { skipped: true }.
  */
 
-const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+import { siteUrl } from "@/lib/env";
 const from = () => process.env.EMAIL_FROM || "Viralizamos <onboarding@resend.dev>";
 
 export interface Mail {

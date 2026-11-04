@@ -6,13 +6,15 @@ import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { hasPasswordSet } from "@/lib/password-actions";
+import { formatMoney } from "@/lib/pricing";
 
 export default async function CreatorAccount() {
   const s = await requireRole("creator");
   const [bundle, params, supabase] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient()]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
-  const [{ data: { user } }, { data: strikes }, hasPassword] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), hasPasswordSet()]);
+  const [{ data: { user } }, { data: strikes }, hasPassword, { data: money }] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), hasPasswordSet(), supabase.rpc("creator_money_summary", { p_creator: s.userId })]);
+  const available = (money as { available_cents?: number } | null)?.available_cents ?? 0;
   const provider = (user?.app_metadata?.provider as string) ?? "email";
   const main = primaryAccount(accounts);
 
@@ -67,7 +69,7 @@ export default async function CreatorAccount() {
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone />
+          <DangerZone hasPassword={hasPassword} availableLabel={available > 0 ? formatMoney(available) : null} />
         </Panel>
       </div>
     </>

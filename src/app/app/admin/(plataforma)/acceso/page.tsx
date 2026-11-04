@@ -5,11 +5,12 @@ import { getAuthContent, getAuthVideos } from "@/lib/config";
 import { getEnabledProviders } from "@/lib/auth-settings";
 import { VideoManager } from "@/app/app/admin/web/videos/VideoManager";
 import { AuthForm } from "./AuthForm";
+import { siteUrl } from "@/lib/env";
 
 export default async function Page() {
   await requireRole("admin");
   const [auth, videos, enabled] = await Promise.all([getAuthContent(), getAuthVideos(), getEnabledProviders()]);
-  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  const site = siteUrl();
   return (
     <>
       <PageTitle title="Registro y acceso" intro="La pantalla de entrar y registro: textos, con qué redes se puede acceder (además del email) y sus logos." />

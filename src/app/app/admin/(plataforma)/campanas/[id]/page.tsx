@@ -4,9 +4,9 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { APPLICATION_STATUS, VIDEO_STATUS, split } from "@/lib/economics";
-import { campaignSpend } from "@/lib/campaign-flow";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { APPLICATION_STATUS, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { campaignBudget } from "@/lib/campaign-flow";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
@@ -27,10 +27,12 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
     creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
     creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
   ]);
-  const spend = await campaignSpend(c.id, Number(c.platform_pct));
+  const [budget, { data: balances }] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances")]);
+  const orgOptions = (orgs ?? []).map((o) => ({ id: o.id, name: o.name, balance_cents: Number(balances?.find((b) => b.org_id === o.id)?.balance_cents ?? 0) }));
+  const orgLocked = (apps ?? []).some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   const st = CAMPAIGN_STATUS[c.status];
   const cr = (uid: string) => creators?.find((x) => x.user_id === uid);
-  const remaining = c.budget_cents != null ? c.budget_cents - spend.spent_cents : null;
+
 
   return (
     <>
@@ -47,11 +49,11 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          ["Bolsa", c.budget_cents != null ? formatEur(c.budget_cents) : "—"],
-          ["Gastado (vídeos aprobados)", formatEur(spend.spent_cents)],
-          ["Queda", remaining != null ? formatEur(remaining) : "—"],
+          ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
+          ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
+          ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
+          ["Libre", budget.free_cents != null ? formatMoney(budget.free_cents) : "—"],
           ["Servicio a la organización", `${Number(orgs?.find((o) => o.id === c.org_id)?.service_pct ?? 20)} % por ingreso`],
-          ["Por vídeo", Number(c.platform_pct) || Number(c.creator_pct) ? `modelo antiguo: ${Number(c.platform_pct)} % / ${Number(c.creator_pct)} %` : "sin comisión"],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
@@ -78,7 +80,6 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                   const x = cr(a.creator_id);
                   const main = primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === a.creator_id));
                   const price = a.agreed_cents ?? (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
-                  const sp = split(price, Number(c.creator_pct), Number(c.platform_pct));
                   const as = APPLICATION_STATUS[a.status];
                   return (
                     <div key={a.id} className="py-3 text-sm">
@@ -91,7 +92,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                         <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
                         {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                         {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
-                        {price > 0 && <span>{sp.artist_fee_cents ? `Creador cobra ${formatEur(sp.creator_net_cents)} · artista paga ${formatEur(sp.artist_total_cents)} · Viralizamos ${formatEur(sp.viralizamos_cents)}` : `${formatEur(price)} por vídeo, íntegro al creador y descontado de la bolsa`}</span>}
+                        {price > 0 && <span>{formatMoney(price)} por vídeo, íntegro al creador y descontado de la bolsa</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -120,8 +121,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                 {videos.map((v) => {
                   const vs = VIDEO_STATUS[v.status];
                   const app = apps?.find((a) => a.id === v.application_id);
-                  const price = v.price_cents ?? app?.agreed_cents ?? 0;
-                  const sp = split(price, Number(v.creator_pct ?? c.creator_pct), Number(v.platform_pct ?? c.platform_pct));
+                  const price = videoPrice(v, app);
                   return (
                     <div key={v.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
@@ -132,8 +132,8 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{sp.artist_fee_cents ? `Precio ${formatEur(price)} → creador ${formatEur(sp.creator_net_cents)} · artista ${formatEur(sp.artist_total_cents)}` : `${formatEur(price)} al creador, de la bolsa`}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} /></div>
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} /></div>
                     </div>
                   );
                 })}
@@ -154,7 +154,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
             </ol>
           </Card>
           <Card title="Datos de la campaña">
-            <EditCampaignForm campaign={c} orgs={orgs ?? []} />
+            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} />
           </Card>
           <Card title="Zona peligrosa">
             <DeleteCampaignButton id={c.id} name={c.name} />

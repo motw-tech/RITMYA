@@ -29,7 +29,7 @@ export function LinkResult({ link, name, email, info, orgId }: { link: string; n
   );
 }
 
-function OrgFields({ v }: { v?: Partial<Organization> }) {
+function OrgFields({ v, internalNote }: { v?: Partial<Organization>; internalNote?: string }) {
   return (
     <>
       <div className="sm:col-span-2">
@@ -85,7 +85,7 @@ function OrgFields({ v }: { v?: Partial<Organization> }) {
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>
-        <textarea className="input min-h-16" id="internal_note" name="internal_note" defaultValue={v?.internal_note ?? ""} placeholder="Cómo llegó, quién lleva la cuenta, condiciones acordadas…" />
+        <textarea className="input min-h-16" id="internal_note" name="internal_note" defaultValue={internalNote ?? ""} placeholder="Cómo llegó, quién lleva la cuenta, condiciones acordadas…" />
       </div>
     </>
   );
@@ -114,12 +114,12 @@ export function NewOrgForm() {
   );
 }
 
-export function EditOrgForm({ org }: { org: Organization }) {
+export function EditOrgForm({ org, internalNote }: { org: Organization; internalNote: string }) {
   const [state, action, pending] = useActionState(updateOrganization, {} as OrgState);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={org.id} />
-      <OrgFields v={org} />
+      <OrgFields v={org} internalNote={internalNote} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
         <Msg state={state} />

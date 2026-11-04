@@ -4,8 +4,9 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
-import type { Creator, Json, ReviewStatus } from "@/lib/database.types";
+import type { ReviewStatus, TablesUpdate } from "@/lib/database.types";
 import { creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, sendEmail } from "@/lib/email";
+import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 
 export interface AdminState {
   ok?: boolean;
@@ -13,9 +14,12 @@ export interface AdminState {
   info?: string;
 }
 
-async function log(actorId: string, action: string, objectId: string, details?: Record<string, unknown>) {
+const log = (actorId: string, action: string, objectId: string, details?: Record<string, unknown>) => logActivity(actorId, action, "creator", objectId, details);
+
+/** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
+async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null }) {
   const admin = createAdminClient();
-  await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: "creator", object_id: objectId, details: (details ?? null) as Json });
+  return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
 
 export async function setReviewStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
@@ -63,13 +67,17 @@ export async function updateCreatorAdmin(_prev: AdminState, formData: FormData):
   if (!parsed.success) return { error: "Datos no válidos" };
   const d = parsed.data;
   const admin = createAdminClient();
-  const patch: Partial<Creator> = { internal_note: d.internal_note || null };
+  const patch: TablesUpdate<"creators"> = {};
   if (d.suggested_eur) patch.suggested_price_cents = d.suggested_eur * 100;
   if (d.price_eur) patch.price_cents = d.price_eur * 100;
-  if (d.internal_rating !== "" && d.internal_rating != null) patch.internal_rating = d.internal_rating;
-  const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
-  if (error) return { error: error.message };
-  await log(s.userId, "creator.update", d.id, patch as Record<string, unknown>);
+  if (Object.keys(patch).length) {
+    const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
+    if (error) return { error: dbErrorMessage(error) };
+  }
+  const priv: { internal_note: string | null; internal_rating?: number } = { internal_note: d.internal_note || null };
+  if (d.internal_rating !== "" && d.internal_rating != null) priv.internal_rating = d.internal_rating;
+  if (!(await saveCreatorPrivate(d.id, priv))) return { error: "No se pudo guardar la nota interna." };
+  await log(s.userId, "creator.update", d.id, { ...patch, internal: true });
   revalidatePath(`/app/admin/creadores/${d.id}`);
   return { ok: true };
 }
@@ -108,12 +116,17 @@ export async function setAccountStatus(_prev: AdminState, formData: FormData): P
   const s = await requireRole("admin");
   const parsed = z.object({ id: z.string().uuid(), status: z.enum(["active", "suspended"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Datos no válidos" };
+  if (parsed.data.id === s.userId) return { error: "No puedes suspender tu propia cuenta." };
   const admin = createAdminClient();
   const { error } = await admin.from("profiles").update({ status: parsed.data.status, suspended_reason: parsed.data.status === "suspended" ? parsed.data.reason || null : null }).eq("id", parsed.data.id);
-  if (error) return { error: error.message };
-  await log(s.userId, `account.${parsed.data.status}`, parsed.data.id, { reason: parsed.data.reason });
+  if (error) return { error: dbErrorMessage(error) };
+  // La base de datos ya bloquea las escrituras de una cuenta suspendida (is_active); además se banea en Auth para
+  // que no se emitan tokens nuevos ni se renueve la sesión (#73). Reactivar quita el baneo.
+  const { error: banError } = await admin.auth.admin.updateUserById(parsed.data.id, { ban_duration: parsed.data.status === "suspended" ? "876000h" : "none" });
+  if (banError) reportError("setAccountStatus: ban", banError, { id: parsed.data.id });
+  await log(s.userId, `account.${parsed.data.status}`, parsed.data.id, { reason: parsed.data.reason, auth_ban: !banError });
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
-  return { ok: true };
+  return banError ? { ok: true, info: `Estado guardado, pero no se pudo ${parsed.data.status === "suspended" ? "bloquear" : "desbloquear"} el acceso en Auth (${banError.message}).` } : { ok: true };
 }
 
 /** Edición completa de la ficha por el admin. */
@@ -144,19 +157,18 @@ export async function updateCreatorProfile(_prev: AdminState, formData: FormData
     const { error } = await admin.auth.admin.updateUserById(d.id, { email: d.email, email_confirm: true });
     if (error) return { error: `No se pudo cambiar el email: ${error.message}` };
   }
-  await admin.from("profiles").update({ full_name: d.display_name, country: d.country }).eq("id", d.id);
+  checked("updateCreatorProfile: perfil", await admin.from("profiles").update({ full_name: d.display_name, country: d.country }).eq("id", d.id));
 
-  const patch: Partial<Creator> = {
+  const patch: TablesUpdate<"creators"> = {
     display_name: d.display_name,
     content_language: d.content_language,
     audience_country: d.audience_country,
     niches: (d.niches ?? "").split(",").map((x) => x.trim()).filter(Boolean),
-    internal_note: d.internal_note || null,
-    internal_rating: d.internal_rating === "" || d.internal_rating == null ? null : d.internal_rating,
     price_cents: d.price_eur === "" || d.price_eur == null ? null : d.price_eur * 100,
   };
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
-  if (error) return { error: error.message };
+  if (error) return { error: dbErrorMessage(error) };
+  if (!(await saveCreatorPrivate(d.id, { internal_note: d.internal_note || null, internal_rating: d.internal_rating === "" || d.internal_rating == null ? null : d.internal_rating }))) return { error: "Ficha guardada, pero no la nota interna." };
   // Recalcular sugerido con la audiencia; si el admin fijó uno a mano, respetarlo.
   await recomputeCreatorPrice(d.id);
   if (d.suggested_eur !== "" && d.suggested_eur != null && d.suggested_eur > 0) await admin.from("creators").update({ suggested_price_cents: d.suggested_eur * 100 }).eq("user_id", d.id);
@@ -206,17 +218,20 @@ export async function deleteAccountAdmin(_prev: AdminState, formData: FormData):
   return { ok: true };
 }
 
-/** Borra la cuenta entera (auth + perfil + ficha + cuentas, en cascada). */
-export async function deleteCreator(id: string): Promise<{ ok: boolean; error?: string }> {
+/**
+ * Da de baja una cuenta. Sin actividad económica se borra entera; con movimientos, cobros o vídeos se anonimiza y
+ * se banea en Auth, conservando el historial económico (#19).
+ */
+export async function deleteCreator(id: string): Promise<{ ok: boolean; error?: string; info?: string }> {
   const s = await requireRole("admin");
   if (id === s.userId) return { ok: false, error: "No puedes borrar tu propia cuenta." };
   const admin = createAdminClient();
   const { data: p } = await admin.from("profiles").select("role").eq("id", id).maybeSingle();
   if (p?.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
-  const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "creator.delete", object_type: "creator", object_id: id, details: null });
+  const { removeCreatorAccount } = await import("@/lib/account-deletion");
+  const r = await removeCreatorAccount(id, s.userId, "Baja desde el admin");
+  if (!r.ok) return { ok: false, error: r.error };
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");
-  return { ok: true };
+  return { ok: true, info: r.mode === "anonymized" ? "Tenía historial de pagos: la cuenta se ha anonimizado y bloqueado, y se conservan sus movimientos y cobros." : "Cuenta borrada." };
 }

@@ -181,11 +181,18 @@ export function AccessForms({ email, provider, hasPassword }: { email: string; p
   );
 }
 
-export function DangerZone() {
+/**
+ * Baja de la cuenta: pide la contraseña (si tiene una) y, si queda saldo, que confirme que renuncia a él.
+ * Con historial de pagos se anonimiza y se conservan los registros económicos que obliga la ley.
+ */
+export function DangerZone({ hasPassword, availableLabel }: { hasPassword: boolean; availableLabel: string | null }) {
   const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [acceptLoss, setAcceptLoss] = useState(false);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  const ready = confirm === "BORRAR" && (!hasPassword || password.length > 0) && (!availableLabel || acceptLoss);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -196,11 +203,18 @@ export function DangerZone() {
       </div>
       {open && (
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm">
-          <p className="font-semibold">Esto borra tu cuenta, tus vídeos y tus datos. No se puede deshacer.</p>
-          <p className="mt-1 text-white/60">Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong> para confirmar.</p>
+          <p className="font-semibold">Esto borra tu cuenta y tus datos personales. No se puede deshacer.</p>
+          <p className="mt-1 text-white/60">Si ya has cobrado o tienes vídeos aprobados, conservamos esos registros (sin tus datos de contacto) porque la ley obliga a guardar los justificantes de pago. Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong> para confirmar.</p>
+          {availableLabel && (
+            <label className="mt-3 flex items-start gap-2 rounded-lg bg-black/20 p-3 text-xs">
+              <input type="checkbox" className="mt-0.5" checked={acceptLoss} onChange={(e) => setAcceptLoss(e.target.checked)} />
+              <span>Tienes <strong>{availableLabel}</strong> disponibles sin cobrar. Si borras la cuenta, renuncias a ese saldo (puedes pedir el cobro antes en Mi dinero).</span>
+            </label>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input className="input max-w-40" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="BORRAR" />
-            <button className="btn-primary bg-danger text-xs hover:bg-danger" disabled={pending || confirm !== "BORRAR"} onClick={() => start(async () => { const r = await deleteMyAccount({ confirm }); if (r.ok) window.location.assign(window.location.origin + "/?adios=1"); else setMsg({ ok: false, text: r.error ?? "Error" }); })}>
+            {hasPassword && <input className="input max-w-48" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Tu contraseña" />}
+            <button className="btn-primary bg-danger text-xs hover:bg-danger" disabled={pending || !ready} onClick={() => start(async () => { const r = await deleteMyAccount({ confirm, password: password || undefined, accept_balance_loss: acceptLoss }); if (r.ok) window.location.assign(window.location.origin + "/?adios=1"); else setMsg({ ok: false, text: r.error ?? "Error" }); })}>
               {pending ? "Borrando…" : "Borrar definitivamente"}
             </button>
             <button className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>

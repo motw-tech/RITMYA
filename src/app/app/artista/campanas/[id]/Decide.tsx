@@ -13,7 +13,7 @@ export function Decide({ campaignId, status, note }: { campaignId: string; statu
   const run = (decision: "approve" | "cancel" | "note") =>
     start(async () => {
       const r = await decideCampaign({ campaign_id: campaignId, decision, note: text });
-      setMsg(r.ok ? { ok: true, text: decision === "approve" ? "Campaña aprobada. Los creadores ya pueden apuntarse." : decision === "cancel" ? "Campaña cancelada." : "Detalles guardados." } : { ok: false, text: r.error ?? "Error" });
+      setMsg(r.ok ? { ok: true, text: decision === "approve" ? `Campaña aprobada. Los creadores ya pueden apuntarse.${r.info ? ` ${r.info}` : ""}` : decision === "cancel" ? "Campaña cancelada." : "Detalles guardados." } : { ok: false, text: r.error ?? "Error" });
       if (r.ok) {
         setArmCancel(false);
         router.refresh();

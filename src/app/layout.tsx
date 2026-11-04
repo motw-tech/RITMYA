@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { getTheme, themeCss } from "@/lib/config";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+import { siteUrl as getSiteUrl } from "@/lib/env";
+
+const siteUrl = getSiteUrl();
 
 export async function generateMetadata(): Promise<Metadata> {
   const theme = await getTheme();

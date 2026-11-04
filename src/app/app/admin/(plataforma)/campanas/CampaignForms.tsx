@@ -5,6 +5,7 @@ import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
 import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign, type CampaignState } from "./actions";
 import { Icon } from "@/components/app/icons";
+import { formatMoney } from "@/lib/pricing";
 
 function Msg({ state }: { state: CampaignState }) {
   if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
@@ -12,7 +13,13 @@ function Msg({ state }: { state: CampaignState }) {
   return null;
 }
 
-function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: string; name: string }[]; lockOrg?: string }) {
+type OrgOption = { id: string; name: string; balance_cents?: number };
+
+function Fields({ v, orgs, lockOrg, lockReason, money }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number } }) {
+  const [orgId, setOrgId] = useState(lockOrg ?? v?.org_id ?? "");
+  const [budget, setBudget] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
+  const balance = orgs.find((o) => o.id === orgId)?.balance_cents;
+  const budgetCents = budget === "" ? null : Math.round(Number(budget) * 100);
   return (
     <>
       <div className="sm:col-span-2">
@@ -21,13 +28,15 @@ function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: strin
           <>
             <input type="hidden" name="org_id" value={lockOrg} />
             <p className="py-2 text-sm font-medium">{orgs.find((o) => o.id === lockOrg)?.name ?? lockOrg}</p>
+            {lockReason && <p className="help">{lockReason}</p>}
           </>
         ) : (
-          <select className="input" id="org_id" name="org_id" defaultValue={v?.org_id ?? ""} required>
+          <select className="input" id="org_id" name="org_id" value={orgId} onChange={(e) => setOrgId(e.target.value)} required>
             <option value="">Elige…</option>
             {orgs.map((o) => (<option key={o.id} value={o.id}>{o.name}</option>))}
           </select>
         )}
+        {balance != null && <p className="help">Saldo de la organización: {formatMoney(balance)}.</p>}
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="name">Nombre de la campaña</label>
@@ -64,8 +73,10 @@ function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: strin
       </div>
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
-        <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" defaultValue={v?.budget_cents != null ? v.budget_cents / 100 : ""} />
-        <p className="help">Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. El servicio de Viralizamos ya se cobró en el ingreso de la organización.</p>
+        <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} />
+        <p className="help">Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización.</p>
+        {money && money.spent_cents > 0 && <p className="help">Ya gastado: {formatMoney(money.spent_cents)} (la bolsa no puede ser menor).</p>}
+        {budgetCents != null && balance != null && budgetCents > balance && <p className="help text-warn">La bolsa supera el saldo actual de la organización ({formatMoney(balance)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -118,7 +129,7 @@ function Fields({ v, orgs, lockOrg }: { v?: Partial<Campaign>; orgs: { id: strin
   );
 }
 
-export function NewCampaignForm({ orgs, orgId }: { orgs: { id: string; name: string }[]; orgId?: string }) {
+export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: string }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
     <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
@@ -132,12 +143,13 @@ export function NewCampaignForm({ orgs, orgId }: { orgs: { id: string; name: str
   );
 }
 
-export function EditCampaignForm({ campaign, orgs }: { campaign: Campaign; orgs: { id: string; name: string }[] }) {
+/** `orgLocked`: la campaña ya tiene propuestas aceptadas o cargos, así que no puede cambiar de organización (#163). */
+export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number }) {
   const [state, action, pending] = useActionState(updateCampaign, {} as CampaignState);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={campaign.id} />
-      <Fields v={campaign} orgs={orgs} />
+      <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
         <Msg state={state} />
@@ -193,15 +205,15 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
   );
 }
 
-export function VideoReview({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
+export function VideoReview({ id, campaignId, status, priceLabel }: { id: string; campaignId: string; status: string; priceLabel?: string }) {
   const [state, action, pending] = useActionState(reviewVideoAdmin, {} as CampaignState);
-  if (status === "approved") return state.info ? <span className="text-xs text-ok">{state.info}</span> : null;
+  if (status !== "submitted" && status !== "changes_requested") return state.info ? <span className="text-xs text-ok">{state.info}</span> : null;
   return (
     <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="campaign_id" value={campaignId} />
       <input name="comment" className="input max-w-52 text-xs" placeholder="Comentario para el creador" />
-      <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending}>Aprobar y pagar</button>
+      <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending || !priceLabel} title={priceLabel ? undefined : "Sin propuesta aceptada: no se puede aprobar"}>Aprobar y pagar{priceLabel ? ` ${priceLabel}` : ""}</button>
       <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
       <button name="status" value="rejected" className="btn-ghost px-2 text-xs text-danger" disabled={pending}>Rechazar</button>
       {state.error && <span className="w-full text-xs text-danger">{state.error}</span>}
