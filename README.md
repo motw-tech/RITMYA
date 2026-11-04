@@ -186,6 +186,9 @@ insert into public.creators (user_id) select id from auth.users where email = 'p
 ```
 y quita el email de `ADMIN_EMAILS` en Vercel. Para dar de alta otro admin sin la variable: `update public.profiles set role = 'admin' where id = '<uuid>'` y `raw_app_meta_data || '{"role":"admin"}'`. Si un admin pierde el móvil de la verificación en dos pasos: `delete from auth.mfa_factors where user_id = '<uuid>'` (y que la vuelva a configurar al entrar).
 
+## Despliegue
+Cada push a `main` lanza el workflow `.github/workflows/deploy-main.yml`, que llama al Deploy Hook de Vercel (secreto `VERCEL_DEPLOY_HOOK_MAIN`) y despliega producción, sin depender de quién hizo el commit. También se puede lanzar a mano desde GitHub → Actions → «Despliegue de main en Vercel» → Run workflow.
+
 ## Estructura
 
 ```
