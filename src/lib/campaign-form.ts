@@ -24,6 +24,20 @@ const date = (label: string) => z.preprocess(blank, z.string().regex(/^\d{4}-\d{
 const url = (label: string) => z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).or(z.literal("")).optional());
 const text = (label: string, max: number) => z.string().trim().max(max, `${label}: máximo ${max} caracteres`).optional();
 
+/** Redes de la campaña (#290): TikTok, Instagram y YouTube (Facebook fuera). En el formulario, «tiktok,instagram». */
+export const CAMPAIGN_PLATFORMS = ["tiktok", "instagram", "youtube"] as const;
+export type CampaignPlatform = (typeof CAMPAIGN_PLATFORMS)[number];
+export const platformsField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean))] : ["tiktok"]),
+  z.array(z.enum(CAMPAIGN_PLATFORMS, { error: "Red no válida: TikTok, Instagram o YouTube." })).min(1, "Elige al menos una red para la campaña."),
+);
+
+/** Hashtags obligatorios de la publicación (#291): «#uno #dos» → ["uno", "dos"]. Se comprueban al verificar el enlace. */
+export const hashtagsField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean))] : []),
+  z.array(z.string().regex(/^[\p{L}\p{N}_]{1,60}$/u, "Hashtag no válido: solo letras, números y _")).max(10, "Como mucho 10 hashtags"),
+);
+
 export const campaignContentSchema = z
   .object({
     name: z.string().trim().min(2, "La campaña necesita un nombre").max(CAMPAIGN_LIMITS.name, `Nombre: máximo ${CAMPAIGN_LIMITS.name} caracteres`),
@@ -33,6 +47,8 @@ export const campaignContentSchema = z
     cover_url: url("Portada"),
     cover_video_url: url("Vídeo de portada"),
     material_url: url("Material"),
+    platforms: platformsField,
+    hashtags: hashtagsField,
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(7),
@@ -59,6 +75,8 @@ export function campaignContentRow(d: CampaignContentInput) {
     cover_url: d.cover_url || null,
     cover_video_url: d.cover_video_url || null,
     material_url: d.material_url || null,
+    platforms: d.platforms,
+    hashtags: d.hashtags,
     brief: d.brief || null,
     rules: d.rules || null,
     delivery_days: d.delivery_days,
@@ -74,7 +92,7 @@ export function campaignContentRow(d: CampaignContentInput) {
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
 /** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Viralizamos). La bolsa va aparte (Ampliar bolsa). */
-export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date"] as const;
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 
 export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
@@ -85,6 +103,8 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
   cover_url: "Portada",
   cover_video_url: "Vídeo de portada",
   material_url: "Material",
+  platforms: "Redes",
+  hashtags: "Hashtags",
   brief: "Brief",
   rules: "Reglas",
   delivery_days: "Plazo del primer vídeo",
@@ -103,6 +123,7 @@ export function campaignDiff<K extends string>(before: Record<string, unknown>, 
   for (const k of fields) {
     const a = before[k] ?? null;
     const b = after[k] ?? null;
+    // Listas (redes, hashtags): se comparan como texto ("tiktok,instagram").
     if (String(a ?? "") !== String(b ?? "")) out[k] = { from: a, to: b };
   }
   return out;

@@ -5,7 +5,7 @@ export type IconName =
   | "home" | "campaigns" | "videos" | "stats" | "money" | "referrals" | "user" | "link" | "help"
   | "upload" | "check" | "clock" | "alert" | "copy" | "whatsapp" | "logout" | "menu" | "close"
   | "search" | "chevron" | "external" | "invoice" | "shield" | "bell" | "sparkles" | "refresh" | "trash"
-  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow";
+  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
@@ -40,6 +40,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   youtube: <><path d="M3.5 8.5c.2-1.5 1.1-2.3 2.6-2.4C8 6 10 6 12 6s4 0 5.9.1c1.5.1 2.4.9 2.6 2.4.2 1.2.2 2.3.2 3.5s0 2.3-.2 3.5c-.2 1.5-1.1 2.3-2.6 2.4C16 18 14 18 12 18s-4 0-5.9-.1c-1.5-.1-2.4-.9-2.6-2.4C3.3 14.3 3.3 13.2 3.3 12s0-2.3.2-3.5z" /><path d="m10 9.5 4.5 2.5-4.5 2.5z" /></>,
   facebook: <path d="M14 8h2V5h-2.5C11.6 5 10.5 6.3 10.5 8.3V10H8v3h2.5v7h3v-7H16l.5-3h-3V8.6c0-.4.2-.6.5-.6z" />,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  pause: <><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></>,
+  play: <path d="M7 5v14l11-7z" />,
 };
 
 export function Icon({ name, size = 20, className = "", ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

@@ -2,6 +2,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CONFIG_TAG, DRAFT_PREFIX } from "@/lib/config";
 import { describeIssues, isMediaPath, MEDIA_FOLDERS, mediaPathFromUrl, mediaPrefix, type ThemeContent } from "@/lib/site-content";
@@ -60,6 +61,8 @@ function refresh() {
  */
 export async function saveSection(key: SectionKey, input: unknown, mode: "draft" | "publish", opts?: { confirmLowContrast?: boolean }): Promise<SaveResult> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const k = sectionKeySchema.safeParse(key);
   const m = modeSchema.safeParse(mode);
   if (!k.success || !m.success) return { ok: false, error: "Sección no permitida" };
@@ -108,6 +111,8 @@ export async function saveSection(key: SectionKey, input: unknown, mode: "draft"
 /** Descarta el borrador de una sección (lo publicado no cambia). */
 export async function discardDraft(key: SectionKey): Promise<SaveResult> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const k = sectionKeySchema.safeParse(key);
   if (!k.success) return { ok: false, error: "Sección no permitida" };
   const admin = createAdminClient();
@@ -123,7 +128,8 @@ export async function discardDraft(key: SectionKey): Promise<SaveResult> {
 
 /** Vuelve a publicar una versión anterior (del historial de activity_log), validándola con el esquema actual. */
 export async function restoreVersion(key: SectionKey, logId: number): Promise<SaveResult> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const k = sectionKeySchema.safeParse(key);
   const id = z.number().int().positive().safeParse(logId);
   if (!k.success || !id.success) return { ok: false, error: "Versión no válida" };
@@ -156,7 +162,8 @@ const prepareSchema = z.object({
  * El bucket repite los límites (migración 20261104120000) y confirmUpload revisa la firma real del archivo.
  */
 export async function prepareUpload(input: z.input<typeof prepareSchema>): Promise<{ ok: true; path: string; token: string; publicUrl: string } | { ok: false; error: string }> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const p = prepareSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Subida no válida" };
   const rule = UPLOAD_RULES[p.data.kind];
@@ -182,7 +189,8 @@ function matchesSignature(kind: UploadKind, b: Uint8Array): boolean {
 
 /** Comprueba que lo subido es de verdad del tipo esperado (cabecera del archivo); si no, lo borra. */
 export async function confirmUpload(path: string, kind: UploadKind): Promise<{ ok: boolean; error?: string }> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   if (!isMediaPath(path) || !["image", "icon", "video"].includes(kind)) return { ok: false, error: "Ruta no permitida" };
   const admin = createAdminClient();
   let ok = false;
@@ -205,7 +213,8 @@ export async function confirmUpload(path: string, kind: UploadKind): Promise<{ o
  * en ninguna clave de config y tiene más de 24 horas (subidas que nunca se guardaron, versiones antiguas…).
  */
 export async function cleanupUnusedMedia(): Promise<{ ok: boolean; removed?: number; error?: string }> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const admin = createAdminClient();
   const { data: rows, error } = await admin.from("config").select("value");
   if (error) return { ok: false, error: error.message };

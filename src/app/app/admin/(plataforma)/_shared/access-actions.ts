@@ -1,6 +1,7 @@
 "use server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { accessLinkFor } from "@/lib/admin-users";
 import { safeNext } from "@/lib/safe-next";
 
@@ -9,6 +10,8 @@ const schema = z.object({ email: z.string().trim().email().max(254), next: z.str
 /** Enlace de acceso de un solo uso para un creador o un miembro de organización (nunca admins). Queda auditado. */
 export async function generateAccessLink(email: string, next = "/app"): Promise<{ ok: boolean; link?: string; error?: string }> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "access.links");
+  if (denied) return { ok: false, error: denied };
   const p = schema.safeParse({ email, next });
   if (!p.success) return { ok: false, error: "Email no válido." };
   try {

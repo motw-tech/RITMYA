@@ -3,6 +3,7 @@ import { toJson } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isMediaUrl, OAUTH_PROVIDERS, type AuthContent } from "@/lib/auth-providers";
 
@@ -24,6 +25,8 @@ const schema = z.object({
 
 export async function saveAuth(input: unknown): Promise<{ ok: boolean; error?: string }> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const icons = Object.fromEntries(Object.entries(parsed.data.icons).filter(([, v]) => v)) as AuthContent["icons"];

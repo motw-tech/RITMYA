@@ -1,18 +1,59 @@
 "use client";
-import { useActionState } from "react";
-import { setReviewStatus, type AdminState } from "./creadores/actions";
+import { useActionState, useTransition, useState } from "react";
+import type { ActionState } from "@/lib/action-state";
+import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { FormMsg } from "@/components/app/FormMsg";
+import { setReviewStatus } from "./creadores/actions";
+import { recheckHealth, retryEmail } from "./inbox-actions";
 
-/** Aprobar / pedir cambios desde la bandeja, sin entrar en la ficha. */
-export function QuickReview({ creatorId }: { creatorId: string }) {
-  const [state, action, pending] = useActionState(setReviewStatus, {} as AdminState);
-  if (state.ok) return <span className="text-xs text-ok">Hecho. {state.info}</span>;
+/**
+ * Aprobar / pedir cambios / rechazar desde la bandeja, sin entrar en la ficha (#183): «Pedir cambios» exige nota y
+ * envía siempre el correo de cambios; «Rechazar» es aparte y pide confirmación.
+ */
+export function QuickReview({ creatorId, name }: { creatorId: string; name: string }) {
+  const [state, action, pending] = useActionState(setReviewStatus, {} as ActionState);
+  if (state.ok) return <FormMsg state={state} />;
   return (
-    <form action={action} className="flex flex-wrap items-center gap-1.5">
+    <form action={action} className="flex flex-wrap items-center gap-1.5" noValidate>
       <input type="hidden" name="id" value={creatorId} />
       <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending}>{pending ? "…" : "Aprobar"}</button>
-      <input name="note" className="input max-w-44 text-xs" placeholder="Qué debe cambiar" />
-      <button name="status" value="rejected" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
-      {state.error && <span className="text-xs text-danger">{state.error}</span>}
+      <label className="sr-only" htmlFor={`note-${creatorId}`}>Qué debe cambiar {name}</label>
+      <input id={`note-${creatorId}`} name="note" className="input max-w-44 text-xs" placeholder="Qué debe cambiar" aria-invalid={state.fieldErrors?.note ? true : undefined} />
+      <button name="status" value="changes" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
+      <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={`Rechazo definitivo: ${name} recibirá «No hemos podido aprobar tu perfil».`} />
+      {state.confirm && (
+        <span className="flex w-full flex-wrap items-center gap-2 text-xs">
+          <span className="text-warn">{state.confirm}</span>
+          <input type="hidden" name="force" value="1" />
+          <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending}>Sí, aprobar igualmente</button>
+        </span>
+      )}
+      <FormMsg state={state} className="w-full" />
     </form>
+  );
+}
+
+/** Reintentar un correo que falló (registro de envíos, #172). */
+export function RetryEmailButton({ id }: { id: number }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<ActionState>({});
+  if (msg.ok) return <FormMsg state={msg} okText="Enviado." />;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => setMsg(await retryEmail(id)))}>
+        {pending ? "Enviando…" : "Reintentar"}
+      </button>
+      <FormMsg state={msg} />
+    </span>
+  );
+}
+
+/** Vuelve a comprobar la configuración (la comprobación se guarda 5 minutos). */
+export function RecheckHealthButton() {
+  const [pending, start] = useTransition();
+  return (
+    <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { await recheckHealth(); })}>
+      {pending ? "Comprobando…" : "Volver a comprobar"}
+    </button>
   );
 }

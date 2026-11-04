@@ -1,74 +1,85 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, PageTitle, StatusBadge } from "@/components/app/ui";
+import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { primaryAccount } from "@/lib/creators";
+import { must } from "@/lib/must";
+import { getPricingVersion } from "@/lib/config";
+import { approvalChecklist } from "@/lib/creator-review";
+import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusLabel, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CreatorAccountRow, CreatorAccountStatusForm, CreatorProfileForm, CreatorReviewForm } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
-import { earningKindLabel, earningStatusText, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
+import { earningStatusText, payoutBreakdown } from "@/lib/money";
 import type { CreatorMoneySummary } from "@/lib/database.types";
 import { referralLink } from "@/lib/referrals";
 import { StrikeAdmin } from "../../campanas/CampaignForms";
+import { History } from "../../actividad/History";
 
-/** Envuelve la ficha: si algo falla al cargar, el admin ve el error real en vez de una página en blanco. */
-export default async function AdminCreatorDetail(props: { params: Promise<{ id: string }> }) {
-  try {
-    return await Detail(props);
-  } catch (e) {
-    const digest = (e as { digest?: string })?.digest ?? "";
-    if (digest.startsWith("NEXT_")) throw e; // redirect() / notFound()
-    const message = e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ""}` : String(e);
-    return (
-      <>
-        <PageTitle title="No se ha podido cargar la ficha" intro="Copia este error y pásaselo a quien mantiene la plataforma." actions={<Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>} />
-        <pre className="card overflow-x-auto whitespace-pre-wrap text-xs text-danger">{message}</pre>
-      </>
-    );
-  }
-}
+const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-ES") : null);
 
-async function Detail({ params }: { params: Promise<{ id: string }> }) {
+/** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
+export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
-  const [{ data: creator }, { data: profile }, { data: accounts }, { data: history }, { data: userRes }, { data: earnings }, { data: payouts }, { data: stats }, { data: referred }, { data: strikes }, { data: priv }, { data: moneyRaw }, { data: campaigns }] = await Promise.all([
+  const [creatorRes, profileRes, accountsRes, historyRes, { data: userRes }, earningsRes, payoutsRes, statsRes, referredRes, strikesRes, privRes, moneyRes, campaignsRes, pricingVersion, checklist] = await Promise.all([
     admin.from("creators").select("*").eq("user_id", id).maybeSingle(),
     admin.from("profiles").select("*").eq("id", id).maybeSingle(),
     admin.from("creator_accounts").select("*").eq("creator_id", id).order("created_at"),
     admin.from("creator_metrics_history").select("*, creator_accounts!inner(creator_id, platform, handle)").eq("creator_accounts.creator_id", id).order("measured_at", { ascending: false }).limit(20),
     admin.auth.admin.getUserById(id),
-    admin.from("earnings").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(100),
-    admin.from("payouts").select("*").eq("creator_id", id).order("requested_at", { ascending: false }),
-    admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
-    admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", id),
-    admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }),
+    admin.from("earnings").select("*", { count: "exact" }).eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
+    admin.from("payouts").select("*").eq("creator_id", id).order("requested_at", { ascending: false }).limit(50),
+    admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
+    admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", id).limit(100),
+    admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
     admin.from("creator_private").select("internal_note, internal_rating").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
     admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).limit(300),
+    getPricingVersion(),
+    approvalChecklist(id),
   ]);
+  const creator = must(creatorRes, "creador");
+  const profile = must(profileRes, "perfil");
   if (!creator || !profile) notFound();
-  const referrer = creator.referred_by ? (await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle()).data : null;
+  const accounts = must(accountsRes, "cuentas") ?? [];
+  const history = must(historyRes, "mediciones") ?? [];
+  const earnings = must(earningsRes, "movimientos") ?? [];
+  const payouts = must(payoutsRes, "cobros") ?? [];
+  const stats = must(statsRes, "estadísticas") ?? [];
+  const referred = must(referredRes, "referidos") ?? [];
+  const strikes = must(strikesRes, "avisos") ?? [];
+  const priv = must(privRes, "notas internas");
+  const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
+  const campaigns = must(campaignsRes, "campañas") ?? [];
+  const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle() : null;
+  const referrer: { user_id: string; display_name: string | null } | null = referrerRes ? must(referrerRes, "padrino") : null;
   const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
-  // Totales de todos sus movimientos, calculados en SQL; "Disponible" = sin cobro asignado, igual que en Cobros (#52).
-  const money = moneyRaw as unknown as CreatorMoneySummary | null;
   const email = userRes?.user?.email ?? "";
   const provider = userRes?.user?.app_metadata?.provider ?? "email";
   const scrapingEnabled = !!process.env.APIFY_TOKEN;
   const audienceLabel = AUDIENCE_COUNTRIES.find(([c]) => c === creator.audience_country)?.[1] ?? creator.audience_country;
+  // Misma cuenta principal que en la lista de creadores (#268).
+  const main = primaryAccount(accounts);
+  const outdated = !!pricingVersion && (!creator.suggested_pricing_at || creator.suggested_pricing_at < pricingVersion);
+  const pricingLabel = creator.suggested_pricing_at ? `con los parámetros del ${new Date(creator.suggested_pricing_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}${outdated ? ", ya cambiados" : ""}` : "versión de parámetros desconocida";
 
   return (
     <>
       <PageTitle
         title={creator.display_name || "(sin nombre)"}
-        intro={`${email} · entra con ${provider} · alta el ${new Date(creator.created_at).toLocaleDateString("es-ES")} · paso del asistente ${Math.min(creator.onboarding_step, 5)}/5`}
+        intro={`${email} · entra con ${provider} · alta el ${fmtDate(creator.created_at)} · paso del asistente ${Math.min(creator.onboarding_step, 5)}/5`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={creator.review_status} />
+            <span className="badge bg-border">{reviewStatusLabel[creator.review_status]}</span>
             <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />
+            {/* Enlace de acceso de un solo uso para este creador. */}
             <AccessLinkButton email={email} name={creator.display_name || ""} />
             <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />
             <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>
@@ -78,20 +89,21 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
       <div className="grid gap-4 sm:grid-cols-4">
         {[
-          ["Views medias", formatNumber(accounts?.find((a) => a.median_views_30d)?.median_views_30d ?? null)],
-          ["Audiencia", `${audienceLabel} (× ${Number(creator.audience_factor ?? 1).toLocaleString("es-ES")})`],
-          ["Sugerido", formatEur(creator.suggested_price_cents)],
-          ["Precio fijado", formatEur(creator.price_cents)],
-        ].map(([l, v]) => (
+          ["Views medias", formatNumber(main?.median_views_30d ?? null), main ? `${main.platform} @${main.handle}` : "sin cuenta principal"],
+          ["Audiencia", `${audienceLabel} (× ${Number(creator.audience_factor ?? 1).toLocaleString("es-ES")})`, undefined],
+          ["Sugerido", formatEur(creator.suggested_price_cents), creator.suggested_override_cents != null ? `manual · calculado ${formatEur(creator.suggested_computed_cents)}` : outdated ? "calculado con parámetros antiguos" : "calculado"],
+          ["Precio fijado", formatEur(creator.price_cents), undefined],
+        ].map(([l, v, hint]) => (
           <div key={l} className="card py-4">
             <p className="text-xs uppercase tracking-wide text-muted">{l}</p>
             <p className="mt-1 text-xl font-bold">{v}</p>
+            {hint && <p className="text-[11px] text-muted">{hint}</p>}
           </div>
         ))}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card title="Ficha (editable)">
             <CreatorProfileForm
               creatorId={id}
@@ -102,8 +114,11 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 content_language: creator.content_language ?? "es",
                 audience_country: creator.audience_country ?? "ES",
                 niches: creator.niches,
-                suggested_eur: creator.suggested_price_cents ? creator.suggested_price_cents / 100 : null,
-                price_eur: creator.price_cents ? creator.price_cents / 100 : null,
+                // El campo manual solo se rellena si hay un valor manual (#166).
+                suggested_override_eur: creator.suggested_override_cents != null ? creator.suggested_override_cents / 100 : null,
+                suggested_computed_cents: creator.suggested_computed_cents,
+                suggested_pricing_label: pricingLabel,
+                price_eur: creator.price_cents != null ? creator.price_cents / 100 : null,
                 internal_rating: priv?.internal_rating ?? null,
                 internal_note: priv?.internal_note ?? "",
               }}
@@ -111,15 +126,16 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           </Card>
 
           <Card title="Cuentas y cifras (editables)">
-            {accounts?.length ? (
+            {accounts.length ? (
               <div className="divide-y divide-border">
                 {accounts.map((a) => (
                   <div key={a.id}>
                     <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} />
                     <div className="flex flex-wrap items-center gap-2 pb-3 text-xs">
-                      <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{a.link_status === "linked" ? "Vinculada" : a.link_status === "rejected" ? "Vinculación rechazada" : "Sin verificar"}</span>
+                      <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{linkStatusLabel[a.link_status]}</span>
+                      {a.id === main?.id && <span className="badge bg-brand-soft text-brand">Principal</span>}
                       {a.link_code && a.link_status !== "linked" && <span className="text-muted">Código en bio: <code className="font-mono">{a.link_code}</code>{a.url ? <> · <a className="text-brand hover:underline" href={a.url} target="_blank" rel="noreferrer">comprobar perfil</a></> : null}</span>}
-                      <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} />
+                      <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} handle={a.handle} />
                     </div>
                   </div>
                 ))}
@@ -136,28 +152,31 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               ))}
             </div>
             <p className="label">Añadir bonus o ajuste</p>
-            <AddEarningForm creatorId={id} campaigns={campaigns ?? []} />
+            <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
             {creator.referred_by && <p className="help">Tiene padrino: al añadir un bonus se genera sola la comisión de referido.</p>}
-            {earnings?.length ? (
-              <table className="mt-4 w-full text-xs">
-                <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Tipo</th><th>Campaña / sound</th><th>Estado</th><th className="text-right">Importe</th><th></th></tr></thead>
-                <tbody className="divide-y divide-border">
-                  {earnings.map((e) => (
-                    <tr key={e.id}>
-                      <td className="py-1.5">{new Date(e.created_at).toLocaleDateString("es-ES")}</td>
-                      <td>{earningKindLabel[e.kind]}</td>
-                      <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
-                      <td>{earningStatusText(e)}</td>
-                      <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
-                      <td className="text-right"><EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {earnings.length ? (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[640px] text-xs">
+                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Tipo</th><th>Campaña / sound</th><th>Estado</th><th className="text-right">Importe</th><th></th></tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {earnings.map((e) => (
+                      <tr key={e.id}>
+                        <td className="py-1.5">{fmtDate(e.created_at)}</td>
+                        <td>{adminEarningKindLabel(e)}</td>
+                        <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
+                        <td>{earningStatusText(e)}</td>
+                        <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
+                        <td className="text-right"><EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
-            {payouts?.length ? (
+            {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
+            {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
                 <p className="label">Cobros</p>
                 <ul className="divide-y divide-border">
@@ -165,10 +184,10 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                     <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="font-medium">pagar {formatMoney(payoutBreakdown(p).net_cents)}</span>
                       {p.fee_cents ? <span className="text-muted">({payoutBreakdown(p).text})</span> : null}
-                      <span className="badge bg-border">{payoutStatusLabel[p.status]}</span>
-                      <span className="text-muted">{new Date(p.requested_at).toLocaleDateString("es-ES")}</span>
+                      <span className="badge bg-border">{adminPayoutStatusLabel[p.status]}</span>
+                      <span className="text-muted">{fmtDate(p.requested_at)}</span>
                       {p.invoice_path && <PrivateFileLink path={p.invoice_path} label="Ver factura" />}
-                      <Link href="/app/admin/dinero" className="ml-auto text-brand hover:underline">Gestionar →</Link>
+                      <Link href={`/app/admin/dinero?creador=${id}`} className="ml-auto text-brand hover:underline">Gestionar →</Link>
                     </li>
                   ))}
                 </ul>
@@ -182,7 +201,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "Razón social" : "Nombre"}</dt><dd>{fiscal.fiscal_name}</dd></div>
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{fiscal.tax_id}</dd></div>
                 <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{fiscal.address}, {fiscal.postal_code} {fiscal.city} ({fiscal.country})</dd></div>
-                <div><dt className="text-xs text-muted">IBAN</dt><dd className="font-mono">{fiscal.iban}</dd></div>
+                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>
                 <div><dt className="text-xs text-muted">IVA</dt><dd>{fiscal.vat_registered ? "Sus facturas llevan IVA" : "Sin IVA"}</dd></div>
               </dl>
             ) : (
@@ -191,14 +210,15 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           </Card>
 
           <Card title="Estadísticas enviadas">
-            {stats?.length ? (
+            {stats.length ? (
               <ul className="divide-y divide-border text-sm">
                 {stats.map((u) => (
                   <li key={u.id} className="flex flex-wrap items-center gap-2 py-2">
-                    <span>{new Date(u.created_at).toLocaleDateString("es-ES")}</span>
-                    <span className={`badge ${u.status === "reviewed" ? "bg-ok/15 text-ok" : u.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{u.status === "reviewed" ? "Revisada" : u.status === "rejected" ? "Rechazada" : "Pendiente"}</span>
+                    <span>{fmtDate(u.created_at)}</span>
+                    <span className={`badge ${u.status === "reviewed" ? "bg-ok/15 text-ok" : u.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{statsStatusLabel[u.status]}</span>
                     <PrivateFileLink path={u.video_path} label="▶ Ver grabación" />
-                    <Link href="/app/admin/estadisticas?estado=all" className="ml-auto text-xs text-brand hover:underline">Revisar →</Link>
+                    {/* A esa grabación concreta, no a la lista general (#268). */}
+                    <Link href={`/app/admin/estadisticas?estado=all&id=${u.id}`} className="ml-auto text-xs text-brand hover:underline">Revisar →</Link>
                   </li>
                 ))}
               </ul>
@@ -208,65 +228,68 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           </Card>
 
           <Card title="Historial de mediciones">
-            {history?.length ? (
-              <table className="w-full text-xs">
-                <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Mediana</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
-                <tbody className="divide-y divide-border">
-                  {history.map((h) => {
-                    const acc = h.creator_accounts as unknown as { platform: string; handle: string };
-                    return (
-                      <tr key={h.id}>
-                        <td className="py-1">{new Date(h.measured_at).toLocaleString("es-ES")}</td>
-                        <td>{acc.platform} @{acc.handle}</td>
-                        <td className="text-right">{formatNumber(h.followers)}</td>
-                        <td className="text-right">{formatNumber(h.median_views_30d)}</td>
-                        <td className="text-right">{h.videos_30d ?? "—"}</td>
-                        <td className="text-right">{formatEur(h.suggested_price_cents)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            {history.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-xs">
+                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Mediana</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {history.map((h) => {
+                      const acc = h.creator_accounts as unknown as { platform: string; handle: string };
+                      return (
+                        <tr key={h.id}>
+                          <td className="py-1">{new Date(h.measured_at).toLocaleString("es-ES")}</td>
+                          <td>{acc.platform} @{acc.handle}</td>
+                          <td className="text-right">{formatNumber(h.followers)}</td>
+                          <td className="text-right">{formatNumber(h.median_views_30d)}</td>
+                          <td className="text-right">{h.videos_30d ?? "—"}</td>
+                          <td className="text-right">{formatEur(h.suggested_price_cents)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p className="text-sm text-muted">Sin mediciones automáticas.</p>
             )}
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Revisión">
-            <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} />
+            <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} />
           </Card>
-          <Card title={`Avisos y penalizaciones (${strikes?.length ?? 0})`}>
+          <Card title={`Avisos y penalizaciones (${strikes.length})`}>
             <StrikeAdmin creatorId={id} />
-            {strikes?.length ? (
+            {strikes.length ? (
               <ul className="mt-3 divide-y divide-border text-xs">
                 {strikes.map((st) => (
-                  <li key={st.id} className="py-1.5"><span className={`badge ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `−${((st.amount_cents ?? 0) / -100).toFixed(2)} €` : "Aviso"}</span> {st.reason} <span className="text-muted">· {new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "artista" : "admin"}</span></li>
+                  <li key={st.id} className="py-1.5"><span className={`badge ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `−${((st.amount_cents ?? 0) / -100).toFixed(2)} €` : "Aviso"}</span> {st.reason} <span className="text-muted">· {fmtDate(st.created_at)} · {st.issued_by_role === "org" ? "artista" : "admin"}</span></li>
                 ))}
               </ul>
             ) : (
               <p className="mt-2 text-xs text-muted">Ninguno.</p>
             )}
-            {(strikes?.length ?? 0) >= 3 && <p className="mt-2 text-xs font-semibold text-danger">3 o más avisos: valora suspender el perfil desde Revisión.</p>}
+            {strikes.length >= 3 && <p className="mt-2 text-xs font-semibold text-danger">3 o más avisos: valora ocultarlo a los artistas desde Revisión.</p>}
           </Card>
           <Card title="Referidos">
             <p className="text-sm">Código: <code className="font-mono">{creator.referral_code ?? "—"}</code></p>
             {creator.referral_code && <p className="mt-1 break-all text-xs text-muted">{referralLink(creator.referral_code)}</p>}
             <p className="mt-2 text-sm">Invitado por: {referrer ? <Link href={`/app/admin/creadores/${referrer.user_id}`} className="text-brand hover:underline">{referrer.display_name || "creador"}</Link> : <span className="text-muted">nadie</span>}</p>
-            <p className="mt-2 text-sm">Ha invitado a {referred?.length ?? 0}:</p>
-            {referred?.length ? (
+            <p className="mt-2 text-sm">Ha invitado a {referred.length}:</p>
+            {referred.length ? (
               <ul className="mt-1 space-y-1 text-xs">
                 {referred.map((r) => (
-                  <li key={r.user_id}><Link href={`/app/admin/creadores/${r.user_id}`} className="text-brand hover:underline">{r.display_name || "creador"}</Link> <span className="text-muted">· {r.review_status}</span></li>
+                  <li key={r.user_id}><Link href={`/app/admin/creadores/${r.user_id}`} className="text-brand hover:underline">{r.display_name || "creador"}</Link> <span className="text-muted">· {reviewStatusLabel[r.review_status]}</span></li>
                 ))}
               </ul>
             ) : null}
           </Card>
-          <Card title="Cuenta de usuario">
-            <p className="text-sm text-muted">Estado: {profile.status === "active" ? "activa" : `suspendida${profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}`}</p>
+          <Card title="Acceso a la cuenta">
+            <p className="text-sm text-muted">Estado: {accountStatusLabel[profile.status]}{profile.status === "suspended" && profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}</p>
             <CreatorAccountStatusForm creatorId={id} status={profile.status} />
           </Card>
+          <History creatorId={id} />
         </div>
       </div>
     </>

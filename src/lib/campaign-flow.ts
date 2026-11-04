@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
+import { notifyOrg, userContact } from "@/lib/notify";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
 /**
@@ -31,14 +32,9 @@ function deliver(mails: Mail[], context: string) {
   });
 }
 
-/** "Hola Ana, …" o "Hola, …" si no hay nombre (#253). */
-const hello = (name: string | null | undefined, text: string) => `Hola${name?.trim() ? ` ${name.trim().split(" ")[0]}` : ""}, ${text}`;
-
-async function creatorContact(id: string) {
-  const admin = createAdminClient();
-  const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(id), admin.from("creators").select("display_name").eq("user_id", id).maybeSingle()]);
-  return { email: u?.user?.email ?? null, name: c?.display_name ?? null };
-}
+// Contacto del creador y avisos al equipo de la organización: una sola implementación en src/lib/notify.ts (#190).
+const creatorContact = userContact;
+export { notifyOrg };
 
 /** Correo a un creador (busca su email al enviar, fuera del camino de la respuesta). */
 function mailCreator(creatorId: string, build: (name: string | null) => { subject: string; text: string; cta: { label: string; href: string } }, context: string) {
@@ -55,29 +51,6 @@ function mailCreator(creatorId: string, build: (name: string | null) => { subjec
 function mailAdmins(kind: string, from: { name: string; email: string }, message: string) {
   const admins = adminEmails();
   if (admins.length) deliver([contactNotificationMail(admins, { name: from.name, email: from.email, kind, message })], `admins:${kind}`);
-}
-
-const relHref = (href: string) => (href.startsWith(siteUrl()) ? href.slice(siteUrl().length) || "/" : href);
-
-/**
- * Aviso al equipo de una organización: notificación en el panel (#246) y email a cada miembro activo
- * (o solo a los responsables), enviado tras responder y en paralelo. Devuelve a cuántas personas se avisa.
- */
-export async function notifyOrg(orgId: string, subject: string, text: string, href: string, opts: { kind?: string; onlyOwners?: boolean; email?: boolean; panel?: boolean } = {}): Promise<number> {
-  const admin = createAdminClient();
-  const rel = relHref(href);
-  if (opts.panel !== false) {
-    const { error: nErr } = await admin.from("org_notifications").insert({ org_id: orgId, kind: opts.kind ?? "info", title: subject.slice(0, 200), body: text.slice(0, 2000), href: rel });
-    if (nErr) reportError("notifyOrg: notificación", nErr, { orgId });
-  }
-  if (opts.email === false) return 0;
-  let q = admin.from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active");
-  if (opts.onlyOwners) q = q.eq("role", "owner");
-  const { data: members, error } = await q;
-  if (error) reportError("notifyOrg: miembros", error, { orgId });
-  const abs = rel.startsWith("/") ? `${siteUrl()}${rel}` : rel;
-  deliver((members ?? []).map((m) => simpleMail(m.email, subject, hello(m.full_name, text), { label: "Ver en mi panel", href: abs })), `org:${orgId}`);
-  return members?.length ?? 0;
 }
 
 /* ---------- Propuestas ---------- */

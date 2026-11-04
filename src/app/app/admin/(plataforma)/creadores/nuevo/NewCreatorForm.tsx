@@ -1,96 +1,126 @@
 "use client";
+import Link from "next/link";
 import { useActionState, useState } from "react";
-import { createCreator, type NewCreatorState } from "./actions";
+import type { ActionState } from "@/lib/action-state";
+import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
+import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
+import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
+import { createCreator } from "./actions";
 
+/** Alta manual de creador: los mismos selectores que la ficha y cada error junto a su campo (#168). */
 export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }) {
-  const [state, action, pending] = useActionState(createCreator, {} as NewCreatorState);
+  const [state, action, pending] = useActionState(createCreator, {} as ActionState);
   const [measure, setMeasure] = useState(scrapingEnabled);
+  const f = (name: string) => ({ id: `nc-${name}`, name, ...fieldA11y(state, name) });
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
+    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
       <div>
-        <label className="label" htmlFor="full_name">Nombre</label>
-        <input className="input" id="full_name" name="full_name" required />
+        <label className="label" htmlFor="nc-full_name">Nombre</label>
+        <input className="input" {...f("full_name")} required />
+        <FieldError state={state} name="full_name" />
       </div>
       <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input className="input" id="email" name="email" type="email" required />
+        <label className="label" htmlFor="nc-email">Email</label>
+        <input className="input" {...f("email")} type="email" required />
+        <FieldError state={state} name="email" />
       </div>
       <div>
-        <label className="label" htmlFor="country">País (código de 2 letras)</label>
-        <input className="input" id="country" name="country" defaultValue="ES" maxLength={2} />
-      </div>
-      <div>
-        <label className="label" htmlFor="content_language">Idioma del contenido</label>
-        <select className="input" id="content_language" name="content_language" defaultValue="es">
-          <option value="es">Español</option><option value="ca">Catalán</option><option value="en">Inglés</option><option value="pt">Portugués</option>
+        <label className="label" htmlFor="nc-country">País del creador</label>
+        <select className="input" {...f("country")} defaultValue="ES">
+          {COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
       </div>
+      <div>
+        <label className="label" htmlFor="nc-content_language">Idioma del contenido</label>
+        <select className="input" {...f("content_language")} defaultValue="es">
+          {LANGS.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
+        </select>
+      </div>
+      <div>
+        <label className="label" htmlFor="nc-audience_country">Audiencia principal</label>
+        <select className="input" {...f("audience_country")} defaultValue="ES">
+          {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
+        </select>
+        <p className="help">Cambia el factor del precio sugerido.</p>
+      </div>
 
-      <div className="sm:col-span-2 border-t border-border pt-4">
+      <div className="border-t border-border pt-4 sm:col-span-2">
         <p className="text-sm font-semibold">Cuenta principal</p>
       </div>
       <div>
-        <label className="label" htmlFor="platform">Plataforma</label>
-        <select className="input" id="platform" name="platform" defaultValue="tiktok">
+        <label className="label" htmlFor="nc-platform">Plataforma</label>
+        <select className="input" {...f("platform")} defaultValue="tiktok">
           <option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option>
         </select>
       </div>
       <div>
-        <label className="label" htmlFor="handle">Usuario o enlace</label>
-        <input className="input" id="handle" name="handle" required placeholder="@usuario" />
+        <label className="label" htmlFor="nc-handle">Usuario o enlace</label>
+        <input className="input" {...f("handle")} required placeholder="@usuario" />
+        <FieldError state={state} name="handle" />
       </div>
       {scrapingEnabled && (
-        <label className="sm:col-span-2 flex items-center gap-2 text-sm">
-          <input type="checkbox" name="measure" checked={measure} onChange={(e) => setMeasure(e.target.checked)} />
+        <label className="flex items-center gap-2 text-sm sm:col-span-2" htmlFor="nc-measure">
+          <input id="nc-measure" type="checkbox" name="measure" checked={measure} onChange={(e) => setMeasure(e.target.checked)} />
           Leer las views de los últimos 30 días automáticamente (tarda hasta un minuto)
         </label>
       )}
       {(!scrapingEnabled || !measure) && (
         <>
           <div>
-            <label className="label" htmlFor="followers">Seguidores</label>
-            <input className="input" id="followers" name="followers" inputMode="numeric" placeholder="12000" />
+            <label className="label" htmlFor="nc-followers">Seguidores</label>
+            <input className="input" {...f("followers")} type="number" min={0} step={1} placeholder="12000" />
+            <FieldError state={state} name="followers" />
           </div>
           <div>
-            <label className="label" htmlFor="median_views">Views habituales por vídeo</label>
-            <input className="input" id="median_views" name="median_views" inputMode="numeric" placeholder="18000" />
+            <label className="label" htmlFor="nc-median_views">Views habituales por vídeo</label>
+            <input className="input" {...f("median_views")} type="number" min={0} step={1} placeholder="18000" />
+            <FieldError state={state} name="median_views" />
           </div>
         </>
       )}
 
-      <div className="sm:col-span-2 border-t border-border pt-4">
+      <div className="border-t border-border pt-4 sm:col-span-2">
         <p className="text-sm font-semibold">Perfil y precio</p>
       </div>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">Tipo de contenido</legend>
+        <div className="flex flex-wrap gap-2">
+          {NICHES.map(([k, l]) => (
+            <label key={k} className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs">
+              <input type="checkbox" name="niches" value={k} /> {l}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div>
-        <label className="label" htmlFor="niches">Nichos (separados por coma)</label>
-        <input className="input" id="niches" name="niches" placeholder="humor, lifestyle" />
+        <label className="label" htmlFor="nc-price_eur">Precio por vídeo (€). Vacío = el sugerido</label>
+        <input className="input" {...f("price_eur")} type="number" min={1} step="0.01" inputMode="decimal" placeholder="90" />
+        <FieldError state={state} name="price_eur" />
       </div>
       <div>
-        <label className="label" htmlFor="price_eur">Precio por vídeo (€). Vacío = el sugerido</label>
-        <input className="input" id="price_eur" name="price_eur" inputMode="numeric" placeholder="90" />
+        <label className="label" htmlFor="nc-status">Estado</label>
+        <select className="input" {...f("status")} defaultValue="pending">
+          <option value="pending">Pendiente de revisión</option>
+          <option value="approved">Aprobado (visible para artistas)</option>
+        </select>
+        <p className="help">Apruébalo cuando hayas comprobado su cuenta.</p>
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="accepts_ugc" defaultChecked />
+      <label className="flex items-center gap-2 text-sm" htmlFor="nc-ugc">
+        <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked />
         Acepta campañas UGC de marcas
       </label>
-      <div>
-        <label className="label" htmlFor="status">Estado</label>
-        <select className="input" id="status" name="status" defaultValue="approved">
-          <option value="approved">Aprobado (visible para artistas)</option>
-          <option value="pending">Pendiente de revisión</option>
-        </select>
-      </div>
       <div className="sm:col-span-2">
-        <label className="label" htmlFor="internal_note">Nota interna</label>
-        <textarea className="input min-h-20" id="internal_note" name="internal_note" />
+        <label className="label" htmlFor="nc-internal_note">Nota interna</label>
+        <textarea className="input min-h-20" {...f("internal_note")} />
       </div>
-      <label className="sm:col-span-2 flex items-center gap-2 text-sm">
-        <input type="checkbox" name="invite" defaultChecked />
+      <label className="flex items-center gap-2 text-sm sm:col-span-2" htmlFor="nc-invite">
+        <input id="nc-invite" type="checkbox" name="invite" defaultChecked />
         Enviar invitación por email para que fije su contraseña
       </label>
-      <div className="sm:col-span-2 flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear creador"}</button>
-        {state.error && <p className="text-sm text-danger">{state.error}</p>}
+        <FormMsg state={state} />
+        {state.id && <Link href={`/app/admin/creadores/${state.id}`} className="btn-secondary text-xs">Ir a su ficha</Link>}
       </div>
     </form>
   );

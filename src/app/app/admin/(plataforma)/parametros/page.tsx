@@ -1,22 +1,41 @@
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
-import { getCommissions, getPricingParams } from "@/lib/config";
+import { readMoneyConfig } from "@/lib/config";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { CommissionsForm, PricingForm } from "./ParamsForms";
+import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
 
 export default async function AdminParams() {
   await requireRole("admin");
-  const [pricing, commissions, flow] = await Promise.all([getPricingParams(), getCommissions(), getCampaignFlow()]);
+  // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
+  const [cfg, flow] = await Promise.all([readMoneyConfig(), getCampaignFlow()]);
+  if (!cfg.ok) {
+    return (
+      <>
+        <PageTitle title="Precios y comisiones" />
+        <div role="alert" className="card border-danger/40 text-sm">
+          <p className="font-semibold text-danger">No se han podido leer los parámetros actuales.</p>
+          <p className="mt-1 text-muted">Para no sustituirlos por los valores por defecto, no se puede guardar nada hasta que se lean bien. Recarga la página en un momento. Detalle: {cfg.error}</p>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <PageTitle title="Precios y comisiones" intro="Reglas del marketplace. Cambian el precio sugerido a los creadores, la calculadora de la web y el reparto de cada campaña." />
+      <PageTitle title="Precios y comisiones" intro="Reglas del marketplace. Cambian el precio sugerido a los creadores, la calculadora de la web y el reparto de cada campaña. Cada cambio queda en Actividad con el valor anterior." />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Precio sugerido por vídeo">
-          <PricingForm initial={pricing} />
-        </Card>
+        <div className="min-w-0 space-y-6">
+          <Card title="Precio sugerido por vídeo">
+            <PricingForm initial={cfg.pricing} version={cfg.pricingAt} />
+            {cfg.pricingAt && <p className="help mt-3">Versión vigente: {new Date(cfg.pricingAt).toLocaleString("es-ES")}.</p>}
+          </Card>
+          <Card title="Recalcular los sugeridos existentes">
+            <RecomputePanel />
+          </Card>
+        </div>
         <Card title="Comisiones y bolsas">
-          <CommissionsForm initial={commissions} />
+          <CommissionsForm initial={cfg.commissions} version={cfg.commissionsAt} />
+          {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {new Date(cfg.commissionsAt).toLocaleString("es-ES")}.</p>}
         </Card>
         <Card title="Vídeos: publicación y bonus">
           <CampaignFlowForm initial={flow} apify={!!process.env.APIFY_TOKEN} />

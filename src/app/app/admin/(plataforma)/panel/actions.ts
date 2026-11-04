@@ -1,44 +1,50 @@
 "use server";
-import type { Json } from "@/lib/database.types";
-import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { saveConfig } from "@/lib/config-write";
+import { permissionError } from "@/lib/admin-permissions";
+import { invalid, optionalHttpUrl, whatsappNumber, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
 
-export interface SaveResult {
-  ok: boolean;
-  error?: string;
-}
+const LABELS: Record<string, string> = {
+  community_url: "Enlace de la comunidad",
+  extra_url: "Enlace del 2º bloque",
+  support_email: "Email de soporte",
+  support_whatsapp: "WhatsApp de soporte",
+  payout_min_eur: "Mínimo para pedir cobro",
+  help_rules: "Normas",
+  help_faq: "Preguntas frecuentes",
+  help_guides: "Guías",
+};
 
-const url = z.string().trim().url().or(z.literal(""));
 const schema = z.object({
   community_label: z.string().trim().max(60),
-  community_url: url,
+  community_url: optionalHttpUrl(),
   community_kicker: z.string().trim().max(30),
   extra_label: z.string().trim().max(60),
-  extra_url: url,
+  extra_url: optionalHttpUrl(),
   extra_kicker: z.string().trim().max(30),
-  support_email: z.string().trim().email().or(z.literal("")),
-  support_whatsapp: z.string().trim().max(30),
-  payout_min_eur: z.coerce.number().min(0).max(10000),
+  support_email: z.union([z.literal(""), z.string().trim().email("El email de soporte no es válido.")]),
+  // Solo dígitos con prefijo del país: el enlace wa.me no puede quedar roto (#262).
+  support_whatsapp: whatsappNumber,
+  // Mayor que 0: un mínimo de 0 € dejaría pedir cobros de cualquier importe (#167).
+  payout_min_eur: z.number("Escribe el mínimo en euros.").gt(0, "El mínimo para pedir cobro tiene que ser mayor que 0 €.").max(10000),
   payout_days: z.string().trim().max(120),
   payout_note: z.string().trim().max(600),
   invoice_note: z.string().trim().max(600),
   stats_instructions: z.string().trim().max(800),
   ranking_prizes: z.array(z.string().trim().max(200)).max(3),
-  help_rules: z.array(z.string().trim().min(1).max(300)).max(20),
-  help_faq: z.array(z.object({ category: z.string().trim().min(1, "Cada pregunta necesita categoría").max(40), q: z.string().trim().min(1, "Pregunta vacía").max(200), a: z.string().trim().min(1, "Respuesta vacía").max(1500) })).max(60),
-  help_guides: z.array(z.object({ section: z.string().trim().min(1).max(40), title: z.string().trim().min(1).max(120), text: z.string().trim().max(1500), href: url.optional() })).max(40),
+  help_rules: z.array(z.string().trim().min(1, "Norma vacía: escríbela o quítala.").max(300)).max(20),
+  help_faq: z.array(z.object({ category: z.string().trim().min(1, "Falta la categoría.").max(40), q: z.string().trim().min(1, "Falta la pregunta.").max(200), a: z.string().trim().min(1, "Falta la respuesta.").max(1500) })).max(60),
+  help_guides: z.array(z.object({ section: z.string().trim().min(1, "Falta la sección.").max(40), title: z.string().trim().min(1, "Falta el título.").max(120), text: z.string().trim().max(1500), href: optionalHttpUrl() })).max(40),
 });
 
-export async function savePanel(input: unknown): Promise<SaveResult> {
+/** Guarda los textos del panel del creador. Errores por campo y por fila (#267); queda el antes/después (#158). */
+export async function savePanel(input: unknown): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { error: denied };
   const p = schema.safeParse(input);
-  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Revisa los campos" };
-  const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "app.panel", value: p.data as Json, description: "Panel de creador: comunidad, cobros, estadísticas y ayuda", updated_at: new Date().toISOString() });
-  if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "app.panel", details: null });
-  revalidatePath("/app/creador", "layout");
-  return { ok: true };
+  if (!p.success) return invalid(p.error, LABELS);
+  const r = await saveConfig("app.panel", p.data, s.userId, { description: "Panel de creador: comunidad, cobros, estadísticas y ayuda", revalidate: [["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/panel"]] });
+  return r.ok ? { ok: true } : { error: r.error };
 }

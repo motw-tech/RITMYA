@@ -715,6 +715,8 @@ export type Database = {
           created_at: string
           email: string
           handled: boolean
+          handled_at: string | null
+          handled_by: string | null
           id: string
           ip_hash: string | null
           kind: string
@@ -728,6 +730,8 @@ export type Database = {
           created_at?: string
           email: string
           handled?: boolean
+          handled_at?: string | null
+          handled_by?: string | null
           id?: string
           ip_hash?: string | null
           kind?: string
@@ -741,6 +745,8 @@ export type Database = {
           created_at?: string
           email?: string
           handled?: boolean
+          handled_at?: string | null
+          handled_by?: string | null
           id?: string
           ip_hash?: string | null
           kind?: string
@@ -749,7 +755,60 @@ export type Database = {
           privacy_version?: string | null
           user_agent?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "contact_messages_handled_by_fkey"
+            columns: ["handled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_replies: {
+        Row: {
+          author_id: string | null
+          body: string
+          created_at: string
+          email_error: string | null
+          email_status: string
+          id: string
+          message_id: string
+        }
+        Insert: {
+          author_id?: string | null
+          body: string
+          created_at?: string
+          email_error?: string | null
+          email_status?: string
+          id?: string
+          message_id: string
+        }
+        Update: {
+          author_id?: string | null
+          body?: string
+          created_at?: string
+          email_error?: string | null
+          email_status?: string
+          id?: string
+          message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_replies_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_replies_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "contact_messages"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       creator_accounts: {
         Row: {
@@ -983,7 +1042,10 @@ export type Database = {
           referred_by: string | null
           review_note: string | null
           review_status: Database["public"]["Enums"]["review_status"]
+          suggested_computed_cents: number | null
+          suggested_override_cents: number | null
           suggested_price_cents: number | null
+          suggested_pricing_at: string | null
           updated_at: string
           user_id: string
         }
@@ -1006,7 +1068,10 @@ export type Database = {
           referred_by?: string | null
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
+          suggested_computed_cents?: number | null
+          suggested_override_cents?: number | null
           suggested_price_cents?: number | null
+          suggested_pricing_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1029,7 +1094,10 @@ export type Database = {
           referred_by?: string | null
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
+          suggested_computed_cents?: number | null
+          suggested_override_cents?: number | null
           suggested_price_cents?: number | null
+          suggested_pricing_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1189,6 +1257,111 @@ export type Database = {
             columns: ["video_id"]
             isOneToOne: false
             referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_log: {
+        Row: {
+          attempts: number
+          context: Json | null
+          created_at: string
+          error: string | null
+          id: number
+          last_attempt_at: string
+          payload: Json | null
+          provider_id: string | null
+          status: string
+          subject: string
+          template: string | null
+          to_emails: string[]
+        }
+        Insert: {
+          attempts?: number
+          context?: Json | null
+          created_at?: string
+          error?: string | null
+          id?: never
+          last_attempt_at?: string
+          payload?: Json | null
+          provider_id?: string | null
+          status: string
+          subject: string
+          template?: string | null
+          to_emails: string[]
+        }
+        Update: {
+          attempts?: number
+          context?: Json | null
+          created_at?: string
+          error?: string | null
+          id?: never
+          last_attempt_at?: string
+          payload?: Json | null
+          provider_id?: string | null
+          status?: string
+          subject?: string
+          template?: string | null
+          to_emails?: string[]
+        }
+        Relationships: []
+      }
+      money_approvals: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: string
+          kind: string
+          payload: Json
+          requested_by: string
+          result: Json | null
+          status: string
+          summary: string
+        }
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          kind: string
+          payload: Json
+          requested_by: string
+          result?: Json | null
+          status?: string
+          summary: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          kind?: string
+          payload?: Json
+          requested_by?: string
+          result?: Json | null
+          status?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "money_approvals_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "money_approvals_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1808,6 +1981,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          admin_permissions: string[] | null
           country: string | null
           created_at: string
           full_name: string | null
@@ -1821,6 +1995,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          admin_permissions?: string[] | null
           country?: string | null
           created_at?: string
           full_name?: string | null
@@ -1834,6 +2009,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          admin_permissions?: string[] | null
           country?: string | null
           created_at?: string
           full_name?: string | null
@@ -2043,7 +2219,49 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_campaign_stats: {
+        Args: { p_ids: string[] }
+        Returns: {
+          accepted: number
+          applications: number
+          campaign_id: string
+          requested: number
+          videos_submitted: number
+        }[]
+      }
+      admin_counts: { Args: never; Returns: Json }
+      admin_creator_search: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_q: string
+          p_status: string
+        }
+        Returns: {
+          total: number
+          user_id: string
+        }[]
+      }
       admin_money_totals: { Args: never; Returns: Json }
+      admin_org_stats: {
+        Args: { p_ids: string[] }
+        Returns: {
+          active_campaigns: number
+          balance_cents: number
+          campaigns: number
+          members: number
+          org_id: string
+        }[]
+      }
+      admin_overdue_applications: {
+        Args: { p_limit?: number }
+        Returns: {
+          campaign_id: string
+          creator_id: string
+          deadline_at: string
+          id: string
+        }[]
+      }
       apply_budget_requests: {
         Args: {
           p_actor: string

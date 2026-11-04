@@ -107,7 +107,8 @@ select is((select count(*)::int from public.creators), 0, '#2 un artista no lee 
 select is((select count(*)::int from public.creator_accounts), 0, '#2 un artista no lee cuentas de creadores');
 select is((select count(*)::int from public.campaign_applications), 1, 'la organización lee las propuestas de sus campañas');
 select is((select count(*)::int from public.organization_private), 0, '#72 la organización no lee su nota interna');
-select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 0::bigint, 'la organización lee su saldo');
+select throws_ok($$ select public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null,
+  'el saldo solo lo calcula el servidor (service role): la función no se llama desde la API');
 reset role;
 
 -- ---------- Suspendido (#73) ----------

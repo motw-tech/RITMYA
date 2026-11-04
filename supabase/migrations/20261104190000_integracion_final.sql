@@ -212,3 +212,64 @@ begin
                               jsonb_build_object('video', v_id, 'resubmit_of', p_resubmit_of));
   return v_id;
 end $$;
+
+-- ---------- 4. Contadores del admin: también lo que proponen las organizaciones y las publicaciones ----------
+-- campaigns_review: campañas creadas o editadas por la organización (pending_review); change_requests: cambios de
+-- campañas publicadas sin decidir; publications_review: enlaces pegados que la verificación automática no pudo
+-- confirmar (ya la intentó: verification no nula) o que llevan más de una hora esperando (#291).
+create or replace function public.admin_counts()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'pending_creators', (select count(*) from public.creators where review_status = 'pending'),
+    'messages', (select count(*) from public.contact_messages where not handled),
+    'payouts_open', (select count(*) from public.payouts where status in ('requested', 'invoice_received')),
+    'payouts_stuck', (select count(*) from public.payouts where status = 'invoice_received' and updated_at < now() - interval '7 days'),
+    'stats_pending', (select count(*) from public.stats_uploads where status = 'pending'),
+    'applications', (select count(*) from public.campaign_applications where status = 'requested'),
+    'links', (select count(*) from public.creator_accounts where link_status = 'pending' and link_code is not null),
+    'videos_submitted', (select count(*) from public.campaign_videos where status = 'submitted'),
+    'overdue', (select count(*) from public.campaign_applications a
+                 where a.status = 'accepted' and a.deadline_at < now()
+                   and not exists (select 1 from public.campaign_videos v where v.application_id = a.id)),
+    'campaigns_pending', (select count(*) from public.campaigns where status = 'pending_approval'),
+    'campaigns_review', (select count(*) from public.campaigns where status = 'pending_review'),
+    'change_requests', (select count(*) from public.campaign_change_requests where status = 'pending'),
+    'publications_review', (select count(*) from public.campaign_videos
+                             where status = 'approved' and publication_status = 'submitted'
+                               and (verification is not null or publication_submitted_at < now() - interval '1 hour')),
+    'invoices_overdue', (select count(*) from public.org_invoices where status = 'pending' and issued_at < (now() - interval '30 days')::date),
+    'emails_failed', (select count(*) from public.email_log where status = 'failed' and created_at > now() - interval '7 days'),
+    'approvals', (select count(*) from public.money_approvals where status = 'pending')
+  );
+$$;
+
+-- ---------- 5. Privilegios de las funciones ----------
+-- Postgres concede EXECUTE a PUBLIC al crear cada función (y al recrearla tras un drop). «alter default
+-- privileges in schema public … revoke» no lo evita (el permiso de PUBLIC es global), así que:
+--   a) a partir de ahora, las funciones nuevas de postgres nacen sin EXECUTE para PUBLIC (forma global);
+--   b) todas las funciones de public (salvo las de extensiones) quedan solo para service_role;
+--   c) se devuelve EXECUTE a authenticated SOLO a la lista blanca: helpers de RLS (las evalúan las políticas con
+--      el rol del usuario) y las RPC que el servidor llama con el cliente del usuario (creator_campaigns,
+--      creator_money_summary, creator_video_totals; autorizan dentro). anon no ejecuta ninguna.
+-- La lista blanca está también en supabase/tests/04_privilegios_funciones.test.sql: si añades una función que
+-- deba llamar el usuario, añádela en los dos sitios.
+alter default privileges for role postgres revoke execute on functions from public;
+
+do $$
+declare f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prokind in ('f', 'p')
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+    execute format('grant execute on function %s to service_role', f);
+  end loop;
+end $$;
+
+grant execute on function
+  public.is_admin(), public.my_role(), public.is_org_member(uuid), public.is_active(), public.my_org_ids(), public.my_campaign_ids(),
+  public.is_service(), public.my_pending_stats(),
+  public.creator_campaigns(), public.creator_money_summary(uuid), public.creator_video_totals(uuid)
+  to authenticated;

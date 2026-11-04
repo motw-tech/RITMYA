@@ -3,12 +3,13 @@ import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NewCampaignForm } from "../CampaignForms";
+import { must } from "@/lib/must";
 
 export default async function NewCampaignPage({ searchParams }: { searchParams: Promise<{ org?: string }> }) {
   await requireRole("admin");
   const { org } = await searchParams;
   const admin = createAdminClient();
-  const { data: orgs } = await admin.from("organizations").select("id, name").order("name");
+  const orgs = must(await admin.from("organizations").select("id, name").order("name").limit(1000), "organizaciones");
   if (!orgs?.length) {
     return (
       <>

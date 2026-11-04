@@ -1,9 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPricingParams } from "@/lib/config";
+import { getPricingParams, getPricingVersion } from "@/lib/config";
 import { measureProfile, normalizeHandle, profileUrl, ScrapeError } from "@/lib/scraping/apify";
 import { HandleError } from "@/lib/scraping/urls";
-import { audienceFactor, creatorPricing, suggestedPriceCents } from "@/lib/pricing";
+import { audienceFactor, creatorPricing, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 import type { CreatorAccount, Platform, TablesInsert } from "@/lib/database.types";
 
@@ -93,21 +93,35 @@ export async function storeManualAccount(creatorId: string, platform: Platform, 
 }
 
 /**
- * Recalcula el precio sugerido: solo con cuentas vinculadas y medidas automáticamente (creatorPricing, la misma
- * función que usan el asistente y Mi cuenta, #32 #100 #112). No toca el precio fijado por el creador.
+ * Precio sugerido que da la fórmula (sin el valor manual del admin): solo con cuentas vinculadas y medidas
+ * automáticamente (creatorPricing, la misma función que usan el asistente y Mi cuenta, #32 #100 #112).
+ */
+export function computeSuggested(accounts: CreatorAccount[], audienceCountry: string | null | undefined, params: PricingParams): { computed: number | null; factor: number; verified: boolean } {
+  const p = creatorPricing(accounts.filter((a) => a.link_status !== "unlinked"), audienceCountry, params);
+  return { computed: p.confirmed?.cents ?? null, factor: p.factor, verified: !!p.confirmed };
+}
+
+/**
+ * Recalcula el precio sugerido. No toca el precio fijado por el creador. Si el admin fijó un sugerido a mano
+ * (suggested_override_cents), ese es el que se usa; el calculado se guarda aparte, con la versión de los
+ * parámetros con que se calculó (#166, #179).
  */
 export async function recomputeCreatorPrice(creatorId: string) {
   const admin = createAdminClient();
-  const params = await getPricingParams();
-  const [{ data: accounts }, { data: creator }] = await Promise.all([
-    admin.from("creator_accounts").select("*").eq("creator_id", creatorId).neq("link_status", "unlinked"),
-    admin.from("creators").select("audience_country").eq("user_id", creatorId).maybeSingle(),
+  const [params, version] = await Promise.all([getPricingParams(), getPricingVersion()]);
+  const [{ data: accounts, error: e1 }, { data: creator, error: e2 }] = await Promise.all([
+    admin.from("creator_accounts").select("*").eq("creator_id", creatorId),
+    admin.from("creators").select("audience_country, suggested_override_cents").eq("user_id", creatorId).maybeSingle(),
   ]);
-  const p = creatorPricing(accounts ?? [], creator?.audience_country, params);
-  const suggested = p.confirmed?.cents ?? null;
-  const { error } = await admin.from("creators").update({ suggested_price_cents: suggested, metrics_verified: !!p.confirmed, audience_factor: p.factor }).eq("user_id", creatorId);
-  if (error) reportError("recomputeCreatorPrice", error, { creatorId });
-  return suggested;
+  if (e1 || e2) throw new Error(`No se pudo recalcular el precio sugerido: ${(e1 ?? e2)?.message}`);
+  const { computed, factor, verified } = computeSuggested(accounts ?? [], creator?.audience_country, params);
+  const effective = creator?.suggested_override_cents ?? computed;
+  const { error } = await admin
+    .from("creators")
+    .update({ suggested_price_cents: effective, suggested_computed_cents: computed, suggested_pricing_at: version, metrics_verified: verified, audience_factor: factor })
+    .eq("user_id", creatorId);
+  if (error) throw new Error(`No se pudo guardar el precio sugerido: ${error.message}`);
+  return effective;
 }
 
 export function scrapeErrorMessage(e: unknown): string {

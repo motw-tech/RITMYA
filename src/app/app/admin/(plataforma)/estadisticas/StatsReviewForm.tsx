@@ -1,39 +1,89 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useId, useState } from "react";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
-import { reviewStats, type AdminState } from "../dinero/actions";
+import type { ActionState } from "@/lib/action-state";
+import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
+import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { reviewStats } from "../dinero/actions";
 
-type Audience = { views_30d?: number; female_pct?: number; male_pct?: number; ages?: Record<string, number>; countries?: Record<string, number> } | null;
+export type Audience = { views_30d?: number; female_pct?: number; male_pct?: number; ages?: Record<string, number>; countries?: Record<string, number> } | null;
 
-export function StatsReviewForm({ id, status, adminNote, audience, audienceCountry }: { id: string; status: string; adminNote: string; audience: Audience; audienceCountry: string }) {
-  const [state, action, pending] = useActionState(reviewStats, {} as AdminState);
+const AGES: [string, string, string][] = [["age_13_17", "13–17 %", "13-17"], ["age_18_24", "18–24 %", "18-24"], ["age_25_34", "25–34 %", "25-34"], ["age_35_44", "35–44 %", "35-44"], ["age_45", "45+ %", "45+"]];
+
+/**
+ * Revisión de una grabación de estadísticas (#164, #166, #176): las cifras llegan prerrellenadas (las de esta
+ * grabación si ya se revisó, si no las de la última revisión del creador y las views de su cuenta), con límites en
+ * cada campo; la audiencia principal viene en «no cambiar»; rechazar no toca la audiencia guardada.
+ */
+export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, audienceCountry, accountMedian, hasTiktok }: { id: string; status: string; adminNote: string; audience: Audience; prefillFrom?: string; audienceCountry: string; accountMedian: number | null; hasTiktok: boolean }) {
+  const [state, action, pending] = useActionState(reviewStats, {} as ActionState);
+  const uid = useId();
   const a = audience ?? {};
   const ages = a.ages ?? {};
   const countries = a.countries ? Object.entries(a.countries).map(([k, v]) => `${k} ${v}`).join(", ") : "";
+  const [apply, setApply] = useState(false);
+  const f = (name: string) => ({ id: `${uid}-${name}`, name, ...fieldA11y(state, name) });
+  const current = AUDIENCE_COUNTRIES.find(([c]) => c === audienceCountry)?.[1] ?? audienceCountry;
   return (
-    <form action={action} className="grid gap-2 text-xs sm:grid-cols-4">
+    <form action={action} className="grid gap-2 text-xs sm:grid-cols-4" noValidate>
       <input type="hidden" name="id" value={id} />
-      <label className="block"><span className="label">Views 30 días</span><input name="views_30d" type="number" className="input" defaultValue={a.views_30d ?? ""} /></label>
-      <label className="block"><span className="label">Mujeres %</span><input name="female_pct" type="number" step="0.1" className="input" defaultValue={a.female_pct ?? ""} /></label>
-      <label className="block"><span className="label">Hombres %</span><input name="male_pct" type="number" step="0.1" className="input" defaultValue={a.male_pct ?? ""} /></label>
-      <label className="block"><span className="label">Audiencia principal</span>
-        <select name="audience_country" className="input" defaultValue={audienceCountry}>
+      {prefillFrom && <p className="rounded-lg bg-brand-soft/60 px-3 py-2 sm:col-span-4">Prerrellenado con {prefillFrom}. Compáralo con la grabación y corrige lo que haya cambiado.</p>}
+      <div>
+        <label className="label" htmlFor={`${uid}-views_30d`}>Views 30 días</label>
+        <input {...f("views_30d")} type="number" min={0} step={1} className="input" defaultValue={a.views_30d ?? ""} />
+        <FieldError state={state} name="views_30d" />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${uid}-female_pct`}>Mujeres %</label>
+        <input {...f("female_pct")} type="number" min={0} max={100} step={0.1} className="input" defaultValue={a.female_pct ?? ""} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${uid}-male_pct`}>Hombres %</label>
+        <input {...f("male_pct")} type="number" min={0} max={100} step={0.1} className="input" defaultValue={a.male_pct ?? ""} />
+        <FieldError state={state} name="male_pct" />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${uid}-audience_country`}>Audiencia principal (ahora: {current || "—"})</label>
+        <select {...f("audience_country")} className="input" defaultValue="">
           <option value="">(no cambiar)</option>
           {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
-      </label>
-      {[["age_13_17", "13–17 %"], ["age_18_24", "18–24 %"], ["age_25_34", "25–34 %"], ["age_35_44", "35–44 %"], ["age_45", "45+ %"]].map(([n, l]) => (
-        <label key={n} className="block"><span className="label">{l}</span><input name={n} type="number" step="0.1" className="input" defaultValue={ages[l.replace(" %", "").replace("–", "-")] ?? ""} /></label>
+      </div>
+      {AGES.map(([n, l, key]) => (
+        <div key={n}>
+          <label className="label" htmlFor={`${uid}-${n}`}>{l}</label>
+          <input {...f(n)} type="number" min={0} max={100} step={0.1} className="input" defaultValue={ages[key] ?? ""} />
+          {n === "age_45" && <FieldError state={state} name="age_45" />}
+        </div>
       ))}
-      <label className="block sm:col-span-3"><span className="label">Países (código y %, separados por comas)</span><input name="countries" className="input" defaultValue={countries} placeholder="ES 62, MX 12, AR 8" /></label>
-      <label className="block sm:col-span-4"><span className="label">Nota para el creador</span><input name="admin_note" className="input" defaultValue={adminNote} placeholder="Opcional. Si la rechazas, dile qué grabar." /></label>
+      <div className="sm:col-span-3">
+        <label className="label" htmlFor={`${uid}-countries`}>Países (código o nombre y %, separados por comas)</label>
+        <input {...f("countries")} className="input" defaultValue={countries} placeholder="ES 62, MX 12, AR 8" />
+        <FieldError state={state} name="countries" />
+      </div>
+      <div className="rounded-lg border border-border p-2 sm:col-span-4">
+        <label className="flex items-center gap-2" htmlFor={`${uid}-apply`}>
+          <input id={`${uid}-apply`} type="checkbox" name="apply_to_account" value="1" checked={apply} onChange={(e) => setApply(e.target.checked)} disabled={!hasTiktok} />
+          Aplicar views a la cuenta de TikTok y recalcular el precio sugerido{!hasTiktok ? " (no tiene cuenta de TikTok)" : ""}
+        </label>
+        {apply && (
+          <div className="mt-2 max-w-xs">
+            <label className="label" htmlFor={`${uid}-account_median`}>Views medias por vídeo (ahora {accountMedian?.toLocaleString("es-ES") ?? "sin dato"})</label>
+            <input {...f("account_median")} type="number" min={0} step={1} className="input" defaultValue={accountMedian ?? ""} required />
+            <FieldError state={state} name="account_median" />
+          </div>
+        )}
+      </div>
+      <div className="sm:col-span-4">
+        <label className="label" htmlFor={`${uid}-admin_note`}>Nota para el creador</label>
+        <input {...f("admin_note")} className="input" defaultValue={adminNote} placeholder="Opcional. Si la rechazas, dile qué grabar." />
+      </div>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
         <button name="status" value="reviewed" className="btn-primary text-xs" disabled={pending}>Guardar y marcar revisado</button>
-        <button name="status" value="rejected" className="btn-secondary text-xs text-danger" disabled={pending}>Rechazar (pedir otra)</button>
+        <ConfirmButton label="Rechazar (pedir otra)" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="Le pedimos otra grabación por correo (con la nota como motivo). La audiencia guardada no cambia." />
         {status !== "pending" && <button name="status" value="pending" className="btn-ghost text-xs" disabled={pending}>Volver a pendiente</button>}
-        {state.error && <span className="text-danger">{state.error}</span>}
-        {state.ok && <span className="text-ok">Hecho. {state.info}</span>}
       </div>
+      <FormMsg state={state} className="sm:col-span-4" />
     </form>
   );
 }
