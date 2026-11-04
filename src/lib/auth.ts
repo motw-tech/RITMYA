@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readViewAs, VIEW_AS_COOKIE } from "@/lib/view-as-cookie";
 import { safeNext } from "@/lib/safe-next";
-import { TERMS_VERSION } from "@/lib/terms";
+import { termsPending } from "@/lib/terms";
 import type { Profile, UserRole } from "@/lib/database.types";
 import { amrWithin } from "@/lib/auth-amr";
 
@@ -157,7 +157,7 @@ export async function requireRole(role: UserRole): Promise<SessionInfo> {
   if (role === "admin") {
     const mfa = await adminMfaStatus();
     if (!mfa.ok) redirect(`/auth/mfa?next=${encodeURIComponent(await currentPath("/app/admin"))}`);
-  } else if (!s.viewingAs && s.profile.terms_version !== TERMS_VERSION) {
+  } else if (!s.viewingAs && (await termsPending(s.profile.terms_version))) {
     redirect(`/app/terminos?next=${encodeURIComponent(await currentPath(homeFor(role)))}`);
   }
   return s;

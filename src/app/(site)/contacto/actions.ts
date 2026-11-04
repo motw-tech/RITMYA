@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
-import { getLegal, getNav } from "@/lib/config";
+import { getLegalVersion, getNav } from "@/lib/config";
 import { CONTACT_LIMITS } from "./limits";
 
 export interface ContactFields {
@@ -75,7 +75,7 @@ function ipHash(ip: string): string | null {
 export async function sendContact(_prev: ContactState, formData: FormData): Promise<ContactState> {
   const raw = Object.fromEntries(formData) as Record<string, string>;
   const fields: ContactFields = { name: String(raw.name ?? "").slice(0, 200), email: String(raw.email ?? "").slice(0, 200), kind: String(raw.kind ?? "otro"), message: String(raw.message ?? "").slice(0, 3100) };
-  const [nav, legal] = await Promise.all([getNav(), getLegal()]);
+  const [nav, legalVersion] = await Promise.all([getNav(), getLegalVersion()]);
   const fallbackEmail = nav.footer_email || "nuestro email";
 
   const parsed = schema.safeParse(raw);
@@ -114,7 +114,7 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
       kind: d.kind,
       message: d.message,
       consent_at: new Date().toISOString(),
-      privacy_version: legal.updated_at,
+      privacy_version: legalVersion,
       ip_hash: ipKey,
       user_agent: (h.get("user-agent") ?? "").slice(0, 300) || null,
     });

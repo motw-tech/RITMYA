@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
+import { effectiveLegalDate, LEGAL_DEFAULTS } from "@/lib/legal-defaults";
 
 /** Todos los .ts/.tsx de src (sin tests), para buscar las cookies que pone el código. */
 function sources(dir: string): string[] {
@@ -33,5 +33,16 @@ describe("textos legales por defecto (#335)", () => {
 
   it("la privacidad declara la pasarela de pago y los datos del acceso con redes", () => {
     for (const p of ["Supabase", "Vercel", "Resend", "Apify", "Redsys", "Adyen", "Google", "Discord"]) expect(LEGAL_DEFAULTS.privacidad).toContain(p);
+  });
+});
+
+describe("versión de los textos legales (#334)", () => {
+  const all = { aviso: "a", privacidad: "p", cookies: "c", terminos: "t", "terminos-artistas": "ta" };
+  it("es la fecha de la última publicación si todas las secciones son propias", () => {
+    expect(effectiveLegalDate({ updated_at: "2026-11-10", sections: all }, "2026-12-01")).toBe("2026-11-10");
+  });
+  it("si alguna sección sigue al texto por defecto y este es más reciente, manda la fecha de los textos por defecto", () => {
+    expect(effectiveLegalDate({ updated_at: "2026-11-10", sections: { ...all, cookies: "" } }, "2026-12-01")).toBe("2026-12-01");
+    expect(effectiveLegalDate({ updated_at: "2026-11-10", sections: { ...all, cookies: "  " } }, "2026-11-01")).toBe("2026-11-10");
   });
 });

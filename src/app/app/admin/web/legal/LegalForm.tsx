@@ -41,6 +41,9 @@ export function LegalForm({ initial, hasDraft, defaults }: { initial: LegalConte
           ))}
         </div>
         <p className="help mt-3">La fecha de “Última actualización” se pone sola al publicar (ahora: {c.updated_at}).</p>
+        <p className="mt-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" role="note">
+          Esa fecha es la versión de los términos: al publicar, a creadores y artistas se les volverá a pedir que acepten los términos y la política de privacidad la próxima vez que entren en su panel. Para retoques sin cambios de fondo, agrúpalos en una sola publicación.
+        </p>
       </fieldset>
       {LEGAL_SECTIONS.map((s) => (
         <fieldset key={s.id} className="card">

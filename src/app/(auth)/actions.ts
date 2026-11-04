@@ -12,7 +12,7 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
 import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_LIMITED, underLimit } from "@/lib/rate-limit";
 import { endViewAs } from "@/lib/view-as";
-import { TERMS_VERSION } from "@/lib/terms";
+import { getTermsVersion } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 
@@ -65,8 +65,9 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   // Cuenta nueva de verdad (una ya registrada vuelve sin identidades): constancia del consentimiento y referido.
   if (data.user && (data.user.identities?.length ?? 0) > 0) {
     const admin = createAdminClient();
-    await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", data.user.id);
-    await admin.from("activity_log").insert({ actor_id: data.user.id, action: "auth.terms_accepted", object_type: "profile", object_id: data.user.id, details: { version: TERMS_VERSION, source: "signup" } });
+    const version = await getTermsVersion();
+    await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);
+    await admin.from("activity_log").insert({ actor_id: data.user.id, action: "auth.terms_accepted", object_type: "profile", object_id: data.user.id, details: { version, source: "signup" } });
     if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 
@@ -209,10 +210,12 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   if (!s) redirect("/entrar");
   if (s.viewingAs) return { error: "Estás en modo vista (solo lectura)." };
   if (formData.get("consent") !== "on") return { error: "Tienes que aceptar los términos y la política de privacidad para continuar." };
+  const version = await getTermsVersion();
+  if (!version) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   const admin = createAdminClient();
-  const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", s.userId);
+  const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.terms_accepted", object_type: "profile", object_id: s.userId, details: { version: TERMS_VERSION, source: "app" } });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.terms_accepted", object_type: "profile", object_id: s.userId, details: { version, source: "app" } });
   redirect(safeNext(formData.get("next")));
 }
 

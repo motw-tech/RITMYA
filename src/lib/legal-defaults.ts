@@ -1,4 +1,20 @@
-import type { LegalSectionId } from "@/lib/site-content";
+import type { LegalContent, LegalSectionId } from "@/lib/site-content";
+
+/**
+ * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
+ * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
+ */
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-04";
+
+/**
+ * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
+ * desde Admin → Web → Legal o, si alguna sección sigue al texto por defecto y este es más reciente, la de los textos
+ * por defecto. Es la que se guarda al aceptar los términos (perfil y activity_log) y en el formulario de contacto.
+ */
+export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sections">, defaultsDate: string = LEGAL_DEFAULTS_UPDATED_AT): string {
+  const followsDefaults = Object.values(legal.sections).some((t) => !t.trim());
+  return followsDefaults && defaultsDate > legal.updated_at ? defaultsDate : legal.updated_at;
+}
 
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
