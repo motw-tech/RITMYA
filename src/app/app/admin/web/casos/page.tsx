@@ -1,34 +1,17 @@
 import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
-import { getList } from "@/lib/config";
-import { CasesForm, type CaseRow } from "../_shared/ContentForms";
-
-interface CaseItem {
-  artist: string;
-  song?: string;
-  creators?: number;
-  videos?: number;
-  views?: number;
-  cpm_eur?: number;
-  note?: string;
-}
+import { getCases, getDraftKeys } from "@/lib/config";
+import { CasesForm } from "../_shared/ContentForms";
+import { History } from "../_shared/History";
 
 export default async function Page() {
   await requireRole("admin");
-  const cases = await getList<CaseItem>("public.cases");
-  const rows: CaseRow[] = cases.map((c) => ({
-    artist: c.artist ?? "",
-    song: c.song ?? "",
-    creators: c.creators != null ? String(c.creators) : "",
-    videos: c.videos != null ? String(c.videos) : "",
-    views: c.views != null ? String(c.views) : "",
-    cpm_eur: c.cpm_eur != null ? String(c.cpm_eur) : "",
-    note: c.note ?? "",
-  }));
+  const [cases, drafts] = await Promise.all([getCases("editor"), getDraftKeys()]);
   return (
     <>
-      <PageTitle title="Casos de éxito" intro="Las fichas de la página /casos: artista, canción y resultados de cada campaña real." />
-      <CasesForm initial={rows} />
+      <PageTitle title="Casos de éxito" intro="Las fichas de la página /casos: artista, canción y resultados de cada campaña real. Con al menos un caso, /casos se indexa y aparece en el menú y el footer." />
+      <CasesForm initial={cases} hasDraft={drafts.has("public.cases")} />
+      <History sectionKey="public.cases" />
     </>
   );
 }

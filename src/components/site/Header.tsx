@@ -1,28 +1,67 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
-import type { NavContent } from "@/lib/config";
+import { createClient } from "@/lib/supabase/client";
+import type { NavContent } from "@/lib/site-content";
 
+/**
+ * ¿Hay sesión? Se resuelve en el navegador (la sesión de Supabase vive en cookies del cliente), así el layout
+ * público no lee cookies en el servidor y las páginas pueden servirse estáticas desde la caché.
+ */
+function useSignedIn() {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const supabase = createClient();
+    supabase.auth.getSession().then(({ data }) => alive && setSignedIn(!!data.session));
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => alive && setSignedIn(!!session));
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+  return signedIn;
+}
 
-export function Header({ signedIn, logo, nav }: { signedIn: boolean; logo?: LogoImage; nav: NavContent }) {
+export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  const signedIn = useSignedIn();
+  // El menú móvil está abierto solo en la ruta en la que se abrió: al navegar se cierra solo.
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const open = openAt === pathname;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenAt(null);
+        document.getElementById("menu-movil-boton")?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Logo image={logo} />
         <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
-          {nav.header.map((n) => (
-            <Link
-              key={n.href + n.label}
-              href={n.href}
-              className={`rounded-full px-3 py-1.5 text-sm font-semibold transition hover:bg-foreground/5 ${!n.href.includes("#") && pathname === n.href ? "text-brand" : "text-foreground"}`}
-            >
-              {n.label}
-            </Link>
-          ))}
+          {nav.header.map((n) => {
+            const current = !n.href.includes("#") && pathname === n.href;
+            return (
+              <Link
+                key={n.href + n.label}
+                href={n.href}
+                aria-current={current ? "page" : undefined}
+                className={`rounded-full px-3 py-1.5 text-sm font-semibold transition hover:bg-foreground/5 ${current ? "text-brand-ink" : "text-foreground"}`}
+              >
+                {n.label}
+              </Link>
+            );
+          })}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
           {signedIn ? (
@@ -34,50 +73,56 @@ export function Header({ signedIn, logo, nav }: { signedIn: boolean; logo?: Logo
               <Link href="/entrar" className="btn-ghost">
                 {nav.login_label}
               </Link>
-              <Link href="/registro" className="btn-secondary">
+              <Link href="/registro" className="btn-secondary" title="Registro para creadores de contenido">
                 {nav.signup_label}
               </Link>
             </>
           )}
         </div>
         <button
+          id="menu-movil-boton"
+          type="button"
           className="md:hidden rounded-lg p-2 hover:bg-foreground/5"
-          aria-label="Abrir menú"
+          aria-label={open ? "Cerrar menú" : "Abrir menú"}
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          aria-controls="menu-movil"
+          onClick={() => setOpenAt(open ? null : pathname)}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
           </svg>
         </button>
       </div>
-      {open && (
-        <div className="border-t border-border bg-background px-4 py-3 md:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Principal móvil">
-            {nav.header.map((n) => (
-              <Link key={n.href + n.label} href={n.href} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-foreground/5">
-                {n.label}
+      <div id="menu-movil" hidden={!open} className="border-t border-border bg-background px-4 py-3 md:hidden">
+        <nav className="flex flex-col gap-1" aria-label="Principal móvil">
+          {nav.header.map((n) => (
+            <Link key={n.href + n.label} href={n.href} onClick={() => setOpenAt(null)} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-foreground/5">
+              {n.label}
+            </Link>
+          ))}
+          <div className="mt-2 flex gap-2">
+            {signedIn ? (
+              <Link href="/app" className="btn-primary flex-1">
+                Ir a mi panel
               </Link>
-            ))}
-            <div className="mt-2 flex gap-2">
-              {signedIn ? (
-                <Link href="/app" className="btn-primary flex-1">
-                  Ir a mi panel
+            ) : (
+              <>
+                <Link href="/entrar" className="btn-primary flex-1">
+                  {nav.login_label}
                 </Link>
-              ) : (
-                <>
-                  <Link href="/entrar" className="btn-primary flex-1">
-                    {nav.login_label}
-                  </Link>
-                  <Link href="/registro" className="btn-secondary flex-1">
-                    {nav.signup_label}
-                  </Link>
-                </>
-              )}
-            </div>
-          </nav>
-        </div>
-      )}
+                <Link href="/registro" className="btn-secondary flex-1">
+                  {nav.signup_label}
+                </Link>
+              </>
+            )}
+          </div>
+          {!signedIn && (
+            <Link href="/contacto" onClick={() => setOpenAt(null)} className="mt-1 rounded-lg px-3 py-2 text-center text-sm text-muted hover:text-foreground">
+              ¿Eres artista o sello? Habla con nosotros
+            </Link>
+          )}
+        </nav>
+      </div>
     </header>
   );
 }
