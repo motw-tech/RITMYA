@@ -107,6 +107,22 @@ export async function verifyLink(input: { platform: string }): Promise<ActionRes
   return ok({ linked: false, message: "No hemos podido leer tu bio automáticamente. El equipo comprueba el código a mano y te confirmamos por email en menos de 24 h (no hace falta que vuelvas a pulsar)." });
 }
 
+/** Motivo por el que no se puede desvincular la cuenta de esa red (#328), o null. */
+async function accountInUse(userId: string, platform: z.infer<typeof platformSchema>): Promise<string | null> {
+  const admin = createAdminClient();
+  const [{ data: apps }, { data: vids }] = await Promise.all([
+    admin.from("campaign_applications").select("id, campaign_id, campaigns!inner(name, status)").eq("creator_id", userId).eq("platform", platform).eq("status", "accepted").in("campaigns.status", ["approved", "active", "paused"]).limit(1),
+    admin.from("campaign_videos").select("id, campaign_applications!inner(platform)").eq("creator_id", userId).eq("status", "approved").in("publication_status", ["pending", "submitted", "failed"]).eq("campaign_applications.platform", platform).limit(1),
+  ]);
+  const label = platformLabel(platform);
+  if (apps?.length) {
+    const c = apps[0].campaigns as unknown as { name: string } | null;
+    return `No puedes desvincular tu cuenta de ${label} mientras participas con ella en «${c?.name ?? "una campaña"}»: tu precio y tu bonus se acordaron con sus views. Si necesitas cambiar de cuenta, escríbenos desde Ayuda.`;
+  }
+  if (vids?.length) return `No puedes desvincular tu cuenta de ${label}: tienes vídeos aprobados que publicar o verificar desde ella. Si necesitas cambiar de cuenta, escríbenos desde Ayuda.`;
+  return null;
+}
+
 /** Cancela una vinculación pendiente o rechazada: solo quita el código; la cuenta y sus cifras se quedan (#111). */
 export async function cancelLink(input: { platform: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
@@ -127,12 +143,15 @@ export async function cancelLink(input: { platform: string }): Promise<ActionRes
 
 /**
  * Desvincula una cuenta: borrado lógico (#111). Se conservan las cifras y el historial de mediciones; el precio
- * sugerido se recalcula sin ella.
+ * sugerido se recalcula sin ella. No se puede mientras esté dentro de una campaña con esa red o tenga vídeos
+ * aprobados por publicar o verificar en ella (#328): el precio y el bonus se acordaron con las views de esa cuenta.
  */
 export async function unlinkAccount(input: { platform: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
+  const busy = await accountInUse(s.userId, p.data.platform);
+  if (busy) return fail(busy);
   const { data, error } = await createAdminClient()
     .from("creator_accounts")
     .update({ link_status: "unlinked", link_code: null, linked_at: null, link_note: null })

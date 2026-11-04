@@ -9,6 +9,8 @@ import { getMyEarnings, getVideoTotals } from "@/lib/money";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel, platformList, PLATFORM_VALUES } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
+import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
+import { ageEs, formatDateTimeEs } from "@/lib/dates";
 
 export const metadata = { title: "Inicio" };
 
@@ -19,7 +21,8 @@ export default async function CreatorHome() {
   const { creator, accounts } = bundle;
   const main = primaryAccount(accounts);
   const supabase = await createClient();
-  const [money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+  const [todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+    creatorTodo(s.userId),
     getMyEarnings(s.userId),
     getVideoTotals(s.userId),
     supabase.from("stats_uploads").select("status").eq("creator_id", s.userId),
@@ -59,6 +62,24 @@ export default async function CreatorHome() {
     { done: !!fiscal?.tax_id, label: "Datos para cobrar", text: fiscal?.tax_id ? "Listo para pedir cobros." : "Necesarios para pagarte.", href: "/app/creador/dinero" },
   ];
   const doneCount = checklist.filter((c) => c.done).length;
+  const pill = (cls: string, text: string) => <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{text}</span>;
+  // «Te toca» (#332): cada pendiente con su enlace directo.
+  const todoRow = (t: CreatorTodoItem) => {
+    const late = !!t.deadline && new Date(t.deadline) < new Date();
+    const row = {
+      publish: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Publicar"), text: <>Publica tu vídeo aprobado de <strong>{t.campaignName}</strong> y pega el enlace{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Pegar enlace" },
+      failed: { pill: pill("bg-danger/15 text-danger", "Enlace no válido"), text: <>Revisa la publicación de <strong>{t.campaignName}</strong> y pega el enlace de nuevo{t.deadline ? <span className="text-xs text-subtle"> · plazo {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Corregir" },
+      counter: { pill: pill("bg-brand/15 text-brand", "Contraoferta"), text: <>Te ofrecen {formatMoney(t.cents)} por vídeo en <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Responder" },
+      changes: { pill: pill("bg-white/10 text-white/80", "Cambios pedidos"), text: <>Te piden cambios en tu vídeo de <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir nueva versión" },
+    }[t.kind];
+    return (
+      <li key={`${t.kind}:${t.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+        {row.pill}
+        <span className="min-w-0 flex-1">{row.text}</span>
+        <Link href={row.href} className="btn-secondary text-xs">{row.cta}</Link>
+      </li>
+    );
+  };
 
   return (
     <>
@@ -87,6 +108,13 @@ export default async function CreatorHome() {
         <div className="mb-6">
           <Notice tone="danger" title="Necesitamos cambios en tu perfil" action={<Link href="/app/creador/cuenta" className="btn-primary text-xs">Revisar mi cuenta</Link>}>{creator.review_note || "Revisa tu cuenta y vuelve a enviarla."}</Notice>
         </div>
+      )}
+
+      {todo.length > 0 && (
+        <Panel className="mb-6">
+          <SectionTitle icon="bell" aside={`${todo.length} pendiente${todo.length > 1 ? "s" : ""}`}>Te toca</SectionTitle>
+          <ul className="divide-y divide-white/10">{todo.map(todoRow)}</ul>
+        </Panel>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -2,6 +2,7 @@
  * Reglas de negocio de campañas del lado del creador, sin dependencias (se prueban con vitest, #238).
  * La base de datos aplica las mismas bajo bloqueo (campaign_availability, apply_to_campaign, submit_video).
  */
+import { formatDateEs } from "@/lib/dates";
 
 export type Availability = "abierta" | "llena" | "sin_bolsa" | "terminada" | "cerrada";
 
@@ -17,11 +18,14 @@ export function todayMadrid(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-/** ¿Admite creadores nuevos? (#120) Mismo orden que la función SQL campaign_availability. */
-export function campaignAvailability(c: CampaignLike, creatorsIn: number, spentCents: number, today = todayMadrid()): Availability {
+/**
+ * ¿Admite creadores nuevos? (#120) Mismo orden que la función SQL campaign_availability. `freeCents` es lo libre de
+ * la bolsa (campaign_free_cents: descuenta también lo pendiente y lo reservado, #354); null si no tiene bolsa.
+ */
+export function campaignAvailability(c: CampaignLike, creatorsIn: number, freeCents: number | null, today = todayMadrid()): Availability {
   if (c.status !== "approved" && c.status !== "active") return "cerrada";
   if (c.end_date && c.end_date < today) return "terminada";
-  if (c.budget_cents != null && spentCents >= c.budget_cents) return "sin_bolsa";
+  if (c.budget_cents != null && freeCents != null && freeCents <= 0) return "sin_bolsa";
   if (c.max_creators != null && creatorsIn >= c.max_creators) return "llena";
   return "abierta";
 }
@@ -42,7 +46,7 @@ export function availabilityReason(a: Availability, endDate: string | null): str
     case "sin_bolsa":
       return "La bolsa de esta campaña está agotada.";
     case "terminada":
-      return endDate ? `La campaña terminó el ${new Date(`${endDate}T12:00:00`).toLocaleDateString("es-ES")}.` : "La campaña ha terminado.";
+      return endDate ? `La campaña terminó el ${formatDateEs(endDate)}.` : "La campaña ha terminado.";
     case "cerrada":
       return "Esta campaña ya no admite creadores.";
     default:

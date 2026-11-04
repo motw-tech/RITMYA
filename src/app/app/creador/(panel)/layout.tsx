@@ -8,17 +8,19 @@ import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
+import { creatorPendingCounts } from "@/lib/creator/todo";
 
 /** Título propio en cada página del panel: «Mi dinero · Viralizamos» (#128). */
 export const metadata = { title: { default: "Panel de creador · Viralizamos", template: "%s · Viralizamos" } };
 
-const GROUPS: PanelNavGroup[] = [
+/** Menú con los contadores de lo que le toca (#332): contraofertas en «Campañas»; cambios y publicaciones en «Mis vídeos». */
+const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] => [
   { items: [{ href: "/app/creador", label: "Inicio", icon: "home", exact: true }] },
   {
     title: "Vídeos",
     items: [
-      { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns" },
-      { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos" },
+      { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns", badge: todo.campaigns ? String(todo.campaigns) : undefined },
+      { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos", badge: todo.videos ? String(todo.videos) : undefined },
       { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
     ],
   },
@@ -42,7 +44,7 @@ const GROUPS: PanelNavGroup[] = [
 
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
-  const [bundle, theme, panel] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent()]);
+  const [bundle, theme, panel, todo] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId)]);
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
   const { creator } = bundle;
   const sideLinks: SideLink[] = [];
@@ -51,7 +53,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
 
   return (
     <CreatorShell
-      groups={GROUPS}
+      groups={groups(todo)}
       user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: creator.avatar_url, status: statusText[creator.review_status] ?? creator.review_status }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       sideLinks={sideLinks}

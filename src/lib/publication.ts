@@ -6,11 +6,12 @@ import { normalizeTag, type VideoPlatform } from "@/lib/video-links";
 
 export type PublicationStatus = "pending" | "submitted" | "verified" | "failed" | "removed";
 
+/** Única fuente de las etiquetas de publicación (#352): la usan la fila del vídeo, PublicationPanel y el creador. */
 export const PUBLICATION_STATUS: Record<PublicationStatus, { label: string; tone: string; light: string }> = {
-  pending: { label: "Pendiente de publicar", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn" },
-  submitted: { label: "Enlace en verificación", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
+  pending: { label: "Aprobado · pendiente de publicar", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn" },
+  submitted: { label: "Publicado · verificando", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   verified: { label: "Publicado y verificado", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
-  failed: { label: "Enlace no válido", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
+  failed: { label: "Publicado · enlace no válido", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
   removed: { label: "Retirado de la red", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
@@ -18,18 +19,8 @@ export const PUBLICATION_STATUS: Record<PublicationStatus, { label: string; tone
 export function videoStage(v: { status: string; publication_status: string | null }): { label: string; tone: string } {
   if (v.status === "submitted") return { label: "Borrador en revisión", tone: "bg-warn/15 text-warn" };
   if (v.status !== "approved") return { label: "", tone: "" };
-  switch (v.publication_status) {
-    case "submitted":
-      return { label: "Publicado · verificando", tone: "bg-brand/15 text-brand" };
-    case "verified":
-      return { label: "Publicado y verificado", tone: "bg-ok/15 text-ok" };
-    case "failed":
-      return { label: "Publicado · enlace no válido", tone: "bg-danger/15 text-danger" };
-    case "removed":
-      return { label: "Retirado de la red", tone: "bg-white/10 text-white/60" };
-    default:
-      return { label: "Borrador aprobado · sin publicar", tone: "bg-ok/15 text-ok" };
-  }
+  const st = PUBLICATION_STATUS[(v.publication_status ?? "pending") as PublicationStatus] ?? PUBLICATION_STATUS.pending;
+  return { label: st.label, tone: st.tone };
 }
 
 /** Datos de una publicación leídos de la red (Apify). */
@@ -137,3 +128,25 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
   const allOk = (Object.values(checks) as CheckState[]).every((s) => s === "ok" || s === "n/a") || (ctx.platform === "youtube" && checks.sound === "unknown" && (["found", "owner", "hashtags", "window"] as CheckKey[]).every((k) => checks[k] === "ok" || checks[k] === "n/a"));
   return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes };
 }
+
+/**
+ * Usuarios válidos para la publicación (#328): si la propuesta guarda la cuenta con la que se aceptó, solo esa (y
+ * mientras siga vinculada); si no (propuestas antiguas), cualquier cuenta vinculada de la red.
+ */
+export function campaignHandles(accounts: { handle: string; link_status: string }[], accountHandle: string | null): string[] {
+  const linked = accounts.filter((a) => a.link_status === "linked").map((a) => a.handle.replace(/^@/, "").toLowerCase());
+  if (!accountHandle) return linked;
+  const want = accountHandle.replace(/^@/, "").toLowerCase();
+  return linked.filter((h) => h === want);
+}
+
+/**
+ * Aviso que toca tras una verificación automática (#326, #356). El creador recibe el resultado por email dentro de
+ * la verificación; a la organización solo se le avisa cuando le toca revisar a mano.
+ */
+export function verifyNotice(result: "verified" | "failed" | "review" | "waiting" | "skipped" | "error"): "org_review" | null {
+  return result === "review" ? "org_review" : null;
+}
+
+/** Clave del aviso de revisión: uno por enlace pegado (si el creador pega otro tras un rechazo, avisa otra vez). */
+export const reviewNoticeKey = (videoId: string, submittedAt: string | null) => `pub-review:${videoId}:${submittedAt ?? "-"}`;

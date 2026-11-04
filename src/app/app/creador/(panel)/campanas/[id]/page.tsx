@@ -7,7 +7,7 @@ import { VideoList } from "@/components/app/creator/VideoList";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { creatorFacingBudget, deliveryLabel } from "@/lib/economics";
+import { cancellationReason, creatorFacingBudget, deliveryLabel } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
@@ -19,11 +19,10 @@ import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Campaña" };
 
-const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-ES");
-const fmtDateTime = (d: string) => new Date(d).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 
 export default async function CreatorCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("creator");
@@ -39,6 +38,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const pill = v.isIn && v.availability !== "terminada" && v.availability !== "cerrada" ? AVAILABILITY_LABEL.abierta : AVAILABILITY_LABEL[v.availability];
   const missingLink = !v.platforms.some((p) => p.linked);
   const appPlatform = app?.platform ?? v.platforms[0]?.value ?? "tiktok";
+  const cancelled = c.status === "cancelled" && (app?.status === "removed" || app?.status === "rejected");
+  const cancelReason = cancelled ? cancellationReason(app?.counter_note) : null;
 
   return (
     <>
@@ -54,7 +55,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 <Icon name={platformInfo(p.value)?.icon ?? "tiktok"} size={14} /> <span className="sr-only sm:not-sr-only">{platformLabel(p.value)}</span>
               </span>
             ))}
-            {c.end_date && <span className="text-[11px] text-dim">{v.availability === "terminada" ? "terminó el" : "hasta el"} {fmtDate(c.end_date)}</span>}
+            {c.end_date && <span className="text-[11px] text-dim">{v.availability === "terminada" ? "terminó el" : "hasta el"} {formatDateEs(c.end_date)}</span>}
           </div>
           <div>
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
@@ -67,13 +68,18 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} creadores dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo del primer vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan{c.max_videos_per_creator ? ` · máx. ${c.max_videos_per_creator} vídeos por creador` : ""}</p>
           </div>
           <div className="mt-auto space-y-3">
-            {v.availability === "cerrada" && !app ? (
+            {cancelled ? null : v.availability === "cerrada" && !app ? (
               <p className="text-sm text-subtle">Esta campaña ya no admite creadores.</p>
             ) : (
               <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} />
             )}
             {app && ["requested", "countered", "accepted"].includes(app.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} />}
-            {app?.status === "removed" && <Notice tone="danger" title="Te han dado de baja de esta campaña">{app.counter_note}</Notice>}
+            {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
+            {cancelled ? (
+              <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Viralizamos han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>
+            ) : (
+              app?.status === "removed" && <Notice tone="danger" title="Te han dado de baja de esta campaña">{app.counter_note}</Notice>
+            )}
           </div>
         </div>
       </div>
@@ -86,13 +92,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         </div>
       )}
       {v.overdue && (
-        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {fmtDateTime(app!.deadline_at!)} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
+        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
-      {v.isIn && !v.overdue && app?.deadline_at && !v.videos.length && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${fmtDateTime(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatEur(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
+      {!v.overdue && v.firstVideoDue && app?.deadline_at && (
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatEur(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
       )}
-      {v.isIn && v.availability === "sin_bolsa" && (
-        <div className="mt-6"><Notice tone="warn" title="La bolsa de esta campaña está agotada">No queda dinero para pagar más vídeos. Si subes otro, no se podrá aprobar mientras el artista no amplíe la bolsa.</Notice></div>
+      {/* Misma cuenta que submit_video: lo libre descuenta los borradores en revisión, los aprobados sin pagar y los bonus reservados (#354). */}
+      {v.budgetShort && (
+        <div className="mt-6"><Notice tone="warn" title="La bolsa de esta campaña está agotada">Lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</Notice></div>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -112,11 +119,11 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <Panel>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <SectionTitle icon="upload">Tus vídeos en esta campaña</SectionTitle>
-                {v.canUpload && !v.maxReached && v.availability !== "sin_bolsa" && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
+                {v.canUpload && !v.maxReached && !v.budgetShort && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
               </div>
               {v.isIn && v.maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
               {!v.canUpload && v.videos.length > 0 && <p className="mb-3 text-xs text-subtle">Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.</p>}
-              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload} bonusDay={flow.bonus_day} />
+              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} />
             </Panel>
           )}
         </div>
@@ -131,7 +138,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <li className="flex items-center justify-between py-2 text-white/70"><span>Redes</span><strong className="text-white">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
               <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
-              {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{fmtDate(c.end_date)}</strong></li>}
+              {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{formatDateEs(c.end_date)}</strong></li>}
               {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
               <BonusHint creatorId={s.userId} priceCents={app?.agreed_cents ?? app?.proposed_cents ?? v.ranges[appPlatform]?.startCents ?? null} fixed={v.isIn ? { target: app?.bonus_target_views ?? null, cents: app?.bonus_cents ?? null } : null} />
             </ul>

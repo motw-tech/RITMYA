@@ -7,7 +7,7 @@ import { startTopUp } from "./pago-actions";
 const fmt = (eur: number) => eur.toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 
 /** Importe y botón de pago. Redsys: formulario POST a su TPV; Adyen: redirección a su página de pago. */
-export function TopUpForm({ servicePct, minEur, maxEur, providerLabel }: { servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {
+export function TopUpForm({ orgId, servicePct, minEur, maxEur, providerLabel }: { orgId: string; servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {
   const [amount, setAmount] = useState<number>(1000);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -18,7 +18,7 @@ export function TopUpForm({ servicePct, minEur, maxEur, providerLabel }: { servi
   const pay = () =>
     start(async () => {
       setErr(null);
-      const r = await startTopUp({ amount_eur: amount });
+      const r = await startTopUp({ org_id: orgId, amount_eur: amount });
       if (!r.ok || !r.checkout) return setErr(r.error ?? "Error");
       if (r.checkout.kind === "redirect") {
         window.location.href = r.checkout.url;

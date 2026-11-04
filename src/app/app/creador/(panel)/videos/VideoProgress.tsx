@@ -3,8 +3,7 @@ import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { PublicationStep } from "./PublicationStep";
 import type { CampaignVideo } from "@/lib/database.types";
-
-const when = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 /**
  * Después de aprobar el borrador (#291): plazo y enlace de la publicación, verificación, views (#146) y bonus en
@@ -22,12 +21,12 @@ export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: num
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
         {(ps === "pending" || ps === "failed") && v.publish_deadline_at && (
-          <span className={late ? "font-semibold text-danger" : ""}>{late ? "⚠ El plazo para publicar terminó el " : "Publícalo antes del "}{when(v.publish_deadline_at)}</span>
+          <span className={late ? "font-semibold text-danger" : ""}>{late ? "⚠ El plazo para publicar terminó el " : "Publícalo antes del "}{formatDateTimeEs(v.publish_deadline_at)}</span>
         )}
         {ps === "submitted" && <span>Estamos comprobando que es público, de tu cuenta vinculada y con el sound y los hashtags de la campaña.</span>}
         {v.published_url && ps !== "pending" && <a href={v.published_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver publicación</a>}
         {v.views != null && (ps === "verified" || ps === "removed") && (
-          <span className="ml-auto font-semibold text-white">{formatNumber(v.views)} views{v.views_measured_at ? <span className="font-normal text-white/45"> · medido {new Date(v.views_measured_at).toLocaleDateString("es-ES")}</span> : null}</span>
+          <span className="ml-auto font-semibold text-white">{formatNumber(v.views)} views{v.views_measured_at ? <span className="font-normal text-white/45"> · medido {formatDateEs(v.views_measured_at)}</span> : null}</span>
         )}
       </div>
       {ps === "failed" && v.verification_note && <p className="mt-1 text-danger">{v.verification_note}</p>}

@@ -8,19 +8,32 @@ import { reportError } from "@/lib/db";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount } from "@/lib/database.types";
 import { availabilityReason, campaignAvailability, countsForMax, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
+import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
 
-/** Disponibilidad de varias campañas para el listado (#120), con la misma regla que la ficha y las acciones. */
-export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; creatorsIn: number }>> {
+/**
+ * Disponibilidad de varias campañas para el listado (#120), con la misma regla que la ficha y las acciones. La bolsa
+ * sale de campaign_budget (#354): «libre» descuenta también los borradores en revisión, los aprobados sin pagar y las
+ * reservas de bonus, igual que submit_video; `spent` es lo comprometido (bolsa − libre) para la barra.
+ */
+export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>> {
   const admin = createAdminClient();
   const ids = campaigns.map((c) => c.id);
-  const out = new Map<string, { availability: Availability; spent: number; creatorsIn: number }>();
+  const out = new Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>();
   if (!ids.length) return out;
   const { data: accepted, error } = await admin.from("campaign_applications").select("campaign_id").in("campaign_id", ids).eq("status", "accepted");
   if (error) reportError("availabilityOf: plazas", error);
-  const spent = await Promise.all(campaigns.map(async (c) => (c.budget_cents == null ? 0 : Number((await admin.rpc("campaign_spent", { p_campaign: c.id })).data ?? 0))));
+  const free = await Promise.all(
+    campaigns.map(async (c) => {
+      if (c.budget_cents == null) return null;
+      const { data, error: e } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+      if (e) reportError("availabilityOf: bolsa", e, { campaign: c.id });
+      return data == null ? null : Number(data);
+    }),
+  );
   campaigns.forEach((c, i) => {
     const creatorsIn = (accepted ?? []).filter((a) => a.campaign_id === c.id).length;
-    out.set(c.id, { availability: campaignAvailability(c, creatorsIn, spent[i]), spent: spent[i], creatorsIn });
+    const spent = c.budget_cents != null && free[i] != null ? Math.max(0, c.budget_cents - free[i]!) : 0;
+    out.set(c.id, { availability: campaignAvailability(c, creatorsIn, free[i]), spent, free: free[i], creatorsIn });
   });
   return out;
 }
@@ -30,13 +43,18 @@ export interface CreatorCampaignView {
   app: CampaignApplication | null;
   videos: CampaignVideo[];
   availability: Availability;
+  /** Comprometido de la bolsa (bolsa − libre), para la barra. */
   spent: number;
   creatorsIn: number;
+  /** Dentro, pero lo libre de la bolsa no cubre su precio acordado: no puede subir otro borrador (#354). */
+  budgetShort: boolean;
   isIn: boolean;
   /** Puede subir vídeos ahora (dentro, campaña en marcha y sin terminar). */
   canUpload: boolean;
   maxReached: boolean;
   overdue: boolean;
+  /** Dentro y aún sin ningún vídeo que cuente para el plazo del primer vídeo. */
+  firstVideoDue: boolean;
   /** Puede proponer o aceptar una contraoferta; si no, el motivo. */
   canPropose: boolean;
   reason?: string;
@@ -57,7 +75,7 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     getPricingParams(),
     availabilityOf([c]),
   ]);
-  const { availability, spent, creatorsIn } = avail.get(c.id)!;
+  const { availability, spent, free, creatorsIn } = avail.get(c.id)!;
   const mine = videos ?? [];
   const isIn = app?.status === "accepted";
   const running = (c.status === "approved" || c.status === "active") && availability !== "terminada";
@@ -79,7 +97,10 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     isIn,
     canUpload: isIn && running && creator?.review_status === "approved",
     maxReached,
-    overdue: !!(isIn && app?.deadline_at && new Date(app.deadline_at) < new Date() && !mine.length),
+    // Misma regla que el panel del artista, el admin y el aviso de plazo (#330): los rechazados y anulados no cuentan.
+    overdue: isIn && !!app && isOverdue(app, mine),
+    firstVideoDue: isIn && !!app?.deadline_at && !mine.some(countsForDeadline),
+    budgetShort: isIn && c.budget_cents != null && free != null && (free <= 0 || free < (app?.agreed_cents ?? 0)),
     canPropose: !reason,
     reason,
     platforms,

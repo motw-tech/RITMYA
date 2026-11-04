@@ -8,6 +8,7 @@ import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { DeleteUploadButton, StatsUploader } from "./StatsUploader";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 const statusLabel = { pending: ["En revisión", "bg-warn/15 text-warn"], reviewed: ["Revisado", "bg-ok/15 text-ok"], rejected: ["No válido", "bg-danger/15 text-danger"] } as const;
 
@@ -15,7 +16,6 @@ type Audience = { views_30d?: number; female_pct?: number; male_pct?: number; ag
 
 /** ¿Tiene la fecha más de N días? */
 const olderThan = (d: string, days: number) => Date.now() - new Date(d).getTime() > days * 86400000;
-const fmtDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("es-ES");
 
 export const metadata = { title: "Estadísticas" };
 
@@ -61,7 +61,7 @@ export default async function CreatorStats() {
         </Panel>
 
         <Panel>
-          <SectionTitle icon="referrals" aside={audienceDate ? `Datos del ${fmtDay(audienceDate)}` : undefined}>Tu audiencia</SectionTitle>
+          <SectionTitle icon="referrals" aside={audienceDate ? `Datos del ${formatDateEs(audienceDate)}` : undefined}>Tu audiencia</SectionTitle>
           {audience ? (
             <div className="space-y-4 text-sm">
               {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que tu precio refleje tu audiencia actual.</Notice>}
@@ -123,8 +123,8 @@ export default async function CreatorStats() {
                   <Icon name="videos" size={18} className="text-dim" />
                   <div className="min-w-0 flex-1">
                     {/* El periodo lo indica el equipo al revisar; hasta entonces no se inventa (#116). */}
-                    <p className="font-medium">{u.period_start && u.period_end ? `Estadísticas del ${fmtDay(u.period_start)} al ${fmtDay(u.period_end)}` : u.status === "pending" ? "Grabación pendiente de revisar" : u.reviewed_at ? `Grabación revisada el ${fmtDay(u.reviewed_at)}` : "Grabación"}</p>
-                    <p className="text-xs text-subtle">Enviado el {new Date(u.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{u.note ? ` · ${u.note}` : ""}{u.admin_note ? ` · Nota: ${u.admin_note}` : ""}</p>
+                    <p className="font-medium">{u.period_start && u.period_end ? `Estadísticas del ${formatDateEs(u.period_start)} al ${formatDateEs(u.period_end)}` : u.status === "pending" ? "Grabación pendiente de revisar" : u.reviewed_at ? `Grabación revisada el ${formatDateEs(u.reviewed_at)}` : "Grabación"}</p>
+                    <p className="text-xs text-subtle">Enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · ${u.note}` : ""}{u.admin_note ? ` · Nota: ${u.admin_note}` : ""}</p>
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{label}</span>
                   {u.status === "pending" && <DeleteUploadButton id={u.id} />}

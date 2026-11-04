@@ -34,24 +34,26 @@ export default async function ArtistHome() {
   const ids = campaigns.map((c) => c.id);
   const supabase = await createClient();
   type AppRow = { id: string; campaign_id: string; creator_id: string; proposed_cents: number | null; counter_cents: number | null; status: string; deadline_at: string | null; created_at: string; decided_at: string | null };
-  type VidRow = { id: string; campaign_id: string; creator_id: string; application_id: string | null; status: string; created_at: string; decided_at: string | null };
+  type VidRow = { id: string; campaign_id: string; creator_id: string; application_id: string | null; status: string; created_at: string; decided_at: string | null; publication_status: string | null; publication_submitted_at: string | null; verification: unknown };
   const [{ data: apps }, { data: vids }] = ids.length
     ? await Promise.all([
         supabase.from("campaign_applications").select("id, campaign_id, creator_id, proposed_cents, counter_cents, status, deadline_at, created_at, decided_at").in("campaign_id", ids).in("status", ["requested", "countered", "accepted"]).order("created_at"),
         // Solo columnas ligeras y los estados que cuentan (los rechazados no cuentan para el plazo).
-        supabase.from("campaign_videos").select("id, campaign_id, creator_id, application_id, status, created_at, decided_at").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]).order("created_at"),
+        supabase.from("campaign_videos").select("id, campaign_id, creator_id, application_id, status, created_at, decided_at, publication_status, publication_submitted_at, verification").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]).order("created_at"),
       ])
     : [{ data: [] as AppRow[] }, { data: [] as VidRow[] }];
   const props = (apps ?? []).filter((a) => a.status === "requested");
   const counters = (apps ?? []).filter((a) => a.status === "countered");
   const toReview = (vids ?? []).filter((v) => v.status === "submitted");
   const changes = (vids ?? []).filter((v) => v.status === "changes_requested");
+  // Publicaciones que la verificación automática no pudo confirmar (#326): mismo criterio que el menú y la campaña.
+  const pubReview = (vids ?? []).filter((v) => v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
   const overdue = (apps ?? []).filter((a) => a.status === "accepted" && isOverdue(a, (vids ?? []).filter((v) => v.application_id === a.id)));
   const creatorIds = [...new Set([...(apps ?? []).map((p) => p.creator_id), ...(vids ?? []).map((v) => v.creator_id)])];
   const { data: creators } = creatorIds.length ? await createAdminClient().from("creators").select("user_id, display_name").in("user_id", creatorIds) : { data: [] as { user_id: string; display_name: string | null }[] };
   const cname = (uid: string) => creators?.find((x) => x.user_id === uid)?.display_name ?? "Creador";
   const campName = (id: string) => campaigns.find((c) => c.id === id)?.name ?? "Campaña";
-  const todo = pending.length + props.length + toReview.length;
+  const todo = pending.length + props.length + toReview.length + pubReview.length;
   const waiting = counters.length + changes.length;
   const pill = (cls: string, text: string) => <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{text}</span>;
   return (
@@ -86,6 +88,13 @@ export default async function ArtistHome() {
                 {pill("bg-ok/15 text-ok", "Vídeo")}
                 <span className="min-w-0 flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span></span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
+              </li>
+            ))}
+            {pubReview.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
+                {pill("bg-brand/15 text-brand", "Publicación")}
+                <span className="min-w-0 flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
+                <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos&estado=publicacion`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
           </ul>

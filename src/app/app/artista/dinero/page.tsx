@@ -2,7 +2,8 @@ import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/compone
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
-import { ORG_TX_LABEL } from "@/lib/economics";
+import { orgTxLabel } from "@/lib/economics";
+import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +41,8 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   const otherCents = money.adjustments_cents - money.refunds_cents;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
+  // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
+  const kinds = await earningKinds((txs ?? []).map((t) => t.earning_id));
   const pages = Math.max(1, Math.ceil((txTotal ?? 0) / PAGE));
 
   return (
@@ -64,7 +67,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
               {txs.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{t.kind === "adjustment" ? (t.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : ORG_TX_LABEL[t.kind]}{t.campaign_id ? ` · ${cname(t.campaign_id) ?? "campaña"}` : ""}</p>
+                    <p className="font-medium">{orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null)}{t.campaign_id ? ` · ${cname(t.campaign_id) ?? "campaña"}` : ""}</p>
                     <p className="text-xs text-white/60">{formatDateTimeEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}</p>
                   </div>
                   <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>

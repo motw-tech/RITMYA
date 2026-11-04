@@ -41,7 +41,7 @@ export default async function CreatorCampaigns() {
   const card = (c: Campaign) => {
     const app = appOf(c.id);
     const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-    const st = app ? applicationStatusOf(app) : null;
+    const st = app ? applicationStatusOf(app, c.status) : null;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
     return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} status={st} state={state} />;
   };

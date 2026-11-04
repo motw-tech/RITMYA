@@ -7,6 +7,7 @@ import { formatEur } from "@/lib/pricing";
 import { referralLink } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ShareLink } from "./ShareLink";
+import { formatDateEs } from "@/lib/dates";
 
 const pct = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " %";
 
@@ -50,7 +51,7 @@ export default async function CreatorReferrals() {
                   <li key={r.user_id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{r.display_name || "Creador"}</p>
-                      <p className="text-xs text-subtle">Se unió el {r.referred_at ? new Date(r.referred_at).toLocaleDateString("es-ES") : "—"}</p>
+                      <p className="text-xs text-subtle">Se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
                     </div>
                     <StatusPill status={r.review_status} />
                     <span className="w-20 text-right font-semibold">{formatEur(bySource.get(r.user_id) ?? 0)}</span>

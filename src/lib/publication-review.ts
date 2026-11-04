@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, toJson } from "@/lib/db";
+import { hitLimit } from "@/lib/rate-limit";
 
 /**
  * Revisión manual de la publicación (#291) por la organización o el admin: cuando la verificación automática no
@@ -57,8 +58,22 @@ const RECHECK_TEXT: Record<string, string> = {
   skipped: "Este enlace ya no está pendiente.",
 };
 
+/**
+ * Cada comprobación del enlace lanza una ejecución de Apify (#327): como mucho una por minuto y 10 al día por vídeo,
+ * la pida quien la pida («Comprobar ahora» de la organización o del admin, o el creador al pegar el enlace).
+ * Devuelve null si se puede o el mensaje de espera.
+ */
+export const CHECK_LIMITS = { minute: { max: 1, window: 60 }, day: { max: 10, window: 86_400 } } as const;
+export async function publicationCheckBlocked(videoId: string): Promise<string | null> {
+  if (!(await hitLimit(`publication-check:min:${videoId}`, CHECK_LIMITS.minute))) return "Este enlace se acaba de comprobar. Espera un minuto antes de volver a intentarlo.";
+  if (!(await hitLimit(`publication-check:day:${videoId}`, CHECK_LIMITS.day))) return "Este enlace ya se ha comprobado muchas veces hoy: lo volveremos a intentar automáticamente o puedes revisarlo a mano.";
+  return null;
+}
+
 /** Vuelve a lanzar la comprobación automática (Apify) de un enlace pendiente. */
 export async function recheckPublication(videoId: string): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const blocked = await publicationCheckBlocked(videoId);
+  if (blocked) return { ok: false, error: blocked };
   const { verifyPublication } = await import("@/lib/views");
   const r = await verifyPublication(videoId);
   revalidatePath("/app/artista", "layout");
