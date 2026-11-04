@@ -61,21 +61,21 @@ update public.campaign_videos set price_cents = 999999, creator_pct = 50, platfo
 select is((public.approve_video((select id from public.campaign_videos where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), '33333333-3333-3333-3333-333333333333', 'org', 'ok') ->> 'price_cents')::int,
   10000, '#9 se paga el precio acordado, no el del vídeo');
 select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 14000::bigint, '#18 el cargo es exactamente el precio (sin porcentajes antiguos)');
-select is((select count(*)::int from public.earnings where kind = 'video'), 1, 'un movimiento de vídeo');
-select is((select count(*)::int from public.org_transactions where kind = 'charge'), 1, 'un cargo');
+select is((select count(*)::int from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and kind = 'video'), 1, 'un movimiento de vídeo');
+select is((select count(*)::int from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'charge'), 1, 'un cargo');
 select throws_like($$ select public.approve_video((select id from public.campaign_videos where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), '44444444-4444-4444-4444-444444444444', 'admin', null) $$,
   '%ya está aprobado%', '#10 la segunda aprobación del mismo vídeo falla');
-select is((select count(*)::int from public.earnings where kind = 'video'), 1, '#10 sigue habiendo un solo pago');
+select is((select count(*)::int from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and kind = 'video'), 1, '#10 sigue habiendo un solo pago');
 select throws_like($$ select public.decide_video((select id from public.campaign_videos where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), '33333333-3333-3333-3333-333333333333', 'org', 'rejected', 'no') $$,
   '%ya está aprobado%', '#10 un vídeo pagado no vuelve a rechazado');
 -- Referido (#159)
 select is((select amount_cents from public.earnings where kind = 'referral' and creator_id = '22222222-2222-2222-2222-222222222222'), 500,
   '#159 el padrino recibe el 5 % de la primera campaña');
-select is((select source_earning_id from public.earnings where kind = 'referral'), (select id from public.earnings where kind = 'video'),
+select is((select source_earning_id from public.earnings where creator_id = '22222222-2222-2222-2222-222222222222' and kind = 'referral'), (select id from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and kind = 'video'),
   '#159 el referido guarda el movimiento de origen');
-select throws_ok($$ insert into public.org_transactions (org_id, kind, amount_cents, video_id) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'charge', -10000, (select id from public.campaign_videos limit 1)) $$,
+select throws_ok($$ insert into public.org_transactions (org_id, kind, amount_cents, video_id) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'charge', -10000, (select id from public.campaign_videos where creator_id = '11111111-1111-1111-1111-111111111111' limit 1)) $$,
   '23505', null, '#16 no puede haber dos cargos para el mismo vídeo');
-select throws_ok($$ insert into public.earnings (creator_id, kind, amount_cents, video_id, status) values ('11111111-1111-1111-1111-111111111111', 'video', 10000, (select id from public.campaign_videos limit 1), 'available') $$,
+select throws_ok($$ insert into public.earnings (creator_id, kind, amount_cents, video_id, status) values ('11111111-1111-1111-1111-111111111111', 'video', 10000, (select id from public.campaign_videos where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), 'available') $$,
   '23505', null, '#16 no puede haber dos pagos para el mismo vídeo');
 
 -- Máximo de vídeos y bolsa: 2 vídeos por creador; bolsa 250 € (100 € gastados).
@@ -86,14 +86,14 @@ select is((public.campaign_budget('cccccccc-cccc-cccc-cccc-cccccccccccc') ->> 'f
 -- Saldo: 140 € quedan; subimos el precio acordado a 200 € para probar el control de saldo (#41).
 update public.campaign_applications set agreed_cents = 20000 where creator_id = '11111111-1111-1111-1111-111111111111';
 update public.campaigns set budget_cents = null where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-select throws_like($$ select public.approve_video((select id from public.campaign_videos where status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
+select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   '%saldo suficiente%', '#41 no se aprueba un vídeo que deja el saldo en negativo');
 update public.organizations set credit_limit_cents = 10000 where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 update public.campaigns set budget_cents = 25000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-select throws_like($$ select public.approve_video((select id from public.campaign_videos where status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
+select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   '%bolsa suficiente%', 'la bolsa de la campaña se respeta');
 update public.campaigns set budget_cents = 30000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-select lives_ok($$ select public.approve_video((select id from public.campaign_videos where status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
+select lives_ok($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   'con crédito y bolsa suficientes se aprueba');
 select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), -6000::bigint, 'el saldo usa el crédito permitido');
 
@@ -112,30 +112,30 @@ select throws_like($$ select public.request_payout('11111111-1111-1111-1111-1111
   '%cobro en curso%', '#7 un segundo cobro a la vez se rechaza');
 select is((select sum(amount_cents)::int from public.earnings where payout_id = (select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111')),
   (select amount_cents from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111'), '#7 la suma reservada = importe del cobro');
-select throws_like($$ select public.set_payout_status((select id from public.payouts limit 1), 'paid', '44444444-4444-4444-4444-444444444444', null, false) $$,
+select throws_like($$ select public.set_payout_status((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), 'paid', '44444444-4444-4444-4444-444444444444', null, false) $$,
   '%no tiene factura%', '#11 no se paga sin factura salvo confirmación explícita');
-select lives_ok($$ select public.set_payout_status((select id from public.payouts limit 1), 'rejected', '44444444-4444-4444-4444-444444444444', 'Factura mal', false) $$,
+select lives_ok($$ select public.set_payout_status((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), 'rejected', '44444444-4444-4444-4444-444444444444', 'Factura mal', false) $$,
   'el admin rechaza el cobro');
-select is((select count(*)::int from public.earnings where payout_id is not null), 0, 'al rechazar se liberan los movimientos');
-select throws_like($$ select public.attach_payout_invoice((select id from public.payouts limit 1), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111/facturas/f.pdf', '1') $$,
+select is((select count(*)::int from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and payout_id is not null), 0, 'al rechazar se liberan los movimientos');
+select throws_like($$ select public.attach_payout_invoice((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' limit 1), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111/facturas/f.pdf', '1') $$,
   '%ya no admite factura%', '#8 subir factura a un cobro rechazado no lo resucita');
 select lives_ok($$ select public.request_payout('11111111-1111-1111-1111-111111111111', 10, 2500) $$, 'nuevo cobro con los movimientos liberados');
-select throws_like($$ select public.set_payout_status((select id from public.payouts where status = 'rejected'), 'paid', '44444444-4444-4444-4444-444444444444', null, true) $$,
+select throws_like($$ select public.set_payout_status((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' and status ='rejected'), 'paid', '44444444-4444-4444-4444-444444444444', null, true) $$,
   '%estado final%', '#11 rechazar → cobro nuevo → pagar el rechazado: bloqueado');
-select lives_ok($$ select public.attach_payout_invoice((select id from public.payouts where status = 'requested'), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111/facturas/f.pdf', 'F-1') $$,
+select lives_ok($$ select public.attach_payout_invoice((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' and status ='requested'), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111/facturas/f.pdf', 'F-1') $$,
   'factura adjunta al cobro abierto');
-select lives_ok($$ select public.set_payout_status((select id from public.payouts where status = 'invoice_received'), 'paid', '44444444-4444-4444-4444-444444444444', 'Transferido', false) $$,
+select lives_ok($$ select public.set_payout_status((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' and status ='invoice_received'), 'paid', '44444444-4444-4444-4444-444444444444', 'Transferido', false) $$,
   'el admin paga el cobro con factura');
 select is((select count(*)::int from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and status = 'paid'), 2, 'los movimientos del cobro quedan pagados');
-select throws_like($$ select public.set_payout_status((select id from public.payouts where status = 'paid'), 'requested', '44444444-4444-4444-4444-444444444444', null, false) $$,
+select throws_like($$ select public.set_payout_status((select id from public.payouts where creator_id = '11111111-1111-1111-1111-111111111111' and status ='paid'), 'requested', '44444444-4444-4444-4444-444444444444', null, false) $$,
   '%estado final%', '#11 un cobro pagado no se reabre');
 
 -- ---------- Anulaciones (#55, #160) ----------
-select is((public.reverse_org_transaction((select id from public.org_transactions where kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') ->> 'delta_cents')::int,
+select is((public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') ->> 'delta_cents')::int,
   -24000, 'anular un ingreso revierte también su comisión');
-select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where kind = 'deposit' limit 1), null, 'otra vez') $$,
+select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), null, 'otra vez') $$,
   '%ya está anulado%', 'un movimiento no se anula dos veces');
-select throws_like($$ select public.set_earning_status((select id from public.earnings where kind = 'video' limit 1), 'cancelled', '44444444-4444-4444-4444-444444444444', 'x') $$,
+select throws_like($$ select public.set_earning_status((select id from public.earnings where creator_id = '11111111-1111-1111-1111-111111111111' and kind = 'video' limit 1), 'cancelled', '44444444-4444-4444-4444-444444444444', 'x') $$,
   '%ya está pagado%', 'un movimiento pagado no se cancela');
 
 -- ---------- CHECK (#78) y saldo con muchas filas (#17/#77) ----------

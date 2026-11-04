@@ -90,8 +90,8 @@ select lives_ok($$ insert into public.stats_uploads (creator_id, video_path) val
 select throws_ok($$ insert into public.stats_uploads (creator_id, video_path) values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222/stats/b.mp4') $$, '42501', null,
   '#70 la ruta tiene que estar en su carpeta stats/');
 select is((select count(*)::int from public.campaigns), 0, '#72 el creador no lee la tabla campaigns (org_note)');
-select is((select count(*)::int from public.creator_campaigns()), 1, 'creator_campaigns() devuelve solo la campaña abierta');
-select is((select org_note from public.creator_campaigns() limit 1), null, '#72 creator_campaigns() oculta org_note');
+select is((select count(*)::int from public.creator_campaigns() where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 1, 'creator_campaigns() devuelve solo la campaña abierta');
+select is((select org_note from public.creator_campaigns() where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' limit 1), null, '#72 creator_campaigns() oculta org_note');
 select throws_ok($$ select public.approve_video('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'admin', null) $$, '42501', null,
   '#6/#223 authenticated no ejecuta las RPC de dinero');
 select throws_ok($$ select public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null,
@@ -119,7 +119,7 @@ select is((select full_name from public.profiles where id = '66666666-6666-6666-
 -- ---------- Admin ----------
 select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', true);
 set local role authenticated;
-select is((select count(*)::int from public.creator_private), 1, 'el admin lee las notas internas');
+select is((select count(*)::int from public.creator_private where user_id = '11111111-1111-1111-1111-111111111111'), 1, 'el admin lee las notas internas');
 select throws_ok($$ delete from public.activity_log $$, '42501', null, '#220 activity_log no se borra desde la API');
 reset role;
 
