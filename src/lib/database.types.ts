@@ -30,6 +30,9 @@ export type Profile = {
   locale: string | null;
   status: AccountStatus;
   suspended_reason: string | null;
+  /** Aceptación de términos y privacidad (fecha y versión). Null = aún no consta. */
+  terms_accepted_at: string | null;
+  terms_version: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -360,6 +363,10 @@ export type Database = {
       is_admin: { Args: Record<string, never>; Returns: boolean };
       my_role: { Args: Record<string, never>; Returns: UserRole };
       is_org_member: { Args: { p_org: string }; Returns: boolean };
+      auth_rate_limit_hit: { Args: { p_key: string; p_max: number; p_window_seconds: number; p_count?: boolean }; Returns: boolean };
+      auth_rate_limit_clear: { Args: { p_key: string }; Returns: undefined };
+      find_user_by_email: { Args: { p_email: string }; Returns: { id: string; email: string; email_confirmed_at: string | null; created_at: string; has_password: boolean; role: UserRole | null }[] };
+      auth_users_by_ids: { Args: { p_ids: string[] }; Returns: { id: string; email: string; email_confirmed_at: string | null; has_password: boolean; provider: string; last_sign_in_at: string | null }[] };
     };
     Enums: {
       user_role: UserRole;
