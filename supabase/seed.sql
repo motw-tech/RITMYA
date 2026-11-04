@@ -1,0 +1,50 @@
+-- =====================================================================
+-- Datos de prueba para desarrollo LOCAL (`supabase db reset` lo carga tras las migraciones).
+-- Nunca se aplica en producción (`supabase db push` no ejecuta el seed).
+-- Usuarios (contraseña de todos: Viralizamos-local-2026):
+--   admin@viralizamos.test     → admin
+--   creadora@viralizamos.test  → creadora aprobada, con datos de cobro
+--   sello@viralizamos.test     → miembro de la organización «Sello de prueba»
+-- =====================================================================
+
+-- Usuarios de Auth (GoTrue necesita los tokens como cadena vacía, no null).
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                        confirmation_token, recovery_token, email_change_token_new, email_change)
+values
+  ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'admin@viralizamos.test',
+   crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Admin local","has_password":true}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'creadora@viralizamos.test',
+   crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Creadora de prueba","has_password":true}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'sello@viralizamos.test',
+   crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"],"role":"artist"}', '{"full_name":"Sello de prueba","has_password":true}', now(), now(), '', '', '', '')
+on conflict (id) do nothing;
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+select gen_random_uuid(), u.id, u.id::text, 'email', jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), now(), now(), now()
+from auth.users u
+where u.email like '%@viralizamos.test'
+  and not exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email');
+
+-- Perfiles (los crea handle_new_user; aquí solo se ajustan).
+update public.profiles set role = 'admin' where id = 'a0000000-0000-4000-8000-000000000001';
+update public.creators set review_status = 'approved', onboarding_step = 5, price_cents = 10000, suggested_price_cents = 10000,
+  niches = '{humor,baile}', fiscal = '{"fiscal_name":"Creadora de prueba","tax_id":"00000000T","address":"Calle Falsa 123","city":"Madrid","postal_code":"28001","country":"ES","iban":"ES9121000418450200051332"}'
+where user_id = 'a0000000-0000-4000-8000-000000000002';
+insert into public.creator_accounts (creator_id, platform, handle, url, followers, median_views_30d, verified, link_status, linked_at)
+values ('a0000000-0000-4000-8000-000000000002', 'tiktok', 'creadora.prueba', 'https://www.tiktok.com/@creadora.prueba', 25000, 12000, true, 'linked', now())
+on conflict (creator_id, platform) do nothing;
+
+-- Organización, equipo, saldo y campaña en marcha.
+insert into public.organizations (id, name, type, service_pct, contact_email)
+values ('b0000000-0000-4000-8000-000000000001', 'Sello de prueba', 'label', 20, 'sello@viralizamos.test')
+on conflict (id) do nothing;
+insert into public.organization_members (org_id, user_id, email, full_name, role, status, joined_at)
+values ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'sello@viralizamos.test', 'Sello de prueba', 'owner', 'active', now())
+on conflict (org_id, email) do nothing;
+select public.org_transaction('b0000000-0000-4000-8000-000000000001', 'deposit', 300000, 'Transferencia de prueba', null,
+                              'a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001');
+insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days)
+values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'Campaña de prueba', 'Artista Test', 'Canción Test',
+        'Baila el estribillo con tu cara en pantalla.', 200000, 10, 3, 'active', 7)
+on conflict (id) do nothing;

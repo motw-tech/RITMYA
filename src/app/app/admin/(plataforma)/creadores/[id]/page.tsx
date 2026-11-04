@@ -7,7 +7,7 @@ import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { CreatorAdminForms } from "./CreatorAdminForms";
+import { CreatorAccountRow, CreatorAccountStatusForm, CreatorProfileForm, CreatorReviewForm } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { earningKindLabel, earningStatusText, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
 import type { CreatorMoneySummary } from "@/lib/database.types";
@@ -93,7 +93,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Ficha (editable)">
-            <CreatorAdminForms.Profile
+            <CreatorProfileForm
               creatorId={id}
               v={{
                 display_name: creator.display_name ?? profile.full_name ?? "",
@@ -115,7 +115,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
               <div className="divide-y divide-border">
                 {accounts.map((a) => (
                   <div key={a.id}>
-                    <CreatorAdminForms.AccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} />
+                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} />
                     <div className="flex flex-wrap items-center gap-2 pb-3 text-xs">
                       <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{a.link_status === "linked" ? "Vinculada" : a.link_status === "rejected" ? "Vinculación rechazada" : "Sin verificar"}</span>
                       {a.link_code && a.link_status !== "linked" && <span className="text-muted">Código en bio: <code className="font-mono">{a.link_code}</code>{a.url ? <> · <a className="text-brand hover:underline" href={a.url} target="_blank" rel="noreferrer">comprobar perfil</a></> : null}</span>}
@@ -235,7 +235,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
         <div className="space-y-6">
           <Card title="Revisión">
-            <CreatorAdminForms.Review creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} />
+            <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} />
           </Card>
           <Card title={`Avisos y penalizaciones (${strikes?.length ?? 0})`}>
             <StrikeAdmin creatorId={id} />
@@ -265,7 +265,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           </Card>
           <Card title="Cuenta de usuario">
             <p className="text-sm text-muted">Estado: {profile.status === "active" ? "activa" : `suspendida${profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}`}</p>
-            <CreatorAdminForms.AccountStatus creatorId={id} status={profile.status} />
+            <CreatorAccountStatusForm creatorId={id} status={profile.status} />
           </Card>
         </div>
       </div>
