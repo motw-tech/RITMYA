@@ -43,7 +43,7 @@ select throws_ok($$
 $$, '23514', null, 'un estado desconocido se rechaza');
 
 -- Reclamar la petición: solo una de dos decisiones la encuentra pendiente (#325).
-create temp table claims (n int, hits int);
+create temp table claims (n int, hits bigint);
 with c as (update public.money_approvals set status = 'approved', decided_by = 'f7555555-5555-5555-5555-555555555555', decided_at = now()
            where kind = 'org_tx_reverse' and status = 'pending' returning id)
 insert into claims select 1, count(*) from c;
