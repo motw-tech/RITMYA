@@ -24,11 +24,13 @@ export type StatsStatus = "pending" | "reviewed" | "rejected";
 export type OrgType = "artist" | "label" | "distributor" | "manager" | "brand";
 export type MemberRole = "owner" | "member";
 export type MemberStatus = "invited" | "active" | "removed";
-export type CampaignStatus = "draft" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
+export type CampaignStatus = "draft" | "pending_review" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
 export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn" | "removed";
 export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected" | "cancelled";
 export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
 export type OrgInvoiceStatus = "pending" | "paid" | "void";
+export type BudgetRequestStatus = "pending" | "applied" | "cancelled";
+export type ChangeRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {
@@ -38,12 +40,14 @@ type Overrides = {
   payouts: { status: PayoutStatus };
   organizations: { type: OrgType; status: "active" | "paused" };
   organization_members: { role: MemberRole; status: MemberStatus };
-  campaigns: { status: CampaignStatus };
+  campaigns: { status: CampaignStatus; paused_by: "org" | "admin" };
   campaign_applications: { status: ApplicationStatus };
   campaign_videos: { status: VideoStatus };
   org_transactions: { kind: OrgTxKind };
   org_invoices: { status: OrgInvoiceStatus };
   creator_strikes: { kind: "warning" | "penalty"; issued_by_role: "admin" | "org" };
+  campaign_budget_requests: { status: BudgetRequestStatus };
+  campaign_change_requests: { status: ChangeRequestStatus };
 };
 
 /** Sustituye el tipo de las columnas indicadas conservando si son opcionales o admiten null. */
@@ -91,6 +95,9 @@ export type CreatorStrike = Row<"creator_strikes">;
 export type OrgTransaction = Row<"org_transactions">;
 export type OrgInvoice = Row<"org_invoices">;
 export type ContactMessage = Row<"contact_messages">;
+export type CampaignBudgetRequest = Row<"campaign_budget_requests">;
+export type CampaignChangeRequest = Row<"campaign_change_requests">;
+export type OrgNotification = Row<"org_notifications">;
 
 /** Resultados de las funciones de lectura agregada (devuelven jsonb). */
 export interface OrgMoneySummary {

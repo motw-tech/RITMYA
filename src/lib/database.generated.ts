@@ -216,6 +216,117 @@ export type Database = {
           },
         ]
       }
+      campaign_budget_requests: {
+        Row: {
+          amount_cents: number
+          applied_at: string | null
+          applied_by: string | null
+          campaign_id: string
+          created_at: string
+          id: string
+          note: string | null
+          org_id: string
+          requested_by: string | null
+          status: string
+        }
+        Insert: {
+          amount_cents: number
+          applied_at?: string | null
+          applied_by?: string | null
+          campaign_id: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          org_id: string
+          requested_by?: string | null
+          status?: string
+        }
+        Update: {
+          amount_cents?: number
+          applied_at?: string | null
+          applied_by?: string | null
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          note?: string | null
+          org_id?: string
+          requested_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_budget_requests_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_budget_requests_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_change_requests: {
+        Row: {
+          admin_note: string | null
+          campaign_id: string
+          changes: Json
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          note: string | null
+          org_id: string
+          requested_by: string | null
+          status: string
+        }
+        Insert: {
+          admin_note?: string | null
+          campaign_id: string
+          changes: Json
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          org_id: string
+          requested_by?: string | null
+          status?: string
+        }
+        Update: {
+          admin_note?: string | null
+          campaign_id?: string
+          changes?: Json
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          org_id?: string
+          requested_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_change_requests_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_change_requests_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_videos: {
         Row: {
           application_id: string | null
@@ -320,6 +431,7 @@ export type Database = {
           artist_name: string | null
           brief: string | null
           budget_cents: number | null
+          closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
           created_at: string
@@ -336,13 +448,17 @@ export type Database = {
           org_decided_by: string | null
           org_id: string
           org_note: string | null
+          paused_by: string | null
           platform_pct: number
           price_per_video_cents: number | null
+          review_note: string | null
           rules: string | null
           song_title: string | null
           sound_url: string | null
           start_date: string | null
           status: string
+          submitted_at: string | null
+          submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
           updated_at: string
@@ -351,6 +467,7 @@ export type Database = {
           artist_name?: string | null
           brief?: string | null
           budget_cents?: number | null
+          closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
           created_at?: string
@@ -367,13 +484,17 @@ export type Database = {
           org_decided_by?: string | null
           org_id: string
           org_note?: string | null
+          paused_by?: string | null
           platform_pct?: number
           price_per_video_cents?: number | null
+          review_note?: string | null
           rules?: string | null
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
           updated_at?: string
@@ -382,6 +503,7 @@ export type Database = {
           artist_name?: string | null
           brief?: string | null
           budget_cents?: number | null
+          closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
           created_at?: string
@@ -398,13 +520,17 @@ export type Database = {
           org_decided_by?: string | null
           org_id?: string
           org_note?: string | null
+          paused_by?: string | null
           platform_pct?: number
           price_per_video_cents?: number | null
+          review_note?: string | null
           rules?: string | null
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
           status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
           updated_at?: string
@@ -975,6 +1101,73 @@ export type Database = {
           },
         ]
       }
+      org_notification_reads: {
+        Row: {
+          notification_id: string
+          read_at: string
+          user_id: string
+        }
+        Insert: {
+          notification_id: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          notification_id?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_notification_reads_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "org_notifications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      org_notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          href: string | null
+          id: string
+          kind: string
+          org_id: string
+          title: string
+          user_id: string | null
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          href?: string | null
+          id?: string
+          kind: string
+          org_id: string
+          title: string
+          user_id?: string | null
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          href?: string | null
+          id?: string
+          kind?: string
+          org_id?: string
+          title?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_notifications_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       org_transactions: {
         Row: {
           amount_cents: number
@@ -1404,7 +1597,12 @@ export type Database = {
     }
     Functions: {
       accept_application: {
-        Args: { p_actor: string; p_app: string; p_by: string }
+        Args: {
+          p_actor: string
+          p_app: string
+          p_by: string
+          p_expected_cents?: number
+        }
         Returns: Json
       }
       add_earning: {
@@ -1422,6 +1620,15 @@ export type Database = {
         Returns: Json
       }
       admin_money_totals: { Args: never; Returns: Json }
+      apply_budget_requests: {
+        Args: {
+          p_actor: string
+          p_force?: boolean
+          p_org: string
+          p_request?: string
+        }
+        Returns: number
+      }
       apply_to_campaign: {
         Args: {
           p_campaign: string
@@ -1472,6 +1679,19 @@ export type Database = {
       }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
       campaign_spent: { Args: { p_campaign: string }; Returns: number }
+      cancel_budget_request: {
+        Args: { p_actor: string; p_request: string }
+        Returns: undefined
+      }
+      close_campaign: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_campaign: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       commission_pct: {
         Args: { p_default: number; p_key: string }
         Returns: number
@@ -1531,6 +1751,15 @@ export type Database = {
         }
         Returns: Json
       }
+      extend_campaign_budget: {
+        Args: {
+          p_actor: string
+          p_campaign: string
+          p_cents: number
+          p_note: string
+        }
+        Returns: Json
+      }
       find_user_by_email: {
         Args: { p_email: string }
         Returns: {
@@ -1575,6 +1804,17 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      notify_org: {
+        Args: {
+          p_body: string
+          p_href: string
+          p_kind: string
+          p_org: string
+          p_title: string
+          p_user?: string
+        }
+        Returns: string
+      }
       org_balance: { Args: { p_org: string }; Returns: number }
       org_balances: {
         Args: never
@@ -1583,7 +1823,17 @@ export type Database = {
           org_id: string
         }[]
       }
+      org_free_balance: { Args: { p_org: string }; Returns: number }
       org_money_summary: { Args: { p_org: string }; Returns: Json }
+      org_reverse_video: {
+        Args: {
+          p_actor: string
+          p_reason: string
+          p_video: string
+          p_window_hours?: number
+        }
+        Returns: Json
+      }
       org_transaction: {
         Args: {
           p_actor: string
@@ -1606,6 +1856,15 @@ export type Database = {
       }
       reverse_org_transaction: {
         Args: { p_actor: string; p_reason: string; p_tx: string }
+        Returns: Json
+      }
+      set_campaign_pause: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_campaign: string
+          p_pause: boolean
+        }
         Returns: Json
       }
       set_earning_status: {
