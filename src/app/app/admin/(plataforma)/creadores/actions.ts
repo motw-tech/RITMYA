@@ -322,7 +322,11 @@ export async function deleteAccountAdmin(_prev: ActionState, formData: FormData)
  * Da de baja una cuenta. Sin actividad económica se borra entera; con movimientos, cobros o vídeos se anonimiza y
  * se banea en Auth, conservando el historial económico (#19). Antes se guarda una copia mínima en el registro (#158).
  */
-export async function deleteCreator(id: string): Promise<ActionState> {
+/**
+ * Baja de un creador desde el admin. Si tiene saldo sin cobrar, la primera llamada devuelve el importe (`confirm` y
+ * `balanceCents`) y la baja solo se hace al confirmar ese mismo importe (#310): se conservan sus datos fiscales.
+ */
+export async function deleteCreator(id: string, confirmBalanceCents?: number): Promise<ActionState & { balanceCents?: number }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "creator.delete");
   if (denied) return { ok: false, error: denied };
@@ -339,7 +343,8 @@ export async function deleteCreator(id: string): Promise<ActionState> {
   if (p.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
-  const r = await removeCreatorAccount(id, s.userId, "Baja desde el admin");
+  const r = await removeCreatorAccount(id, s.userId, confirmBalanceCents ? "Baja desde el admin con saldo sin cobrar (confirmado)" : "Baja desde el admin", { confirmBalanceCents });
+  if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error} Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle.`, balanceCents: r.balanceCents };
   if (!r.ok) return { ok: false, error: r.error };
   await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
   revalidatePath("/app/admin/creadores");
