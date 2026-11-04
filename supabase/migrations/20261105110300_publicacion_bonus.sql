@@ -72,7 +72,11 @@ begin
       -- Restaurar: la retirada fue un error (p. ej. un fallo puntual de la red al medir).
       if coalesce(trim(p_note), '') = '' then raise exception 'Escribe por qué se restaura la publicación.' using hint = 'no_reason'; end if;
       v_mode := 'restore';
-      update public.campaign_videos set publication_status = 'verified', removed_at = null, missing_checks = 0 where id = v.id;
+      -- Sin pagar, «verificada» exige la marca de pago pendiente (CHECK videos_values): se pone ya y se quita abajo si se paga.
+      update public.campaign_videos
+        set publication_status = 'verified', removed_at = null, missing_checks = 0,
+            payment_pending_at = case when earning_id is null then coalesce(payment_pending_at, now()) else payment_pending_at end
+        where id = v.id;
       -- El bonus anulado por la retirada se reabre si su día no ha pasado, con el tope de la bolsa de bonus y lo que
       -- quede libre en la bolsa (el movimiento cancelado se queda como estaba: al alcanzar el objetivo se crea otro).
       v_base := coalesce(v.published_at, v.verified_at);
