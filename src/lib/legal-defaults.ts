@@ -28,8 +28,15 @@ No vendemos ni cedemos tus datos. Los tratan, como encargados y con contrato, es
 - **Vercel Inc.** (EE. UU.): alojamiento de la web.
 - **Resend** (Plus Five Five, Inc., EE. UU.): envío de emails.
 - **Apify Technologies s.r.o.** (República Checa, UE): lectura de métricas públicas de redes sociales.
+- **Redsys Servicios de Procesamiento, S.L.** (España, UE) o **Adyen N.V.** (Países Bajos, UE), según la pasarela de pago que esté activa: cobro de las recargas de saldo de artistas y sellos (los datos de la tarjeta se escriben en la página de la pasarela; nosotros no los vemos ni los guardamos) y, con Adyen, pago a creadores por transferencia (titular e IBAN).
 
 Las transferencias a EE. UU. se amparan en el Marco de Privacidad de Datos UE-EE. UU. cuando el proveedor está adherido y, en todo caso, en las cláusulas contractuales tipo de la Comisión Europea.
+
+### De dónde salen los datos
+La mayoría nos los das tú al registrarte y usar la plataforma. Además:
+- **Si entras o te registras con Google, Discord u otra red que ofrezcamos**, ese proveedor nos envía tu nombre, tu email, tu foto de perfil y un identificador de tu cuenta en él, solo para crear tu cuenta y dejarte entrar. No recibimos tu contraseña ni accedemos a tus publicaciones, contactos o mensajes. Puedes quitarnos el acceso desde la configuración de tu cuenta en esa red.
+- **Métricas públicas** de los perfiles que vinculas, como se explica arriba.
+- **La pasarela de pago** nos confirma el resultado de cada recarga (importe, fecha y referencia de la operación, nunca el número de tarjeta).
 
 ### Cuánto tiempo los guardamos
 - Datos de cuenta y campañas: mientras tengas cuenta y, después, bloqueados durante los plazos de prescripción legales.
@@ -42,9 +49,14 @@ Puedes pedir acceso, rectificación, supresión, oposición, limitación y porta
   cookies: `Solo usamos cookies y almacenamiento técnicos, imprescindibles para que la web funcione. No usamos cookies de analítica ni de publicidad, por eso no te pedimos consentimiento.
 
 - **sb-…** (Supabase, propia): mantiene tu sesión iniciada. Se borra al cerrar sesión o al caducar.
-- **vz_view_as** (propia, solo administradores): modo "ver como" del panel de administración. Dura la sesión.
-- **__prerender_bypass** (propia, solo administradores): vista previa de cambios de la web sin publicar. Dura la sesión.
+- **vz_recovery** (propia): permite crear una contraseña nueva después de abrir el enlace de recuperación. Caduca a los 30 minutos y se borra al usarla.
+- **vz_suspended** (propia): muestra el motivo de la suspensión de una cuenta después de cerrar su sesión. Caduca a los 10 minutos.
+- **vz_org** (propia, artistas y sellos): recuerda con qué organización estás trabajando si perteneces a varias. Caduca al año.
+- **vz_view_as** (propia, solo administradores): modo "ver como" del panel de administración. Caduca a las 2 horas o al salir de ese modo.
+- **__prerender_bypass** (propia, solo administradores): vista previa de cambios de la web sin publicar. Se borra al cerrar el navegador o la sesión.
 - **vz_cookies** (almacenamiento local del navegador): recuerda que has visto el aviso de cookies y cuándo.
+- **vz-auth-motion** (almacenamiento local del navegador): recuerda si has pausado la animación de la pantalla de acceso.
+- **vz-upload:…** (almacenamiento local del navegador, solo creadores): permite reanudar la subida de un vídeo si se corta. Se borra al terminar la subida.
 
 Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de página. Si algún día usamos cookies que necesiten tu consentimiento, te lo pediremos antes y podrás retirarlo desde ese mismo enlace.`,
 
