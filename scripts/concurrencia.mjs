@@ -1,15 +1,21 @@
 // Prueba de concurrencia de las operaciones de dinero contra Supabase LOCAL (tras `npm run db:reset`, con la semilla).
 // Lanza a la vez dos aprobaciones del mismo vídeo y dos peticiones de cobro: debe salir un solo pago, un solo cargo
-// y un solo cobro. Uso: node scripts/concurrencia.mjs   (lee las claves de .env.local)
-import { readFileSync } from "node:fs";
+// y un solo cobro. Uso: node scripts/concurrencia.mjs   (lee las claves de .env.local o de las variables de entorno)
+import { existsSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
-const env = Object.fromEntries(
-  readFileSync(new URL("../.env.local", import.meta.url), "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l && !l.startsWith("#") && l.includes("="))
-    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
-);
+// En la CI no hay .env.local: se usan NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY del entorno (#314).
+const envFile = new URL("../.env.local", import.meta.url);
+const fileEnv = existsSync(envFile)
+  ? Object.fromEntries(
+      readFileSync(envFile, "utf8")
+        .split(/\r?\n/)
+        .filter((l) => l && !l.startsWith("#") && l.includes("="))
+        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+    )
+  : {};
+const env = { ...fileEnv };
+for (const k of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) if (process.env[k]) env[k] = process.env[k];
 if (!/127\.0\.0\.1|localhost/.test(env.NEXT_PUBLIC_SUPABASE_URL ?? "")) throw new Error("Solo contra Supabase local.");
 const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 

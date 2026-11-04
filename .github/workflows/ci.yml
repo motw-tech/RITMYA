@@ -52,6 +52,15 @@ jobs:
         run: supabase db reset --local
       - name: Tests pgTAP (RLS, privilegios y operaciones de dinero)
         run: supabase test db
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Concurrencia de las operaciones de dinero (scripts/concurrencia.mjs)
+        run: |
+          eval "$(supabase status -o env)"
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" node scripts/concurrencia.mjs
       - name: Los tipos generados coinciden con las migraciones
         run: |
           supabase gen types typescript --local > /tmp/database.generated.ts
