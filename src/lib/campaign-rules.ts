@@ -1,0 +1,182 @@
+/**
+ * Reglas de estado de campañas, propuestas y vídeos para el panel de la organización (puras, sin servidor).
+ * Las funciones SQL (accept_application, approve_video, decide_video, close_campaign, set_campaign_pause…)
+ * son la fuente de verdad; esto sirve para enseñar u ocultar acciones y para validar antes de llamarlas,
+ * con los mismos criterios. Cada regla devuelve null si se puede, o el motivo en español si no.
+ */
+import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
+
+type No = string | null;
+
+/* ---------- Campaña ---------- */
+
+/** La campaña admite negociar y aceptar creadores (#137). */
+export function campaignOpenForCreators(status: CampaignStatus): No {
+  if (status === "approved" || status === "active") return null;
+  if (status === "paused") return "La campaña está pausada: reanúdala para negociar o aceptar creadores.";
+  if (status === "pending_review" || status === "pending_approval" || status === "draft") return "La campaña aún no está publicada.";
+  return "La campaña está cerrada.";
+}
+
+/** Aprobar la campaña que ha preparado Viralizamos: solo desde «Esperando aprobación» (#46). */
+export function canApproveCampaign(status: CampaignStatus): No {
+  return status === "pending_approval" ? null : "Esta campaña no está pendiente de tu aprobación.";
+}
+
+/**
+ * Cómo puede editar la organización (#144): antes de publicarse, directamente (vuelve a revisión de Viralizamos);
+ * publicada, con una propuesta de cambios que Viralizamos aprueba; cerrada, nada.
+ */
+export function campaignEditMode(status: CampaignStatus): "direct" | "request" | null {
+  if (status === "pending_review" || status === "pending_approval") return "direct";
+  if (status === "approved" || status === "active" || status === "paused") return "request";
+  return null;
+}
+
+export function canPause(status: CampaignStatus): No {
+  return status === "approved" || status === "active" ? null : "Solo se puede pausar una campaña aprobada o en marcha.";
+}
+
+/** La organización solo reanuda las pausas que hizo ella (#145). */
+export function canResume(status: CampaignStatus, pausedBy: string | null, by: "org" | "admin" = "org"): No {
+  if (status !== "paused") return "La campaña no está pausada.";
+  if (by === "org" && pausedBy !== "org") return "Esta campaña la ha pausado Viralizamos: habla con nosotros para reanudarla.";
+  return null;
+}
+
+export function canCancelCampaign(status: CampaignStatus, pendingVideos: number): No {
+  if (status === "finished" || status === "cancelled") return "La campaña ya está cerrada.";
+  if (status === "draft") return "Campaña no encontrada.";
+  if (pendingVideos > 0) return `Hay ${pendingVideos} vídeo${pendingVideos > 1 ? "s" : ""} en revisión: apruébalos o recházalos antes de cancelar.`;
+  return null;
+}
+
+export function canExtendBudget(status: CampaignStatus, budgetCents: number | null): No {
+  if (budgetCents == null) return "Esta campaña no tiene bolsa: el único límite es tu saldo.";
+  if (status === "approved" || status === "active" || status === "paused") return null;
+  if (status === "pending_review" || status === "pending_approval") return "Antes de publicarse, cambia la bolsa editando la campaña.";
+  return "La campaña está cerrada.";
+}
+
+/* ---------- Propuestas ---------- */
+
+/** Aceptar: solo propuestas «enviadas» (una contraoferta solo la acepta el creador) y con la campaña abierta (#44, #137). */
+export function canAcceptProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+  if (app === "countered") return "Esperando la respuesta del creador a tu contraoferta: solo él puede aceptarla.";
+  if (app === "accepted") return "Ya está dentro.";
+  if (app !== "requested") return "Esta propuesta está cerrada.";
+  return campaignOpenForCreators(campaign);
+}
+
+export function canCounterProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+  if (app !== "requested" && app !== "countered") return app === "accepted" ? "Ya está dentro." : "Esta propuesta está cerrada.";
+  return campaignOpenForCreators(campaign);
+}
+
+/** Rechazar: solo propuestas abiertas; a un creador dentro se le da de baja con motivo (#45). */
+export function canRejectProposal(app: ApplicationStatus): No {
+  if (app === "requested" || app === "countered") return null;
+  if (app === "accepted") return "Ya está dentro: para sacarlo de la campaña usa «Dar de baja».";
+  return "Esta propuesta está cerrada.";
+}
+
+/** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
+export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null): No {
+  if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
+  if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
+  if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
+  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa o baja la contraoferta.";
+  return null;
+}
+
+/** Cuántos vídeos caben con lo libre a un precio (null si la campaña no tiene bolsa). */
+export function videosThatFit(freeCents: number | null, priceCents: number): number | null {
+  if (freeCents == null || priceCents <= 0) return null;
+  return Math.max(0, Math.floor(freeCents / priceCents));
+}
+
+/* ---------- Creadores dentro ---------- */
+
+/** Motivos de aviso de la organización (#40): una categoría de la lista más el texto. */
+export const WARNING_REASONS = { plazo: "No ha entregado en el plazo acordado", brief: "El vídeo no sigue el brief", calidad: "Calidad insuficiente", otro: "Otro motivo" } as const;
+export type WarningCategory = keyof typeof WARNING_REASONS;
+
+export function canRemoveCreator(app: ApplicationStatus): No {
+  return app === "accepted" ? null : "Solo se puede dar de baja a creadores que están dentro.";
+}
+
+/** Fuera de plazo: aceptado, con plazo vencido y sin ningún vídeo que cuente (los rechazados no cuentan) (#152). */
+export function isOverdue(app: { status: string; deadline_at: string | null }, videos: { status: string }[], now = new Date()): boolean {
+  if (app.status !== "accepted" || !app.deadline_at) return false;
+  if (new Date(app.deadline_at) >= now) return false;
+  return !videos.some((v) => v.status !== "rejected" && v.status !== "cancelled");
+}
+
+/* ---------- Vídeos ---------- */
+
+/** Aprobar (#43): pendiente, campaña aprobada/en marcha/terminada (no pausada ni cancelada) y creador aceptado. */
+export function canApproveVideo(video: VideoStatus, campaign: CampaignStatus, app: ApplicationStatus | null): No {
+  if (video === "approved") return "Este vídeo ya está aprobado y pagado.";
+  if (video !== "submitted" && video !== "changes_requested") return "Este vídeo ya no está pendiente de revisión.";
+  if (campaign === "paused") return "La campaña está pausada: reanúdala para aprobar vídeos.";
+  if (campaign !== "approved" && campaign !== "active" && campaign !== "finished") return "La campaña no está en marcha.";
+  if (app !== "accepted") return "Este vídeo no corresponde a un creador aceptado en la campaña.";
+  return null;
+}
+
+/** «Pedir cambios» solo sobre un vídeo recién enviado; «Rechazar» también sobre uno con cambios pedidos. */
+export function canRequestChanges(video: VideoStatus): No {
+  return video === "submitted" ? null : "Solo se piden cambios sobre un vídeo en revisión.";
+}
+export function canRejectVideo(video: VideoStatus): No {
+  return video === "submitted" || video === "changes_requested" ? null : "Este vídeo ya no está pendiente de revisión.";
+}
+
+/** Comentario obligatorio para pedir cambios o rechazar (#252). */
+export const MIN_REVIEW_COMMENT = 5;
+
+/** La organización puede anular una aprobación durante 48 h (#142); después, Viralizamos. */
+export const REVERSE_WINDOW_HOURS = 48;
+export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date()): No {
+  if (video !== "approved") return "Solo se puede anular un vídeo aprobado.";
+  if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Viralizamos.`;
+  return null;
+}
+
+/* ---------- Roles del equipo (#148) ---------- */
+
+/**
+ * Responsable (owner): equipo, datos de la organización y dinero (ampliar bolsa, cancelar campañas, anular
+ * aprobaciones). Miembro: el día a día de las campañas (proponer y editar campañas, decidir propuestas,
+ * revisar vídeos, avisos y bajas).
+ */
+export type OrgPermission = "team" | "org_data" | "money" | "campaigns";
+export function memberCan(role: MemberRole, perm: OrgPermission): boolean {
+  if (perm === "campaigns") return true;
+  return role === "owner";
+}
+export const PERMISSION_DENIED: Record<OrgPermission, string> = {
+  team: "Solo el responsable de la organización gestiona el equipo.",
+  org_data: "Solo el responsable de la organización cambia sus datos.",
+  money: "Solo el responsable de la organización puede hacer esto (mueve dinero).",
+  campaigns: "Sin permiso.",
+};
+
+/* ---------- Avisos de bolsa (#143) ---------- */
+
+/** Umbral de bolsa cruzado con un cargo (80 % o 100 %), o null. */
+export function budgetThresholdCrossed(budgetCents: number | null, spentBefore: number, spentAfter: number): 80 | 100 | null {
+  if (!budgetCents || budgetCents <= 0) return null;
+  const before = spentBefore / budgetCents;
+  const after = spentAfter / budgetCents;
+  if (before < 1 && after >= 1) return 100;
+  if (before < 0.8 && after >= 0.8) return 80;
+  return null;
+}
+
+/* ---------- Archivos privados (#131) ---------- */
+
+/** Una ruta guardada solo se firma si está dentro de su carpeta (sin `..`, `//` ni barras invertidas). */
+export function isSafeFilePath(path: string, prefix: string): boolean {
+  return path.startsWith(prefix) && path.length > prefix.length && !path.includes("..") && !path.includes("//") && !path.includes("\\");
+}

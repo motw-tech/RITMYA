@@ -41,8 +41,8 @@ describe("videoPrice (#42)", () => {
 
 describe("bolsa y plazos", () => {
   it("cuántos vídeos caben", () => {
-    expect(videosInBudget(100000, 15000, 0, 0)).toBe(6);
-    expect(videosInBudget(null, 15000, 0, 0)).toBeNull();
+    expect(videosInBudget(100000, 15000)).toBe(6);
+    expect(videosInBudget(null, 15000)).toBeNull();
   });
   it("bolsa para creadores", () => {
     expect(creatorFacingBudget(250000, 20)).toBe(200000);

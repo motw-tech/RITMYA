@@ -1,44 +1,64 @@
+import Link from "next/link";
 import { CreatorShell, type PanelNavGroup } from "@/components/app/creator/CreatorShell";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
+import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
-import { getMyOrg } from "@/lib/orgs";
-import { orgTypeLabel } from "@/lib/org-types";
-
-const GROUPS: PanelNavGroup[] = [
-  { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
-  { title: "Campañas", items: [{ href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns" }, { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" }] },
-  {
-    title: "Organización",
-    items: [
-      { href: "/app/artista/organizacion", label: "Datos y equipo", icon: "referrals" },
-      { href: "/app/artista/cuenta", label: "Mi cuenta", icon: "user" },
-    ],
-  },
-];
+import { getMyOrg, orgPendingCounts } from "@/lib/orgs";
+import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
+import { PanelProvider } from "./PanelContext";
+import { OrgSwitcher } from "./OrgSwitcher";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
-  const [bundle, theme, panel] = await Promise.all([getMyOrg(s.userId), getTheme(), getPanelContent()]);
+  const [bundle, theme, panel] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent()]);
+  const counts = bundle ? await orgPendingCounts(bundle.org.id, s.userId) : { todo: 0, unread: 0 };
+  const groups: PanelNavGroup[] = [
+    { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
+    {
+      title: "Campañas",
+      items: [
+        // Total pendiente de decidir en el menú (#152).
+        { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
+        { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
+      ],
+    },
+    {
+      title: "Organización",
+      items: [
+        { href: "/app/artista/avisos", label: "Avisos", icon: "bell", badge: counts.unread ? String(counts.unread) : undefined },
+        { href: "/app/artista/organizacion", label: "Datos y equipo", icon: "referrals" },
+        { href: "/app/artista/ayuda", label: "Ayuda", icon: "help" },
+        { href: "/app/artista/cuenta", label: "Mi cuenta", icon: "user" },
+      ],
+    },
+  ];
   const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Viralizamos", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
   return (
     <CreatorShell
-      groups={GROUPS}
+      groups={groups}
       user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       sideLinks={sideLinks}
       signOutAction={signOut}
       viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
       kicker="Panel de artista"
-      roleLabel="Equipo"
-      helpHref={null}
+      roleLabel={bundle ? MEMBER_ROLE_LABEL[bundle.membership.role] : "Equipo"}
+      helpHref="/app/artista/ayuda"
       accountHref="/app/artista/cuenta"
       homeHref="/app/artista"
+      sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
+      headerExtra={
+        <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition hover:bg-white/10 hover:text-white" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
+          <Icon name="bell" size={18} />
+          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{counts.unread > 9 ? "9+" : counts.unread}</span>}
+        </Link>
+      }
     >
-      {children}
+      <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>
           <ReadOnlyNotice />

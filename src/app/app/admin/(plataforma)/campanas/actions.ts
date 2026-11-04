@@ -45,7 +45,7 @@ const schema = z.object({
   max_creators: int,
   start_date: date,
   end_date: date,
-  status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]).default("pending_approval"),
+  status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]).default("pending_approval"),
 })
   .refine((d) => !d.start_date || !d.end_date || d.start_date <= d.end_date, { message: "La fecha de fin no puede ser anterior a la de inicio.", path: ["end_date"] })
   .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
@@ -145,7 +145,7 @@ export async function updateCampaign(_prev: CampaignState, formData: FormData): 
 
 export async function setCampaignStatus(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: z.string().uuid(), status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return { error: "Datos no válidos" };
   const admin = createAdminClient();
   const { error } = await admin.from("campaigns").update({ status: p.data.status as CampaignStatus }).eq("id", p.data.id);

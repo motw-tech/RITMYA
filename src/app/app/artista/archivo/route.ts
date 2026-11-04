@@ -1,0 +1,54 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { logActivity } from "@/lib/db";
+import { isSafeFilePath } from "@/lib/campaign-rules";
+
+/**
+ * Abre un archivo privado de la organización: el vídeo subido por un creador a una de sus campañas o una factura
+ * de Viralizamos. Recibe ids (nunca rutas) y firma la ruta guardada solo si está dentro de la carpeta que le toca:
+ * `<creator_id>/videos/` para vídeos y `orgs/<org_id>/` para facturas (#131). Es un GET normal, así que funciona
+ * con un enlace (sin ventanas emergentes bloqueadas, #141) y también en modo vista, donde queda registrado (#140).
+ */
+const UUID = /^[0-9a-f-]{36}$/i;
+
+function deny(status: number, text: string) {
+  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Viralizamos</title><body style="font-family:system-ui;background:#0c0c0e;color:#fff;padding:40px"><p>${text}</p><p><a style="color:#ff5a36" href="javascript:history.back()">Volver</a></p></body>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+export async function GET(req: NextRequest) {
+  const s = await requireRole("artist");
+  const videoId = req.nextUrl.searchParams.get("video");
+  const invoiceId = req.nextUrl.searchParams.get("factura");
+  const admin = createAdminClient();
+  let orgId: string | null = null;
+  let path: string | null = null;
+  let kind: "video" | "invoice";
+
+  if (videoId && UUID.test(videoId)) {
+    kind = "video";
+    const { data: v } = await admin.from("campaign_videos").select("campaign_id, creator_id, file_path").eq("id", videoId).maybeSingle();
+    const { data: c } = v ? await admin.from("campaigns").select("org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
+    if (!v?.file_path || !c) return deny(404, "Archivo no encontrado.");
+    if (!isSafeFilePath(v.file_path, `${v.creator_id}/videos/`)) return deny(403, "Sin permiso.");
+    orgId = c.org_id;
+    path = v.file_path;
+  } else if (invoiceId && UUID.test(invoiceId)) {
+    kind = "invoice";
+    const { data: i } = await admin.from("org_invoices").select("org_id, file_path").eq("id", invoiceId).maybeSingle();
+    if (!i?.file_path) return deny(404, "Factura no encontrada.");
+    if (!isSafeFilePath(i.file_path, `orgs/${i.org_id}/`)) return deny(403, "Sin permiso.");
+    orgId = i.org_id;
+    path = i.file_path;
+  } else {
+    return deny(400, "Enlace no válido.");
+  }
+
+  // Pertenencia activa (leer sus archivos se permite aunque la organización esté pausada).
+  const { data: m } = await admin.from("organization_members").select("id").eq("user_id", s.userId).eq("org_id", orgId).eq("status", "active").maybeSingle();
+  if (!m) return deny(403, "Sin permiso.");
+  const { data } = await admin.storage.from("privado").createSignedUrl(path, 300);
+  if (!data?.signedUrl) return deny(404, "No se pudo abrir el archivo. Inténtalo de nuevo en un momento.");
+  await logActivity(s.viewingAs?.adminId ?? s.userId, "org.file_access", kind === "video" ? "campaign_video" : "org_invoice", (videoId ?? invoiceId) as string, { org_id: orgId, as: s.viewingAs ? s.userId : undefined });
+  return NextResponse.redirect(data.signedUrl, { status: 302, headers: { "cache-control": "no-store" } });
+}

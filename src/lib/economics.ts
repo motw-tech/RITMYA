@@ -2,7 +2,8 @@
  * Reparto de dinero de un vídeo.
  * Modelo actual: el creador pide X y la bolsa de la campaña paga exactamente X (creatorPct = platformPct = 0).
  * Viralizamos cobra aparte: % de servicio al artista en cada ingreso y % de gestión al creador al retirar.
- * Se mantienen los porcentajes por vídeo solo para leer vídeos aprobados con el modelo antiguo.
+ * `split` con porcentajes solo sirve para leer vídeos aprobados con el modelo antiguo (histórico); las campañas
+ * nuevas no pasan por ningún cálculo de porcentaje por vídeo (#261).
  */
 export interface Split {
   price_cents: number; // lo que pide y recibe el creador
@@ -40,10 +41,10 @@ export function videoPrice(
   return app.agreed_cents;
 }
 
-/** Cuántos vídeos caben en la bolsa a un precio dado. */
-export function videosInBudget(budgetCents: number | null, priceCents: number, creatorPct: number, platformPct: number): number | null {
+/** Cuántos vídeos caben en la bolsa a un precio dado (cada vídeo descuenta exactamente su precio) (#261). */
+export function videosInBudget(budgetCents: number | null, priceCents: number): number | null {
   if (!budgetCents || !priceCents) return null;
-  return Math.floor(budgetCents / split(priceCents, creatorPct, platformPct).artist_total_cents);
+  return Math.floor(budgetCents / priceCents);
 }
 
 export const APPLICATION_STATUS: Record<string, { label: string; tone: string; light: string }> = {

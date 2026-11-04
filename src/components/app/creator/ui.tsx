@@ -25,7 +25,7 @@ export function SectionTitle({ icon, children, aside }: { icon?: IconName; child
     <div className="mb-3 flex items-center gap-2">
       {icon && <Icon name={icon} size={16} className="text-brand" />}
       <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">{children}</h2>
-      {aside && <div className="ml-auto text-xs text-white/50">{aside}</div>}
+      {aside && <div className="ml-auto text-xs text-white/60">{aside}</div>}
     </div>
   );
 }
@@ -38,11 +38,11 @@ export function Tile({ label, value, hint, icon, tone }: { label: string; value:
   const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "brand" ? "text-brand" : tone === "danger" ? "text-danger" : "text-white";
   return (
     <div className="vz-tile">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/45">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
         {icon && <Icon name={icon} size={13} />} {label}
       </p>
       <p className={`font-display mt-1 text-2xl font-extrabold ${color}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-white/45">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-white/60">{hint}</p>}
     </div>
   );
 }
@@ -54,7 +54,7 @@ export function EmptyState({ icon = "sparkles", title, text, action }: { icon?: 
         <Icon name={icon} size={22} />
       </span>
       <p className="font-semibold">{title}</p>
-      {text && <p className="mx-auto mt-1 max-w-md text-sm text-white/50">{text}</p>}
+      {text && <p className="mx-auto mt-1 max-w-md text-sm text-white/60">{text}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -87,7 +87,7 @@ export function StepCards({ steps, cols = 4 }: { steps: { n: string; title: stri
         <div key={s.title} className="vz-tile">
           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${s.tone === "ok" ? "bg-ok/15 text-ok" : "bg-brand/15 text-brand"}`}>{s.n}</span>
           <p className="mt-2 text-sm font-semibold">{s.title}</p>
-          <p className="mt-1 text-xs text-white/50">{s.text}</p>
+          <p className="mt-1 text-xs text-white/60">{s.text}</p>
         </div>
       ))}
     </div>
@@ -102,7 +102,7 @@ export function LinkRow({ href, icon, title, text }: { href: string; icon: IconN
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold">{title}</span>
-        <span className="block truncate text-xs text-white/50">{text}</span>
+        <span className="block truncate text-xs text-white/60">{text}</span>
       </span>
       <Icon name="arrow" size={16} className="text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white" />
     </Link>
