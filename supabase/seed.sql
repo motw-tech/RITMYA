@@ -13,7 +13,7 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, e
                         confirmation_token, recovery_token, email_change_token_new, email_change)
 values
   ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'admin@viralizamos.test',
-   crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Admin local","has_password":true}', now(), now(), '', '', '', ''),
+   crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"],"role":"admin"}', '{"full_name":"Admin local","has_password":true}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'creadora@viralizamos.test',
    crypt('Viralizamos-local-2026', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Creadora de prueba","has_password":true}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'a0000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'sello@viralizamos.test',
@@ -28,6 +28,9 @@ where u.email like '%@viralizamos.test'
 
 -- Perfiles (los crea handle_new_user; aquí solo se ajustan).
 update public.profiles set role = 'admin' where id = 'a0000000-0000-4000-8000-000000000001';
+-- Términos ya aceptados (versión de src/lib/terms.ts): así se entra directo a los paneles en local.
+update public.profiles set terms_accepted_at = now(), terms_version = '2026-11-04'
+where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000003');
 update public.creators set review_status = 'approved', onboarding_step = 5, price_cents = 10000, suggested_price_cents = 10000,
   niches = '{humor,baile}', fiscal = '{"fiscal_name":"Creadora de prueba","tax_id":"00000000T","address":"Calle Falsa 123","city":"Madrid","postal_code":"28001","country":"ES","iban":"ES9121000418450200051332"}'
 where user_id = 'a0000000-0000-4000-8000-000000000002';
