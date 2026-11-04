@@ -105,11 +105,17 @@ export function canRemoveCreator(app: ApplicationStatus): No {
   return app === "accepted" ? null : "Solo se puede dar de baja a creadores que están dentro.";
 }
 
-/** Fuera de plazo: aceptado, con plazo vencido y sin ningún vídeo que cuente (los rechazados no cuentan) (#152). */
+/** ¿Cuenta este vídeo como entregado para el plazo del primer vídeo? Los rechazados y anulados no (#152, #330). */
+export const countsForDeadline = (v: { status: string }) => v.status !== "rejected" && v.status !== "cancelled";
+
+/**
+ * Fuera de plazo: aceptado, con plazo vencido y sin ningún vídeo que cuente (#152). Una sola regla para el panel del
+ * artista, la ficha del creador, el aviso de plazo de la tarea diaria y admin_counts (SQL application_overdue) (#330).
+ */
 export function isOverdue(app: { status: string; deadline_at: string | null }, videos: { status: string }[], now = new Date()): boolean {
   if (app.status !== "accepted" || !app.deadline_at) return false;
   if (new Date(app.deadline_at) >= now) return false;
-  return !videos.some((v) => v.status !== "rejected" && v.status !== "cancelled");
+  return !videos.some(countsForDeadline);
 }
 
 /* ---------- Vídeos ---------- */

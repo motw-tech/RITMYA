@@ -7,13 +7,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { platformLabel } from "@/lib/platforms";
 import { parseVideoUrl } from "@/lib/scraping/urls";
+import { publicationCheckBlocked } from "@/lib/publication-review";
 
 /**
  * Paso 2 del flujo de borrador (#291): con el borrador aprobado, el creador publica en su red y pega el enlace.
  * El enlace tiene que ser de un vídeo de la red con la que participa (#290) y, si lleva el usuario, el de su cuenta
  * vinculada; la clave normalizada (video_key) impide usar el mismo vídeo dos veces (#37). Lo vuelve a comprobar
- * submit_publication en SQL. La verificación (Apify) se lanza después de responder; si no se puede comprobar todo,
- * queda para revisión manual de la organización o del admin.
+ * submit_publication en SQL, que además no deja pegar otro enlace mientras el anterior se comprueba o está en revisión
+ * manual (#327). La verificación (Apify) se lanza después de responder, con el límite por vídeo de las comprobaciones
+ * (si se pasa, la hace la tarea programada); si no se puede comprobar todo, queda para revisión manual de la
+ * organización o del admin, que recibe un aviso (verifyPublication, #326).
  */
 export async function submitPublication(input: { video_id: string; url: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
   const s = await requireRole("creator");
@@ -40,9 +43,9 @@ export async function submitPublication(input: { video_id: string; url: string }
   if (error) return { ok: false, error: dbErrorMessage(error) };
   after(async () => {
     try {
-      const { verifyPublication, notifyPublicationForReview } = await import("@/lib/views");
-      const r = await verifyPublication(p.data.video_id);
-      if (r.result === "review") await notifyPublicationForReview(p.data.video_id, r.notes);
+      if (await publicationCheckBlocked(p.data.video_id)) return;
+      const { verifyPublication } = await import("@/lib/views");
+      await verifyPublication(p.data.video_id);
     } catch (e) {
       reportError("submitPublication: verificación", e, { video: p.data.video_id });
     }

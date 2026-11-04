@@ -80,11 +80,14 @@ describe("datos fiscales (#233)", () => {
 describe("disponibilidad de una campaña (#120)", () => {
   const c = { status: "active", end_date: "2026-12-31", budget_cents: 100000, max_creators: 3 };
   it("abierta, llena, sin bolsa, terminada y cerrada", () => {
-    expect(campaignAvailability(c, 1, 0, "2026-11-04")).toBe("abierta");
-    expect(campaignAvailability(c, 3, 0, "2026-11-04")).toBe("llena");
-    expect(campaignAvailability(c, 1, 100000, "2026-11-04")).toBe("sin_bolsa");
-    expect(campaignAvailability(c, 1, 0, "2027-01-01")).toBe("terminada");
-    expect(campaignAvailability({ ...c, status: "paused" }, 0, 0, "2026-11-04")).toBe("cerrada");
+    expect(campaignAvailability(c, 1, 100000, "2026-11-04")).toBe("abierta");
+    expect(campaignAvailability(c, 3, 100000, "2026-11-04")).toBe("llena");
+    expect(campaignAvailability(c, 1, 0, "2026-11-04")).toBe("sin_bolsa");
+    // #354: lo libre descuenta borradores en revisión y reservas; si no queda nada, bolsa agotada aunque no esté gastada.
+    expect(campaignAvailability(c, 1, -500, "2026-11-04")).toBe("sin_bolsa");
+    expect(campaignAvailability({ ...c, budget_cents: null }, 1, null, "2026-11-04")).toBe("abierta");
+    expect(campaignAvailability(c, 1, 100000, "2027-01-01")).toBe("terminada");
+    expect(campaignAvailability({ ...c, status: "paused" }, 0, 100000, "2026-11-04")).toBe("cerrada");
   });
 });
 

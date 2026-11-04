@@ -45,10 +45,22 @@ export type BonusStatus = "reserved" | "pending" | "granted" | "missed" | "void"
 export const BONUS_STATUS: Record<BonusStatus, { label: string; tone: string }> = {
   reserved: { label: "Bonus en juego", tone: "text-brand" },
   pending: { label: "Objetivo alcanzado · bonus pendiente", tone: "text-warn" },
-  granted: { label: "Bonus cobrado", tone: "text-ok" },
+  // «granted» = el bonus ya está en el saldo del creador (disponible), no que lo haya cobrado (#352).
+  granted: { label: "Bonus disponible", tone: "text-ok" },
   missed: { label: "Sin bonus", tone: "text-white/50" },
   void: { label: "Sin bonus", tone: "text-white/50" },
 };
+
+/**
+ * Aviso que toca tras evaluar un bonus en la tarea diaria (#297, #305, #356): al creador cuando llega al objetivo
+ * («reached», solo en la pasada en que se alcanza) y cuando se libera («granted»); a Viralizamos y a la
+ * organización si no hay saldo, solo la primera vez. «pending», «waiting»… no avisan.
+ */
+export function bonusNotice(res: { result: string; first?: boolean }): "reached" | "granted" | "no_balance" | null {
+  if (res.result === "no_balance") return res.first ? "no_balance" : null;
+  if (res.result === "reached" || res.result === "granted") return res.result;
+  return null;
+}
 
 /** Días que faltan para el cálculo del bonus (desde la publicación verificada). */
 export function daysToBonus(publishedAt: string | Date | null | undefined, bonusDay: number, now = new Date()): number | null {

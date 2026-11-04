@@ -36,10 +36,10 @@ export async function deadlineNotices() {
   const weekAgo = new Date(now - 7 * 24 * HOUR).toISOString();
   let sent = 0;
 
-  // 1. Borrador: propuestas aceptadas sin ningún vídeo enviado.
+  // 1. Borrador: propuestas aceptadas sin ningún vídeo que cuente (los rechazados y anulados no cuentan, #330).
   const { data: apps } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, deadline_at").eq("status", "accepted").not("deadline_at", "is", null).lte("deadline_at", soon).gte("deadline_at", weekAgo).limit(1000);
   const appIds = (apps ?? []).map((a) => a.id);
-  const { data: withVideo } = appIds.length ? await admin.from("campaign_videos").select("application_id").in("application_id", appIds) : { data: [] as { application_id: string | null }[] };
+  const { data: withVideo } = appIds.length ? await admin.from("campaign_videos").select("application_id").in("application_id", appIds).not("status", "in", "(rejected,cancelled)") : { data: [] as { application_id: string | null }[] };
   const has = new Set((withVideo ?? []).map((v) => v.application_id));
   const campaignIds = [...new Set((apps ?? []).map((a) => a.campaign_id))];
   const { data: camps } = campaignIds.length ? await admin.from("campaigns").select("id, name, org_id, status").in("id", campaignIds) : { data: [] as { id: string; name: string; org_id: string; status: string }[] };

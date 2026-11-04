@@ -145,6 +145,7 @@ export type Database = {
       }
       campaign_applications: {
         Row: {
+          account_handle: string | null
           agreed_cents: number | null
           bonus_cents: number | null
           bonus_median_views: number | null
@@ -167,6 +168,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          account_handle?: string | null
           agreed_cents?: number | null
           bonus_cents?: number | null
           bonus_median_views?: number | null
@@ -189,6 +191,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          account_handle?: string | null
           agreed_cents?: number | null
           bonus_cents?: number | null
           bonus_median_views?: number | null
@@ -2268,6 +2271,10 @@ export type Database = {
           id: string
         }[]
       }
+      application_overdue: {
+        Args: { a: Database["public"]["Tables"]["campaign_applications"]["Row"] }
+        Returns: boolean
+      }
       apply_budget_requests: {
         Args: {
           p_actor: string
@@ -2334,6 +2341,7 @@ export type Database = {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
       }
+      campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
       campaign_setting: {
         Args: { p_default: string; p_key: string }
         Returns: string

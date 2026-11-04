@@ -5,7 +5,8 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { checkPublication, type PostStats } from "@/lib/publication";
+import { campaignHandles, checkPublication, reviewNoticeKey, verifyNotice, type PostStats } from "@/lib/publication";
+import { bonusNotice } from "@/lib/bonus";
 import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
 import { notifyOrg, notifyPublicationCharge } from "@/lib/campaign-flow";
@@ -42,7 +43,27 @@ export async function verifyPublication(videoId: string, prefetched?: PostStats)
   // que la red lo muestre o con error de Apify, en 6 h. Así no bloquea a los enlaces nuevos ni se paga Apify en bucle.
   const retryH = r.result === "review" ? 72 : r.result === "waiting" || r.result === "error" ? 6 : null;
   if (retryH != null) await deferCheck(videoId, retryH);
+  // Revisión manual (#326): la organización recibe UN aviso por enlace, salga al pegarlo, en la tarea diaria o al
+  // volver a comprobarlo.
+  if (verifyNotice(r.result) === "org_review") {
+    try {
+      const { data: v } = await db().from("campaign_videos").select("publication_submitted_at").eq("id", videoId).maybeSingle();
+      if (await claimNotice(reviewNoticeKey(videoId, v?.publication_submitted_at ?? null))) await notifyPublicationForReview(videoId, r.notes);
+    } catch (e) {
+      reportError("verifyPublication: aviso de revisión", e, { videoId });
+    }
+  }
   return r;
+}
+
+/** Deja el enlace en revisión manual con el motivo (lo cuentan «Te toca» y los contadores de los paneles, #326). */
+async function markForReview(videoId: string, notes: string[], checks?: ReturnType<typeof toJson>) {
+  const { error } = await db()
+    .from("campaign_videos")
+    .update({ verification: checks ?? toJson({ manual: true, notes, auto: false, at: new Date().toISOString() }), verification_note: notes.join(" ") || null })
+    .eq("id", videoId)
+    .eq("publication_status", "submitted");
+  if (error) reportError("verifyPublication: revisión manual", error, { videoId });
 }
 
 async function deferCheck(videoId: string, hours: number) {
@@ -54,14 +75,22 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats): Pr
   const admin = db();
   const { data: v } = await admin
     .from("campaign_videos")
-    .select("id, campaign_id, creator_id, status, publication_status, published_url, platform, decided_at, publish_deadline_at, publication_submitted_at")
+    .select("id, campaign_id, creator_id, application_id, status, publication_status, published_url, platform, decided_at, publish_deadline_at, publication_submitted_at")
     .eq("id", videoId)
     .maybeSingle();
   if (!v || v.status !== "approved" || v.publication_status !== "submitted" || !v.published_url) return { result: "skipped", notes: [] };
   const flow = await getCampaignFlow();
-  if (!flow.auto_verify || !apifyConfigured()) return { result: "review", notes: ["Verificación automática desactivada: revisión manual."] };
+  if (!flow.auto_verify || !apifyConfigured()) {
+    const notes = ["Verificación automática desactivada: revisión manual."];
+    await markForReview(v.id, notes);
+    return { result: "review", notes };
+  }
   const link = parseVideoLink(v.published_url);
-  if (!link) return { result: "review", notes: ["Enlace que no sabemos leer: revisión manual."] };
+  if (!link) {
+    const notes = ["Enlace que no sabemos leer: revisión manual."];
+    await markForReview(v.id, notes);
+    return { result: "review", notes };
+  }
 
   let post: PostStats;
   try {
@@ -78,10 +107,12 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats): Pr
     admin.from("campaigns").select("id, name, org_id, sound_url, song_title, hashtags").eq("id", v.campaign_id).maybeSingle(),
     admin.from("creator_accounts").select("handle, platform, link_status").eq("creator_id", v.creator_id).eq("platform", link.platform),
   ]);
+  // Solo vale la cuenta con la que se aceptó la propuesta, aunque después se vincule otra (#328).
+  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("account_handle").eq("id", v.application_id).maybeSingle() : { data: null };
   if (!c) return { result: "skipped", notes: [] };
   const verdict = checkPublication(post, {
     platform: link.platform,
-    linkedHandles: (accounts ?? []).filter((a) => a.link_status === "linked").map((a) => a.handle.toLowerCase()),
+    linkedHandles: campaignHandles(accounts ?? [], app?.account_handle ?? null),
     requiredHashtags: c.hashtags ?? [],
     soundId: link.platform === "tiktok" ? tiktokMusicId(c.sound_url) : link.platform === "instagram" ? instagramAudioId(c.sound_url) : null,
     songTitle: c.song_title,
@@ -93,7 +124,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats): Pr
 
   if (verdict.verdict === "review") {
     // Se guarda el resultado para que quien revise vea qué no se ha podido comprobar.
-    await admin.from("campaign_videos").update({ verification: checks, verification_note: verdict.notes.join(" ") || null }).eq("id", v.id).eq("publication_status", "submitted");
+    await markForReview(v.id, verdict.notes, checks);
     return { result: "review", notes: verdict.notes };
   }
 
@@ -315,17 +346,18 @@ export async function evaluateBonuses() {
     }
     const res = r as { result: string; first?: boolean; org_id?: string; cents?: number; balance_cents?: number };
     counts[res.result] = (counts[res.result] ?? 0) + 1;
-    if (res.result === "no_balance") {
-      if (res.first && (await claimNotice(`bonus-no-balance:${v.id}`))) await notifyBonusWithoutBalance(v.campaign_id, v.id, res.cents ?? v.bonus_reserved_cents ?? 0, res.balance_cents ?? 0);
+    const notice = bonusNotice(res);
+    if (!notice) continue;
+    if (notice === "no_balance") {
+      if (await claimNotice(`bonus-no-balance:${v.id}`)) await notifyBonusWithoutBalance(v.campaign_id, v.id, res.cents ?? v.bonus_reserved_cents ?? 0, res.balance_cents ?? 0);
       continue;
     }
-    if (res.result !== "reached" && res.result !== "granted") continue;
-    if (!(await claimNotice(`bonus-${res.result}:${v.id}`))) continue;
+    if (!(await claimNotice(`bonus-${notice}:${v.id}`))) continue;
     const email = await userEmail(v.creator_id);
     const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
     if (email) {
       await sendEmail(
-        res.result === "granted"
+        notice === "granted"
           ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los 30 días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
           : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los 30 días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
       );
@@ -347,13 +379,13 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   }
 }
 
-/** Avisa a la organización de que tiene un enlace que revisar a mano (desde la acción del creador). */
+/** Avisa a la organización de que tiene un enlace que revisar a mano (una vez por enlace: verifyPublication). */
 export async function notifyPublicationForReview(videoId: string, notes: string[]) {
   const admin = db();
   const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("id", videoId).maybeSingle();
   const { data: c } = v ? await admin.from("campaigns").select("id, name, org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
   if (!c) return;
   for (const to of await orgEmails(c.org_id)) {
-    await sendEmail(simpleMail(to, `Publicación por revisar · ${c.name}`, `Un creador ha pegado el enlace de su vídeo publicado en «${c.name}» y no lo hemos podido comprobar del todo${notes.length ? `: ${notes.join(" ")}` : "."} Revísalo en la pestaña Vídeos.`, { label: "Revisar", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=videos` }));
+    await sendEmail(simpleMail(to, `Publicación por revisar · ${c.name}`, `Un creador ha pegado el enlace de su vídeo publicado en «${c.name}» y no lo hemos podido comprobar del todo${notes.length ? `: ${notes.join(" ")}` : "."} Revísalo en la pestaña Vídeos.`, { label: "Revisar", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=videos&estado=publicacion` }));
   }
 }
