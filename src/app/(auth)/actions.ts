@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { authenticatedWithin, getAuthUser, getSession } from "@/lib/auth";
+import { getAuthUser, getSession } from "@/lib/auth";
+import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
 import { applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
@@ -163,30 +164,39 @@ export async function verifyEmailLink(_prev: AuthState, formData: FormData): Pro
   if (!(await hitLimit(ipKey("verify", await clientIp()), LIMITS.loginIp))) return { error: RATE_LIMITED };
   const supabase = await createClient();
   // Si en este navegador había otra sesión abierta, la sustituye la de la cuenta del enlace.
-  const { error } = await supabase.auth.verifyOtp({ token_hash: p.data.token_hash, type: p.data.type as EmailOtpType });
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: p.data.token_hash, type: p.data.type as EmailOtpType });
   if (error) return { error: authErrorEs(error, "El enlace no es válido o ha caducado. Pide uno nuevo."), code: error.code ?? undefined };
   await endViewAs();
-  if (p.data.type === "recovery") redirect("/auth/nueva-contrasena");
+  if (p.data.type === "recovery") {
+    // Supabase registra el enlace de recuperación como «otp», igual que un enlace mágico: la marca firmada es lo
+    // que permite fijar la contraseña nueva sin escribir la actual (#306).
+    if (data.user) await markRecovery(data.user.id);
+    redirect("/auth/nueva-contrasena");
+  }
   redirect(safeNext(p.data.next));
 }
 
 /* ---------- Contraseña nueva (tras el enlace de recuperación) ---------- */
+/**
+ * Solo con una sesión abierta por un enlace de recuperación de hace menos de 30 minutos (#306): quien ha entrado con
+ * su contraseña (o con una red social) cambia la contraseña en «Mi cuenta», escribiendo la actual.
+ */
 export async function setNewPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const user = await getAuthUser();
   if (!user) return { error: "Tu enlace ha caducado. Pide otro desde «¿Has olvidado tu contraseña?»." };
+  if (!(await hasRecovery(user.id))) return { error: "Para cambiar la contraseña sin escribir la actual hace falta un enlace de recuperación reciente. Pide otro desde «¿Has olvidado tu contraseña?» o cámbiala desde tu cuenta." };
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
   if (password !== confirm) return { error: "Las dos contraseñas no coinciden." };
   if (!passwordOk(password)) return { error: passwordMessage(password) };
-  // La sesión tiene que venir de un enlace o un inicio de sesión recientes.
-  if (!(await authenticatedWithin(30))) return { error: "Tu enlace ha caducado. Pide otro desde «¿Has olvidado tu contraseña?»." };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     if (error.code === "insufficient_aal") redirect("/auth/mfa?next=/auth/nueva-contrasena");
     return { error: authErrorEs(error) };
   }
-  // El resto de dispositivos tienen que volver a entrar.
+  // La marca de recuperación es de un solo uso. El resto de dispositivos tienen que volver a entrar.
+  await clearRecovery();
   await supabase.auth.signOut({ scope: "others" });
   await createAdminClient().from("activity_log").insert({ actor_id: user.id, action: "auth.password_reset", object_type: "profile", object_id: user.id, details: null });
   if (user.email) await sendEmail(simpleMail(user.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Viralizamos y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));

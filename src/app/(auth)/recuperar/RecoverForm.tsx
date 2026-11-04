@@ -5,7 +5,7 @@ import { requestPasswordReset, type AuthState } from "../actions";
 import { CARD } from "../card";
 import { FormMessage } from "../ui";
 
-export function RecoverForm() {
+export function RecoverForm({ notice }: { notice?: string }) {
   const [state, action, pending] = useActionState(requestPasswordReset, {} as AuthState);
   const [email, setEmail] = useState("");
   return (
@@ -14,6 +14,7 @@ export function RecoverForm() {
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Recuperar contraseña</h1>
         <p className="mt-1 text-sm text-white/70">Te enviamos un enlace para crear una nueva.</p>
       </div>
+      {notice && <p role="status" className="mt-4 rounded-lg bg-white/10 px-3 py-2 text-sm text-white/80">{notice}</p>}
       <form action={action} className="mt-6 space-y-4">
         <div>
           <label className="mb-1.5 block text-sm font-semibold" htmlFor="email">Correo electrónico</label>

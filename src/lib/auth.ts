@@ -9,6 +9,7 @@ import { readViewAs, VIEW_AS_COOKIE } from "@/lib/view-as-cookie";
 import { safeNext } from "@/lib/safe-next";
 import { TERMS_VERSION } from "@/lib/terms";
 import type { Profile, UserRole } from "@/lib/database.types";
+import { amrWithin } from "@/lib/auth-amr";
 
 export interface SessionInfo {
   userId: string;
@@ -173,9 +174,7 @@ export async function getAccountAuth(s: SessionInfo): Promise<{ email: string; p
 export async function authenticatedWithin(minutes: number): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  const amr = (data?.claims?.amr ?? []) as unknown[];
-  const since = Date.now() / 1000 - minutes * 60;
-  return amr.some((e) => typeof e === "object" && e !== null && typeof (e as { timestamp?: unknown }).timestamp === "number" && (e as { timestamp: number }).timestamp >= since);
+  return amrWithin(data?.claims?.amr, minutes);
 }
 
 export function homeFor(role: UserRole): string {

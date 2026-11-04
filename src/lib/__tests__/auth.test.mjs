@@ -7,6 +7,8 @@ import { PASSWORD_RULES, passwordOk, passwordTooLong } from "../password.ts";
 import { authCodeEs, authErrorEs } from "../auth-errors.ts";
 
 import { readViewAsWith, signViewAsWith } from "../view-as-sign.ts";
+import { amrWithin } from "../auth-amr.ts";
+import { readRecoveryWith, signRecoveryWith } from "../recovery-sign.ts";
 
 const SECRET = "secreto-de-prueba";
 const signViewAs = (a, t) => signViewAsWith(SECRET, a, t);
@@ -69,4 +71,24 @@ test("cookie del modo vista firmada y ligada al admin", () => {
   assert.equal(readViewAs([a, t, String(Number(exp) + 999), sig].join("."), admin), null, "caducidad manipulada");
   assert.equal(readViewAs(v, admin, Date.now() + 3 * 3600_000), null, "caducada");
   assert.equal(readViewAsWith("otro-secreto", v, admin), null, "firmada con otro secreto");
+});
+
+test("#306 /auth/nueva-contrasena solo con la marca de un enlace de recuperación reciente", () => {
+  const user = "22222222-2222-4222-8222-222222222222";
+  const other = "33333333-3333-4333-8333-333333333333";
+  const now = Date.UTC(2026, 10, 4, 12);
+  const mark = signRecoveryWith(SECRET, user, now);
+  assert.equal(readRecoveryWith(SECRET, mark, user, now + 60_000), true, "el enlace de «¿Has olvidado tu contraseña?» deja la marca");
+  assert.equal(readRecoveryWith(SECRET, mark, user.toUpperCase(), now), true);
+  assert.equal(readRecoveryWith(SECRET, undefined, user, now), false, "entrar con contraseña (sin marca) no permite fijar otra sin la actual");
+  assert.equal(readRecoveryWith(SECRET, mark, other, now), false, "la marca es de una sola cuenta");
+  assert.equal(readRecoveryWith(SECRET, mark, user, now + 31 * 60_000), false, "caduca a los 30 minutos");
+  assert.equal(readRecoveryWith("otro-secreto", mark, user, now), false, "no se puede fabricar sin el secreto");
+  const [u, exp] = mark.split(".");
+  assert.equal(readRecoveryWith(SECRET, `${u}.${Number(exp) + 9999}.${mark.split(".")[2]}`, user, now), false, "ni alargar");
+  // amr: un inicio de sesión reciente cuenta para la reautenticación, pero no distingue un enlace de recuperación.
+  const sec = now / 1000;
+  assert.equal(amrWithin([{ method: "password", timestamp: sec - 60 }], 30, sec), true);
+  assert.equal(amrWithin([{ method: "otp", timestamp: sec - 3600 }], 30, sec), false);
+  assert.equal(amrWithin(null, 30, sec), false);
 });
