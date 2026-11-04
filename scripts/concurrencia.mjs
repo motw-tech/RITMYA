@@ -46,4 +46,17 @@ check(payouts.filter((r) => !r.error).length <= 1, "dos peticiones de cobro simu
 const { count: open } = await db.from("payouts").select("id", { count: "exact", head: true }).eq("creator_id", CREATOR).in("status", ["requested", "invoice_received"]);
 check(open === 1, `un solo cobro abierto (${open})`);
 
+// «Pagar con Adyen» dos veces a la vez y una remesa a la vez (#300, #294): un solo reclamo y nada de remesa.
+const { data: payout } = await db.from("payouts").select("id, status, net_cents, amount_cents").eq("creator_id", CREATOR).in("status", ["requested", "invoice_received"]).single();
+// Si el script ya se ejecutó antes, el cobro quedó reclamado: se libera (solo en local) para repetir la prueba.
+await db.from("payouts").update({ transfer_provider_ref: null, transfer_claimed_at: null }).eq("id", payout.id);
+if (payout.status === "requested") await db.rpc("set_payout_status", { p_payout: payout.id, p_status: "invoice_received", p_actor: ADMIN, p_note: null, p_without_invoice: false });
+const [c1, c2, batch] = await Promise.all([
+  db.rpc("claim_payout_transfer", { p_payout: payout.id, p_actor: ADMIN }),
+  db.rpc("claim_payout_transfer", { p_payout: payout.id, p_actor: ADMIN }),
+  db.rpc("create_payout_batch", { p_payouts: [payout.id], p_reference: `VZ-CONC-${Date.now()}`, p_execution_date: new Date().toISOString().slice(0, 10), p_expected_total: payout.net_cents ?? payout.amount_cents, p_xml: "<x/>", p_debtor_iban: null, p_actor: ADMIN }),
+]);
+const claims = [c1, c2].filter((r) => !r.error).length;
+check(claims + (batch.error ? 0 : 1) === 1, `dos «Pagar con Adyen» y una remesa a la vez: una sola vía de pago (${claims} reclamo(s), remesa ${batch.error ? "rechazada" : "creada"})`);
+
 process.exit(failed ? 1 : 0);
