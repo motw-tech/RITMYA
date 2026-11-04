@@ -3,7 +3,7 @@ import "./globals.css";
 import { jakarta, outfit } from "./fonts";
 import { getTheme, themeCss } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
-import { SITE_DESCRIPTION } from "@/lib/seo";
+import { defaultTitle, SITE_DESCRIPTION } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const theme = await getTheme();
@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const fav = theme.favicon_url;
   return {
     metadataBase: new URL(siteUrl()),
-    title: { default: `${name} — Tu sound en decenas de cuentas reales`, template: `%s · ${name}` },
+    title: { default: defaultTitle(name), template: `%s · ${name}` },
     description: SITE_DESCRIPTION,
     applicationName: name,
     openGraph: { type: "website", locale: "es_ES", siteName: name },
