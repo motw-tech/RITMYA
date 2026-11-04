@@ -1,10 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
+import { draftMode } from "next/headers";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthUser, getSession } from "@/lib/auth";
+import { getAuthUser, getSession, homeFor } from "@/lib/auth";
 import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
 import { applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
@@ -223,10 +224,28 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
 }
 
 /* ---------- Cerrar sesión ---------- */
-/** En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de verdad. */
+/**
+ * En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de ESTE navegador
+ * (#357: no la de los demás dispositivos) y la vista previa de borradores, que no debe sobrevivir a la sesión (#359).
+ */
 export async function signOut() {
   if (await endViewAs()) redirect("/app/admin");
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
+  redirect("/");
+}
+
+/** «Cerrar sesión en todos los dispositivos» (Mi cuenta): revoca todas las sesiones de la cuenta y lo registra (#357). */
+export async function signOutEverywhere() {
+  const s = await getSession();
+  if (!s) redirect("/entrar");
+  if (s.viewingAs) redirect(`${homeFor(s.profile.role)}/cuenta?solo-lectura=1`);
+  await createAdminClient().from("activity_log").insert({ actor_id: s.userId, action: "auth.signed_out_everywhere", object_type: "profile", object_id: s.userId, details: null });
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  // Si Auth no responde, al menos se cierra la de este navegador.
+  if (error) await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
   redirect("/");
 }

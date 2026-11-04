@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
 import { PasswordChange } from "@/components/app/PasswordChange";
 import { getAccountAuth, getAuthUser, requireRole } from "@/lib/auth";
+import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
 import { MfaRemoveButton } from "./MfaRemoveButton";
 
 /** Cuenta del administrador: contraseña y verificación en dos pasos. */
@@ -43,6 +44,12 @@ export default async function AdminAccountPage() {
         </Card>
         <Card title="Contraseña">
           <PasswordChange hasPassword={access.hasPassword} />
+        </Card>
+        <Card title="Sesiones">
+          <div className="space-y-3 text-sm">
+            <p className="text-muted">«Cerrar sesión» solo cierra la de este navegador. Si has entrado en un equipo que ya no usas o crees que alguien tiene tu sesión, ciérralas todas.</p>
+            <SignOutEverywhere className="btn-secondary" />
+          </div>
         </Card>
       </div>
     </>
