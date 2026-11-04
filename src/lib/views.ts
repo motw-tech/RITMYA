@@ -36,7 +36,21 @@ export type VerifyResult = { result: "verified" | "failed" | "review" | "waiting
  * Verifica automáticamente el enlace de un vídeo en estado "submitted". Si la red no da datos suficientes o hay
  * dudas, lo deja para revisión manual (la organización o el admin lo verifican desde la campaña).
  */
-export async function verifyPublication(videoId: string): Promise<VerifyResult> {
+export async function verifyPublication(videoId: string, prefetched?: PostStats): Promise<VerifyResult> {
+  const r = await checkPublicationLink(videoId, prefetched);
+  // Lo que sigue pendiente no se vuelve a intentar enseguida (#298): en revisión manual, cada 3 días; esperando a
+  // que la red lo muestre o con error de Apify, en 6 h. Así no bloquea a los enlaces nuevos ni se paga Apify en bucle.
+  const retryH = r.result === "review" ? 72 : r.result === "waiting" || r.result === "error" ? 6 : null;
+  if (retryH != null) await deferCheck(videoId, retryH);
+  return r;
+}
+
+async function deferCheck(videoId: string, hours: number) {
+  const { error } = await db().from("campaign_videos").update({ publication_check_after: new Date(Date.now() + hours * 3_600_000).toISOString() }).eq("id", videoId).eq("publication_status", "submitted");
+  if (error) reportError("verifyPublication: siguiente intento", error, { videoId });
+}
+
+async function checkPublicationLink(videoId: string, prefetched?: PostStats): Promise<VerifyResult> {
   const admin = db();
   const { data: v } = await admin
     .from("campaign_videos")
@@ -51,7 +65,7 @@ export async function verifyPublication(videoId: string): Promise<VerifyResult> 
 
   let post: PostStats;
   try {
-    post = (await fetchPosts(link.platform, [link])).get(link.url) ?? { found: false };
+    post = prefetched ?? (await fetchPosts(link.platform, [link])).get(link.url) ?? { found: false };
   } catch (e) {
     reportError("verifyPublication: Apify", e, { videoId });
     return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
@@ -120,15 +134,76 @@ export async function verifyPublication(videoId: string): Promise<VerifyResult> 
   return { result: ok ? "verified" : "failed", notes: verdict.notes };
 }
 
-/** Verifica todos los enlaces pendientes (tarea programada). */
-export async function verifyPendingPublications(limit = 100) {
-  const { data } = await db().from("campaign_videos").select("id").eq("status", "approved").eq("publication_status", "submitted").order("publication_submitted_at").limit(limit);
+/** Presupuesto de tiempo de una tarea programada: la función tiene maxDuration = 300 s (#298). */
+const CRON_BUDGET_MS = 240_000;
+
+/**
+ * Verifica los enlaces pendientes (tarea programada, #298): primero los que nunca se han intentado y después por
+ * fecha de siguiente intento (los de revisión manual esperan 3 días y no bloquean a los nuevos). Agrupa los
+ * enlaces por red en una sola ejecución de Apify por lote y se para antes de agotar el tiempo de la función:
+ * lo que no cabe queda para la siguiente pasada.
+ */
+export async function verifyPendingPublications(opts: { limit?: number; batch?: number; budgetMs?: number } = {}) {
+  const started = Date.now();
+  const budget = opts.budgetMs ?? CRON_BUDGET_MS;
+  const batch = opts.batch ?? 20;
+  const { data, error } = await db()
+    .from("campaign_videos")
+    .select("id, published_url")
+    .eq("status", "approved")
+    .eq("publication_status", "submitted")
+    .or(`publication_check_after.is.null,publication_check_after.lte.${new Date().toISOString()}`)
+    .order("publication_check_after", { ascending: true, nullsFirst: true })
+    .order("publication_submitted_at", { ascending: true })
+    .limit(opts.limit ?? 100);
+  if (error) throw new Error(error.message);
   const counts: Record<string, number> = {};
+  const count = (r: VerifyResult) => (counts[r.result] = (counts[r.result] ?? 0) + 1);
+  const flow = await getCampaignFlow();
+  const auto = flow.auto_verify && apifyConfigured();
+
+  // Lotes: por red, hasta `batch` enlaces con id en una ejecución; los cortos sin id, de uno en uno.
+  const groups = new Map<VideoPlatform, { id: string; link: ParsedVideoLink }[]>();
+  const chunks: { platform: VideoPlatform | null; items: { id: string; link: ParsedVideoLink | null }[] }[] = [];
   for (const v of data ?? []) {
-    const r = await verifyPublication(v.id);
-    counts[r.result] = (counts[r.result] ?? 0) + 1;
+    const link = auto && v.published_url ? parseVideoLink(v.published_url) : null;
+    if (!link) chunks.push({ platform: null, items: [{ id: v.id, link: null }] });
+    else groups.set(link.platform, [...(groups.get(link.platform) ?? []), { id: v.id, link }]);
   }
-  return { checked: data?.length ?? 0, ...counts, apify: apifyConfigured() };
+  for (const [platform, list] of groups) {
+    const full = list.filter((x) => x.link.externalId);
+    for (let i = 0; i < full.length; i += batch) chunks.push({ platform, items: full.slice(i, i + batch) });
+    for (const x of list.filter((y) => !y.link.externalId)) chunks.push({ platform, items: [x] });
+  }
+
+  let deferred = 0;
+  for (const chunk of chunks) {
+    const left = budget - (Date.now() - started);
+    if (left < 45_000) {
+      deferred += chunk.items.length;
+      continue;
+    }
+    if (!chunk.platform) {
+      // Sin verificación automática o enlace que no sabemos leer: revisión manual (sin llamar a Apify).
+      for (const x of chunk.items) count(await verifyPublication(x.id));
+      continue;
+    }
+    let posts: Map<string, PostStats> | null = null;
+    try {
+      posts = await fetchPosts(chunk.platform, chunk.items.map((x) => x.link!), { maxSecs: Math.floor((left - 30_000) / 1000) });
+    } catch (e) {
+      reportError("verifyPendingPublications: Apify", e, { platform: chunk.platform, n: chunk.items.length });
+    }
+    for (const x of chunk.items) {
+      if (!posts) {
+        count({ result: "error", notes: [] });
+        await deferCheck(x.id, 6);
+        continue;
+      }
+      count(await verifyPublication(x.id, posts.get(x.link!.url) ?? { found: false }));
+    }
+  }
+  return { checked: (data?.length ?? 0) - deferred, deferred, ...counts, apify: apifyConfigured(), ms: Date.now() - started };
 }
 
 /**
@@ -137,7 +212,9 @@ export async function verifyPendingPublications(limit = 100) {
  *  · una vez por semana los de hasta 120 días.
  * Agrupa los enlaces por red para hacer una sola ejecución de Apify por lote.
  */
-export async function measurePublishedVideos(opts: { max?: number; batch?: number } = {}) {
+export async function measurePublishedVideos(opts: { max?: number; batch?: number; budgetMs?: number } = {}) {
+  const started = Date.now();
+  const budget = opts.budgetMs ?? CRON_BUDGET_MS;
   const max = opts.max ?? 400;
   const batch = opts.batch ?? 40;
   if (!apifyConfigured()) return { measured: 0, skipped: "sin APIFY_TOKEN" };
@@ -169,6 +246,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   let notFound = 0;
   let removed = 0;
   let errors = 0;
+  let deferred = 0;
   for (const [platform, list] of groups) {
     // Los enlaces cortos sin id van de uno en uno (si no, no se pueden emparejar con lo que devuelve la red).
     const chunks: (typeof list)[] = [];
@@ -177,9 +255,15 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
     for (let i = 0; i < full.length; i += batch) chunks.push(full.slice(i, i + batch));
     for (const s of short) chunks.push([s]);
     for (const chunk of chunks) {
+      // Se para antes de agotar el tiempo de la función (#298): lo que falta se mide en la siguiente pasada.
+      const left = budget - (Date.now() - started);
+      if (left < 45_000) {
+        deferred += chunk.length;
+        continue;
+      }
       let res: Map<string, PostStats>;
       try {
-        res = await fetchPosts(platform, chunk.map((x) => x.link));
+        res = await fetchPosts(platform, chunk.map((x) => x.link), { maxSecs: Math.floor((left - 30_000) / 1000) });
       } catch (e) {
         errors += chunk.length;
         reportError("measurePublishedVideos: Apify", e, { platform, n: chunk.length });
@@ -209,7 +293,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
       }
     }
   }
-  return { due: due.length, measured, not_found: notFound, removed, errors };
+  return { due: due.length, measured, not_found: notFound, removed, errors, deferred, ms: Date.now() - started };
 }
 
 /**

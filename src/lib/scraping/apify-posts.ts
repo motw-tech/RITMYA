@@ -119,10 +119,12 @@ function inputFor(platform: VideoPlatform, urls: string[]): Record<string, unkno
  * Lee varios vídeos de una red. Devuelve un mapa enlace → datos; los que la red no devuelve quedan como
  * { found: false }. Si el actor falla, lanza (no se confunde un fallo de Apify con un vídeo borrado).
  */
-export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
   const out = new Map<string, PostStats>();
   if (!links.length) return out;
-  const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), Math.min(300, 60 + links.length * 10));
+  // maxSecs: tope de la ejecución para no pasarse del tiempo de la tarea programada (#298).
+  const timeout = Math.max(30, Math.min(300, 60 + links.length * 10, opts.maxSecs ?? 300));
+  const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), timeout);
   const parsed = items.map((it) => parsePostItem(platform, it)).filter((p): p is PostStats & { externalId: string | null } => p !== null);
   for (const link of links) {
     // Enlaces cortos sin id: solo se pueden emparejar si se leyeron de uno en uno.
