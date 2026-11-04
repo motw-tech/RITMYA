@@ -373,6 +373,7 @@ export type Database = {
           platform: Database["public"]["Enums"]["platform"] | null
           platform_pct: number | null
           price_cents: number | null
+          publication_check_after: string | null
           publication_status: string | null
           publication_submitted_at: string | null
           publish_deadline_at: string | null
@@ -421,6 +422,7 @@ export type Database = {
           platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
+          publication_check_after?: string | null
           publication_status?: string | null
           publication_submitted_at?: string | null
           publish_deadline_at?: string | null
@@ -469,6 +471,7 @@ export type Database = {
           platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
+          publication_check_after?: string | null
           publication_status?: string | null
           publication_submitted_at?: string | null
           publish_deadline_at?: string | null
@@ -1914,6 +1917,7 @@ export type Database = {
           payment_reference: string | null
           requested_at: string
           status: string
+          transfer_claimed_at: string | null
           transfer_provider_ref: string | null
           updated_at: string
         }
@@ -1933,6 +1937,7 @@ export type Database = {
           payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_claimed_at?: string | null
           transfer_provider_ref?: string | null
           updated_at?: string
         }
@@ -1952,6 +1957,7 @@ export type Database = {
           payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_claimed_at?: string | null
           transfer_provider_ref?: string | null
           updated_at?: string
         }
@@ -2341,6 +2347,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      claim_payout_transfer: {
+        Args: { p_actor: string; p_payout: string }
+        Returns: Json
+      }
       close_campaign: {
         Args: {
           p_actor: string
@@ -2498,6 +2508,15 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"]
         }[]
       }
+      finish_payout_transfer: {
+        Args: {
+          p_actor: string
+          p_claim: string
+          p_payout: string
+          p_ref: string
+        }
+        Returns: Json
+      }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
@@ -2596,6 +2615,10 @@ export type Database = {
           p_video: string
           p_views: number
         }
+        Returns: Json
+      }
+      release_payout_transfer: {
+        Args: { p_actor: string; p_note: string; p_payout: string }
         Returns: Json
       }
       request_payout: {

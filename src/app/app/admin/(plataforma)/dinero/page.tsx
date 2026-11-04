@@ -52,6 +52,10 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
   const approvals = must(approvalsRes, "aprobaciones") ?? [];
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
+  // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
+  const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
+  const { data: batchRows } = batchIds.length ? await admin.from("payout_batches").select("id, reference, status").in("id", batchIds) : { data: [] as { id: string; reference: string; status: string }[] };
+  const batchOf = new Map((batchRows ?? []).map((b) => [b.id, b]));
   const params = { estado: f.estado, creador: f.creador };
   const tiles: [string, string, string?][] = [
     ["Cobros abiertos", String(totals.open_payouts), totals.open_payouts ? `${formatMoney(totals.open_payouts_net_cents)} netos a pagar` : undefined],
@@ -125,7 +129,14 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     </p>
                     {p.admin_note && <p className="mt-1 whitespace-pre-line text-xs text-muted">Notas: {p.admin_note}</p>}
                   </div>
-                  <PayoutActions id={p.id} status={p.status} netLabel={formatMoney(b.net_cents)} creatorName={who} />
+                  <PayoutActions
+                    id={p.id}
+                    status={p.status}
+                    netLabel={formatMoney(b.net_cents)}
+                    creatorName={who}
+                    batch={p.batch_id && batchOf.get(p.batch_id)?.status === "generated" ? batchOf.get(p.batch_id)!.reference : null}
+                    transfer={p.transfer_provider_ref}
+                  />
                 </div>
               );
             })}

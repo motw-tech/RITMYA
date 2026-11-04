@@ -35,12 +35,25 @@ export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label
 /**
  * Botones válidos según el estado del cobro (#11): pedido → factura recibida / rechazar (pagar sin factura solo
  * con confirmación); factura recibida → pagar / pedir otra factura / rechazar. Pagar y rechazar piden
- * confirmación con el importe neto y el destinatario (#186).
+ * confirmación con el importe neto y el destinatario (#186). Un cobro en una remesa enviada al banco no se toca y
+ * uno con transferencia de Adyen solo se marca como pagado (#295).
  */
-export function PayoutActions({ id, status, netLabel, creatorName }: { id: string; status: string; netLabel: string; creatorName: string }) {
+export function PayoutActions({ id, status, netLabel, creatorName, batch = null, transfer = null }: { id: string; status: string; netLabel: string; creatorName: string; batch?: string | null; transfer?: string | null }) {
   const [state, action, pending] = useActionState(setPayoutStatus, {} as ActionState);
   const noteId = useId();
   if (status === "paid" || status === "rejected") return <FormMsg state={state} />;
+  if (batch) return <p className="max-w-64 text-xs text-muted">En la remesa SEPA {batch}: se marca como pagado al confirmar la remesa. Para cambiarlo, anula antes la remesa.</p>;
+  if (transfer?.startsWith("pending:")) return <p className="max-w-64 text-xs text-muted">Se está iniciando la transferencia con Adyen. Recarga en unos minutos.</p>;
+  if (transfer) {
+    return (
+      <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
+        <input type="hidden" name="id" value={id} />
+        <span className="text-xs text-muted">Transferencia Adyen {transfer}</span>
+        <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, Adyen la ha confirmado" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> con la transferencia {transfer} y le avisa por correo. No se puede deshacer.</>} />
+        <FormMsg state={state} className="w-full" />
+      </form>
+    );
+  }
   return (
     <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
       <input type="hidden" name="id" value={id} />

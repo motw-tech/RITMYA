@@ -37,7 +37,7 @@ export type PaymentProviderId = "redsys" | "adyen";
 export type PaymentOrderStatus = "created" | "paid" | "failed" | "cancelled";
 export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 export type EmailStatus = "sent" | "failed" | "skipped";
-export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction";
+export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen";
 export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */

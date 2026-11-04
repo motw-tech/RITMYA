@@ -34,6 +34,14 @@ export interface AdyenPayoutInput {
   description: string;
 }
 
+/** Adyen ha respondido rechazando la petición: la transferencia NO existe (a diferencia de un tiempo agotado). */
+export class AdyenRejectedError extends Error {
+  constructor(message: string, readonly httpStatus: number) {
+    super(message);
+    this.name = "AdyenRejectedError";
+  }
+}
+
 /** Inicia la transferencia. Devuelve el id y el estado que da Adyen (normalmente "received"). */
 export async function startAdyenPayout(cfg: AdyenPayoutsConfig, input: AdyenPayoutInput, fetchImpl: typeof fetch = fetch): Promise<{ id: string; status: string }> {
   const res = await fetchImpl(`${transfersBaseUrl(cfg)}/transfers`, {
@@ -57,6 +65,8 @@ export async function startAdyenPayout(cfg: AdyenPayoutsConfig, input: AdyenPayo
     signal: AbortSignal.timeout(20_000),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string; status?: string; detail?: string; title?: string };
+  // 4xx: Adyen la ha rechazado (no existe). 409 (misma clave de idempotencia en curso), 5xx o respuesta sin id: no se sabe.
+  if (!res.ok && res.status < 500 && res.status !== 409) throw new AdyenRejectedError(`Adyen ${res.status}: ${body.detail ?? body.title ?? "no se pudo iniciar la transferencia"}`, res.status);
   if (!res.ok || !body.id) throw new Error(`Adyen ${res.status}: ${body.detail ?? body.title ?? "no se pudo iniciar la transferencia"}`);
   return { id: body.id, status: body.status ?? "received" };
 }

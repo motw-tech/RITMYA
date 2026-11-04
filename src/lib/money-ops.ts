@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dbErrorMessage } from "@/lib/db";
+import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
@@ -10,6 +10,8 @@ import { audit } from "@/lib/audit";
 import { hasPermission, type AdminPermission } from "@/lib/admin-permissions";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
+import { isValidIban } from "@/lib/payments/sepa";
+import { AdyenRejectedError, adyenPayoutsConfig, startAdyenPayout } from "@/lib/payments/adyen-payouts";
 
 /**
  * Operaciones de dinero del admin, separadas de las acciones para poder ejecutarlas también al aprobar una
@@ -28,7 +30,13 @@ export async function dualApprovalThresholdCents(): Promise<number | null> {
   return typeof eur === "number" && Number.isFinite(eur) && eur > 0 ? Math.round(eur * 100) : null;
 }
 
-export const APPROVAL_PERMISSION: Record<MoneyApprovalKind, AdminPermission> = { payout_paid: "money.pay", earning: "money.adjust", org_transaction: "money.adjust" };
+export const APPROVAL_PERMISSION: Record<MoneyApprovalKind, AdminPermission> = {
+  payout_paid: "money.pay",
+  payout_batch_confirm: "money.pay",
+  payout_adyen: "money.pay",
+  earning: "money.adjust",
+  org_transaction: "money.adjust",
+};
 
 /** Si el importe supera el umbral, deja la operación pendiente de otra persona y devuelve el estado para el admin. */
 export async function maybeRequireApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string): Promise<ActionState | null> {
@@ -68,9 +76,13 @@ export async function decideApproval(approver: { userId: string; profile: Profil
   const r =
     row.kind === "payout_paid"
       ? await execPayoutStatus(approver.userId, { id: String(p.id), status: "paid", note: (p.note as string) || undefined, without_invoice: !!p.without_invoice })
-      : row.kind === "earning"
-        ? await execAddEarning(approver.userId, p as unknown as EarningInput)
-        : await execOrgTransaction(approver.userId, p as unknown as OrgTxInput);
+      : row.kind === "payout_batch_confirm"
+        ? await execConfirmPayoutBatch(approver.userId, String(p.batch_id))
+        : row.kind === "payout_adyen"
+          ? await execAdyenPayout(approver.userId, String(p.id))
+          : row.kind === "earning"
+            ? await execAddEarning(approver.userId, p as unknown as EarningInput)
+            : await execOrgTransaction(approver.userId, p as unknown as OrgTxInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -114,6 +126,69 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   revalidatePath(`/app/admin/creadores/${r.creator_id}`);
   revalidatePath("/app/creador", "layout");
   return { ok: true, info };
+}
+
+/* ---------- Remesas SEPA y pagos con Adyen (#56, #294, #299, #300) ---------- */
+
+/** Confirma que el banco ha ejecutado la remesa: los cobros pasan a pagados (función confirm_payout_batch) y se avisa a cada creador. */
+export async function execConfirmPayoutBatch(actorId: string, batchId: string): Promise<ActionState> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("confirm_payout_batch", { p_batch: batchId, p_actor: actorId });
+  if (error) return { error: dbErrorMessage(error) };
+  const r = data as { paid: number; reference: string; creators: { creator_id: string; net_cents: number }[] };
+  let failed = 0;
+  for (const c of r.creators) {
+    const { email, name } = await userContact(c.creator_id);
+    if (!email) continue;
+    const sent = await sendEmail(simpleMail(email, `Pago enviado: ${formatMoney(c.net_cents)}`, `Hola ${name}, hemos hecho la transferencia de ${formatMoney(c.net_cents)} a tu cuenta (remesa ${r.reference}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid"), { creator_id: c.creator_id });
+    if (!sent.ok && !sent.skipped) failed++;
+  }
+  revalidatePath("/app/admin/dinero");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: `Remesa ${r.reference}: ${r.paid} cobro(s) marcados como pagados.${failed ? ` No se ha podido avisar por correo a ${failed} creador(es).` : ""}` };
+}
+
+/**
+ * Inicia la transferencia de un cobro con Adyen. El cobro se reclama antes en la base de datos
+ * (claim_payout_transfer, con bloqueo): dos clics o dos admins a la vez no lanzan dos transferencias, y la petición
+ * a Adyen usa el id del cobro como clave de idempotencia. Si Adyen rechaza la petición se libera el cobro; si no hay
+ * respuesta (tiempo agotado) queda reclamado y se puede repetir pasados 10 minutos sin riesgo de duplicar.
+ */
+export async function execAdyenPayout(actorId: string, payoutId: string): Promise<ActionState> {
+  const cfg = adyenPayoutsConfig();
+  if (!cfg) return { error: "Los pagos con Adyen no están configurados." };
+  const admin = createAdminClient();
+  const { data: p, error: readError } = await admin.from("payouts").select("id, creator_id, status, amount_cents, net_cents").eq("id", payoutId).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!p) return { error: "Cobro no encontrado." };
+  const { data: c } = await admin.from("creators").select("display_name, fiscal").eq("user_id", p.creator_id).maybeSingle();
+  const f = (c?.fiscal ?? {}) as { fiscal_name?: string; iban?: string };
+  if (!isValidIban(f.iban)) return { error: "El IBAN del creador no es válido." };
+  const { data: claimed, error: claimError } = await admin.rpc("claim_payout_transfer", { p_payout: p.id, p_actor: actorId });
+  if (claimError) return { error: dbErrorMessage(claimError) };
+  const claim = (claimed as { claim: string }).claim;
+  let transfer: { id: string; status: string };
+  try {
+    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: p.id, description: "Viralizamos · cobro" });
+  } catch (e) {
+    reportError("execAdyenPayout", e, { payout: p.id });
+    if (e instanceof AdyenRejectedError) {
+      // Adyen ha respondido que no: no hay transferencia, el cobro queda libre.
+      const { error } = await admin.rpc("finish_payout_transfer", { p_payout: p.id, p_claim: claim, p_ref: null, p_actor: actorId });
+      if (error) reportError("execAdyenPayout: liberar", error, { payout: p.id });
+      return { error: e.message };
+    }
+    return { error: "No hemos recibido respuesta de Adyen. El cobro queda bloqueado: comprueba en Adyen si la transferencia existe y vuelve a pulsar «Pagar con Adyen» dentro de 10 minutos (no se duplicará)." };
+  }
+  const { error: saveError } = await admin.rpc("finish_payout_transfer", { p_payout: p.id, p_claim: claim, p_ref: transfer.id, p_actor: actorId });
+  if (saveError) {
+    // La transferencia existe: el cobro sigue reclamado (no se puede volver a pagar) y queda el rastro para revisarlo.
+    reportError("execAdyenPayout: guardar referencia", saveError, { payout: p.id, transfer: transfer.id });
+    await audit(actorId, "payout.adyen_unsaved", "payout", p.id, { transfer: transfer.id, status: transfer.status, error: saveError.message });
+    return { error: `Transferencia ${transfer.id} creada en Adyen, pero no se ha podido guardar en el cobro (${dbErrorMessage(saveError)}). No lo pagues por otra vía: revísalo antes.` };
+  }
+  revalidatePath("/app/admin/dinero");
+  return { ok: true, info: `Transferencia iniciada en Adyen (${transfer.id}, ${transfer.status}). Márcalo como pagado cuando Adyen la confirme.` };
 }
 
 /* ---------- Movimientos de creadores ---------- */

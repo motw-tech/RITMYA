@@ -14,12 +14,13 @@ const BATCH_STATUS: Record<string, { label: string; tone: string }> = {
 /** Admin → Cobros: pagar los cobros con factura recibida en una remesa SEPA (#56), con titular, IBAN y NIF a la vista. */
 export async function Remesas() {
   const admin = createAdminClient();
+  // Libres = con factura recibida y fuera de cualquier remesa (una remesa anulada los libera). Los que tienen una
+  // transferencia de Adyen se muestran, pero no se pueden remesar (#294).
   const [{ data: payouts }, { data: batches }] = await Promise.all([
-    admin.from("payouts").select("id, creator_id, net_cents, amount_cents, invoice_number, batch_id, transfer_provider_ref").eq("status", "invoice_received").order("requested_at"),
+    admin.from("payouts").select("id, creator_id, net_cents, amount_cents, invoice_number, batch_id, transfer_provider_ref").eq("status", "invoice_received").is("batch_id", null).order("requested_at"),
     admin.from("payout_batches").select("id, reference, status, execution_date, total_cents, payouts_count, created_at").order("created_at", { ascending: false }).limit(10),
   ]);
-  const openBatches = new Set((batches ?? []).filter((b) => b.status === "generated").map((b) => b.id));
-  const free = (payouts ?? []).filter((p) => !p.batch_id || !openBatches.has(p.batch_id));
+  const free = payouts ?? [];
   const { data: creators } = free.length ? await admin.from("creators").select("user_id, display_name, fiscal").in("user_id", [...new Set(free.map((p) => p.creator_id))]) : { data: [] as { user_id: string; display_name: string | null; fiscal: unknown }[] };
   const rows: RemesaRow[] = free.map((p) => {
     const c = creators?.find((x) => x.user_id === p.creator_id);

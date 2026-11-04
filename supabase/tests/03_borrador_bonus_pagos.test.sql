@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(62);
+select plan(63);
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -96,7 +96,8 @@ select public.submit_publication('d1111111-1111-1111-1111-111111111111', (select
 select public.verify_publication((select id from vids where n = 2), 'd4444444-4444-4444-4444-444444444444', 'admin', true, null, null, now() - interval '10 days');
 select public.record_video_metrics((select id from vids where n = 2), true, 30000, null, null, null, 'apify', null, null);
 select is((select views_7d from public.campaign_videos where id = (select id from vids where n = 2)), 30000::bigint, 'histórico a 7 días');
-select is(public.evaluate_video_bonus((select id from vids where n = 2), null) ->> 'result', 'pending', 'objetivo alcanzado antes del día 30: bonus pendiente');
+select is(public.evaluate_video_bonus((select id from vids where n = 2), null) ->> 'result', 'reached', 'objetivo alcanzado antes del día 30: bonus pendiente (aviso una sola vez, #297)');
+select is(public.evaluate_video_bonus((select id from vids where n = 2), null) ->> 'result', 'pending', 'las evaluaciones siguientes ya no son «reached» (#297)');
 select is((public.creator_money_summary('d1111111-1111-1111-1111-111111111111') ->> 'pending_cents')::int, 3000, '«Pendiente» del creador ya no es 0 (#34)');
 select is((public.record_video_metrics((select id from vids where n = 2), false, null, null, null, null, 'apify', null, null) ->> 'removed')::boolean, false,
   'una sola medición sin encontrarlo no lo da por retirado');

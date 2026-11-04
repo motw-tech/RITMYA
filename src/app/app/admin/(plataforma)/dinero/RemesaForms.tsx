@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { cancelPayoutBatch, confirmPayoutBatch, downloadPayoutBatch, generatePayoutBatch, payoutWithAdyen } from "./remesa-actions";
+import { cancelPayoutBatch, confirmPayoutBatch, downloadPayoutBatch, generatePayoutBatch, payoutWithAdyen, releaseAdyenTransfer } from "./remesa-actions";
 
 export interface RemesaRow {
   id: string;
@@ -30,11 +30,15 @@ const eur = (cents: number) => (cents / 100).toLocaleString("es-ES", { style: "c
 /** Selección de cobros con factura recibida y generación del XML SEPA. */
 export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: RemesaRow[]; defaultDate: string; sepaReady: boolean; adyen: boolean }) {
   const router = useRouter();
-  const [sel, setSel] = useState<Set<string>>(new Set(rows.filter((r) => r.ibanOk).map((r) => r.id)));
+  // Los cobros con transferencia de Adyen no se pueden remesar (#294): ni seleccionables ni preseleccionados.
+  const [sel, setSel] = useState<Set<string>>(new Set(rows.filter((r) => r.ibanOk && !r.adyenRef).map((r) => r.id)));
+  const [failing, setFailing] = useState<string | null>(null);
+  const [failNote, setFailNote] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  const total = rows.filter((r) => sel.has(r.id)).reduce((a, r) => a + r.netCents, 0);
+  const total = rows.filter((r) => sel.has(r.id) && !r.adyenRef).reduce((a, r) => a + r.netCents, 0);
+  const adyenCol = adyen || rows.some((r) => r.adyenRef);
   const toggle = (id: string) => setSel((s) => {
     const n = new Set(s);
     if (n.has(id)) n.delete(id);
@@ -47,25 +51,40 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead className="text-left text-muted">
-            <tr><th className="py-1" /><th>Creador</th><th>Titular</th><th>IBAN</th><th>NIF</th><th>Factura</th><th className="text-right">Neto</th>{adyen && <th />}</tr>
+            <tr><th className="py-1" /><th>Creador</th><th>Titular</th><th>IBAN</th><th>NIF</th><th>Factura</th><th className="text-right">Neto</th>{adyenCol && <th />}</tr>
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk} checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>
+                <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk || !!r.adyenRef} title={r.adyenRef ? "Tiene una transferencia de Adyen iniciada" : undefined} checked={sel.has(r.id) && !r.adyenRef} onChange={() => toggle(r.id)} /></td>
                 <td className="font-medium">{r.creator}</td>
                 <td>{r.holder}</td>
                 <td className={r.ibanOk ? "font-mono" : "font-mono text-danger"}>{r.iban || "—"}{!r.ibanOk && " (no válido)"}</td>
                 <td>{r.taxId || "—"}</td>
                 <td className="text-muted">{r.invoice ?? "—"}</td>
                 <td className="text-right font-semibold">{r.net}</td>
-                {adyen && (
+                {adyenCol && (
                   <td className="text-right">
-                    {r.adyenRef ? (
-                      <span className="text-muted">Adyen {r.adyenRef}</span>
-                    ) : (
+                    {r.adyenRef?.startsWith("pending:") ? (
+                      <span className="text-muted">
+                        Adyen: iniciándose…
+                        {adyen && <> · <button className="text-brand hover:underline" disabled={pending} title="Pasados 10 minutos se puede repetir sin duplicar la transferencia" onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) router.refresh(); })}>Reintentar</button></>}
+                      </span>
+                    ) : r.adyenRef ? (
+                      failing === r.id ? (
+                        <span className="flex flex-wrap items-center justify-end gap-1">
+                          <input className="input max-w-44 text-xs" aria-label="Qué ha pasado con la transferencia" placeholder="Qué ha pasado" value={failNote} onChange={(e) => setFailNote(e.target.value)} />
+                          <button className="btn-secondary text-xs" disabled={pending} onClick={() => start(async () => { const x = await releaseAdyenTransfer(r.id, failNote); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) { setFailing(null); setFailNote(""); router.refresh(); } })}>Confirmar</button>
+                          <button className="btn-ghost text-xs" onClick={() => setFailing(null)}>No</button>
+                        </span>
+                      ) : (
+                        <span className="text-muted">
+                          Adyen {r.adyenRef} · <button className="text-danger hover:underline" onClick={() => setFailing(r.id)}>Transferencia fallida</button>
+                        </span>
+                      )
+                    ) : adyen ? (
                       <button className="btn-ghost text-xs" disabled={pending || !r.ibanOk} onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) router.refresh(); })}>Pagar con Adyen</button>
-                    )}
+                    ) : null}
                   </td>
                 )}
               </tr>
