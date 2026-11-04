@@ -6,7 +6,8 @@ import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CONFIG_TAG, DRAFT_PREFIX } from "@/lib/config";
 import { describeIssues, isMediaPath, MEDIA_FOLDERS, mediaPrefix, type ThemeContent } from "@/lib/site-content";
-import { collectMedia, CONFLICT_MSG, matchesSignature, sectionVersion, unreferencedMedia, type UploadKind } from "@/lib/web-editor";
+import { collectMedia, CONFLICT_MSG, matchesSignature, sectionVersion, type UploadKind } from "@/lib/web-editor";
+import { deleteUnreferenced } from "./media-cleanup";
 import { themeContrastChecks } from "@/lib/theme";
 import { normalize, SECTIONS, sectionKeySchema, type SectionKey } from "./sections";
 
@@ -22,21 +23,6 @@ export interface SaveResult {
 }
 
 const modeSchema = z.enum(["draft", "publish"]);
-
-/**
- * Borra del bucket los archivos candidatos que ya no aparecen en ninguna clave de config (publicada o borrador).
- * También la usa Admin → Registro y acceso (#360).
- */
-export async function deleteUnreferenced(candidates: Set<string>) {
-  if (!candidates.size) return;
-  const admin = createAdminClient();
-  const { data, error } = await admin.from("config").select("value");
-  if (error) return console.error("[web] no se pudo comprobar qué archivos siguen en uso:", error.message);
-  const remove = unreferencedMedia(candidates, (data ?? []).map((r) => r.value));
-  if (!remove.length) return;
-  const { error: delError } = await admin.storage.from("media").remove(remove);
-  if (delError) console.error("[web] no se pudieron borrar archivos sin uso:", delError.message);
-}
 
 async function log(actor: string, action: string, key: string, details: unknown) {
   const { error } = await createAdminClient().from("activity_log").insert({ actor_id: actor, action, object_type: "config", object_id: key, details: details as never });
