@@ -1,8 +1,10 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { permissionError } from "@/lib/admin-permissions";
 import { decidePublication, recheckPublication, recordManualViews, restorePublication, type PublicationDecision } from "@/lib/publication-review";
+import { releaseApprovedVideo } from "@/lib/campaign-flow";
 
 /**
  * Acciones del admin sobre la publicación y las views de un vídeo aprobado (#291, #146). Verificar como correcta
@@ -41,4 +43,24 @@ export async function restorePublicationAdmin(input: { video_id: string; note: s
   const denied = permissionError(s.profile, "money.adjust");
   if (denied) return { ok: false, error: denied };
   return restorePublication(s.userId, input);
+}
+
+/**
+ * «Liberar compromiso» (#F2): un vídeo aprobado que no se ha pagado ni verificado y que no se va a publicar pasa a
+ * rechazado con el motivo; deja de estar comprometido en la bolsa y en el saldo y se libera su reserva de bonus. No
+ * mueve dinero. Avisa al creador y a la organización.
+ */
+export async function releaseVideoCommitmentAdmin(input: { video_id: string; campaign_id: string; reason: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
+  const p = z.object({ video_id: z.string().uuid(), campaign_id: z.string().uuid(), reason: z.string().trim().min(5, "Escribe el motivo (mínimo 5 caracteres): lo verán el creador y la organización.").max(500) }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos." };
+  const r = await releaseApprovedVideo(s.userId, p.data.video_id, p.data.reason);
+  if (r.ok) {
+    revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+    revalidatePath("/app/artista", "layout");
+    revalidatePath("/app/creador", "layout");
+  }
+  return r;
 }

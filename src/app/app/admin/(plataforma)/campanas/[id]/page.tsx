@@ -12,9 +12,12 @@ import { olderThanDays } from "@/lib/admin-labels";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
-import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { canRequestChanges } from "@/lib/campaign-rules";
+import { todayMadrid } from "@/lib/creator/rules";
 import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
+import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
@@ -30,30 +33,29 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { aviso } = await searchParams;
   const admin = createAdminClient();
-  const [cRes, orgsRes, appsRes, videosRes] = await Promise.all([
+  // Todas las filas (paginando, #auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
+  const [cRes, orgs, apps, videos] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
-    admin.from("organizations").select("id, name, service_pct").order("name").limit(1000),
-    admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").limit(1000),
-    admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(1000),
+    fetchAll((from, to) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(from, to)),
+    fetchAll((from, to) => admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
+    fetchAll((from, to) => admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).order("id").range(from, to)),
   ]);
   const c = must(cRes, "campaña");
   if (!c) notFound();
-  const orgs = must(orgsRes, "organizaciones") ?? [];
-  const apps = must(appsRes, "propuestas") ?? [];
-  const videos = must(videosRes, "vídeos") ?? [];
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
-  const [creatorsRes, accountsRes] = await Promise.all([
-    creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as { user_id: string; display_name: string | null; suggested_price_cents: number | null; price_cents: number | null; audience_country: string }[], error: null }),
-    creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
+  // Por lotes de 200 ids (#auditoría I8).
+  const [creatorRows, accountRows] = await Promise.all([
+    inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", ids)),
+    inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
   ]);
   const [budget, balancesRes, flow] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances"), getCampaignFlow()]);
   const balances = new Map((must(balancesRes, "saldos") ?? []).map((b) => [b.org_id, Number(b.balance_cents ?? 0)]));
   const orgOptions = orgs.map((o) => ({ id: o.id, name: o.name, balance_cents: balances.get(o.id) ?? 0 }));
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   const st = CAMPAIGN_STATUS[c.status];
-  const creators = new Map((must(creatorsRes, "creadores") ?? []).map((x) => [x.user_id, x]));
+  const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
-  for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
+  for (const a of accountRows as CreatorAccount[]) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
   const appById = new Map(apps.map((a) => [a.id, a]));
   const appsWithVideo = new Set(videos.map((v) => v.application_id));
   const cr = (uid: string) => creators.get(uid);
@@ -161,7 +163,9 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} /></div>}
+                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} /></div>}
+                      {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
+                      {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}
                       <PublicationPanel v={v} by="admin" light readOnly={!canManage} />
                     </div>
                   );

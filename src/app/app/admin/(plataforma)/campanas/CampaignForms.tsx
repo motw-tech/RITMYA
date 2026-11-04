@@ -10,6 +10,7 @@ import type { ActionState } from "@/lib/action-state";
 import { FormMsg } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { ADMIN_TRANSITIONS, transitionEffect, transitionLabel } from "@/lib/campaign-transitions";
+import { releaseVideoCommitmentAdmin } from "./publication-actions";
 
 type CampaignState = ActionState;
 
@@ -90,6 +91,8 @@ export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budget
 /** Solo las transiciones permitidas (la misma tabla que comprueba el servidor), con confirmación cuando hay efectos (#165, #186). */
 export function StatusButtons({ id, status }: { id: string; status: Campaign["status"] }) {
   const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
+  const [dupPending, startDup] = useTransition();
+  const [dupErr, setDupErr] = useState<string | null>(null);
   const next = ADMIN_TRANSITIONS[status as CampaignStatus] ?? [];
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
@@ -103,7 +106,13 @@ export function StatusButtons({ id, status }: { id: string; status: Campaign["st
           <button key={to} name="status" value={to} className="btn-secondary text-xs" disabled={pending}>{label}</button>
         );
       })}
-      {!next.length && <p className="text-xs text-muted">Campaña terminada: para repetirla, duplícala desde la lista.</p>}
+      {!next.length && (
+        <>
+          <p className="text-xs text-muted">{status === "cancelled" ? "Campaña cancelada" : "Campaña terminada"}: para repetirla, duplícala (la copia empieza como borrador).</p>
+          <button type="button" className="btn-secondary text-xs" disabled={dupPending} onClick={() => startDup(async () => { const r = await duplicateCampaign(id); if (r?.error) setDupErr(r.error); })}>{dupPending ? "Duplicando…" : "Duplicar"}</button>
+          {dupErr && <span role="alert" className="text-xs text-danger">{dupErr}</span>}
+        </>
+      )}
       <FormMsg state={state} className="w-full" />
     </form>
   );
@@ -143,7 +152,8 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
  * Revisión de un vídeo por el admin. Con pay_on = 'publication' aprobar el borrador no paga: el cargo y el abono
  * llegan al verificar la publicación (como en el panel de la organización, #304).
  */
-export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval" }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication" }) {
+/** `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas); entonces solo aprobar o rechazar. */
+export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval", changesBlocked }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication"; changesBlocked?: string }) {
   const [state, action, pending] = useActionState(reviewVideoAdmin, {} as CampaignState);
   const uid = useId();
   if (status !== "submitted" && status !== "changes_requested") return state.ok ? <FormMsg state={state} /> : null;
@@ -162,10 +172,41 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
       ) : (
         <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
       )}
-      <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
+      {changesBlocked ? <span className="text-xs text-muted">{changesBlocked}</span> : <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>}
       <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="El vídeo queda rechazado y el creador recibe el comentario por correo." />
       <FormMsg state={state} className="w-full" />
     </form>
+  );
+}
+
+/**
+ * «Liberar compromiso» (#F2): vídeo aprobado sin pagar ni verificar que no se va a publicar. Pasa a rechazado con el
+ * motivo y deja libre lo comprometido en la bolsa (y la reserva de bonus). Sin movimiento de dinero.
+ */
+export function ReleaseCommitmentAdmin({ videoId, campaignId, priceLabel }: { videoId: string; campaignId: string; priceLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const uid = useId();
+  if (msg?.ok) return <p role="status" className="text-xs text-ok">{msg.text}</p>;
+  if (!open) return <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(true)}>Liberar compromiso</button>;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <label className="sr-only" htmlFor={`${uid}-reason`}>Motivo (lo verán el creador y la organización)</label>
+      <input id={`${uid}-reason`} className="input max-w-64 text-xs" placeholder="Motivo (lo verán el creador y la organización)" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+      <ConfirmButton
+        label="Liberar"
+        danger
+        className="btn-secondary px-3 text-xs"
+        pending={pending}
+        confirmLabel="Sí, liberar"
+        effect={<>El vídeo pasa a rechazado y {priceLabel ? <strong>{priceLabel}</strong> : "su precio"} deja de estar comprometido en la bolsa (también su reserva de bonus). No se paga ni se carga nada. Avisamos al creador para que no lo publique.</>}
+        onConfirm={() => start(async () => { const r = await releaseVideoCommitmentAdmin({ video_id: videoId, campaign_id: campaignId, reason }); setMsg(r.ok ? { ok: true, text: r.info ?? "Hecho." } : { ok: false, text: r.error ?? "Error" }); })}
+      />
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      {msg && !msg.ok && <span role="alert" className="w-full text-xs text-danger">{msg.text}</span>}
+    </div>
   );
 }
 

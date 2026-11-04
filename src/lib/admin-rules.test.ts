@@ -62,7 +62,7 @@ describe("doble aprobación", () => {
   });
 
   it("todas las operaciones tienen permiso de aprobación", () => {
-    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty"] as MoneyApprovalKind[]) {
+    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty", "payout_batch_cancel", "payout_return"] as MoneyApprovalKind[]) {
       expect(APPROVAL_PERMISSION[k]).toBeTruthy();
     }
   });
@@ -129,7 +129,8 @@ describe("estados de campaña (canTransition)", () => {
     expect(canTransition("approved", "active")).toBe(true);
     expect(canTransition("active", "paused")).toBe(true);
     expect(canTransition("paused", "active")).toBe(true);
-    expect(canTransition("cancelled", "draft")).toBe(true);
+    expect(canTransition("cancelled", "draft")).toBe(false); // cancelada es final: se duplica
+    expect(canTransition("approved", "finished")).toBe(true);
     expect(canTransition("draft", "active")).toBe(false);
     expect(canTransition("pending_review", "approved")).toBe(false); // se publica desde la revisión
     expect(canTransition("active", "draft")).toBe(false);

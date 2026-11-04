@@ -4,14 +4,20 @@ import { after } from "next/server";
 import { logActivity, reportError } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
 import { sendEmails, simpleMail, type MailContext } from "@/lib/email";
+import { hello, lowerStart, upperStart, deliverableEmail } from "@/lib/notify-text";
 
 /**
  * Datos de contacto y avisos por correo compartidos por el admin y los flujos de campaña (#190): una sola
  * implementación de "email y nombre de un usuario" y de "avisar al equipo de una organización".
  */
 
-/** Email (de Auth, sin pedir toda la lista de usuarios) y nombre visible: el de creador si lo tiene, si no el del perfil. */
-export async function userContact(id: string): Promise<{ email: string | null; name: string }> {
+export { hello, deliverableEmail };
+
+/**
+ * Email (de Auth, sin pedir toda la lista de usuarios) y nombre visible: el de creador si lo tiene, si no el del perfil.
+ * `email` es null si no tiene o si la cuenta está anonimizada por la baja; `error` = no se ha podido leer (reintentable).
+ */
+export async function userContact(id: string): Promise<{ email: string | null; name: string; error?: boolean }> {
   const admin = createAdminClient();
   const [{ data: users, error }, { data: c }, { data: p }] = await Promise.all([
     admin.rpc("auth_users_by_ids", { p_ids: [id] }),
@@ -19,7 +25,20 @@ export async function userContact(id: string): Promise<{ email: string | null; n
     admin.from("profiles").select("full_name").eq("id", id).maybeSingle(),
   ]);
   if (error) reportError("userContact", error, { id });
-  return { email: users?.[0]?.email ?? null, name: c?.display_name || p?.full_name || "creador" };
+  return { email: deliverableEmail(users?.[0]?.email), name: c?.display_name || p?.full_name || "creador", ...(error ? { error: true } : {}) };
+}
+
+/**
+ * Email de un usuario para los avisos programados: null si no tiene (o la cuenta está anonimizada o ya no existe) y
+ * LANZA si no se ha podido leer, para que el aviso se reintente (sendOnce en src/lib/cron/run.ts).
+ */
+export async function userEmail(id: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().auth.admin.getUserById(id);
+  if (error) {
+    if ((error as { status?: number }).status === 404) return null;
+    throw new Error(`No se ha podido leer el email del usuario ${id}: ${error.message}`);
+  }
+  return deliverableEmail(data?.user?.email);
 }
 
 export interface NotifyResult {
@@ -29,9 +48,6 @@ export interface NotifyResult {
   skipped: number;
   errors: string[];
 }
-
-/** "Hola Ana, …" o "Hola, …" si no hay nombre (#253). */
-export const hello = (name: string | null | undefined, text: string) => `Hola${name?.trim() ? ` ${name.trim().split(" ")[0]}` : ""}, ${text}`;
 
 const relHref = (href: string) => (href.startsWith(siteUrl()) ? href.slice(siteUrl().length) || "/" : href);
 
@@ -53,13 +69,14 @@ export interface NotifyOrgOptions {
 
 /**
  * Aviso al equipo de una organización (una sola implementación para el admin y los flujos de campaña, #190 #246):
- * notificación en el panel y email a cada miembro activo (o solo a los responsables), en paralelo.
+ * notificación en el panel y email a cada miembro activo (o solo a los responsables), uno detrás de otro.
+ * El texto vale en los dos sitios: en el panel empieza en mayúscula y en el email va tras «Hola Ana, ».
  */
 export async function notifyOrg(orgId: string, subject: string, text: string, href: string, opts: NotifyOrgOptions = {}): Promise<NotifyResult> {
   const admin = createAdminClient();
   const rel = relHref(href);
   if (opts.panel !== false) {
-    const { error: nErr } = await admin.from("org_notifications").insert({ org_id: orgId, kind: opts.kind ?? "info", title: subject.slice(0, 200), body: text.slice(0, 2000), href: rel });
+    const { error: nErr } = await admin.from("org_notifications").insert({ org_id: orgId, kind: opts.kind ?? "info", title: subject.slice(0, 200), body: upperStart(text).slice(0, 2000), href: rel });
     if (nErr) reportError("notifyOrg: notificación", nErr, { orgId });
   }
   const none: NotifyResult = { sent: 0, total: 0, failed: 0, skipped: 0, errors: [] };
@@ -72,7 +89,10 @@ export async function notifyOrg(orgId: string, subject: string, text: string, hr
     return { ...none, errors: ["No se pudo leer el equipo"] };
   }
   const abs = rel.startsWith("/") ? `${siteUrl()}${rel}` : rel;
-  const mails = (members ?? []).map((m) => simpleMail(m.email, subject, hello(m.full_name, text), { label: opts.label ?? "Ver en mi panel", href: abs }, opts.template ?? "org.notice"));
+  const mails = (members ?? []).flatMap((m) => {
+    const to = deliverableEmail(m.email);
+    return to ? [simpleMail(to, subject, hello(m.full_name, lowerStart(text)), { label: opts.label ?? "Ver en mi panel", href: abs }, opts.template ?? "org.notice")] : [];
+  });
   const ctx: MailContext = { org_id: orgId, ...opts.context };
   if (opts.wait) return sendEmails(mails, ctx);
   if (mails.length) {

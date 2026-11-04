@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, creatorPriceBounds, formatEur, formatMoney, median, proposalRange, suggestedPriceCents } from "@/lib/pricing";
+import { DEFAULT_PRICING, creatorPriceBounds, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -16,6 +16,12 @@ describe("formatMoney (#54)", () => {
   });
   it("formatEur sigue redondeando (solo para marketing)", () => {
     expect(norm(formatEur(18450))).toBe("185 €");
+  });
+  it("separador de miles también con 4 cifras (I11)", () => {
+    expect(norm(formatMoney(250000))).toBe("2.500 €");
+    expect(norm(formatEur(250000))).toBe("2.500 €");
+    expect(formatNumber(4200)).toBe("4.200");
+    expect(formatNumber(1234567)).toBe("1.234.567");
   });
 });
 

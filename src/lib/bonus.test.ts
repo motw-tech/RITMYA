@@ -93,3 +93,24 @@ describe("bonus sin views medidas (bandeja del admin, B5)", () => {
     expect(bonusUnmeasured({ ...base, publication_status: "removed", published_at: iso(40 * DAY), views_measured_at: null }, 30, now)).toBe(false);
   });
 });
+
+describe("baja del creador y bonus perdido (G5, G6)", () => {
+  it("el saldo a confirmar no incluye los bonus pendientes (se anulan con la baja)", async () => {
+    const { deletionMoney } = await import("@/lib/bonus");
+    expect(deletionMoney({ available_cents: 1000, pending_cents: 5000, pending_bonus_cents: 3000, awaiting_publication_cents: 8000, bonus_possible_cents: 2000 })).toEqual({
+      balanceCents: 3000,
+      availableCents: 1000,
+      pendingCents: 2000,
+      awaitingCents: 8000,
+      lostBonusCents: 5000,
+    });
+    expect(deletionMoney({}).balanceCents).toBe(0);
+  });
+  it("texto del bonus anulado o perdido con el motivo", async () => {
+    const { bonusLostText } = await import("@/lib/bonus");
+    expect(bonusLostText("missed", "Verano", "900 views a los 30 días; el objetivo era 20000")).toBe(
+      "Tu vídeo en «Verano» no ha conseguido el bonus. 900 views a los 30 días; el objetivo era 20000. Si crees que es un error (por ejemplo, el vídeo sigue publicado o las views no cuadran), escríbenos desde Ayuda y lo revisamos.",
+    );
+    expect(bonusLostText("void", "Verano", null)).toMatch(/^Tu vídeo en «Verano» se ha quedado sin bonus\. Si crees/);
+  });
+});

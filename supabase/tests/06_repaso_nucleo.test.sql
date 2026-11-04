@@ -156,7 +156,7 @@ select throws_like($$ select public.org_reverse_video(pg_temp.vid(1), 'f3333333-
 -- ---------- #314 cancel_payout_batch y su relación con set_payout_status / Adyen ----------
 create temp table pay as select (public.request_payout('f1111111-1111-1111-1111-111111111111', 10, 0) ->> 'payout_id')::uuid as id;
 select public.set_payout_status((select id from pay), 'invoice_received', 'f4444444-4444-4444-4444-444444444444', null, false);
-select public.create_payout_batch(array[(select id from pay)], 'VZ-N-1', current_date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null);
+select public.create_payout_batch(array[(select id from pay)], 'VZ-N-1', (now() at time zone 'Europe/Madrid')::date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null);
 select throws_like($$ select public.set_payout_status((select id from pay), 'paid', 'f4444444-4444-4444-4444-444444444444', null, false) $$,
   '%remesa SEPA VZ-N-1%', '#314 en una remesa abierta no se paga a mano');
 select is((public.cancel_payout_batch((select id from public.payout_batches where reference = 'VZ-N-1'), 'f4444444-4444-4444-4444-444444444444') ->> 'released')::int, 1,
@@ -165,7 +165,7 @@ select throws_like($$ select public.cancel_payout_batch((select id from public.p
   '%no está confirmada%', '#314 no se anula dos veces');
 select ok((public.claim_payout_transfer((select id from pay), null) ->> 'claim') like 'pending:%', '#314 liberado, se puede pagar con Adyen');
 select public.finish_payout_transfer((select id from pay), (select transfer_provider_ref from public.payouts where id = (select id from pay)), 'TR-N', null);
-select throws_like($$ select public.create_payout_batch(array[(select id from pay)], 'VZ-N-2', current_date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null) $$,
+select throws_like($$ select public.create_payout_batch(array[(select id from pay)], 'VZ-N-2', (now() at time zone 'Europe/Madrid')::date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null) $$,
   '%transferencia de Adyen%', '#314 y con la transferencia en marcha ya no entra en otra remesa');
 
 -- ---------- #312 Storage privado ----------

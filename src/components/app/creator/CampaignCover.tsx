@@ -1,4 +1,5 @@
 import { LazyVideo } from "./LazyVideo";
+import { formatMoney } from "@/lib/pricing";
 
 /**
  * Portada de campaña: vídeo en bucle si lo hay, si no imagen/GIF, si no degradado.
@@ -27,7 +28,7 @@ export function BudgetBar({ total, spent, label = "disponibles", light = false }
   const left = Math.max(0, total - spent);
   const over = Math.max(0, spent - total);
   const pct = total > 0 ? Math.min(100, Math.round((spent / total) * 100)) : 0;
-  const eur = (c: number) => (c / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " €";
+  const eur = (c: number) => formatMoney(c);
   return (
     <div>
       <div className="flex items-baseline justify-between text-xs">

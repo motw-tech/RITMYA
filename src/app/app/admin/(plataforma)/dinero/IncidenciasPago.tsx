@@ -13,6 +13,7 @@ const KIND: Record<string, string> = {
   refund: "Devolución",
   chargeback: "Contracargo",
   cancellation: "Cancelación",
+  favorable: "A favor (devolución fallida o contracargo revertido)",
   other: "Otra",
 };
 

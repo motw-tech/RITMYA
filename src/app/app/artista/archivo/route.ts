@@ -47,7 +47,8 @@ export async function GET(req: NextRequest) {
   // Pertenencia activa (leer sus archivos se permite aunque la organización esté pausada).
   const { data: m } = await admin.from("organization_members").select("id").eq("user_id", s.userId).eq("org_id", orgId).eq("status", "active").maybeSingle();
   if (!m) return deny(403, "Sin permiso.");
-  const { data } = await admin.storage.from("privado").createSignedUrl(path, 300);
+  // Vídeos: 60 min (si no, un vídeo largo deja de cargar a mitad); facturas: 5 min (#auditoría I5).
+  const { data } = await admin.storage.from("privado").createSignedUrl(path, kind === "video" ? 3600 : 300);
   if (!data?.signedUrl) return deny(404, "No se pudo abrir el archivo. Inténtalo de nuevo en un momento.");
   await logActivity(s.viewingAs?.adminId ?? s.userId, "org.file_access", kind === "video" ? "campaign_video" : "org_invoice", (videoId ?? invoiceId) as string, { org_id: orgId, as: s.viewingAs ? s.userId : undefined });
   return NextResponse.redirect(data.signedUrl, { status: 302, headers: { "cache-control": "no-store" } });

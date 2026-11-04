@@ -8,7 +8,8 @@ import { getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
-import { campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { acceptBudgetProblem, campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
@@ -22,6 +23,7 @@ import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { videoStage, type PublicationStatus } from "@/lib/publication";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { fetchAll, inChunks } from "@/lib/paginate";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = [
@@ -80,35 +82,36 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
-  const [{ data: apps }, { data: videos, count: videoTotal }, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }, { data: approvedFull }, flow] = await Promise.all([
-    supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at"),
+  // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
+  const [apps, { data: videos, count: videoTotal }, lite, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, approvedFull, flow] = await Promise.all([
+    fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at").order("id").range(from, to)),
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
     // Para contadores por creador y fuera de plazo: solo columnas ligeras de todos los vídeos (#257).
-    supabase.from("campaign_videos").select("id, creator_id, application_id, status").eq("campaign_id", c.id),
-    supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]),
+    fetchAll((from, to) => supabase.from("campaign_videos").select("id, creator_id, application_id, status").eq("campaign_id", c.id).order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
     campaignBudget(c.id),
     orgFreeBalance(bundle.org.id),
     supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
-    supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("status", "approved"),
+    fetchAll((from, to) => supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("status", "approved").order("id").range(from, to)),
     getCampaignFlow(),
   ]);
   const admin = createAdminClient();
-  const all = apps ?? [];
-  const lite = approvedAll ?? [];
+  const all = apps;
   const vids = videos ?? [];
   const ids = [...new Set([...all.map((a) => a.creator_id), ...vids.map((v) => v.creator_id)])];
   // Cargos sin vídeo (bonus) y sus anulaciones: el movimiento del creador dice de qué vídeo y de qué tipo son (#329).
-  const earningIds = [...new Set((txs ?? []).filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string))];
-  const [{ data: creators }, { data: accounts }, { data: earningRows }] = await Promise.all([
-    ids.length ? admin.from("creators").select("user_id, display_name, avatar_url, niches").in("user_id", ids) : Promise.resolve({ data: [] as never[] }),
+  const earningIds = [...new Set(txs.filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string))];
+  // Por lotes de 200 ids (#auditoría I8).
+  const [creators, accounts, earningRows] = await Promise.all([
+    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
-    ids.length ? admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
-    earningIds.length ? admin.from("earnings").select("id, video_id, kind").in("id", earningIds) : Promise.resolve({ data: [] as { id: string; video_id: string | null; kind: string }[] }),
+    inChunks(ids, (x) => admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d").in("creator_id", x)),
+    inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind").in("id", x)),
   ]);
-  const cr = (uid: string) => creators?.find((x) => x.user_id === uid);
-  const main = (uid: string) => primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
+  const cr = (uid: string) => creators.find((x) => x.user_id === uid);
+  const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
   const countered = all.filter((a) => a.status === "countered");
@@ -116,12 +119,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const closedApps = all.filter((a) => ["rejected", "withdrawn", "removed"].includes(a.status));
   const pendingCount = lite.filter((v) => v.status === "submitted").length;
   // Publicaciones que la verificación automática no pudo confirmar: las revisa la organización (#326).
-  const pubReview = (approvedFull ?? []).filter((v) => v.publication_status === "submitted" && v.verification != null).length;
+  const pubReview = approvedFull.filter((v) => v.publication_status === "submitted" && v.verification != null).length;
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   const free = budget.free_cents;
   const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
   const exhausted = c.budget_cents != null && budget.spent_cents >= c.budget_cents;
-  const openNo = campaignOpenForCreators(c.status);
+  // Con la fecha de fin pasada ya no entran creadores aunque la tarea diaria aún no la haya terminado (accept_application).
+  const today = todayMadrid();
+  const openNo = campaignOpenForCreators(c.status, c.end_date, today);
   const extendNo = canExtendBudget(c.status, c.budget_cents);
   const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134). Los bonus se cargan
@@ -129,17 +134,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const charged = new Map<string, number>();
   const bonusOf = new Map<string, number>();
   let otherCharges = 0;
-  for (const t of txs ?? []) {
+  for (const t of txs) {
     // Ajustes a mano de Viralizamos sin vídeo ni cargo de origen: no son de ningún creador (salen en Saldo y facturas).
     if (t.kind === "adjustment" && !t.video_id && !t.reversal_of && !t.earning_id) continue;
-    const e = !t.video_id && t.earning_id ? earningRows?.find((x) => x.id === t.earning_id) : null;
+    const e = !t.video_id && t.earning_id ? earningRows.find((x) => x.id === t.earning_id) : null;
     const vid = t.video_id ?? e?.video_id ?? null;
     const uid = e?.kind === "bonus" && vid ? lite.find((v) => v.id === vid)?.creator_id : undefined;
     if (t.video_id) charged.set(t.video_id, (charged.get(t.video_id) ?? 0) - t.amount_cents);
     else if (uid) bonusOf.set(uid, (bonusOf.get(uid) ?? 0) - t.amount_cents);
     else otherCharges -= t.amount_cents;
   }
-  const legacyCharges = (txs ?? []).some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
+  const legacyCharges = txs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
@@ -273,7 +278,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{fit != null ? ` (caben ${fit} vídeo${fit === 1 ? "" : "s"} con lo libre, descontando lo pendiente de aprobar)` : ""}.{a.message ? ` · «${a.message}»` : ""}
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} suggestedCents={suggested} /></div>
+                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={suggested} /></div>
                         </li>
                       );
                     })}
@@ -395,7 +400,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" showStatus={false} />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} />
                             </div>
                           )}
                           {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} paid={!unpaid} /></div>}
@@ -474,7 +479,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="stats">Resultados</SectionTitle>
-            <CampaignPerformance videos={approvedFull ?? []} names={Object.fromEntries((creators ?? []).map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
+            <CampaignPerformance videos={approvedFull} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
           </Panel>
           <Panel>
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>

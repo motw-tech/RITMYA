@@ -44,7 +44,7 @@ Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migr
 | --- | --- | --- |
 | `publicaciones` | 03:00 | Verifica con Apify los enlaces pegados pendientes |
 | `views` | 03:30 | Mide las views de los vídeos publicados |
-| `limpieza` | 04:30 | Borra del bucket `privado` los vídeos y grabaciones subidos y no usados en 7 días y los borradores rechazados o sustituidos hace más de 90 días (#312) |
+| `limpieza` | 04:30 | Borra del bucket `privado` los vídeos y grabaciones subidos y no usados en 7 días los borradores rechazados o sustituidos hace más de 90 días (#312) y los borradores de vídeos aprobados con la publicación verificada y cobrada hace más de 90 días (bonus cerrado) |
 | `bonus` | 05:30 | Bonus a 30 días (pendiente → disponible, o anulado) |
 | `conciliacion` | 06:00 | Caduca los pedidos de recarga sin pagar de más de 24 h, concilia saldos, cargos, cobros e incidencias de la pasarela (avisa a `ADMIN_EMAILS` si algo no cuadra), foto del ranking al cerrar cada trimestre (`ranking_snapshots`) y revisa las demás tareas |
 | `plazos` | 08:00 | Avisos de plazos (borrador y publicación): 24 h antes y al vencer. Sin acciones automáticas hasta decidir el flujo (#288) |
@@ -59,7 +59,7 @@ Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<d
 - Rol, estado de la cuenta, revisión, precio, métricas, referidos y notas internas no los puede tocar el usuario (privilegios por columna). Las notas internas están en `creator_private` y `organization_private` (solo admin).
 - Una cuenta suspendida no puede escribir aunque conserve el token (`is_active()`), y además se banea en Auth.
 - El rol «artista» solo se asigna desde el servidor (`raw_app_meta_data`).
-- Storage: `media` (público: web y avatares, con límites de tamaño y tipo) y `privado` (vídeos, grabaciones y facturas; el creador no puede borrar archivos que justifican un pago).
+- Storage: `media` (público: web y avatares, con límites de tamaño y tipo) y `privado` (vídeos, grabaciones y facturas; el creador no puede borrar archivos que justifican un pago). Cada archivo admite hasta 200 MB. Cuota por creador y carpeta (`20261105110500_archivos_escala.sql`): vídeos 300 archivos / 3 GB, grabaciones 100 / 3 GB, facturas 500 / 1 GB; la limpieza diaria borra los borradores de vídeos aprobados con la publicación verificada y cobrada hace más de 90 días.
 
 ## Acceso y seguridad
 - **Contraseñas.** Supabase → Authentication → Policies (Passwords): longitud mínima **8** y requisitos **"Lowercase, uppercase letters, digits and symbols"**; activa **Leaked password protection** si el plan lo permite. Tiene que coincidir con `src/lib/password.ts` (`PASSWORD_RULES`), así Supabase rechaza por API lo mismo que la app. Activa también **Secure password change** (Providers → Email).
@@ -174,6 +174,7 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 4. **Plantillas de email**: sube al proyecto de producción las de `supabase/templates/` (ver «Acceso y seguridad»). Sin ellas, Supabase usa las suyas por defecto y los enlaces solo funcionan en el mismo navegador donde se pidieron.
 5. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
 6. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
+7. **Límite de subida**: Storage → Settings → *Global file size limit* a **200 MB** (lo mismo que `file_size_limit` en `supabase/config.toml` y el límite de los buckets). El límite global manda sobre el de cada bucket: si se queda en 50 MB, los vídeos más grandes fallan aunque la app diga «máximo 200 MB». Según el plan de Supabase puede que el plan gratuito no permita subirlo tanto (en el momento de escribir esto, el Free se queda en 50 MB y hace falta Pro); compruébalo en la documentación de Supabase.
 
 > No desactives "Confirm email" en producción ni en entornos accesibles desde internet: sin confirmación, cualquiera puede registrar un email ajeno (incluido uno de `ADMIN_EMAILS`, aunque la app ya exige email confirmado para promocionar a admin).
 

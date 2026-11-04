@@ -4,6 +4,7 @@ import { orgGuard } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { formatMoney } from "@/lib/pricing";
 import { activeProvider, startCheckout, TOPUP_MAX_CENTS, TOPUP_MIN_CENTS } from "@/lib/payments";
 import { newOrderRef } from "@/lib/payments/redsys";
 import type { CheckoutStart } from "@/lib/payments/types";
@@ -21,7 +22,7 @@ const TOPUP_EXPIRY_MS = 24 * 3_600_000;
  */
 export async function startTopUp(input: { org_id: string; amount_eur: number }): Promise<{ ok: boolean; error?: string; checkout?: CheckoutStart }> {
   const p = z.object({ org_id: z.string().uuid(), amount_eur: z.number().min(TOPUP_MIN_CENTS / 100).max(TOPUP_MAX_CENTS / 100) }).safeParse(input);
-  if (!p.success) return { ok: false, error: `Indica un importe entre ${TOPUP_MIN_CENTS / 100} € y ${(TOPUP_MAX_CENTS / 100).toLocaleString("es-ES")} €.` };
+  if (!p.success) return { ok: false, error: `Indica un importe entre ${formatMoney(TOPUP_MIN_CENTS)} y ${formatMoney(TOPUP_MAX_CENTS)}.` };
   const g = await orgGuard({ orgId: p.data.org_id }, "campaigns", { allowPaused: true });
   if (!g.ok) return { ok: false, error: g.error };
   const s = g.s;

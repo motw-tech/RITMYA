@@ -10,9 +10,15 @@ type No = string | null;
 
 /* ---------- Campaña ---------- */
 
-/** La campaña admite negociar y aceptar creadores (#137). */
-export function campaignOpenForCreators(status: CampaignStatus): No {
-  if (status === "approved" || status === "active") return null;
+/**
+ * La campaña admite negociar y aceptar creadores (#137). Con `endDate` y `today` (YYYY-MM-DD, hora de Madrid), una
+ * fecha de fin ya pasada también la cierra (como accept_application, aunque la tarea diaria aún no la haya terminado).
+ */
+export function campaignOpenForCreators(status: CampaignStatus, endDate?: string | null, today?: string): No {
+  if (status === "approved" || status === "active") {
+    if (endDate && today && endDate < today) return `La campaña terminó el ${endDate.split("-").reverse().join("/")}: ya no entran creadores.`;
+    return null;
+  }
   if (status === "paused") return "La campaña está pausada: reanúdala para negociar o aceptar creadores.";
   if (status === "pending_review" || status === "pending_approval" || status === "draft") return "La campaña aún no está publicada.";
   return "La campaña está cerrada.";
@@ -80,6 +86,12 @@ export function canRejectProposal(app: ApplicationStatus): No {
   return "Esta propuesta está cerrada.";
 }
 
+/** Aceptar exige que en la bolsa libre quepa un vídeo a ese precio (igual que accept_application). */
+export function acceptBudgetProblem(freeCents: number | null, priceCents: number | null): No {
+  if (freeCents == null || priceCents == null) return null;
+  return priceCents > freeCents ? "No cabe en la bolsa libre: amplía la bolsa o haz una contraoferta más baja." : null;
+}
+
 /** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
 export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null): No {
   if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
@@ -132,9 +144,16 @@ export function canApproveVideo(video: VideoStatus, campaign: CampaignStatus, ap
   return null;
 }
 
-/** «Pedir cambios» solo sobre un vídeo recién enviado; «Rechazar» también sobre uno con cambios pedidos. */
-export function canRequestChanges(video: VideoStatus): No {
-  return video === "submitted" ? null : "Solo se piden cambios sobre un vídeo en revisión.";
+/**
+ * «Pedir cambios» solo sobre un vídeo recién enviado y si el creador puede reenviarlo: no con la campaña terminada,
+ * cancelada o con la fecha de fin pasada (igual que decide_video). «Rechazar» también sobre uno con cambios pedidos.
+ */
+export function canRequestChanges(video: VideoStatus, campaign?: { status: CampaignStatus; end_date?: string | null }, today?: string): No {
+  if (video !== "submitted") return "Solo se piden cambios sobre un vídeo en revisión.";
+  if (campaign && (campaign.status === "finished" || campaign.status === "cancelled" || (campaign.end_date && today && campaign.end_date < today))) {
+    return "La campaña ya no admite subidas: el creador no podría enviar otra versión. Aprueba o rechaza el vídeo.";
+  }
+  return null;
 }
 export function canRejectVideo(video: VideoStatus): No {
   return video === "submitted" || video === "changes_requested" ? null : "Este vídeo ya no está pendiente de revisión.";

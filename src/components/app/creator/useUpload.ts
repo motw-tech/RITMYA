@@ -2,24 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { supabasePublicEnv } from "@/lib/env";
+import { privateFolder, quotaErrorText, quotaFull, storagePath, uploadErrorText } from "@/lib/upload-rules";
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-
-export function storagePath(prefix: string, name: string) {
-  const stamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
-  const rand = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).slice(0, 8);
-  return `${prefix}/${stamp}-${rand}-${slug(name || "archivo")}`;
-}
-
-/** Mensaje en español para un fallo de subida (sin el texto técnico de Storage, #125). */
-export function uploadErrorText(status: number | null, message = ""): string {
-  if (status === 413 || /size|too large|exceed/i.test(message)) return "El archivo pesa demasiado.";
-  if (status === 415 || /mime|type/i.test(message)) return "Ese tipo de archivo no se admite.";
-  if (status === 401 || status === 403 || /security|policy|unauthor/i.test(message)) return "No se ha podido subir: comprueba el tipo de archivo o recarga la página (puede que tu sesión haya caducado).";
-  if (status === 409) return "Ese archivo ya existe. Vuelve a intentarlo.";
-  if (status === 0 || /network|fetch/i.test(message)) return "Se ha cortado la conexión. Vuelve a pulsar para continuar donde se quedó.";
-  return "No se ha podido subir el archivo. Inténtalo de nuevo.";
-}
+export { storagePath, uploadErrorText } from "@/lib/upload-rules";
 
 /* ---------- Subida reanudable (protocolo TUS de Supabase Storage, #122) ---------- */
 
@@ -67,35 +52,59 @@ function patchChunk(url: string, headers: Record<string, string>, offset: number
   });
 }
 
+type Supa = ReturnType<typeof createClient>;
+
+/** Cabeceras con el token de la sesión; con refresh = true se renueva antes (token caducado en una subida larga). */
+async function authHeaders(supabase: Supa, anonKey: string, refresh = false): Promise<Record<string, string>> {
+  const { data } = refresh ? await supabase.auth.refreshSession() : await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new UploadError(401, "sin sesión");
+  return { Authorization: `Bearer ${token}`, apikey: anonKey, "Tus-Resumable": "1.0.0" };
+}
+
+const isAuthError = (status: number) => status === 401 || status === 403;
+
 async function tusUpload(bucket: string, prefix: string, file: File, onProgress: (pct: number) => void, signal: AbortSignal): Promise<string> {
   const supabase = createClient();
   const { url: base, anonKey } = supabasePublicEnv();
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new UploadError(401, "sin sesión");
-  const headers = { Authorization: `Bearer ${token}`, apikey: anonKey, "Tus-Resumable": "1.0.0" };
+  let headers = await authHeaders(supabase, anonKey);
   const key = resumeKey(bucket, prefix, file);
+  const head = async (url: string) => {
+    let r = await fetch(url, { method: "HEAD", headers, signal }).catch(() => null);
+    // Token caducado: se renueva la sesión y se repite una vez (#auditoría I4).
+    if (r && isAuthError(r.status)) {
+      headers = await authHeaders(supabase, anonKey, true);
+      r = await fetch(url, { method: "HEAD", headers, signal }).catch(() => null);
+    }
+    return r;
+  };
 
   // ¿Hay una subida a medias del mismo archivo? Se continúa desde donde se quedó.
   let saved = readStore(key);
   let offset = 0;
   if (saved) {
-    const head = await fetch(saved.url, { method: "HEAD", headers, signal }).catch(() => null);
-    if (head?.ok && head.headers.get("Upload-Offset")) offset = Number(head.headers.get("Upload-Offset"));
+    const h = await head(saved.url);
+    if (h?.ok && h.headers.get("Upload-Offset")) offset = Number(h.headers.get("Upload-Offset"));
     else saved = null;
   }
   if (!saved) {
     const path = storagePath(prefix, file.name);
-    const res = await fetch(`${base}/storage/v1/upload/resumable`, {
-      method: "POST",
-      signal,
-      headers: {
-        ...headers,
-        "Upload-Length": String(file.size),
-        "Upload-Metadata": `bucketName ${b64(bucket)},objectName ${b64(path)},contentType ${b64(file.type)},cacheControl ${b64("3600")}`,
-        "x-upsert": "false",
-      },
-    });
+    const create = () =>
+      fetch(`${base}/storage/v1/upload/resumable`, {
+        method: "POST",
+        signal,
+        headers: {
+          ...headers,
+          "Upload-Length": String(file.size),
+          "Upload-Metadata": `bucketName ${b64(bucket)},objectName ${b64(path)},contentType ${b64(file.type)},cacheControl ${b64("3600")}`,
+          "x-upsert": "false",
+        },
+      });
+    let res = await create();
+    if (res.status === 401) {
+      headers = await authHeaders(supabase, anonKey, true);
+      res = await create();
+    }
     const location = res.headers.get("Location");
     if (res.status !== 201 || !location) throw new UploadError(res.status, await res.text().catch(() => ""));
     saved = { url: new URL(location, base).toString(), path };
@@ -103,23 +112,57 @@ async function tusUpload(bucket: string, prefix: string, file: File, onProgress:
   }
 
   let retries = 0;
+  let refreshed = false;
   while (offset < file.size) {
     const blob = file.slice(offset, offset + CHUNK);
     try {
       offset = await patchChunk(saved.url, headers, offset, blob, (n) => onProgress(Math.min(99, Math.round(((offset + n) / file.size) * 100))), signal);
       retries = 0;
+      refreshed = false;
       onProgress(Math.min(99, Math.round((offset / file.size) * 100)));
     } catch (e) {
-      if (signal.aborted || !(e instanceof UploadError) || (e.status !== 0 && e.status < 500) || retries >= 5) throw e;
+      if (signal.aborted || !(e instanceof UploadError)) throw e;
+      if (isAuthError(e.status)) {
+        // Token caducado a mitad de la subida: se renueva la sesión y se reintenta una vez desde lo que tenga el servidor.
+        if (refreshed) throw e;
+        refreshed = true;
+        headers = await authHeaders(supabase, anonKey, true);
+        const h = await fetch(saved.url, { method: "HEAD", headers, signal }).catch(() => null);
+        if (h?.ok) offset = Number(h.headers.get("Upload-Offset") ?? offset);
+        continue;
+      }
+      if ((e.status !== 0 && e.status < 500) || retries >= 5) throw e;
       // Corte de red o error temporal: espera y pregunta al servidor cuánto tiene antes de seguir.
       retries++;
       await new Promise((r) => setTimeout(r, [1000, 3000, 5000, 10000, 20000][retries - 1]));
-      const head = await fetch(saved.url, { method: "HEAD", headers, signal }).catch(() => null);
-      if (head?.ok) offset = Number(head.headers.get("Upload-Offset") ?? offset);
+      const h = await fetch(saved.url, { method: "HEAD", headers, signal }).catch(() => null);
+      if (h?.ok) offset = Number(h.headers.get("Upload-Offset") ?? offset);
     }
   }
   writeStore(key, null);
   return saved.path;
+}
+
+/**
+ * ¿El 403 de la subida es por la cuota? Lo comprueba listando la carpeta del creador (la RLS le deja leer lo suyo)
+ * con los mismos límites que la política de Storage.
+ */
+async function isQuotaFull(supabase: Supa, bucket: string, prefix: string): Promise<string | null> {
+  const folder = bucket === "privado" ? privateFolder(prefix) : null;
+  if (!folder) return null;
+  let files = 0;
+  let bytes = 0;
+  for (let offset = 0; offset < 10000; offset += 1000) {
+    const { data, error } = await supabase.storage.from(bucket).list(prefix, { limit: 1000, offset });
+    if (error || !data) return null;
+    for (const o of data) {
+      if (!o.id) continue; // subcarpetas
+      files++;
+      bytes += Number((o.metadata as { size?: number } | null)?.size ?? 0);
+    }
+    if (data.length < 1000) break;
+  }
+  return quotaFull(folder, files, bytes) ? folder : null;
 }
 
 export type UploadState = "idle" | "uploading" | "done" | "error";
@@ -181,7 +224,12 @@ export function useUpload(bucket: "privado" | "media") {
       setState("error");
       setPercent(null);
       if (e instanceof DOMException && e.name === "AbortError") setError("Subida cancelada.");
-      else setError(e instanceof UploadError ? uploadErrorText(e.status, e.message) : uploadErrorText(null, e instanceof Error ? e.message : ""));
+      else {
+        const status = e instanceof UploadError ? e.status : null;
+        const message = e instanceof Error ? e.message : "";
+        const full = status === 403 || /security|policy/i.test(message) ? await isQuotaFull(supabase, bucket, prefix).catch(() => null) : null;
+        setError(full ? quotaErrorText(full) : uploadErrorText(status, message));
+      }
       return null;
     } finally {
       abortRef.current = null;

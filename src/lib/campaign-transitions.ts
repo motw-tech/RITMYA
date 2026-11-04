@@ -5,19 +5,19 @@ import type { CampaignStatus } from "@/lib/database.types";
  * que no está aquí devuelve error aunque se llame a la acción directamente. Sin "server-only": los botones de la
  * ficha se pintan con la misma tabla.
  *
- * - Terminada es final (para repetirla, «Duplicar»).
- * - Cancelada solo vuelve a borrador si no tiene creadores aceptados ni cargos (se comprueba aparte).
+ * - Terminada y cancelada son finales (para repetirla, «Duplicar»). Una cancelada ya no vuelve a borrador: al
+ *   cancelarla se dieron de baja sus creadores y se cerraron sus vídeos, y reabrirla dejaría ese historial colgando.
  */
 export const ADMIN_TRANSITIONS: Record<CampaignStatus, CampaignStatus[]> = {
   draft: ["pending_approval", "cancelled"],
   // Propuesta por la organización: se aprueba o se devuelve desde «Campañas en revisión» (revision-actions).
   pending_review: ["cancelled"],
   pending_approval: ["approved", "draft", "cancelled"],
-  approved: ["active", "paused", "cancelled"],
+  approved: ["active", "paused", "finished", "cancelled"],
   active: ["paused", "finished", "cancelled"],
   paused: ["active", "finished", "cancelled"],
   finished: [],
-  cancelled: ["draft"],
+  cancelled: [],
 };
 
 export function canTransition(from: CampaignStatus, to: CampaignStatus): boolean {
@@ -42,7 +42,7 @@ export function transitionLabel(from: CampaignStatus, to: CampaignStatus): strin
     case "cancelled":
       return "Cancelar";
     case "draft":
-      return from === "cancelled" ? "Reabrir como borrador" : "Volver a borrador";
+      return "Volver a borrador";
   }
 }
 
@@ -61,3 +61,16 @@ export function transitionEffect(to: CampaignStatus): string | null {
       return null;
   }
 }
+
+/**
+ * La organización (responsable) termina su campaña antes de la fecha de fin (#F3): solo una publicada (aprobada, en
+ * marcha o pausada). Igual que finish_campaign; la tarea diaria la termina sola al pasar la fecha de fin.
+ */
+export function canFinishCampaign(status: CampaignStatus): string | null {
+  if (status === "approved" || status === "active" || status === "paused") return null;
+  if (status === "finished" || status === "cancelled") return "La campaña ya está cerrada.";
+  return "Solo se termina una campaña publicada.";
+}
+
+/** Qué pasa al terminar (se enseña antes de confirmar en el panel de la organización). */
+export const FINISH_EFFECT_ORG = "Se cierran las propuestas pendientes y los vídeos a la espera de cambios; los creadores dentro ya no pueden subir vídeos nuevos. Los vídeos enviados aún se pueden revisar y los aprobados se mantienen. Avisamos a los creadores. No se puede deshacer.";

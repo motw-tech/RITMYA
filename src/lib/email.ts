@@ -55,19 +55,69 @@ async function logEmail(mail: Mail, r: MailResult & { id?: string }, context?: M
   }
 }
 
-async function deliver(mail: Mail): Promise<MailResult & { id?: string }> {
+/**
+ * Límite de Resend (2 peticiones por segundo por defecto): todos los envíos del proceso pasan por una cola, uno
+ * detrás de otro y separados MIN_GAP_MS, aunque los lancen a la vez varios avisos (notifyOrg, mailCreator, after…).
+ */
+const MIN_GAP_MS = 550;
+/** Reintentos ante un 429 de Resend (respetando Retry-After, con tope de espera). */
+const MAX_429_RETRIES = 3;
+const MAX_RETRY_WAIT_MS = 10_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let queue: Promise<unknown> = Promise.resolve();
+let lastSentAt = 0;
+
+/** Ejecuta `fn` en la cola de envíos (en serie y con espaciado). Exportada para los tests. */
+export function throttled<T>(fn: () => Promise<T>, gapMs = MIN_GAP_MS): Promise<T> {
+  const run = queue.then(async () => {
+    const wait = lastSentAt + gapMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    try {
+      return await fn();
+    } finally {
+      lastSentAt = Date.now();
+    }
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** Espera pedida por Resend en un 429: cabecera Retry-After (segundos o fecha); si no viene, 1 s, 2 s, 4 s… */
+export function retryAfterMs(header: string | null, attempt: number, now = Date.now()): number {
+  let ms = 1000 * 2 ** attempt;
+  if (header) {
+    const secs = Number(header);
+    if (Number.isFinite(secs)) ms = secs * 1000;
+    else {
+      const at = Date.parse(header);
+      if (!Number.isNaN(at)) ms = at - now;
+    }
+  }
+  return Math.min(Math.max(ms, 500), MAX_RETRY_WAIT_MS);
+}
+
+function deliver(mail: Mail): Promise<MailResult & { id?: string }> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.warn("[email] RESEND_API_KEY no configurada; no se envía:", mail.subject, "→", mail.to);
-    return { ok: false, skipped: true, error: "Falta RESEND_API_KEY" };
+    return Promise.resolve({ ok: false, skipped: true, error: "Falta RESEND_API_KEY" });
   }
+  return throttled(() => deliverNow(mail, key));
+}
+
+async function deliverNow(mail: Mail, key: string): Promise<MailResult & { id?: string }> {
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo }),
-      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
-    });
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo }),
+        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+      });
+      if (res.status !== 429 || attempt >= MAX_429_RETRIES) break;
+      await sleep(retryAfterMs(res.headers.get("retry-after"), attempt));
+    }
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       console.error("[email] Resend respondió", res.status, body);
@@ -95,9 +145,10 @@ export async function sendEmail(mail: Mail, context?: MailContext): Promise<Mail
   return { ok: r.ok, skipped: r.skipped, error: r.error };
 }
 
-/** Varios correos en paralelo (no uno detrás de otro): devuelve cuántos salieron. */
+/** Varios correos, uno detrás de otro (límite de Resend, ver throttled): devuelve cuántos salieron. */
 export async function sendEmails(mails: Mail[], context?: MailContext): Promise<{ sent: number; total: number; failed: number; skipped: number; errors: string[] }> {
-  const results = await Promise.all(mails.map((m) => sendEmail(m, context)));
+  const results: MailResult[] = [];
+  for (const m of mails) results.push(await sendEmail(m, context));
   return {
     sent: results.filter((r) => r.ok).length,
     total: results.length,
@@ -122,6 +173,12 @@ export async function retryLoggedEmail(id: number): Promise<MailResult> {
   if (upError) reportError("email_log retry", upError, { id });
   return { ok: r.ok, skipped: r.skipped, error: r.error };
 }
+
+/**
+ * ¿El aviso se puede dar por hecho? Enviado, o no enviado por falta de RESEND_API_KEY (reintentarlo no cambia nada).
+ * Un fallo de Resend no: el aviso se reintenta (ver sendOnce en src/lib/cron/run.ts).
+ */
+export const mailDone = (r: MailResult) => r.ok || !!r.skipped;
 
 /** Texto para el admin con el resultado de un envío. */
 export function mailInfo(r: MailResult, to?: string | null): string {
@@ -183,50 +240,54 @@ function build(template: string, to: string | string[], subject: string, title: 
   return { to, subject, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo, template };
 }
 
+/** «Hola Ana,» o «Hola,» si no hay nombre (nunca «Hola ,»). */
+const hi = (name: string | null | undefined) => (name?.trim() ? `Hola ${esc(name.trim())},` : "Hola,");
+
 /* ---------- Correos a creadores ---------- */
 
 export function creatorSubmittedMail(to: string, name: string): Mail {
   const title = "Hemos recibido tu perfil";
-  const ps = [`Hola ${esc(name)}, tu perfil de creador ya está en revisión. Comprobamos que tu cuenta es real, que sales en tus vídeos y que tus cifras cuadran.`, "Normalmente tardamos menos de 24 horas en días laborables. Te avisamos por email en cuanto esté aprobado.", "Mientras tanto, vincula tu TikTok y sube tus estadísticas desde el panel: así vas más rápido."];
+  const ps = [`${hi(name)} tu perfil de creador ya está en revisión. Comprobamos que tu cuenta es real, que sales en tus vídeos y que tus cifras cuadran.`, "Normalmente tardamos menos de 24 horas en días laborables. Te avisamos por email en cuanto esté aprobado.", "Mientras tanto, vincula tus cuentas y sube tus estadísticas desde el panel: así vas más rápido."];
   return build("creator.submitted", to, title, title, ps, { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` });
 }
 
-export function creatorApprovedMail(to: string, name: string): Mail {
+/** `payOn`: cuándo se abona el vídeo (getCampaignFlow().pay_on): al aprobar el borrador o al verificar la publicación. */
+export function creatorApprovedMail(to: string, name: string, payOn: "approval" | "publication"): Mail {
   const title = "Tu perfil está aprobado";
-  // El texto sobre plazos de pago depende del flujo de campaña (decisión pendiente, #266/#288).
-  const ps = [`Hola ${esc(name)},`, "Hemos revisado tu perfil y ya formas parte de Viralizamos. A partir de ahora verás las campañas abiertas y podrás solicitar las que te encajen.", "Recuerda: tu precio por vídeo es fijo y lo cobras a las 48 horas de que el vídeo publicado quede verificado."];
+  const when = payOn === "publication" ? "cuando comprobamos que tu vídeo está publicado como pide la campaña" : "cuando la organización aprueba tu vídeo";
+  const ps = [hi(name), "Hemos revisado tu perfil y ya formas parte de Viralizamos. A partir de ahora verás las campañas abiertas y podrás solicitar las que te encajen.", `Recuerda: el precio por vídeo que acuerdas en cada campaña es fijo y lo tienes en tu saldo ${when}.`];
   return build("creator.approved", to, "Tu perfil en Viralizamos está aprobado", title, ps, { label: "Ver campañas", href: `${siteUrl()}/app/creador` });
 }
 
 export function creatorChangesMail(to: string, name: string, note: string): Mail {
   const title = "Necesitamos algunos cambios en tu perfil";
-  const ps = [`Hola ${esc(name)},`, "Hemos revisado tu perfil y antes de aprobarlo necesitamos que ajustes lo siguiente:", `<strong>${esc(note)}</strong>`, "Cuando lo tengas, vuelve a tu perfil y guárdalo; lo revisamos de nuevo lo antes posible."];
+  const ps = [hi(name), "Hemos revisado tu perfil y antes de aprobarlo necesitamos que ajustes lo siguiente:", `<strong>${esc(note)}</strong>`, "Cuando lo tengas, vuelve a tu perfil y guárdalo; lo revisamos de nuevo lo antes posible."];
   return build("creator.changes", to, "Necesitamos algunos cambios en tu perfil de Viralizamos", title, ps, { label: "Ir a mi perfil", href: `${siteUrl()}/app/creador/cuenta` });
 }
 
 export function creatorRejectedMail(to: string, name: string, note?: string): Mail {
   const title = "No hemos podido aprobar tu perfil";
-  const ps = [`Hola ${esc(name)},`, "Hemos revisado tu perfil y, por ahora, no encaja con lo que buscan las campañas activas. Esto puede cambiar: si tu cuenta crece o cambias de tipo de contenido, escríbenos y lo volvemos a mirar.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Gracias por registrarte."];
+  const ps = [hi(name), "Hemos revisado tu perfil y, por ahora, no encaja con lo que buscan las campañas activas. Esto puede cambiar: si tu cuenta crece o cambias de tipo de contenido, escríbenos y lo volvemos a mirar.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Gracias por registrarte."];
   return build("creator.rejected", to, "Sobre tu perfil en Viralizamos", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 /** Perfil oculto a los artistas (review_status = suspended): puede entrar, pero no aparece ni recibe campañas. */
 export function creatorSuspendedMail(to: string, name: string, note: string): Mail {
   const title = "Tu perfil ya no es visible para los artistas";
-  const ps = [`Hola ${esc(name)},`, "Hemos ocultado tu perfil de creador: los artistas no lo ven y no puedes apuntarte a campañas nuevas. Puedes seguir entrando en tu panel, ver tu dinero y pedir tus cobros.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Si crees que es un error, responde a este correo o escríbenos desde la web."];
+  const ps = [hi(name), "Hemos ocultado tu perfil de creador: los artistas no lo ven y no puedes apuntarte a campañas nuevas. Puedes seguir entrando en tu panel, ver tu dinero y pedir tus cobros.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Si crees que es un error, responde a este correo o escríbenos desde la web."];
   return build("creator.hidden", to, "Tu perfil en Viralizamos ya no es visible", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 /** Acceso bloqueado (profiles.status = suspended) (#265, #266). */
 export function accountBlockedMail(to: string, name: string, reason: string): Mail {
   const title = "Hemos bloqueado el acceso a tu cuenta";
-  const ps = [`Hola ${esc(name)},`, "Hemos bloqueado el acceso a tu cuenta de Viralizamos: no podrás entrar en tu panel mientras siga bloqueada.", ...(reason ? [`Motivo: <strong>${esc(reason)}</strong>`] : []), "Si crees que es un error o quieres hablarlo, responde a este correo o escríbenos desde la web."];
+  const ps = [hi(name), "Hemos bloqueado el acceso a tu cuenta de Viralizamos: no podrás entrar en tu panel mientras siga bloqueada.", ...(reason ? [`Motivo: <strong>${esc(reason)}</strong>`] : []), "Si crees que es un error o quieres hablarlo, responde a este correo o escríbenos desde la web."];
   return build("account.blocked", to, "Acceso bloqueado a tu cuenta de Viralizamos", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 export function accountReactivatedMail(to: string, name: string): Mail {
   const title = "Tu cuenta vuelve a estar activa";
-  const ps = [`Hola ${esc(name)},`, "Hemos desbloqueado tu cuenta de Viralizamos: ya puedes entrar de nuevo en tu panel."];
+  const ps = [hi(name), "Hemos desbloqueado tu cuenta de Viralizamos: ya puedes entrar de nuevo en tu panel."];
   return build("account.reactivated", to, "Tu cuenta de Viralizamos vuelve a estar activa", title, ps, { label: "Entrar", href: `${siteUrl()}/entrar` });
 }
 
@@ -235,11 +296,11 @@ export function accountLinkMail(to: string, name: string, handle: string, status
   const title = status === "linked" ? "Cuenta vinculada" : status === "rejected" ? "No hemos podido vincular tu cuenta" : "Hemos quitado la vinculación de tu cuenta";
   const ps =
     status === "linked"
-      ? [`Hola ${esc(name)}, hemos verificado tu cuenta <strong>@${esc(handle)}</strong>. Ya puedes quitar el código de tu bio. ¡A por las campañas!`]
+      ? [`${hi(name)} hemos verificado tu cuenta <strong>@${esc(handle)}</strong>. Ya puedes quitar el código de tu bio. ¡A por las campañas!`]
       : status === "rejected"
-        ? [`Hola ${esc(name)}, no hemos encontrado el código de vinculación en la bio de <strong>@${esc(handle)}</strong>.`, ...(note ? [`Motivo: ${esc(note)}`] : []), "Ponlo en tu bio tal cual aparece en tu panel y vuelve a pedir la vinculación."]
-        : [`Hola ${esc(name)}, hemos quitado la vinculación de <strong>@${esc(handle)}</strong>: tendrás que volver a vincularla desde tu panel con el código en la bio.`, ...(note ? [`Motivo: ${esc(note)}`] : [])];
-  return build(`account.link_${status}`, to, title, title, ps, { label: "Ir a mi cuenta", href: `${siteUrl()}/app/creador/cuenta` });
+        ? [`${hi(name)} no hemos encontrado el código de vinculación en la bio de <strong>@${esc(handle)}</strong>.`, ...(note ? [`Motivo: ${esc(note)}`] : []), "Ponlo en tu bio tal cual aparece en tu panel y vuelve a pedir la vinculación."]
+        : [`${hi(name)} hemos quitado la vinculación de <strong>@${esc(handle)}</strong>: tendrás que volver a vincularla desde tu panel con el código en la bio.`, ...(note ? [`Motivo: ${esc(note)}`] : [])];
+  return build(`account.link_${status}`, to, title, title, ps, { label: "Cuentas vinculadas", href: `${siteUrl()}/app/creador/cuentas-vinculadas` });
 }
 
 /* ---------- Correos a organizaciones ---------- */
@@ -247,14 +308,14 @@ export function accountLinkMail(to: string, name: string, handle: string, status
 /** Persona quitada del equipo de una organización (#266). */
 export function memberRemovedMail(to: string, name: string, orgName: string): Mail {
   const title = `Ya no tienes acceso a ${orgName}`;
-  const ps = [`Hola ${esc(name)},`, `Te hemos quitado del equipo de <strong>${esc(orgName)}</strong> en Viralizamos: ya no verás sus campañas ni su saldo.`, "Si crees que es un error, habla con tu organización o escríbenos."];
+  const ps = [hi(name), `Te hemos quitado del equipo de <strong>${esc(orgName)}</strong> en Viralizamos: ya no verás sus campañas ni su saldo.`, "Si crees que es un error, habla con tu organización o escríbenos."];
   return build("org.member_removed", to, title, title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 /** Cambio de estado de una campaña, para creadores aceptados y equipo de la organización (#165, #266). */
 export function campaignStatusMail(to: string, name: string, campaign: string, text: string, href: string): Mail {
   const title = `Campaña «${campaign}»`;
-  const ps = [`Hola ${esc(name)},`, esc(text)];
+  const ps = [hi(name), esc(text)];
   return build("campaign.status", to, title, title, ps, { label: "Ver la campaña", href });
 }
 
@@ -269,7 +330,7 @@ export function contactNotificationMail(to: string[], d: { name: string; email: 
 /** Respuesta del equipo a un mensaje de contacto (#177). */
 export function contactReplyMail(to: string, name: string, body: string, original: string, replyTo?: string): Mail {
   const title = "Respuesta de Viralizamos";
-  const ps = [`Hola ${esc(name)},`, esc(body).replace(/\n/g, "<br>"), `<span style="color:#5b6475;font-size:13px">Tu mensaje: «${esc(original.slice(0, 600))}»</span>`];
+  const ps = [hi(name), esc(body).replace(/\n/g, "<br>"), `<span style="color:#5b6475;font-size:13px">Tu mensaje: «${esc(original.slice(0, 600))}»</span>`];
   return build("contact.reply", to, "Re: tu mensaje a Viralizamos", title, ps, undefined, replyTo);
 }
 

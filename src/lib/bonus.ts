@@ -97,3 +97,22 @@ export function bonusUnmeasured(
   if (measured < now - BONUS_UNMEASURED_STALE_DAYS * DAY) return true;
   return now >= base + day * DAY && (measured < base + (day - 1) * DAY || v.missing_checks > 0);
 }
+
+/** Aviso al creador cuando su bonus se anula o se pierde (G6), con el motivo que guarda evaluate_video_bonus. */
+export function bonusLostText(result: "void" | "missed", campaign: string, note: string | null | undefined): string {
+  const why = note?.trim() ? ` ${note.trim().replace(/\.?$/, ".")}` : "";
+  const head = result === "void" ? `Tu vídeo en «${campaign}» se ha quedado sin bonus.` : `Tu vídeo en «${campaign}» no ha conseguido el bonus.`;
+  return `${head}${why} Si crees que es un error (por ejemplo, el vídeo sigue publicado o las views no cuadran), escríbenos desde Ayuda y lo revisamos.`;
+}
+
+/**
+ * Dinero de un creador que pide la baja (G5), a partir de creator_money_summary: el saldo sin cobrar que tiene que
+ * confirmar (disponible + pendiente, sin los bonus pendientes, que se anulan con la baja), lo que espera a que se
+ * verifique la publicación y el bonus que pierde (pendiente + en juego).
+ */
+export function deletionMoney(m: { available_cents?: number | null; pending_cents?: number | null; pending_bonus_cents?: number | null; awaiting_publication_cents?: number | null; bonus_possible_cents?: number | null }) {
+  const available = Math.max(0, m.available_cents ?? 0);
+  const pendingBonus = Math.max(0, m.pending_bonus_cents ?? 0);
+  const pending = Math.max(0, (m.pending_cents ?? 0) - pendingBonus);
+  return { balanceCents: available + pending, availableCents: available, pendingCents: pending, awaitingCents: Math.max(0, m.awaiting_publication_cents ?? 0), lostBonusCents: pendingBonus + Math.max(0, m.bonus_possible_cents ?? 0) };
+}

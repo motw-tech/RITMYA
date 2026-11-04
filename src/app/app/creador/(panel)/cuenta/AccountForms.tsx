@@ -30,7 +30,7 @@ export function AccessForms({ email, provider, hasPassword, emailStatus }: { ema
  * expresamente (#310, D1-2): se envía ese importe y el servidor solo sigue si coincide. Con historial de pagos se
  * anonimiza y se conservan los registros económicos que obliga la ley. En modo vista no se ofrece.
  */
-export function DangerZone({ hasPassword, balance, viewing = false }: { hasPassword: boolean; balance: { cents: number; label: string; available: string; pending: string } | null; viewing?: boolean }) {
+export function DangerZone({ hasPassword, balance, awaiting = null, lostBonus = null, viewing = false }: { hasPassword: boolean; balance: { cents: number; label: string; available: string; pending: string } | null; awaiting?: string | null; lostBonus?: string | null; viewing?: boolean }) {
   const id = useId();
   const [confirm, setConfirm] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +52,12 @@ export function DangerZone({ hasPassword, balance, viewing = false }: { hasPassw
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm" role="group" aria-labelledby={`${id}-title`}>
           <p id={`${id}-title`} className="font-semibold">Esto borra tu cuenta y tus datos personales. No se puede deshacer.</p>
           <p className="mt-1 text-subtle">Si ya has cobrado o tienes vídeos aprobados, conservamos esos registros (sin tus datos de contacto) porque la ley obliga a guardar los justificantes de pago. Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong>{hasPassword ? " y tu contraseña" : ""} para confirmar.{!hasPassword && " Por seguridad, tienes que haber entrado hace menos de 15 minutos."}</p>
+          {(awaiting || lostBonus) && (
+            <div className="mt-3 space-y-2 rounded-lg bg-black/20 p-3 text-xs">
+              {awaiting && <p>Tienes <strong>{awaiting}</strong> en vídeos aprobados que se pagan al verificar la publicación: los que aún no has publicado se liberan al borrar la cuenta.</p>}
+              {lostBonus && <p>Pierdes <strong>{lostBonus}</strong> de bonus en juego: al borrar la cuenta se anulan.</p>}
+            </div>
+          )}
           {balance && (
             <div className="mt-3 space-y-2 rounded-lg bg-black/20 p-3 text-xs">
               <p>

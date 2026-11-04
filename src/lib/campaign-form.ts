@@ -132,6 +132,15 @@ export function campaignDiff<K extends string>(before: Record<string, unknown>, 
   return out;
 }
 
+/**
+ * Brief mínimo para publicar (#F12): se exige al enviar la campaña a revisión (organización) y al aprobarla o
+ * publicarla (admin). Las campañas ya publicadas sin brief no se tocan.
+ */
+export const MIN_BRIEF = 20;
+export function briefProblem(brief: string | null | undefined): string | null {
+  return (brief ?? "").trim().length >= MIN_BRIEF ? null : `Escribe el brief para los creadores (mínimo ${MIN_BRIEF} caracteres): es lo que leen antes de proponer su precio.`;
+}
+
 /** Primer error de zod como texto para el usuario, con el campo (#254). */
 export function firstIssue(error: z.ZodError, fallback = "Revisa los campos."): string {
   return error.issues[0]?.message ?? fallback;

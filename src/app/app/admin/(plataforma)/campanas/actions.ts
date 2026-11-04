@@ -9,15 +9,15 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { notifyOrg, userContact } from "@/lib/notify";
+import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
-import type { CampaignBudget, CampaignStatus, VideoStatus } from "@/lib/database.types";
+import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
-import { hashtagsField, platformsField } from "@/lib/campaign-form";
+import { briefProblem, hashtagsField, platformsField } from "@/lib/campaign-form";
 
 const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
@@ -95,6 +95,11 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   if (denied) return { error: denied };
   const p = createSchema.safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
+  // Enviarla a la organización para aprobar es publicarla en su panel: con brief (#F12). Un borrador puede ir sin él.
+  if (p.data.status === "pending_approval") {
+    const noBrief = briefProblem(p.data.brief);
+    if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
+  }
   const admin = createAdminClient();
   const row = { ...clean(p.data), status: p.data.status };
   const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
@@ -136,21 +141,24 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»." } };
   }
-  // La bolsa no puede quedar por debajo de lo ya usado: gastado + comprometido (vídeos en revisión, aprobados sin
-  // pagar y bonus reservados), con la misma cuenta que campaign_budget. Si no se puede leer, no se cambia.
-  const { data: budgetData, error: budgetError } = await admin.rpc("campaign_budget", { p_campaign: id.data });
-  if (budgetError || !budgetData) return { error: dbErrorMessage(budgetError, "No se pudo leer la bolsa de la campaña. Vuelve a intentarlo.") };
-  const budget = budgetData as unknown as CampaignBudget;
-  const used = budget.budget_cents != null && budget.free_cents != null ? budget.budget_cents - budget.free_cents : budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0);
-  if (next.budget_cents != null && next.budget_cents !== before.budget_cents && next.budget_cents < used) return { error: `La bolsa no puede ser menor que lo ya gastado o comprometido (${formatMoney(used)}: gastado ${formatMoney(budget.spent_cents)}, el resto en vídeos en revisión, aprobados sin pagar o bonus reservados).`, fieldErrors: { budget_eur: "Menor que lo gastado o comprometido." } };
-  const { error } = await admin.from("campaigns").update(next).eq("id", id.data);
+  // La bolsa se cambia aparte, con la campaña bloqueada (admin_set_campaign_budget): no puede quedar por debajo de lo
+  // ya usado (gastado + vídeos en revisión, aprobados sin pagar y bonus reservados) aunque a la vez se apruebe o se
+  // suba un vídeo (#F7). El resto de los datos se guarda después.
+  const { budget_cents: nextBudget, ...rest } = next;
+  let spentCents = 0;
+  if (nextBudget !== before.budget_cents) {
+    const { data: setData, error: setError } = await admin.rpc("admin_set_campaign_budget", { p_campaign: id.data, p_actor: s.userId, p_budget: nextBudget ?? undefined });
+    if (setError) return setError.hint === "below_used" ? { error: dbErrorMessage(setError), fieldErrors: { budget_eur: "Menor que lo gastado o comprometido." } } : { error: dbErrorMessage(setError) };
+    spentCents = Number((setData as { spent_cents?: number } | null)?.spent_cents ?? 0);
+  }
+  const { error } = await admin.from("campaigns").update(rest).eq("id", id.data);
   if (error) return { error: dbErrorMessage(error) };
   // Registro con lo que ha cambiado (antes → después), incluidas bolsa y organización (#158).
   await audit(s.userId, "campaign.update", "campaign", id.data, { before, after: next });
   let info: string | undefined;
   if (next.budget_cents != null && next.budget_cents !== before.budget_cents) {
     const balance = await orgBalance(next.org_id);
-    if (next.budget_cents - budget.spent_cents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - budget.spent_cents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
+    if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
   }
   revalidatePath(`/app/admin/campanas/${id.data}`);
   revalidatePath("/app/admin/campanas");
@@ -159,7 +167,12 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   return { ok: true, info };
 }
 
-/** Avisa por correo, en paralelo, a una lista de creadores (por id). */
+/** Suma dos resultados de envíos (para un solo «Aviso enviado a N creador(es)»). */
+function mergeResults(a: Awaited<ReturnType<typeof sendEmails>>, b: Awaited<ReturnType<typeof sendEmails>>) {
+  return { sent: a.sent + b.sent, total: a.total + b.total, failed: a.failed + b.failed, skipped: a.skipped + b.skipped, errors: [...new Set([...a.errors, ...b.errors])] };
+}
+
+/** Avisa por correo, uno detrás de otro, a una lista de creadores (por id); sin las cuentas anonimizadas. */
 async function notifyCreators(ids: string[], campaign: { id: string; name: string }, text: string) {
   if (!ids.length) return { sent: 0, total: 0, failed: 0, skipped: 0, errors: [] as string[] };
   const admin = createAdminClient();
@@ -167,7 +180,10 @@ async function notifyCreators(ids: string[], campaign: { id: string; name: strin
   const [{ data: users }, { data: cs }] = await Promise.all([admin.rpc("auth_users_by_ids", { p_ids: unique }), admin.from("creators").select("user_id, display_name").in("user_id", unique)]);
   const names = new Map((cs ?? []).map((c) => [c.user_id, c.display_name ?? "creador"]));
   return sendEmails(
-    (users ?? []).filter((u) => u.email).map((u) => campaignStatusMail(u.email!, names.get(u.id) ?? "creador", campaign.name, text, `${siteUrl()}/app/creador/campanas`)),
+    (users ?? []).flatMap((u) => {
+      const to = deliverableEmail(u.email);
+      return to ? [campaignStatusMail(to, names.get(u.id) ?? "creador", campaign.name, text, `${siteUrl()}/app/creador/campanas`)] : [];
+    }),
     { campaign_id: campaign.id },
   );
 }
@@ -185,18 +201,16 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
-  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status").eq("id", p.data.id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "Campaña no encontrada." };
   const from = c.status as CampaignStatus;
   if (from === to) return { error: `La campaña ya está «${CAMPAIGN_STATUS[to].label}».` };
   if (!canTransition(from, to)) return { error: `No se puede pasar de «${CAMPAIGN_STATUS[from].label}» a «${CAMPAIGN_STATUS[to].label}».` };
-  if (from === "cancelled" && to === "draft") {
-    const [{ count: accepted }, { count: charges }] = await Promise.all([
-      admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted"),
-      admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("campaign_id", c.id),
-    ]);
-    if ((accepted ?? 0) + (charges ?? 0) > 0) return { error: "Tiene creadores aceptados o cargos: no se puede reabrir. Duplícala para repetirla." };
+  // Publicarla (aprobarla en nombre de la organización o enviársela para aprobar) exige brief (#F12).
+  if (to === "approved" || to === "pending_approval") {
+    const noBrief = briefProblem(c.brief);
+    if (noBrief) return { error: `${noBrief} Complétalo en «Datos de la campaña».` };
   }
   const now = new Date().toISOString();
   const closing = to === "cancelled" || to === "finished";
@@ -235,9 +249,9 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   // Avisos.
   const info: string[] = [];
   if (to === "pending_approval") {
-    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
+    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
   } else if (to === "approved") {
-    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña aprobada: ${c.name}`, `Viralizamos ha aprobado en vuestro nombre la campaña «${c.name}». Los creadores ya pueden apuntarse. Si algo no os encaja, escribidnos.`, orgHref(c.id), { wait: true, label: "Ver la campaña", template: "campaign.approved_by_admin", context: { campaign_id: c.id } }), "persona(s) de la organización"));
+    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña aprobada: ${c.name}`, `Viralizamos ha aprobado en vuestro nombre la campaña «${c.name}». Los creadores ya pueden apuntarse. Si algo no os encaja, escribidnos.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.approved_by_admin", context: { campaign_id: c.id } }), "persona(s) de la organización"));
   } else if (to === "paused" || to === "finished" || to === "cancelled" || (to === "active" && from === "paused")) {
     const texts: Record<string, [string, string]> = {
       paused: [`La campaña «${c.name}» está en pausa: de momento no se pueden subir vídeos nuevos. Te avisaremos cuando se reanude.`, `hemos pausado la campaña «${c.name}»: no entran creadores nuevos ni se suben vídeos hasta que se reanude.`],
@@ -246,8 +260,12 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
       cancelled: [`La campaña «${c.name}» se ha cancelado. Los vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes no se revisarán.`, `la campaña «${c.name}» se ha cancelado.`],
     };
     const [toCreator, toOrg] = texts[to];
-    const r1 = await notifyCreators([...acceptedIds, ...pendingCreators], c, toCreator);
-    const r2 = await notifyOrg(c.org_id, `Campaña «${c.name}»: ${CAMPAIGN_STATUS[to].label.toLowerCase()}`, toOrg, orgHref(c.id), { wait: true, label: "Ver la campaña", template: "campaign.status", context: { campaign_id: c.id } });
+    // El aviso del panel lo crea el trigger campaigns_on_status: aquí solo van los correos (panel: false).
+    // Quien solo tenía una propuesta (ya rechazada al cerrar) no ha enviado vídeos: recibe un texto sin ellos.
+    const toPending = to === "finished" ? `La campaña «${c.name}» ha terminado y tu propuesta ya no sigue adelante. Sigue atento: hay campañas nuevas cada semana.` : to === "cancelled" ? `La campaña «${c.name}» se ha cancelado y tu propuesta ya no sigue adelante. Sigue atento: hay campañas nuevas cada semana.` : toCreator;
+    const onlyPending = pendingCreators.filter((id) => !acceptedIds.includes(id));
+    const r1 = mergeResults(await notifyCreators(acceptedIds, c, toCreator), await notifyCreators(onlyPending, c, toPending));
+    const r2 = await notifyOrg(c.org_id, `Campaña «${c.name}»: ${CAMPAIGN_STATUS[to].label.toLowerCase()}`, toOrg, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.status", context: { campaign_id: c.id } });
     info.push(mailsInfo(r1, "creador(es)"), mailsInfo(r2, "persona(s) de la organización"));
   }
   if (effects.applications_rejected) info.push(`${effects.applications_rejected} propuesta(s) pendiente(s) rechazada(s).`);

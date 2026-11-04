@@ -17,6 +17,7 @@ const INCIDENT_LABEL: Record<IncidentKind, string> = {
   refund: "Devolución",
   chargeback: "Contracargo",
   cancellation: "Cancelación",
+  favorable: "Aviso a favor (devolución fallida o contracargo revertido)",
 };
 
 /**
@@ -98,7 +99,7 @@ async function recordIncident(provider: ProviderId, e: Omit<PaymentEvent, "kind"
   if (r.first) {
     const what = INCIDENT_LABEL[e.kind];
     const amount = e.amountCents != null ? ` de ${formatMoney(e.amountCents)}` : "";
-    const text = `${PROVIDER_LABEL[provider]} ha notificado: ${what}${amount} (pedido ${e.orderRef || "desconocido"}${e.providerRef ? `, referencia ${e.providerRef}` : ""}). ${e.detail ?? ""} El saldo de la organización no se ha cambiado: revísalo y márcalo como resuelto en Admin → Cobros.`;
+    const text = `${PROVIDER_LABEL[provider]} ha notificado: ${what}${amount} (pedido ${e.orderRef || "desconocido"}${e.providerRef ? `, referencia ${e.providerRef}` : ""}). ${e.detail ?? ""} ${e.kind === "favorable" ? "El dinero vuelve a Viralizamos: si ya se había descontado del saldo de la organización, devuélveselo con un ajuste" : "El saldo de la organización no se ha cambiado: revísalo"} y márcalo como resuelto en Admin → Cobros.`;
     for (const to of adminEmails()) await sendEmail(simpleMail(to, `Pasarela: ${what.toLowerCase()}`, text, { label: "Ir a Cobros", href: `${siteUrl()}/app/admin/dinero` }));
   }
   return { ok: true };

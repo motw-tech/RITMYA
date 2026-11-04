@@ -2,6 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll } from "@/lib/paginate";
 import type { CreatorMoneySummary, CreatorVideoTotals, Earning, Payout } from "@/lib/database.types";
 
 /**
@@ -83,20 +85,58 @@ export interface SoundRow {
   bonus_cents: number;
 }
 
+/** Una fila de creator_earning_breakdown: movimientos no cancelados agrupados por tipo, referido, sound y campaña. */
+export interface EarningGroup {
+  kind: string;
+  source_creator_id: string | null;
+  sound: string | null;
+  campaign_id: string | null;
+  campaign_name: string | null;
+  n: number;
+  cents: number;
+}
+
+/**
+ * Totales del creador sin tope de filas (#auditoría I10): «Ganado con referidos», «Ganado en bonus» y la tabla por
+ * sound salían de los últimos 500 movimientos (getMyEarnings). Se agregan en SQL y se leen todas las filas.
+ */
+export async function getEarningBreakdown(userId: string): Promise<EarningGroup[]> {
+  const admin = createAdminClient();
+  try {
+    const rows = await fetchAll((from, to) => admin.rpc("creator_earning_breakdown", { p_creator: userId }).range(from, to));
+    return rows.map((r) => ({ ...r, n: Number(r.n ?? 0), cents: Number(r.cents ?? 0) }));
+  } catch (error) {
+    reportError("creator_earning_breakdown", error, { userId });
+    throw new Error("No se han podido leer tus ganancias.");
+  }
+}
+
+/** Suma por tipo de movimiento (video, bonus, referral, adjustment). */
+export function totalByKind(groups: EarningGroup[], kind: string): number {
+  return groups.reduce((a, g) => (g.kind === kind ? a + g.cents : a), 0);
+}
+
+/** Ganado con cada referido (source_creator_id → céntimos). */
+export function referralBySource(groups: EarningGroup[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const g of groups) if (g.kind === "referral" && g.source_creator_id) out.set(g.source_creator_id, (out.get(g.source_creator_id) ?? 0) + g.cents);
+  return out;
+}
+
 /**
  * Ganancias agrupadas por sound y campaña (#108): dos campañas con el mismo sound salen en filas distintas.
  * Mismos movimientos que getVideoTotals (vídeo y bonus no cancelados).
  */
-export function bySound(earnings: Earning[]): SoundRow[] {
+export function bySound(groups: EarningGroup[]): SoundRow[] {
   const map = new Map<string, SoundRow>();
-  for (const e of earnings) {
-    if (e.status === "cancelled" || (e.kind !== "video" && e.kind !== "bonus")) continue;
+  for (const e of groups) {
+    if (e.kind !== "video" && e.kind !== "bonus") continue;
     const key = `${e.sound || "—"}|${e.campaign_id ?? e.campaign_name ?? "—"}`;
     const row = map.get(key) ?? { sound: e.sound || "—", campaign: e.campaign_name || "—", videos: 0, fixed_cents: 0, bonus_cents: 0 };
     if (e.kind === "video") {
-      row.videos += 1;
-      row.fixed_cents += e.amount_cents;
-    } else row.bonus_cents += e.amount_cents;
+      row.videos += e.n;
+      row.fixed_cents += e.cents;
+    } else row.bonus_cents += e.cents;
     map.set(key, row);
   }
   return [...map.values()].sort((a, b) => b.fixed_cents + b.bonus_cents - (a.fixed_cents + a.bonus_cents));

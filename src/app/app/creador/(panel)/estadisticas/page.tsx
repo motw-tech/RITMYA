@@ -3,7 +3,7 @@ import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/compone
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
-import { bySound, getMyEarnings, getVideoTotals } from "@/lib/money";
+import { bySound, getEarningBreakdown, getVideoTotals, totalByKind } from "@/lib/money";
 import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
@@ -21,11 +21,12 @@ export const metadata = { title: "Estadísticas" };
 
 export default async function CreatorStats() {
   const s = await requireRole("creator");
-  const [bundle, panel, money, totals, supabase] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getMyEarnings(s.userId), getVideoTotals(s.userId), createClient()]);
+  // Totales agregados en SQL, sin el tope de 500 movimientos (#auditoría I10).
+  const [bundle, panel, groups, totals, supabase] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getEarningBreakdown(s.userId), getVideoTotals(s.userId), createClient()]);
   const { data: uploads } = await supabase.from("stats_uploads").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false });
   const main = bundle ? primaryAccount(bundle.accounts) : null;
-  const rows = bySound(money.earnings);
-  const bonusTotal = rows.reduce((a, r) => a + r.bonus_cents, 0);
+  const rows = bySound(groups);
+  const bonusTotal = totalByKind(groups, "bonus");
   const latestReviewed = uploads?.find((u) => u.status === "reviewed" && u.audience);
   const audience = (latestReviewed?.audience ?? null) as Audience;
   // Fecha de los datos de audiencia: el periodo que indicó el equipo o, si no, cuándo se revisó (#116).

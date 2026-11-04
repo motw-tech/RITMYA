@@ -77,7 +77,7 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
         </p>
       ) : null}
       {v.status === "approved" && !readOnly && (
-        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} canRestore={ps === "removed"} />
+        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} canRestore={ps === "removed"} url={v.published_url} status={ps === "submitted" || ps === "failed" ? ps : null} />
       )}
     </div>
   );

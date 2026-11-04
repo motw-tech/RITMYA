@@ -100,20 +100,24 @@ export function adyenBasicAuthOk(cfg: AdyenConfig, authorization: string | null)
   return got.length === expected.length && timingSafeEqual(got, expected);
 }
 
-/** Eventos de Adyen que mueven dinero ya cobrado (#309). El resto (CAPTURE, REPORT_AVAILABLE…) se ignora. */
+/**
+ * Eventos de Adyen que mueven dinero ya cobrado (#309). El resto (CAPTURE, REPORT_AVAILABLE…) se ignora. Los que
+ * devuelven el dinero a Viralizamos (devolución fallida o revertida, contracargo revertido, prearbitraje ganado) son
+ * incidencias «a favor», no devoluciones ni contracargos (E9).
+ */
 const ADYEN_EVENTS: Record<string, PaymentEventKind> = {
   REFUND: "refund",
   CANCEL_OR_REFUND: "refund",
   REFUND_WITH_DATA: "refund",
-  REFUND_FAILED: "refund",
-  REFUNDED_REVERSED: "refund",
+  REFUND_FAILED: "favorable",
+  REFUNDED_REVERSED: "favorable",
   CANCELLATION: "cancellation",
   TECHNICAL_CANCEL: "cancellation",
   CHARGEBACK: "chargeback",
   SECOND_CHARGEBACK: "chargeback",
   NOTIFICATION_OF_CHARGEBACK: "chargeback",
-  CHARGEBACK_REVERSED: "chargeback",
-  PREARBITRATION_WON: "chargeback",
+  CHARGEBACK_REVERSED: "favorable",
+  PREARBITRATION_WON: "favorable",
   PREARBITRATION_LOST: "chargeback",
   REQUEST_FOR_INFORMATION: "chargeback",
   NOTIFICATION_OF_FRAUD: "chargeback",

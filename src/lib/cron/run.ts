@@ -69,3 +69,35 @@ export async function claimNotice(key: string, details?: Record<string, unknown>
   if (error.code !== "23505") reportError("claimNotice", error, { key });
   return false;
 }
+
+/** Libera la reserva de un aviso que no ha salido: se vuelve a intentar en la siguiente pasada. */
+export async function releaseNotice(key: string): Promise<void> {
+  const { error } = await createAdminClient().from("scheduled_notices").delete().eq("key", key);
+  if (error) reportError("releaseNotice", error, { key });
+}
+
+/**
+ * Aviso único con reintento: reserva la clave (claimNotice) y ejecuta `send`. Si `send` devuelve false (el correo
+ * falló o no se pudo leer el destinatario) o lanza, libera la reserva para reintentarlo en la siguiente pasada.
+ * `send` devuelve true cuando el aviso está hecho: enviado, sin destinatario (no tiene email o la cuenta está
+ * anonimizada) o no enviado por falta de RESEND_API_KEY (ver mailDone en src/lib/email.ts).
+ * Devuelve false solo si el aviso no ha salido y queda para reintentar; true si está hecho (ahora o en otra pasada).
+ * Así se pueden anidar: un aviso con dos partes (creador y equipo) reserva cada una con su clave y la exterior solo
+ * se da por hecha cuando lo están las dos (al reintentar, la parte que ya salió no se repite).
+ */
+export async function sendOnce(key: string, send: () => Promise<boolean>, details?: Record<string, unknown>): Promise<boolean> {
+  const { error } = await createAdminClient().from("scheduled_notices").insert({ key, details: details ? toJson(details) : null });
+  if (error) {
+    if (error.code === "23505") return true; // ya reservado: hecho (o en curso) en otra pasada
+    reportError("sendOnce: reserva", error, { key });
+    return false; // no se ha podido reservar: se intenta en la siguiente pasada
+  }
+  let done = false;
+  try {
+    done = await send();
+  } catch (e) {
+    reportError(`aviso ${key}`, e);
+  }
+  if (!done) await releaseNotice(key);
+  return done;
+}

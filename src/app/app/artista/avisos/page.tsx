@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
-import { getMyOrg } from "@/lib/orgs";
+import { getMyOrg, ORG_NOTICES_LIMIT } from "@/lib/orgs";
 import { formatDateTimeEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MarkAllRead } from "./MarkAllRead";
@@ -19,7 +19,7 @@ export default async function ArtistNotifications() {
     );
   }
   const admin = createAdminClient();
-  const { data: items } = await admin.from("org_notifications").select("*").eq("org_id", bundle.org.id).or(`user_id.is.null,user_id.eq.${s.userId}`).order("created_at", { ascending: false }).limit(100);
+  const { data: items } = await admin.from("org_notifications").select("*").eq("org_id", bundle.org.id).or(`user_id.is.null,user_id.eq.${s.userId}`).order("created_at", { ascending: false }).limit(ORG_NOTICES_LIMIT);
   const { data: reads } = items?.length ? await admin.from("org_notification_reads").select("notification_id").eq("user_id", s.userId).in("notification_id", items.map((n) => n.id)) : { data: [] as { notification_id: string }[] };
   const seen = new Set((reads ?? []).map((r) => r.notification_id));
   const unread = (items ?? []).filter((n) => !seen.has(n.id)).length;

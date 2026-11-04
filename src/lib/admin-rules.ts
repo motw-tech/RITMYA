@@ -21,6 +21,8 @@ export const APPROVAL_PERMISSION: Record<MoneyApprovalKind, AdminPermission> = {
   org_credit: "money.adjust",
   dual_approval_config: "admins.manage",
   strike_penalty: "money.adjust",
+  payout_batch_cancel: "money.pay",
+  payout_return: "money.pay",
 };
 
 /** ¿Hace falta la aprobación de otra persona? Cuenta el importe en valor absoluto (un ajuste de −5.000 € también). */

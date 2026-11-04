@@ -41,7 +41,7 @@ select throws_like($$ select public.approve_video((select id from vids where n =
   '%comprometidos en vídeos aprobados%', 'el segundo no cabe: el saldo ya está comprometido en el primero');
 
 -- ---------- Verificar sin saldo: verificada con el pago pendiente (B2b) ----------
-select public.org_transaction('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -10000, 'Devolución', null, 'fa444444-4444-4444-4444-444444444444', null);
+select public.org_transaction('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', -10000, 'Ajuste', null, 'fa444444-4444-4444-4444-444444444444', null);
 select public.submit_publication('fa111111-1111-1111-1111-111111111111', (select id from vids where n = 1), 'https://www.tiktok.com/@creadoravp/video/9001', 'tiktok', '9001');
 create temp table ver as select public.verify_publication((select id from vids where n = 1), 'fa444444-4444-4444-4444-444444444444', 'admin', true, null, null, null) as r;
 select is((select (r ->> 'no_balance')::boolean from ver), true, 'sin saldo no falla: devuelve no_balance');

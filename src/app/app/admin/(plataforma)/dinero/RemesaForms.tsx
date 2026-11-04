@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { cancelPayoutBatch, confirmPayoutBatch, downloadPayoutBatch, generatePayoutBatch, payoutWithAdyen, releaseAdyenTransfer } from "./remesa-actions";
+import { cancelPayoutBatch, confirmPayoutBatch, downloadPayoutBatch, generatePayoutBatch, markPayoutBatchSent, payoutWithAdyen, releaseAdyenTransfer } from "./remesa-actions";
+import { formatMoney } from "@/lib/pricing";
 
 export interface RemesaRow {
   id: string;
@@ -14,6 +15,8 @@ export interface RemesaRow {
   netCents: number;
   invoice: string | null;
   adyenRef: string | null;
+  /** Tiene un «Pagado» o «Pagar con Adyen» pendiente de aprobación: no se remesa ni se paga por otra vía (E1). */
+  approvalPending?: boolean;
 }
 
 function download(xml: string, filename: string) {
@@ -25,19 +28,21 @@ function download(xml: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-const eur = (cents: number) => (cents / 100).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+const eur = (cents: number) => formatMoney(cents);
 
 /** Selección de cobros con factura recibida y generación del XML SEPA. */
 export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: RemesaRow[]; defaultDate: string; sepaReady: boolean; adyen: boolean }) {
   const router = useRouter();
   // Los cobros con transferencia de Adyen no se pueden remesar (#294): ni seleccionables ni preseleccionados.
-  const [sel, setSel] = useState<Set<string>>(new Set(rows.filter((r) => r.ibanOk && !r.adyenRef).map((r) => r.id)));
+  const [sel, setSel] = useState<Set<string>>(new Set(rows.filter((r) => r.ibanOk && !r.adyenRef && !r.approvalPending).map((r) => r.id)));
   const [failing, setFailing] = useState<string | null>(null);
   const [failNote, setFailNote] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  const total = rows.filter((r) => sel.has(r.id) && !r.adyenRef).reduce((a, r) => a + r.netCents, 0);
+  const blocked = (r: RemesaRow) => !!r.adyenRef || !!r.approvalPending;
+  const chosen = rows.filter((r) => sel.has(r.id) && !blocked(r));
+  const total = chosen.reduce((a, r) => a + r.netCents, 0);
   const adyenCol = adyen || rows.some((r) => r.adyenRef);
   const toggle = (id: string) => setSel((s) => {
     const n = new Set(s);
@@ -56,8 +61,8 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk || !!r.adyenRef} title={r.adyenRef ? "Tiene una transferencia de Adyen iniciada" : undefined} checked={sel.has(r.id) && !r.adyenRef} onChange={() => toggle(r.id)} /></td>
-                <td className="font-medium">{r.creator}</td>
+                <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk || blocked(r)} title={r.adyenRef ? "Tiene una transferencia de Adyen iniciada" : r.approvalPending ? "Tiene un pago pendiente de aprobación" : undefined} checked={sel.has(r.id) && !blocked(r)} onChange={() => toggle(r.id)} /></td>
+                <td className="font-medium">{r.creator}{r.approvalPending && <span className="ml-1 font-normal text-muted">· pago pendiente de aprobación</span>}</td>
                 <td>{r.holder}</td>
                 <td className={r.ibanOk ? "font-mono" : "font-mono text-danger"}>{r.iban || "—"}{!r.ibanOk && " (no válido)"}</td>
                 <td>{r.taxId || "—"}</td>
@@ -83,7 +88,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
                         </span>
                       )
                     ) : adyen ? (
-                      <button className="btn-ghost text-xs" disabled={pending || !r.ibanOk} onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) router.refresh(); })}>Pagar con Adyen</button>
+                      <button className="btn-ghost text-xs" disabled={pending || !r.ibanOk || !!r.approvalPending} onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) router.refresh(); })}>Pagar con Adyen</button>
                     ) : null}
                   </td>
                 )}
@@ -99,19 +104,19 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
         </div>
         <button
           className="btn-primary text-xs"
-          disabled={pending || !sel.size || !sepaReady}
+          disabled={pending || !chosen.length || !sepaReady}
           title={sepaReady ? undefined : "Configura SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN"}
           onClick={() =>
             start(async () => {
               setMsg(null);
-              const r = await generatePayoutBatch({ payout_ids: [...sel], execution_date: date });
+              const r = await generatePayoutBatch({ payout_ids: chosen.map((x) => x.id), execution_date: date });
               if (r.ok && r.xml && r.filename) download(r.xml, r.filename);
               setMsg({ ok: r.ok, text: r.info ?? r.error ?? "" });
               if (r.ok) router.refresh();
             })
           }
         >
-          {pending ? "Generando…" : `Generar remesa SEPA (${sel.size} · ${eur(total)})`}
+          {pending ? "Generando…" : `Generar remesa SEPA (${chosen.length} · ${eur(total)})`}
         </button>
       </div>
       {msg && <p className={`text-xs ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
@@ -119,28 +124,40 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
   );
 }
 
-/** Acciones de una remesa ya generada: volver a descargar, confirmar que el banco la ha ejecutado o anularla. */
-export function RemesaActions({ id, status }: { id: string; status: string }) {
+/**
+ * Acciones de una remesa ya generada: volver a descargar, marcarla como enviada al banco, confirmar que el banco la
+ * ha ejecutado o anularla (si ya se envió, con doble aprobación por encima del umbral, E2).
+ */
+export function RemesaActions({ id, status, sent = false }: { id: string; status: string; sent?: boolean }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirming, setConfirming] = useState<"confirm" | "cancel" | null>(null);
+  const [confirming, setConfirming] = useState<"sent" | "confirm" | "cancel" | null>(null);
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
       <button className="btn-ghost text-xs" disabled={pending} onClick={() => start(async () => { const r = await downloadPayoutBatch(id); if (r.ok && r.xml && r.filename) download(r.xml, r.filename); else setMsg({ ok: false, text: r.error ?? "Error" }); })}>Descargar XML</button>
       {status === "generated" && !confirming && (
         <>
+          {!sent && <button className="btn-ghost text-xs" onClick={() => setConfirming("sent")}>Marcar como enviada</button>}
           <button className="btn-secondary text-xs" onClick={() => setConfirming("confirm")}>Confirmar pagada</button>
           <button className="btn-ghost text-xs text-danger" onClick={() => setConfirming("cancel")}>Anular</button>
         </>
       )}
       {confirming && (
         <>
-          <span className="text-muted">{confirming === "confirm" ? "¿El banco ya ha ejecutado la remesa?" : "¿Anular la remesa? Solo si NO se ha enviado al banco."}</span>
+          <span className="text-muted">
+            {confirming === "sent"
+              ? "¿Ya la has subido a la banca online?"
+              : confirming === "confirm"
+                ? "¿El banco ya ha ejecutado la remesa?"
+                : sent
+                  ? "¿Anular la remesa? Ya está enviada: el banco puede ejecutarla igualmente. Anúlala solo si el banco la ha rechazado o la has retirado de la banca online."
+                  : "¿Anular la remesa? Los cobros vuelven a estar libres."}
+          </span>
           <button
             className={`btn-primary text-xs ${confirming === "cancel" ? "bg-danger" : ""}`}
             disabled={pending}
-            onClick={() => start(async () => { const r = confirming === "confirm" ? await confirmPayoutBatch(id) : await cancelPayoutBatch(id); setMsg({ ok: r.ok, text: r.info ?? r.error ?? "" }); setConfirming(null); if (r.ok) router.refresh(); })}
+            onClick={() => start(async () => { const r = confirming === "sent" ? await markPayoutBatchSent(id) : confirming === "confirm" ? await confirmPayoutBatch(id) : await cancelPayoutBatch(id); setMsg({ ok: r.ok, text: r.info ?? r.error ?? "" }); setConfirming(null); if (r.ok) router.refresh(); })}
           >
             Sí
           </button>

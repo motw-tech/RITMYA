@@ -2,14 +2,15 @@ import Link from "next/link";
 import { Banner, EmptyState, LinkRow, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
+import { getMyOrg } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
 import { orgBalance } from "@/lib/campaign-flow";
-import { isOverdue } from "@/lib/campaign-rules";
 import { ageEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inChunks } from "@/lib/paginate";
+import type { CampaignStatus } from "@/lib/database.types";
 
 export default async function ArtistHome() {
   const s = await requireRole("artist");
@@ -26,42 +27,63 @@ export default async function ArtistHome() {
     );
   }
   const { org } = bundle;
-  const [campaigns, balance] = await Promise.all([getOrgCampaigns(org.id), orgBalance(org.id)]);
-  const pending = campaigns.filter((c) => c.status === "pending_approval");
-  const inReview = campaigns.filter((c) => c.status === "pending_review");
-  const running = campaigns.filter((c) => c.status === "active");
-  const approvedOnly = campaigns.filter((c) => c.status === "approved");
-  const ids = campaigns.map((c) => c.id);
+  // Solo lo necesario (#auditoría I6): PostgREST corta a 1000 filas, así que nada de «todas las campañas y todos sus
+  // vídeos». Totales con count (head), listas de pendientes (más recientes primero) y «fuera de plazo» en SQL.
   const supabase = await createClient();
-  type AppRow = { id: string; campaign_id: string; creator_id: string; proposed_cents: number | null; counter_cents: number | null; status: string; deadline_at: string | null; created_at: string; decided_at: string | null };
-  type VidRow = { id: string; campaign_id: string; creator_id: string; application_id: string | null; status: string; created_at: string; decided_at: string | null; publication_status: string | null; publication_submitted_at: string | null; verification: unknown };
-  const [{ data: apps }, { data: vids }] = ids.length
-    ? await Promise.all([
-        supabase.from("campaign_applications").select("id, campaign_id, creator_id, proposed_cents, counter_cents, status, deadline_at, created_at, decided_at").in("campaign_id", ids).in("status", ["requested", "countered", "accepted"]).order("created_at"),
-        // Solo columnas ligeras y los estados que cuentan (los rechazados no cuentan para el plazo).
-        supabase.from("campaign_videos").select("id, campaign_id, creator_id, application_id, status, created_at, decided_at, publication_status, publication_submitted_at, verification").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]).order("created_at"),
-      ])
-    : [{ data: [] as AppRow[] }, { data: [] as VidRow[] }];
-  const props = (apps ?? []).filter((a) => a.status === "requested");
-  const counters = (apps ?? []).filter((a) => a.status === "countered");
-  const toReview = (vids ?? []).filter((v) => v.status === "submitted");
-  const changes = (vids ?? []).filter((v) => v.status === "changes_requested");
-  // Publicaciones que la verificación automática no pudo confirmar (#326): mismo criterio que el menú y la campaña.
-  const pubReview = (vids ?? []).filter((v) => v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
-  const overdue = (apps ?? []).filter((a) => a.status === "accepted" && isOverdue(a, (vids ?? []).filter((v) => v.application_id === a.id), undefined, campaigns.find((c) => c.id === a.campaign_id)?.status));
-  const creatorIds = [...new Set([...(apps ?? []).map((p) => p.creator_id), ...(vids ?? []).map((v) => v.creator_id)])];
-  const { data: creators } = creatorIds.length ? await createAdminClient().from("creators").select("user_id, display_name").in("user_id", creatorIds) : { data: [] as { user_id: string; display_name: string | null }[] };
-  const cname = (uid: string) => creators?.find((x) => x.user_id === uid)?.display_name ?? "Creador";
-  const campName = (id: string) => campaigns.find((c) => c.id === id)?.name ?? "Campaña";
-  const todo = pending.length + props.length + toReview.length + pubReview.length;
-  const waiting = counters.length + changes.length;
+  const admin = createAdminClient();
+  const LIST = 100;
+  const head = { count: "exact" as const, head: true };
+  const campCount = (status: CampaignStatus) => supabase.from("campaigns").select("id", head).eq("org_id", org.id).eq("status", status);
+  const [recentQ, pendingQ, runningQ, approvedQ, inReviewQ, totalQ, balance, propsQ, countersQ, toReviewQ, changesQ, pubReviewQ, overdueQ] = await Promise.all([
+    supabase.from("campaigns").select("id, name, status, artist_name, song_title").eq("org_id", org.id).neq("status", "draft").order("created_at", { ascending: false }).order("id").limit(6),
+    supabase.from("campaigns").select("id, name", { count: "exact" }).eq("org_id", org.id).eq("status", "pending_approval").order("created_at", { ascending: false }).limit(LIST),
+    campCount("active"),
+    campCount("approved"),
+    campCount("pending_review"),
+    supabase.from("campaigns").select("id", head).eq("org_id", org.id).neq("status", "draft"),
+    orgBalance(org.id),
+    supabase.from("campaign_applications").select("id, campaign_id, creator_id, proposed_cents, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "requested").order("created_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_applications").select("id, campaign_id, creator_id, counter_cents, decided_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "countered").order("decided_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_videos").select("id, campaign_id, creator_id, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "submitted").order("created_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_videos").select("id, campaign_id, creator_id, decided_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "changes_requested").order("decided_at", { ascending: false }).limit(LIST),
+    // Publicaciones que la verificación automática no pudo confirmar (#326): mismo criterio que el menú y la campaña.
+    supabase.from("campaign_videos").select("id, campaign_id, creator_id, publication_submitted_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null).order("publication_submitted_at", { ascending: false }).limit(LIST),
+    // Fuera de plazo: la regla común de SQL (application_overdue), igual que el admin y la tarea de plazos.
+    admin.rpc("org_overdue_applications", { p_org: org.id, p_limit: LIST }),
+  ]);
+  const campaigns = recentQ.data ?? [];
+  const pending = pendingQ.data ?? [];
+  const props = propsQ.data ?? [];
+  const counters = countersQ.data ?? [];
+  const toReview = toReviewQ.data ?? [];
+  const changes = changesQ.data ?? [];
+  const pubReview = pubReviewQ.data ?? [];
+  const overdue = overdueQ.data ?? [];
+  const n = (q: { count: number | null }, rows: unknown[]) => q.count ?? rows.length;
+  const nPending = n(pendingQ, pending);
+  const nProps = n(propsQ, props);
+  const nToReview = n(toReviewQ, toReview);
+  const nPubReview = n(pubReviewQ, pubReview);
+  const nCounters = n(countersQ, counters);
+  const nChanges = n(changesQ, changes);
+  const creatorIds = [...props, ...counters, ...toReview, ...changes, ...pubReview, ...overdue].map((x) => x.creator_id);
+  const creators = await inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids));
+  const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
+  // Nombre de la campaña: viene con cada fila (campaigns!inner); los de «fuera de plazo» se piden aparte.
+  const names = new Map<string, string>();
+  for (const x of [...props, ...counters, ...toReview, ...changes, ...pubReview]) names.set(x.campaign_id, x.campaigns.name);
+  const missing = overdue.map((a) => a.campaign_id).filter((id) => !names.has(id));
+  for (const c of await inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids))) names.set(c.id, c.name);
+  const campName = (id: string) => names.get(id) ?? "Campaña";
+  const todo = nPending + nProps + nToReview + nPubReview;
+  const waiting = nCounters + nChanges;
   const pill = (cls: string, text: string) => <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{text}</span>;
   return (
     <>
       <Banner icon="home" title={hello} subtitle={`Panel de ${org.name} (${orgTypeLabel(org.type).toLowerCase()}). Aquí propones y apruebas campañas, aceptas creadores y revisas sus vídeos.`} action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="bell" label="Te toca" value={todo} hint={todo ? "Pendientes de tu decisión" : "Nada pendiente"} tone={todo ? "warn" : undefined} />
-        <Tile icon="campaigns" label="En marcha" value={running.length} hint={`${approvedOnly.length} aprobada${approvedOnly.length === 1 ? "" : "s"} sin creadores aún · ${campaigns.length} en total`} tone="brand" />
+        <Tile icon="campaigns" label="En marcha" value={runningQ.count ?? 0} hint={`${approvedQ.count ?? 0} aprobada${approvedQ.count === 1 ? "" : "s"} sin creadores aún · ${totalQ.count ?? 0} en total`} tone="brand" />
         <Tile icon="clock" label="Esperando al creador" value={waiting + overdue.length} hint={overdue.length ? `${overdue.length} fuera de plazo` : "Contraofertas y cambios pedidos"} tone={overdue.length ? "danger" : undefined} />
         <Tile icon="money" label="Saldo" value={formatMoney(balance)} hint="Ingresos − servicio − vídeos ± ajustes" tone={balance < 0 ? "danger" : undefined} />
       </div>
@@ -135,7 +157,7 @@ export default async function ArtistHome() {
           <SectionTitle icon="campaigns">Últimas campañas</SectionTitle>
           {campaigns.length ? (
             <ul className="divide-y divide-white/10 text-sm">
-              {campaigns.slice(0, 6).map((c) => (
+              {campaigns.map((c) => (
                 <li key={c.id}>
                   <Link href={`/app/artista/campanas/${c.id}`} className="flex min-h-11 items-center gap-3 py-3 hover:text-brand">
                     <span className="min-w-0 flex-1">
@@ -150,7 +172,7 @@ export default async function ArtistHome() {
           ) : (
             <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Viralizamos la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
           )}
-          {inReview.length > 0 && <p className="mt-3 text-xs text-white/60">{inReview.length} campaña{inReview.length > 1 ? "s" : ""} en revisión por Viralizamos.</p>}
+          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Viralizamos.</p>}
         </Panel>
         <div className="space-y-3">
           <LinkRow href="/app/artista/campanas" icon="campaigns" title="Mis campañas" text="Todas, con su estado y sus creadores." />

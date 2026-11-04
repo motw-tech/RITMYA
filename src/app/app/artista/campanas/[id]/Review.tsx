@@ -43,7 +43,8 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 
 /* ---------- Propuestas ---------- */
 
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; suggestedCents: number | null }) {
+/** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
@@ -66,9 +67,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   return (
     <div className="space-y-2 text-xs">
       {mode === "idle" && blocked && !isCounter && <p className="text-white/60">{blocked}</p>}
+      {mode === "idle" && !blocked && acceptBlocked && !isCounter && <p className="text-white/60">{acceptBlocked}</p>}
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
-          {canDecide && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
+          {canDecide && !acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
           {canDecide && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>{isCounter ? "Retirar contraoferta" : "Rechazar"}</button>
         </div>
@@ -110,8 +112,11 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
 
 /* ---------- Vídeos ---------- */
 
-/** `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede aprobar. */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string }) {
+/**
+ * `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede
+ * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
+ */
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked, changesBlocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -149,11 +154,12 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
       ) : (
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Aprobar borrador" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
-          {status === "submitted" && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
+          {status === "submitted" && !changesBlocked && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>
       )}
       {blocked && <p id={`${id}-b`} className="text-white/60">{blocked}</p>}
+      {status === "submitted" && changesBlocked && <p className="text-white/60">{changesBlocked}</p>}
       <ResultMsg msg={msg} />
     </div>
   );

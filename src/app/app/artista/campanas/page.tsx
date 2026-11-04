@@ -5,7 +5,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
-import { formatMoney } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 
@@ -82,7 +82,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             <Link key={k} href={`/app/artista/campanas?f=${k}`} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>{l} {count}</Link>
           ))}
         </nav>
-        <p className="text-xs text-white/60"><strong className="text-white">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-white">{totalViews.toLocaleString("es-ES")}</strong> views</> : null}</p>
+        <p className="text-xs text-white/60"><strong className="text-white">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-white">{formatNumber(totalViews)}</strong> views</> : null}</p>
       </div>
 
       {filtered.length ? (

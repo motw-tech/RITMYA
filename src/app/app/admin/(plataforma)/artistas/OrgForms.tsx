@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
 import type { MemberStatus, Organization } from "@/lib/database.types";
 import { ORG_TYPES } from "@/lib/org-types";
+import { formatNumber } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -48,6 +49,16 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
           {ORG_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
         </select>
       </div>
+      {v && (
+        <div>
+          <label className="label" htmlFor="status">Estado</label>
+          <select className="input" {...field("status")} defaultValue={v.status ?? "active"} aria-describedby="status-help">
+            <option value="active">Activa</option>
+            <option value="paused">Pausada</option>
+          </select>
+          <p id="status-help" className="help">Pausada: su equipo no puede gestionar campañas (sí recargar saldo), no entran creadores y no se suben vídeos.</p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="contact_email">Email de contacto (comercial)</label>
         <input className="input" {...field("contact_email")} type="email" defaultValue={v?.contact_email ?? ""} />
@@ -93,7 +104,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
         <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
         <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} />
         <FieldError state={state} name="service_pct" />
-        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {example.toLocaleString("es-ES")} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
+        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {formatNumber(example)} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>

@@ -6,14 +6,14 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
-import { adminEmails, contactNotificationMail, sendEmail, simpleMail } from "@/lib/email";
-import { closeCampaign, decideApplication, extendCampaignBudget, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
-import { campaignContentRow, campaignContentSchema, campaignDiff, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
+import { adminEmails, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
+import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS } from "@/lib/campaign-rules";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
-import { dbErrorMessage, logActivity } from "@/lib/db";
+import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import type { Json } from "@/lib/database.types";
 
 export interface Result {
@@ -110,6 +110,18 @@ export async function cancelCampaignOrg(input: { campaign_id: string; reason: st
   return r;
 }
 
+/** Terminar antes de la fecha de fin (#F3): solo el responsable. Mismos efectos que el admin o la tarea diaria. */
+export async function finishCampaignOrg(input: { campaign_id: string }): Promise<Result> {
+  const p = z.object({ campaign_id: uuid }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
+  if (!g.ok) return denied(g);
+  const r = await finishCampaign(actorOf(g), p.data.campaign_id);
+  if (!r.ok) return fail(r.error ?? "Error");
+  refresh(p.data.campaign_id);
+  return r;
+}
+
 /** Pausar o reanudar (#145). */
 export async function pauseCampaignOrg(input: { campaign_id: string; pause: boolean }): Promise<Result> {
   const p = z.object({ campaign_id: uuid, pause: z.boolean() }).safeParse(input);
@@ -163,6 +175,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!g.ok) return { error: g.error };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error) };
+  // Sin brief no se envía a revisión (#F12).
+  const noBrief = briefProblem(p.data.brief);
+  if (noBrief) return { error: noBrief };
   const admin = createAdminClient();
   const now = new Date().toISOString();
   const row = campaignContentRow(p.data);
@@ -204,6 +219,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   const now = new Date().toISOString();
 
   if (mode === "direct") {
+    // Vuelve a revisión: con brief (#F12). Las propuestas de cambios de campañas ya publicadas no lo exigen.
+    const noBrief = briefProblem(next.brief);
+    if (noBrief) return { error: noBrief };
     const changes = campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const);
     // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
     // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
@@ -394,9 +412,14 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   const owners = await orgOwners(p.data.org_id);
   const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
   const text = `${g.s.profile.full_name ?? g.s.email} pide acceso al panel de ${org?.name ?? "la organización"} para ${p.data.name} (${p.data.email}). Como responsable, puedes invitarle desde Datos y equipo.`;
-  await admin.from("org_notifications").insert({ org_id: p.data.org_id, kind: "access_request", title: `Petición de acceso para ${p.data.name}`, body: text, href: "/app/artista/organizacion" });
+  // Solo lo ven los responsables (los que pueden invitar): un aviso para cada uno, no uno para todo el equipo.
+  const ownerIds = [...new Set(owners.flatMap((o) => (o.user_id ? [o.user_id] : [])))];
+  if (ownerIds.length) {
+    const { error: nErr } = await admin.from("org_notifications").insert(ownerIds.map((user_id) => ({ org_id: p.data.org_id, user_id, kind: "access_request", title: `Petición de acceso para ${p.data.name}`, body: text, href: "/app/artista/organizacion" })));
+    if (nErr) reportError("requestTeammate: aviso", nErr, { org: p.data.org_id });
+  }
   if (owners.length) {
-    await Promise.allSettled(owners.map((o) => sendEmail(simpleMail(o.email, `Petición de acceso: ${p.data.name}`, text, { label: "Invitar", href: `${siteUrl()}/app/artista/organizacion` }))));
+    await sendEmails(owners.map((o) => simpleMail(o.email, `Petición de acceso: ${p.data.name}`, text, { label: "Invitar", href: `${siteUrl()}/app/artista/organizacion` })), { org_id: p.data.org_id });
   } else {
     await mailAdmins("invitar al equipo", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Organización"} (sin responsable): dar acceso a ${p.data.name} (${p.data.email}).`);
   }

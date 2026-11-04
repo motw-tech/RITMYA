@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
-import { formatMoney } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -26,7 +26,7 @@ function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
       <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} onChange={(e) => setLen(e.target.value.length)} />
-      <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{len.toLocaleString("es-ES")} / {max.toLocaleString("es-ES")} caracteres</p>
+      <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatNumber } from "@/lib/pricing";
 
 /**
  * Paginación de las listas del admin por `searchParams` (#188): «Mostrando X–Y de N» y Anterior/Siguiente.
@@ -28,7 +29,7 @@ export function Pagination({ base, params, page, size = PAGE_SIZE, total, shown,
   return (
     <nav aria-label="Paginación" className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
       <p>
-        Mostrando {first.toLocaleString("es-ES")}–{last.toLocaleString("es-ES")} de {total.toLocaleString("es-ES")} {label}
+        Mostrando {formatNumber(first)}–{formatNumber(last)} de {formatNumber(total)} {label}
       </p>
       {pages > 1 && (
         <div className="flex items-center gap-2">

@@ -155,6 +155,16 @@ export const allowed = (scope: keyof typeof CREATOR_LIMITS, id: string) => hitLi
 
 /* ---------- Avisos en segundo plano (#101) ---------- */
 
+/**
+ * Nombre del creador en los avisos a la organización: su nombre de creador (el que ve el artista en las propuestas),
+ * si no el del perfil y si no «Un creador» (mismo criterio que campaign-flow.ts).
+ */
+export async function creatorDisplayName(userId: string, fallback?: string | null): Promise<string> {
+  const { data, error } = await createAdminClient().from("creators").select("display_name").eq("user_id", userId).maybeSingle();
+  if (error) reportError("creatorDisplayName", error, { userId });
+  return data?.display_name?.trim() || fallback?.trim() || "Un creador";
+}
+
 /** Ejecuta el envío de correos después de responder al creador (la acción no espera a Resend). */
 export function notifyLater(context: string, task: () => Promise<unknown>) {
   after(async () => {

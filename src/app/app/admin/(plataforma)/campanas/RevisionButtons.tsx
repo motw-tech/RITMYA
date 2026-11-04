@@ -56,6 +56,7 @@ export function ChangeRequestButtons({ id }: { id: string }) {
 
 export function BudgetRequestButtons({ id }: { id: string }) {
   const { pending, run, out } = useRun();
+  const [note, setNote] = useState("");
   // Aviso si, aun con el crédito permitido, no habrá saldo para pagar los vídeos (#316): se aplica solo si se confirma.
   const [warning, setWarning] = useState<string | null>(null);
   const apply = (confirmed: boolean) =>
@@ -71,7 +72,9 @@ export function BudgetRequestButtons({ id }: { id: string }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(false)} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
-      <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false }))}>Anular</button>
+      <label className="sr-only" htmlFor={`br-${id}`}>Motivo para la organización si la anulas</label>
+      <input id={`br-${id}`} className="input max-w-56 text-xs" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Motivo si la anulas (opcional)" maxLength={1000} />
+      <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false, note }))}>Anular</button>
       {warning ? (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{warning}</span>

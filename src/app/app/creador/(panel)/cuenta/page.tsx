@@ -6,6 +6,7 @@ import { getMyCreator } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { formatMoney } from "@/lib/pricing";
+import { deletionMoney } from "@/lib/bonus";
 import { formatDateEs } from "@/lib/dates";
 import { isRejectedFinal } from "@/lib/creator/server";
 import { recentStrikes, STRIKE_WINDOW_DAYS } from "@/lib/creator/rules";
@@ -24,9 +25,10 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
     supabase.rpc("creator_money_summary", { p_creator: s.userId }),
   ]);
   const { provider, hasPassword } = access;
-  const m = (money ?? {}) as { available_cents?: number; pending_cents?: number };
-  // Saldo sin cobrar (disponible + pendiente): para borrar la cuenta con él hay que confirmarlo (#310, D1-2).
-  const balance = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.pending_cents ?? 0);
+  // Saldo sin cobrar (disponible + pendiente, sin los bonus que se anulan con la baja): para borrar la cuenta con él
+  // hay que confirmarlo (#310, D1-2). Lo mismo que calcula la baja (removeCreatorAccount).
+  const dm = deletionMoney((money ?? {}) as Parameters<typeof deletionMoney>[0]);
+  const balance = dm.balanceCents;
   const rejectedFinal = isRejectedFinal(creator);
   // Solo cuentan para los 3 los de los últimos 90 días, como en issue_strike (D1-5).
   const recent = recentStrikes(strikes ?? []);
@@ -92,7 +94,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(Math.max(0, m.available_cents ?? 0)), pending: formatMoney(Math.max(0, m.pending_cents ?? 0)) } : null} viewing={!!s.viewingAs} />
+          <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(dm.availableCents), pending: formatMoney(dm.pendingCents) } : null} awaiting={dm.awaitingCents ? formatMoney(dm.awaitingCents) : null} lostBonus={dm.lostBonusCents ? formatMoney(dm.lostBonusCents) : null} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

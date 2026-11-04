@@ -174,7 +174,7 @@ function InvoiceDataBlock({ data, fiscal, payoutId }: { data: Awaited<ReturnType
           {row("A nombre de", data.to.name)}
           {row("NIF", data.to.nif)}
           {row("Domicilio", data.to.address)}
-          {row("Importe", <span className="text-ok">{(data.amount_cents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>)}
+          {row("Importe", <span className="text-ok">{(data.amount_cents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" })} €</span>)}
           {row("Concepto", data.concept)}
           {row("Referencia", data.reference)}
         </dl>

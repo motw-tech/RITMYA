@@ -10,8 +10,10 @@ type R = { ok: boolean; error?: string; info?: string };
  * Revisión manual del enlace publicado (organización o admin) y, para el admin, views anotadas a mano (#291, #146).
  * `canDecide`: el enlace está pegado y pendiente o marcado como no válido. `canMeasure`: publicado y verificado.
  * `canRestore`: marcado como retirado de la red (el admin lo puede restaurar si fue un error).
+ * `url` y `status`: el enlace y el estado que se están viendo; la decisión los lleva y no se aplica si han cambiado
+ * (el creador pegó otro enlace o alguien decidió antes).
  */
-export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean }) {
+export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null }) {
   const router = useRouter();
   const [mode, setMode] = useState<"idle" | "reject" | "views" | "restore">("idle");
   const [note, setNote] = useState("");
@@ -27,7 +29,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
         router.refresh();
       }
     });
-  const decide = (ok: boolean) => run(() => (by === "org" ? decidePublicationOrg : decidePublicationAdmin)({ video_id: videoId, ok, note: ok ? undefined : note }));
+  const decide = (ok: boolean) => run(() => (by === "org" ? decidePublicationOrg : decidePublicationAdmin)({ video_id: videoId, ok, note: ok ? undefined : note, expected_url: url ?? null, expected_status: status ?? null }));
   const recheck = () => run(() => (by === "org" ? recheckPublicationOrg : recheckPublicationAdmin)(videoId));
 
   if (!canDecide && !canMeasure && !(by === "admin" && canRestore)) return null;

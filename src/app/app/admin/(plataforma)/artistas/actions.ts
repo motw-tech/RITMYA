@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { formatMoney } from "@/lib/pricing";
+import { hello } from "@/lib/notify-text";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -39,6 +40,8 @@ const orgSchema = z.object({
   internal_note: z.string().trim().max(2000).optional(),
   // Sin valor: el % por defecto de Parámetros (#175).
   service_pct: optionalNumber(z.number().min(0).max(90)),
+  // Solo en la ficha (#F10): pausada = su equipo no puede operar (salvo recargar saldo), no se aceptan creadores ni se suben vídeos.
+  status: z.enum(["active", "paused"]).optional(),
 });
 
 const clean = (d: z.infer<typeof orgSchema>, servicePct: number) => ({
@@ -135,7 +138,7 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   const { data: before, error: readError } = await admin.from("organizations").select("*").eq("id", id.data).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Organización no encontrada." };
-  const row = clean(p.data, p.data.service_pct ?? Number(before.service_pct));
+  const row = { ...clean(p.data, p.data.service_pct ?? Number(before.service_pct)), ...(p.data.status ? { status: p.data.status } : {}) };
   // El % de servicio es lo que Viralizamos cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
   if (row.service_pct !== Number(before.service_pct)) {
     const denied = permissionError(s.profile, "money.adjust");
@@ -304,7 +307,7 @@ export async function addOrgTransaction(_prev: ActionState, formData: FormData):
   if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
   const input = { org_id: d.org_id, kind: d.kind, cents, reason: d.reason, service_pct: d.kind === "deposit" ? d.service_pct ?? null : null, request_id: d.request_id ?? null };
   const { data: org } = await createAdminClient().from("organizations").select("name").eq("id", d.org_id).maybeSingle();
-  const pending = await maybeRequireApproval(s.userId, "org_transaction", cents, input, `${d.kind === "deposit" ? "Ingreso" : d.kind === "refund" ? "Devolución" : "Ajuste"} de ${formatMoney(cents)} a ${org?.name ?? "la organización"} (${d.reason})`);
+  const pending = await maybeRequireApproval(s.userId, "org_transaction", cents, input, `${d.kind === "deposit" ? "Ingreso" : d.kind === "refund" ? "Devolución" : "Ajuste"} de ${formatMoney(cents)} a ${org?.name ?? "la organización"} (${d.reason})`, d.request_id);
   if (pending) return pending;
   return execOrgTransaction(s.userId, input);
 }
@@ -389,7 +392,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
   ]);
   const sent = await sendEmails(
-    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, `Hola ${m.full_name ?? ""}, hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`, { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero` }, "org.invoice")),
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero` }, "org.invoice")),
     { org_id: d.org_id },
   );
   revalidatePath(`/app/admin/artistas/${d.org_id}`);

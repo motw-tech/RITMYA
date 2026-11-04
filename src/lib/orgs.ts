@@ -147,6 +147,9 @@ export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns", 
   return { ok: true, s, member, orgId: r.orgId, campaignId: r.campaignId };
 }
 
+/** Avisos del panel que se ven y se cuentan como «sin leer»: los últimos N, sin fecha (página Avisos y contador). */
+export const ORG_NOTICES_LIMIT = 100;
+
 /**
  * Pendientes de la organización sin descargar filas (#152, #257): campañas por aprobar, propuestas de precio,
  * vídeos por revisar y publicaciones que la verificación automática dejó para revisión manual (#326, mismo
@@ -159,7 +162,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
     admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
-    admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).gte("created_at", new Date(Date.now() - 30 * 86400_000).toISOString()).order("created_at", { ascending: false }).limit(100),
+    admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).order("created_at", { ascending: false }).limit(ORG_NOTICES_LIMIT),
   ]);
   let unread = 0;
   if (recent?.length) {
@@ -171,7 +174,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
 }
 
 /** Responsables activos de una organización (para avisos de equipo). */
-export async function orgOwners(orgId: string): Promise<{ email: string; full_name: string | null }[]> {
-  const { data } = await createAdminClient().from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active").eq("role", "owner");
+export async function orgOwners(orgId: string): Promise<{ email: string; full_name: string | null; user_id: string | null }[]> {
+  const { data } = await createAdminClient().from("organization_members").select("email, full_name, user_id").eq("org_id", orgId).eq("status", "active").eq("role", "owner");
   return data ?? [];
 }

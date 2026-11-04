@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useId, useState } from "react";
-import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, formatNumber } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
@@ -78,7 +78,7 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         </label>
         {apply && (
           <div className="mt-2 max-w-xs">
-            <label className="label" htmlFor={`${uid}-account_median`}>Views medias por vídeo (ahora {accountMedian?.toLocaleString("es-ES") ?? "sin dato"})</label>
+            <label className="label" htmlFor={`${uid}-account_median`}>Views medias por vídeo (ahora {accountMedian != null ? formatNumber(accountMedian) : "sin dato"})</label>
             <input {...f("account_median")} type="number" min={0} step={1} className="input" defaultValue={accountMedian ?? ""} required />
             <FieldError state={state} name="account_median" />
           </div>

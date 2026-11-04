@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
-import { userContact } from "@/lib/notify";
+import { notifyOrg, userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
@@ -126,7 +126,11 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                     ? await execOrgCreditLimit(approver.userId, p as unknown as OrgCreditInput)
                     : row.kind === "strike_penalty"
                       ? await execStrikePenalty(approver.userId, p as unknown as StrikePenaltyInput)
-                      : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                      : row.kind === "payout_batch_cancel"
+                        ? await execCancelPayoutBatch(approver.userId, String(p.batch_id))
+                        : row.kind === "payout_return"
+                          ? await execReturnPayout(approver.userId, { id: String(p.id), reason: String(p.reason ?? "") })
+                          : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -172,7 +176,60 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   return { ok: true, info };
 }
 
+/**
+ * Petición de dinero pendiente sobre un cobro («Pagado», «Pagar con Adyen» o «Transferencia devuelta»), o null.
+ * Mientras exista, el cobro no se mete en una remesa, no se paga por otra vía ni se pide otra petición (E1).
+ */
+export async function pendingPayoutApproval(payoutId: string): Promise<{ summary: string } | null | { error: string }> {
+  const { data, error } = await createAdminClient()
+    .from("money_approvals")
+    .select("summary")
+    .eq("status", "pending")
+    .in("kind", ["payout_paid", "payout_adyen", "payout_return"])
+    .eq("payload->>id", payoutId)
+    .limit(1)
+    .maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  return data ? { summary: data.summary } : null;
+}
+
+/**
+ * La transferencia de un cobro pagado ha vuelto (SEPA devuelta por el banco o Adyen): el cobro vuelve a estar
+ * pendiente de pago con los mismos movimientos y sin nueva comisión (función return_payout). Avisa al creador.
+ */
+export interface PayoutReturnInput {
+  id: string;
+  reason: string;
+}
+
+export async function execReturnPayout(actorId: string, d: PayoutReturnInput): Promise<ActionState> {
+  const { data, error } = await createAdminClient().rpc("return_payout", { p_payout: d.id, p_actor: actorId, p_reason: d.reason });
+  if (error) return { error: dbErrorMessage(error) };
+  const r = data as { creator_id: string; net_cents: number; to: string };
+  let info: string | undefined;
+  const { email, name } = await userContact(r.creator_id);
+  if (email) {
+    const net = formatMoney(r.net_cents);
+    info = mailInfo(
+      await sendEmail(simpleMail(email, `Tu transferencia de ${net} no ha llegado`, `Hola ${name}, el banco nos ha devuelto la transferencia de ${net} de tu cobro. Motivo: ${d.reason}. No pierdes nada: el cobro vuelve a estar pendiente de pago. Revisa tu IBAN y tus datos fiscales en Mi dinero y te lo volvemos a pagar.`, undefined, "payout.returned"), { creator_id: r.creator_id, payout_id: d.id }),
+      email,
+    );
+  }
+  revalidatePath("/app/admin/dinero");
+  revalidatePath(`/app/admin/creadores/${r.creator_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: [`Transferencia devuelta: el cobro vuelve a «${r.to === "invoice_received" ? "por pagar" : "falta factura"}» con sus movimientos.`, info].filter(Boolean).join(" ") };
+}
+
 /* ---------- Remesas SEPA y pagos con Adyen (#56, #294, #299, #300) ---------- */
+
+/** Anula una remesa (función cancel_payout_batch): sus cobros quedan libres para otra remesa o para Adyen. */
+export async function execCancelPayoutBatch(actorId: string, batchId: string): Promise<ActionState> {
+  const { data, error } = await createAdminClient().rpc("cancel_payout_batch", { p_batch: batchId, p_actor: actorId });
+  if (error) return { error: dbErrorMessage(error) };
+  revalidatePath("/app/admin/dinero");
+  return { ok: true, info: `Remesa anulada: ${(data as { released: number }).released} cobro(s) vuelven a estar disponibles.` };
+}
 
 /** Confirma que el banco ha ejecutado la remesa: los cobros pasan a pagados (función confirm_payout_batch) y se avisa a cada creador. */
 export async function execConfirmPayoutBatch(actorId: string, batchId: string): Promise<ActionState> {
@@ -275,7 +332,22 @@ export async function execAddEarning(actorId: string, d: EarningInput): Promise<
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/creador", "layout");
   if (r.charged_org) revalidatePath("/app/artista", "layout");
-  return { ok: true, info: ["Movimiento guardado.", r.charged_org ? "Cargado a la organización." : "", r.referral ? `Comisión de referido generada: ${formatMoney(r.referral.cents)} (${r.referral.pct} %).` : ""].filter(Boolean).join(" ") };
+  // Bonus, premio o ajuste a su favor: se avisa al creador (los negativos llevan su propio aviso al quitarse).
+  let mail = "";
+  if (d.cents > 0) {
+    const { email, name } = await userContact(d.creator_id);
+    if (email) {
+      const what = formatMoney(d.cents);
+      const why = d.description ? ` (${d.description})` : "";
+      const when = d.status === "available" ? "Ya está disponible para cobrar en Mi dinero." : "Está pendiente: te avisaremos cuando esté disponible para cobrar.";
+      const m =
+        d.kind === "bonus"
+          ? simpleMail(email, `Bonus de ${what} en tu saldo`, `Hola ${name}, te hemos añadido un bonus de ${what}${why}. ${when}`, undefined, "earning.bonus")
+          : simpleMail(email, `Ajuste a tu favor: ${what}`, `Hola ${name}, hemos añadido ${what} a tu saldo${why}. ${when}`, undefined, "earning.adjustment");
+      mail = mailInfo(await sendEmail(m, { creator_id: d.creator_id }), email);
+    }
+  }
+  return { ok: true, info: ["Movimiento guardado.", r.charged_org ? "Cargado a la organización." : "", r.referral ? `Comisión de referido generada: ${formatMoney(r.referral.cents)} (${r.referral.pct} %).` : "", mail].filter(Boolean).join(" ") };
 }
 
 /* ---------- Penalizaciones (C1) ---------- */
@@ -322,7 +394,17 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
-  return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}.` };
+  // Aviso a la organización (panel y correo; los ajustes, solo en el panel).
+  const amount = formatMoney(Math.abs(d.cents));
+  const balance = formatMoney(r.balance_cents);
+  if (d.kind === "deposit") {
+    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Viralizamos ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Viralizamos (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, "/app/artista/dinero", { kind: "deposit", label: "Ver mi saldo" });
+  } else if (d.kind === "refund") {
+    await notifyOrg(d.org_id, `Devolución de ${amount}`, `Viralizamos os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, "/app/artista/dinero", { kind: "refund", label: "Ver mi saldo" });
+  } else {
+    await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Viralizamos ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, "/app/artista/dinero", { kind: "adjustment", email: false });
+  }
+  return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 
 /** Anulación de un ingreso, devolución o ajuste con contra-asiento (función reverse_org_transaction). */

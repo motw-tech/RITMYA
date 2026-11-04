@@ -75,7 +75,7 @@ export async function GET(req: Request) {
 
   if (tipo === "cobros") {
     const list = await all((a, b) =>
-      admin.from("payouts").select("*").or(`and(requested_at.gte.${fromTs},requested_at.lt.${toTs}),and(paid_at.gte.${fromTs},paid_at.lt.${toTs})`).order("requested_at").range(a, b),
+      admin.from("payouts").select("*").or(`and(requested_at.gte.${fromTs},requested_at.lt.${toTs}),and(paid_at.gte.${fromTs},paid_at.lt.${toTs})`).order("requested_at").order("id").range(a, b),
     );
     const info = await creatorInfo(list.map((x) => x.creator_id));
     rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Viralizamos (€)", "Neto transferido (€)"]);
@@ -86,7 +86,7 @@ export async function GET(req: Request) {
     const paid = list.filter((x) => x.status === "paid" && !!x.paid_at && madridYmd(x.paid_at) >= desde && madridYmd(x.paid_at) <= hasta);
     rows.push([], ["TOTALES (cobros pagados)", "", "", "", "", `${paid.length} cobros`, "", "", "", eur(paid.reduce((a, x) => a + x.amount_cents, 0)), "", eur(paid.reduce((a, x) => a + x.fee_cents, 0)), eur(paid.reduce((a, x) => a + (x.net_cents ?? x.amount_cents - x.fee_cents), 0))]);
   } else if (tipo === "movimientos") {
-    const list = await all((a, b) => admin.from("earnings").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").range(a, b));
+    const list = await all((a, b) => admin.from("earnings").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").order("id").range(a, b));
     const info = await creatorInfo(list.map((x) => x.creator_id));
     rows.push(["Id", "Fecha", "Creador", "Email", "Tipo", "Estado", "Campaña", "Sound", "Descripción", "Lo paga", "Importe (€)", "Id del cobro"]);
     for (const x of list) {
@@ -101,7 +101,7 @@ export async function GET(req: Request) {
     }
     rows.push(["TOTAL (sin cancelados)", "", "", "", "", `${live.length}`, "", "", "", "", eur(live.reduce((a, x) => a + x.amount_cents, 0))]);
   } else if (tipo === "organizaciones") {
-    const list = await all((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").range(a, b));
+    const list = await all((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").order("id").range(a, b));
     const orgs = await orgInfo();
     rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
     for (const x of list) {
@@ -114,7 +114,7 @@ export async function GET(req: Request) {
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }
   } else {
-    const list = await all((a, b) => admin.from("org_invoices").select("*").gte("issued_at", desde).lte("issued_at", hasta).order("issued_at").range(a, b));
+    const list = await all((a, b) => admin.from("org_invoices").select("*").gte("issued_at", desde).lte("issued_at", hasta).order("issued_at").order("id").range(a, b));
     const orgs = await orgInfo();
     rows.push(["Número", "Fecha", "Organización", "Razón social", "CIF", "Concepto", "Importe (€)", "Estado", "Anulada el", "Motivo de anulación"]);
     for (const x of list) {

@@ -22,7 +22,7 @@ export default async function InvoiceTemplate({ params }: { params: Promise<{ id
   if (!payout || !["requested", "invoice_received"].includes(payout.status)) notFound();
   const d = await invoiceData(payout);
   const f = (creator?.fiscal ?? {}) as Partial<FiscalInput>;
-  const amount = (d.amount_cents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const amount = (d.amount_cents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
   const blank = <span className="inline-block min-w-32 border-b border-dashed border-neutral-400">&nbsp;</span>;
 
   return (

@@ -1,9 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, sendEmail, simpleMail } from "@/lib/email";
+import { adminEmails, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { reportError } from "@/lib/db";
-import { claimNotice } from "@/lib/cron/run";
+import { claimNotice, releaseNotice } from "@/lib/cron/run";
 import { CRON_STATE_LABEL, CRON_TASKS, cronProblem, cronState, type CronRunRow, type CronState } from "@/lib/cron/state";
 
 export interface CronJobStatus {
@@ -39,11 +39,20 @@ export async function alertCronProblems(opts: { exclude?: string } = {}): Promis
   const problems = all.filter((s) => s.job !== opts.exclude && cronProblem(s.state));
   if (!problems.length) return { problems: 0, notified: false };
   const admins = adminEmails();
+  if (!admins.length) return { problems: problems.length, notified: false };
+  // Una reserva por día, tarea y estado: si más tarde falla otra tarea (o la misma de otra forma), también se avisa.
   const day = new Date().toISOString().slice(0, 10);
-  if (!admins.length || !(await claimNotice(`cron-alert:${day}`, { jobs: problems.map((p) => `${p.job}:${p.state}`) }))) return { problems: problems.length, notified: false };
+  const keys = problems.map((p) => cronAlertKey(day, p.job, p.state));
+  const claimed: string[] = [];
+  for (const k of keys) if (await claimNotice(k)) claimed.push(k);
+  if (!claimed.length) return { problems: problems.length, notified: false };
   const lines = problems.map((p) => `«${p.label}» (${p.job}): ${CRON_STATE_LABEL[p.state].toLowerCase()}${p.detail ? ` — ${p.detail}` : ""}`).join("; ");
-  for (const to of admins) {
-    await sendEmail(simpleMail(to, "Tareas programadas con problemas", `Revisa las tareas programadas: ${lines}. Mientras no se arreglen pueden quedar sin medir views, sin pagar bonus o sin conciliar saldos.`, { label: "Ir a la bandeja", href: `${siteUrl()}/app/admin` }));
-  }
-  return { problems: problems.length, notified: true };
+  const r = await sendEmails(admins.map((to) => simpleMail(to, "Tareas programadas con problemas", `Revisa las tareas programadas: ${lines}. Mientras no se arreglen pueden quedar sin medir views, sin pagar bonus o sin conciliar saldos.`, { label: "Ir a la bandeja", href: `${siteUrl()}/app/admin` })));
+  // Si no ha salido ninguno, se liberan las reservas para avisar en la siguiente pasada (como sendOnce).
+  const done = r.sent > 0 || r.skipped === r.total;
+  if (!done) for (const k of claimed) await releaseNotice(k);
+  return { problems: problems.length, notified: done };
 }
+
+/** Clave del aviso de tareas con problemas: día + tarea + estado (#313). */
+export const cronAlertKey = (day: string, job: string, state: CronState) => `cron-alert:${day}:${job}:${state}`;

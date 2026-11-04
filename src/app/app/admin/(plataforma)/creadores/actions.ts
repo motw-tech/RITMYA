@@ -11,6 +11,7 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { userContact } from "@/lib/notify";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 import { permissionError } from "@/lib/admin-permissions";
 import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -106,7 +107,7 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   if (status !== "pending") {
     const { email, name } = await userContact(id);
     if (email) {
-      const mail = status === "approved" ? creatorApprovedMail(email, name) : status === "changes" ? creatorChangesMail(email, name, note ?? "") : status === "rejected" ? creatorRejectedMail(email, name, note) : creatorSuspendedMail(email, name, note ?? "");
+      const mail = status === "approved" ? creatorApprovedMail(email, name, (await getCampaignFlow()).pay_on) : status === "changes" ? creatorChangesMail(email, name, note ?? "") : status === "rejected" ? creatorRejectedMail(email, name, note) : creatorSuspendedMail(email, name, note ?? "");
       const r = await sendEmail(mail, { creator_id: id });
       info.push(mailInfo(r, email));
     } else info.push("No tiene email: no se ha enviado correo.");

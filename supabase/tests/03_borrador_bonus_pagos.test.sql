@@ -149,10 +149,10 @@ select is(public.complete_payment_order('2611ZZZZZZZZ', 'redsys', false, 20000, 
 -- ---------- Remesa SEPA (#56) ----------
 select public.request_payout('d1111111-1111-1111-1111-111111111111', 10, 0);
 select public.set_payout_status((select id from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111'), 'invoice_received', 'd4444444-4444-4444-4444-444444444444', null, false);
-select is((public.create_payout_batch(array[(select id from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111')], 'VZ-TEST-1', current_date,
+select is((public.create_payout_batch(array[(select id from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111')], 'VZ-TEST-1', (now() at time zone 'Europe/Madrid')::date,
   (select net_cents::bigint from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111'), '<Document/>', 'ES9121000418450200051332', 'd4444444-4444-4444-4444-444444444444') ->> 'payouts')::int,
   1, 'se genera la remesa con el cobro con factura');
-select throws_like($$ select public.create_payout_batch(array[(select id from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111')], 'VZ-TEST-2', current_date, 1, '<x/>', null, null) $$,
+select throws_like($$ select public.create_payout_batch(array[(select id from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111')], 'VZ-TEST-2', (now() at time zone 'Europe/Madrid')::date, 1, '<x/>', null, null) $$,
   '%otra remesa%', 'un cobro no entra en dos remesas abiertas');
 select is((public.confirm_payout_batch((select id from public.payout_batches where reference = 'VZ-TEST-1'), 'd4444444-4444-4444-4444-444444444444') ->> 'paid')::int, 1, 'al confirmar la remesa el cobro se paga');
 select is((select status || ':' || payment_reference from public.payouts where creator_id = 'd1111111-1111-1111-1111-111111111111'), 'paid:VZ-TEST-1', 'con la referencia de la remesa');
