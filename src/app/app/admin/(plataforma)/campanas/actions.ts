@@ -33,6 +33,11 @@ const schema = z.object({
   cover_url: url,
   cover_video_url: url,
   material_url: url,
+  // Hashtags obligatorios de la publicación (#291): «#uno #dos» → ["uno", "dos"].
+  hashtags: z.preprocess(
+    (v) => (typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean))] : []),
+    z.array(z.string().regex(/^[\p{L}\p{N}_]{1,60}$/u, "Hashtag no válido: solo letras, números y _")).max(10, "Como mucho 10 hashtags"),
+  ),
   brief: z.string().trim().max(5000).optional(),
   rules: z.string().trim().max(3000).optional(),
   delivery_days: z.coerce.number().int().min(1).max(90).default(7),
@@ -59,6 +64,7 @@ const clean = (d: z.infer<typeof schema>) => ({
   cover_url: d.cover_url || null,
   cover_video_url: d.cover_video_url || null,
   material_url: d.material_url || null,
+  hashtags: d.hashtags,
   brief: d.brief || null,
   rules: d.rules || null,
   delivery_days: d.delivery_days,

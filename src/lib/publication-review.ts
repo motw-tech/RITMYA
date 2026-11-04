@@ -1,0 +1,77 @@
+import "server-only";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
+import { dbErrorMessage, toJson } from "@/lib/db";
+
+/**
+ * Revisión manual de la publicación (#291) por la organización o el admin: cuando la verificación automática no
+ * puede comprobarlo todo (o no hay Apify), quien aprobó el borrador confirma que el vídeo publicado es correcto.
+ * Las acciones de servidor comprueban antes rol y pertenencia.
+ */
+export type PublicationDecision = { video_id: string; ok: boolean; note?: string };
+
+export async function decidePublication(by: "org" | "admin", actorId: string, input: PublicationDecision): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const p = z.object({ video_id: z.string().uuid(), ok: z.boolean(), note: z.string().trim().max(500).optional() }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Datos no válidos." };
+  if (!p.data.ok && (p.data.note ?? "").length < 3) return { ok: false, error: "Escribe qué falla: lo verá el creador." };
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("verify_publication", {
+    p_video: p.data.video_id,
+    p_actor: actorId,
+    p_by: by,
+    p_ok: p.data.ok,
+    p_checks: toJson({ manual: true, by, at: new Date().toISOString() }),
+    p_note: p.data.note || null,
+    p_published_at: null,
+  });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as { creator_id: string; campaign_id: string; paid: boolean; price_cents: number };
+  const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(r.creator_id), admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle()]);
+  const email = u?.user?.email;
+  if (email) {
+    await sendEmail(
+      p.data.ok
+        ? simpleMail(email, `Publicación verificada · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» está verificado.${r.paid ? " El pago ya está en tu saldo." : ""} Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+        : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+    );
+  }
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: p.data.ok ? `Publicación verificada.${r.paid ? " Pago hecho al creador." : ""}` : "Se lo hemos enviado al creador." };
+}
+
+const RECHECK_TEXT: Record<string, string> = {
+  verified: "Comprobado: todo correcto.",
+  failed: "No cumple: se lo hemos enviado al creador.",
+  review: "No se ha podido comprobar todo: revísalo a mano.",
+  waiting: "Todavía no vemos el vídeo publicado; lo volveremos a intentar.",
+  skipped: "Este enlace ya no está pendiente.",
+};
+
+/** Vuelve a lanzar la comprobación automática (Apify) de un enlace pendiente. */
+export async function recheckPublication(videoId: string): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const { verifyPublication } = await import("@/lib/views");
+  const r = await verifyPublication(videoId);
+  revalidatePath("/app/artista", "layout");
+  if (r.result === "error") return { ok: false, error: r.notes.join(" ") };
+  return { ok: true, info: `${RECHECK_TEXT[r.result]}${r.notes.length && r.result !== "skipped" ? ` ${r.notes.join(" ")}` : ""}` };
+}
+
+/** Views anotadas a mano por el admin (sin Apify o si la red no las da). */
+export async function recordManualViews(actorId: string, input: { video_id: string; views: number | null; removed?: boolean }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const p = z.object({ video_id: z.string().uuid(), views: z.number().int().min(0).max(10_000_000_000).nullable(), removed: z.boolean().optional() }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Indica las views." };
+  const found = !p.data.removed;
+  if (found && p.data.views == null) return { ok: false, error: "Indica las views." };
+  const { data, error } = await createAdminClient().rpc("record_video_metrics", { p_video: p.data.video_id, p_found: found, p_views: found ? p.data.views : null, p_likes: null, p_comments: null, p_shares: null, p_source: "manual", p_raw: null, p_actor: actorId });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as { campaign_id: string; removed: boolean };
+  revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: r.removed ? "Marcado como retirado de la red." : "Views guardadas." };
+}

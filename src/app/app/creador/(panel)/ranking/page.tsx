@@ -3,6 +3,7 @@ import { QuarterLeaderboard } from "@/components/app/creator/Leaderboard";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { RULES, quarterLabel, quarterRanking } from "@/lib/ranking";
+import { quarterEndLabel } from "@/lib/ranking-rules";
 
 export const metadata = { title: "Ranking" };
 
@@ -55,9 +56,5 @@ export default async function CreatorRanking() {
   );
 }
 
-function quarterEnd() {
-  const d = new Date();
-  const q = Math.floor(d.getMonth() / 3) * 3 + 3;
-  const end = new Date(d.getFullYear(), q, 0);
-  return end.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-}
+// Cierre del trimestre en hora de Madrid (#117).
+const quarterEnd = () => quarterEndLabel();

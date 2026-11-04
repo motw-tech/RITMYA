@@ -184,19 +184,38 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
   if (status === "approved") {
     const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId, p_by: by, p_comment: comment || null });
     if (error) return { ok: false, error: dbErrorMessage(error) };
-    const r = data as { price_cents: number; budget_cents: number | null; spent_before_cents: number; spent_cents: number; balance_cents: number };
-    mailCreator(v.creator_id, () => ({ subject: `Vídeo aprobado · ${name}`, text: `Tu vídeo en «${name}» está aprobado. Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.${comment ? ` Comentario: ${comment}` : ""}`, cta: { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` } }), `video:${videoId}`);
+    // Borrador aprobado (#291): el creador ya puede publicarlo y pegar el enlace. Con pay_on = 'publication' el pago
+    // llega al verificar la publicación.
+    const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null; budget_cents: number | null; spent_before_cents: number; spent_cents: number; balance_cents: number };
+    const paid = r.paid !== false;
+    const deadline = r.publish_deadline_at ? new Date(r.publish_deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" }) : null;
+    mailCreator(
+      v.creator_id,
+      () => ({
+        subject: `Borrador aprobado · ${name}`,
+        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(r.price_cents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${comment ? ` Comentario: ${comment}` : ""}`,
+        cta: { label: "Publicar y pegar el enlace", href: videosHref },
+      }),
+      `video:${videoId}`,
+    );
     const left = r.budget_cents != null ? r.budget_cents - r.spent_cents : null;
-    if (c) {
+    if (c && paid) {
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Viralizamos, además por email (#143).
       await notifyOrg(c.org_id, `Cargo de ${formatMoney(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Viralizamos ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${formatMoney(r.price_cents)} cargados a vuestro saldo (queda ${formatMoney(r.balance_cents)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
+    }
+    if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, r.spent_before_cents, r.spent_cents);
       if (crossed) {
         await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${name}» (quedan ${formatMoney(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
       }
     }
-    return { ok: true, info: `Cargo a la bolsa: ${formatMoney(r.price_cents)} · recibe el creador: ${formatMoney(r.price_cents)}${left != null ? ` · quedan ${formatMoney(left)} en la bolsa` : ""}.` };
+    return {
+      ok: true,
+      info: paid
+        ? `Cargo a la bolsa: ${formatMoney(r.price_cents)} · recibe el creador: ${formatMoney(r.price_cents)}${left != null ? ` · quedan ${formatMoney(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
+        : `Aprobado. ${formatMoney(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
+    };
   }
 
   const { error } = await admin.rpc("decide_video", { p_video: videoId, p_actor: actorId, p_by: by, p_status: status, p_comment: comment || null });

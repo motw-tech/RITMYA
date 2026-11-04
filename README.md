@@ -22,7 +22,33 @@ Stack: Next.js 16 (App Router) · React 19 · Supabase (Postgres, Auth, Storage)
 5. **Referidos**: un solo nivel; % de la primera campaña del invitado y otro menor de por vida (`referral_first_pct`, `referral_lifetime_pct`).
 6. **Correcciones**: nada se borra. Los ingresos se anulan con contra-asiento, los movimientos se cancelan (si eran un vídeo, se devuelve el cargo a la organización) y las facturas se anulan.
 
+7. **Recargas con pasarela** (#49): con `PAYMENT_PROVIDER=redsys|adyen` y sus claves, el artista añade saldo desde «Saldo y facturas». Se crea un pedido (`payment_orders`), el pago se hace en la pasarela y su notificación firmada (`/api/pagos/redsys` o `/api/pagos/adyen`) llama a `complete_payment_order`, que registra el ingreso y su % de servicio con `org_transaction` (idempotente por pedido: una notificación repetida no duplica nada). Sin pasarela configurada el botón no aparece y el admin registra los ingresos a mano.
+8. **Remesas SEPA** (#56): en Admin → Cobros, los cobros con factura recibida se pagan en una remesa (XML `pain.001.001.03` para la banca online, con titular, IBAN validado y NIF a la vista). Al confirmar la remesa los cobros pasan a pagados con su referencia (`payouts.payment_reference`). Con `PAYMENT_PROVIDER=adyen` y las claves de Transfers aparece además «Pagar con Adyen» (transferencia desde la Balance Platform).
+
 Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migrations/*_rpc_dinero.sql`) que solo ejecuta la service role; las server actions comprueban antes rol y pertenencia. Los saldos y totales se calculan en SQL (`org_balance`, `org_money_summary`, `campaign_budget`, `creator_money_summary`, `admin_money_totals`).
+
+## Vídeos: borrador, publicación, views y bonus
+
+1. **Borrador** (#291): el creador sube el archivo del vídeo SIN publicar (un trigger en `campaign_videos` exige el archivo). La organización lo aprueba, pide cambios o lo rechaza.
+2. **Aprobación** (`approve_video`): con `config.campaigns.pay_on = 'approval'` (por defecto, como hasta ahora) se paga en el acto. Con `'publication'` el precio queda comprometido en la bolsa y se paga al verificar la publicación. **El momento del abono está pendiente de decidir (#288): el cambio es solo ese valor** (Admin → Parámetros → «Vídeos: publicación y bonus»).
+3. **Publicación**: el creador publica en su red y pega el enlace en «Mis vídeos» (`submit_publication`, plazo `publish_days`). Estados de `campaign_videos.publication_status`: `pending` → `submitted` → `verified` | `failed` (pega otro) · `removed` (retirado de la red).
+4. **Verificación** (`src/lib/views.ts`, `src/lib/publication.ts`): con Apify se comprueba que el vídeo es público, de la cuenta vinculada del creador, con el sound y los hashtags de la campaña (`campaigns.hashtags`) y publicado en plazo. Lo que no se puede comprobar pasa a revisión manual de la organización o del admin («Publicación correcta» / «No cumple») en la pestaña Vídeos.
+5. **Views** (#146): a diario durante 30 días (y semanalmente hasta 120) se guardan en `campaign_videos.views`, `views_7d`, `views_30d` y el histórico `video_metrics`. El artista y el admin ven views totales, CPM real (lo pagado / views × 1.000) por campaña y por creador y los mejores vídeos. Dos mediciones seguidas sin encontrar el vídeo = retirado.
+6. **Bonus** (#289): al aceptar al creador se fija su objetivo (`bonus_multiplier` × la mediana de su cuenta vinculada) y su bonus (`bonus_pct_of_price` % del precio). Al aprobar cada vídeo su bonus se **reserva en la bolsa** (con tope `bonus_pool_pct` % de la bolsa; se ve en «Libre» del artista). Si el vídeo llega al objetivo se crea el movimiento `bonus` **pendiente** con su cargo a la organización (misma transacción, `evaluate_video_bonus`); el día `bonus_day` (30), si sigue publicado, pasa a **disponible**. Retirado antes → se cancela y se devuelve el cargo; sin llegar → se libera la reserva.
+
+## Tareas programadas (#222)
+
+`vercel.json` programa (una vez al día, válido en el plan Hobby) las rutas `/api/cron/<tarea>`, protegidas con `CRON_SECRET` (Vercel manda `Authorization: Bearer <CRON_SECRET>`). Cada ejecución queda en la tabla `cron_runs`; los avisos enviados, en `scheduled_notices` (no se repiten).
+
+| Tarea | Hora (UTC) | Qué hace |
+| --- | --- | --- |
+| `publicaciones` | 03:00 | Verifica con Apify los enlaces pegados pendientes |
+| `views` | 03:30 | Mide las views de los vídeos publicados |
+| `bonus` | 05:30 | Bonus a 30 días (pendiente → disponible, o anulado) |
+| `conciliacion` | 06:00 | Saldos, cargos y cobros (avisa a `ADMIN_EMAILS` si algo no cuadra) y foto del ranking al cerrar cada trimestre (`ranking_snapshots`) |
+| `plazos` | 08:00 | Avisos de plazos (borrador y publicación): 24 h antes y al vencer. Sin acciones automáticas hasta decidir el flujo (#288) |
+
+Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/views`.
 
 ## Seguridad de datos
 
@@ -109,11 +135,20 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 | `ADMIN_EMAILS` | Emails que serán admin al entrar con el email confirmado (coma). Solo para el alta del primer admin |
 | `VIEW_AS_SECRET` | Recomendado. Secreto largo y aleatorio para firmar la cookie del modo "ver como" (si falta, se usa la service role key) |
 | `REQUIRE_ADMIN_MFA` | `true` para obligar a todos los admins a usar verificación en dos pasos |
-| `APIFY_TOKEN` | Opcional. Mide perfiles y lee la bio para vincular cuentas de TikTok, Instagram y YouTube. Sin él, el alta pide las cifras a mano y el equipo comprueba la vinculación |
+| `APIFY_TOKEN` | Opcional. Mide perfiles y lee la bio para vincular cuentas de TikTok, Instagram y YouTube, verifica los enlaces publicados y mide sus views. Sin él, el alta pide las cifras a mano, el equipo comprueba la vinculación y los enlaces, y las views no se miden (el admin puede anotarlas) |
 | `APIFY_TIKTOK_ACTOR`, `APIFY_INSTAGRAM_ACTOR`, `APIFY_YOUTUBE_ACTOR` | Opcionales. Actores públicos de Apify por red (por defecto `clockworks~tiktok-profile-scraper`, `apify~instagram-profile-scraper` y `streamers~youtube-scraper`) |
+| `APIFY_TIKTOK_VIDEO_ACTOR`, `APIFY_INSTAGRAM_VIDEO_ACTOR`, `APIFY_YOUTUBE_VIDEO_ACTOR` | Opcionales. Actores para leer un vídeo concreto (por defecto `clockworks~tiktok-scraper`, `apify~instagram-scraper`, `streamers~youtube-scraper`) |
+| `CRON_SECRET` | Secreto de las tareas programadas. Sin él, `/api/cron/*` responde 401 |
+| `PAYMENT_PROVIDER` | `redsys` o `adyen`. Sin él (o sin sus claves) no hay recarga con tarjeta |
+| `REDSYS_MERCHANT_CODE`, `REDSYS_TERMINAL`, `REDSYS_SECRET_KEY`, `REDSYS_ENV` | TPV de Redsys (`test` = sis-t). Notificación online: `<NEXT_PUBLIC_SITE_URL>/api/pagos/redsys` |
+| `ADYEN_API_KEY`, `ADYEN_MERCHANT_ACCOUNT`, `ADYEN_HMAC_KEY`, `ADYEN_ENV`, `ADYEN_LIVE_PREFIX`, `ADYEN_WEBHOOK_USERNAME`, `ADYEN_WEBHOOK_PASSWORD` | Adyen Checkout (sesiones «hosted») y webhook en `<NEXT_PUBLIC_SITE_URL>/api/pagos/adyen` (HMAC y Basic Auth) |
+| `ADYEN_TRANSFERS_API_KEY`, `ADYEN_BALANCE_ACCOUNT_ID` | Opcionales, solo con Adyen: pagos a creadores con la Transfers API |
+| `SEPA_DEBTOR_NAME`, `SEPA_DEBTOR_IBAN`, `SEPA_DEBTOR_BIC`, `SEPA_INITIATING_PARTY_ID` | Cuenta de Viralizamos que paga las remesas SEPA |
 
 ## Despliegue y entornos
 
+- Tareas programadas: añade `CRON_SECRET` en Vercel (Production) antes de desplegar `vercel.json`; los crons solo corren en Production.
+- Pasarela: en el panel de Redsys activa la notificación online («HTTP» + «síncrona») apuntando a `/api/pagos/redsys`; en Adyen crea un webhook estándar JSON a `/api/pagos/adyen` con clave HMAC (y Basic Auth). Prueba primero con `REDSYS_ENV=test` / `ADYEN_ENV=test`.
 - Vercel despliega `main`. Las previews deben usar un proyecto o rama de Supabase de pruebas, con sus propias claves (nunca la service role de producción).
 - Cabeceras de seguridad y CSP (en modo Report-Only) en `next.config.ts`.
 - Errores de servidor: `src/instrumentation.ts` los registra con su digest; las páginas `error.tsx`, `global-error.tsx` y `not-found.tsx` muestran pantallas propias.

@@ -87,10 +87,10 @@ export function CommissionsForm({ initial }: { initial: Commissions }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <NumberField v={v} k="artist_pct" label="Servicio al artista (%)" help="Se descuenta de cada ingreso. Es el valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="0.5" set={set} />
         <NumberField v={v} k="creator_withdraw_pct" label="Gestión al creador al retirar (%)" help="Se descuenta cuando el creador pide su cobro, no por vídeo. Lo ve en Mi dinero antes de pedirlo." step="0.5" set={set} />
-        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Parte del neto que paga los precios fijos por vídeo." set={set} />
-        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Parte reservada para bonus. Fija + bonus = 100." set={set} />
-        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="2 = el vídeo debe doblar la media del creador a los 30 días." step="0.5" set={set} />
-        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra." set={set} />
+        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Lo que queda de la bolsa para precios fijos (100 − bolsa bonus). Informativo: los vídeos pueden usar toda la bolsa que no esté reservada para bonus." set={set} />
+        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Tope de la bolsa de cada campaña que se puede reservar para bonus. Al aprobar cada vídeo se reserva su bonus posible hasta este tope; 0 = sin bonus. Fija + bonus = 100." set={set} />
+        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="Se fija al aceptar al creador: 2 = cada vídeo debe doblar la mediana de views de su cuenta vinculada a los 30 días." step="0.5" set={set} />
+        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="Se fija al aceptar al creador: 30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra, cargados a la organización desde la bolsa. 0 = sin bonus." set={set} />
         <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} />
         <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} />
       </div>

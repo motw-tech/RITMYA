@@ -1,0 +1,243 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
+import { formatMoney, formatNumber } from "@/lib/pricing";
+import { reportError, toJson } from "@/lib/db";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { checkPublication, type PostStats } from "@/lib/publication";
+import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
+import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
+
+/**
+ * Vídeos publicados: verificación del enlace (#291), medición de views (#146, #117) y bonus a 30 días (#289).
+ * Lo usan las tareas programadas (/api/cron/*) y la acción del creador al pegar el enlace. Todo lo que toca
+ * dinero o estados pasa por funciones SQL transaccionales (verify_publication, record_video_metrics,
+ * evaluate_video_bonus); aquí se leen las redes con Apify y se envían los avisos.
+ */
+
+const db = () => createAdminClient();
+
+async function userEmail(id: string): Promise<string | null> {
+  const { data } = await db().auth.admin.getUserById(id);
+  return data?.user?.email ?? null;
+}
+
+async function orgEmails(orgId: string): Promise<string[]> {
+  const { data } = await db().from("organization_members").select("email").eq("org_id", orgId).eq("status", "active");
+  return (data ?? []).map((m) => m.email).filter(Boolean);
+}
+
+export type VerifyResult = { result: "verified" | "failed" | "review" | "waiting" | "skipped" | "error"; notes: string[] };
+
+/**
+ * Verifica automáticamente el enlace de un vídeo en estado "submitted". Si la red no da datos suficientes o hay
+ * dudas, lo deja para revisión manual (la organización o el admin lo verifican desde la campaña).
+ */
+export async function verifyPublication(videoId: string): Promise<VerifyResult> {
+  const admin = db();
+  const { data: v } = await admin
+    .from("campaign_videos")
+    .select("id, campaign_id, creator_id, status, publication_status, published_url, platform, decided_at, publish_deadline_at, publication_submitted_at")
+    .eq("id", videoId)
+    .maybeSingle();
+  if (!v || v.status !== "approved" || v.publication_status !== "submitted" || !v.published_url) return { result: "skipped", notes: [] };
+  const flow = await getCampaignFlow();
+  if (!flow.auto_verify || !apifyConfigured()) return { result: "review", notes: ["Verificación automática desactivada: revisión manual."] };
+  const link = parseVideoLink(v.published_url);
+  if (!link) return { result: "review", notes: ["Enlace que no sabemos leer: revisión manual."] };
+
+  let post: PostStats;
+  try {
+    post = (await fetchPosts(link.platform, [link])).get(link.url) ?? { found: false };
+  } catch (e) {
+    reportError("verifyPublication: Apify", e, { videoId });
+    return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
+  }
+  // Recién publicado: la red puede tardar en mostrarlo. Se reintenta en la siguiente pasada.
+  const submittedAgoH = v.publication_submitted_at ? (Date.now() - new Date(v.publication_submitted_at).getTime()) / 3_600_000 : 99;
+  if (!post.found && submittedAgoH < 24) return { result: "waiting", notes: ["Todavía no vemos el vídeo publicado."] };
+
+  const [{ data: c }, { data: accounts }] = await Promise.all([
+    admin.from("campaigns").select("id, name, org_id, sound_url, song_title, hashtags").eq("id", v.campaign_id).maybeSingle(),
+    admin.from("creator_accounts").select("handle, platform, link_status").eq("creator_id", v.creator_id).eq("platform", link.platform),
+  ]);
+  if (!c) return { result: "skipped", notes: [] };
+  const verdict = checkPublication(post, {
+    platform: link.platform,
+    linkedHandles: (accounts ?? []).filter((a) => a.link_status === "linked").map((a) => a.handle.toLowerCase()),
+    requiredHashtags: c.hashtags ?? [],
+    soundId: link.platform === "tiktok" ? tiktokMusicId(c.sound_url) : link.platform === "instagram" ? instagramAudioId(c.sound_url) : null,
+    songTitle: c.song_title,
+    approvedAt: new Date(v.decided_at ?? Date.now()),
+    deadline: v.publish_deadline_at ? new Date(v.publish_deadline_at) : null,
+    graceHours: flow.publish_grace_hours,
+  });
+  const checks = toJson({ ...verdict.checks, notes: verdict.notes, handle: post.handle ?? null, views: post.views ?? null, published_at: post.publishedAt?.toISOString() ?? null, auto: true, at: new Date().toISOString() });
+
+  if (verdict.verdict === "review") {
+    // Se guarda el resultado para que quien revise vea qué no se ha podido comprobar.
+    await admin.from("campaign_videos").update({ verification: checks, verification_note: verdict.notes.join(" ") || null }).eq("id", v.id).eq("publication_status", "submitted");
+    return { result: "review", notes: verdict.notes };
+  }
+
+  const ok = verdict.verdict === "verified";
+  const { error } = await admin.rpc("verify_publication", {
+    p_video: v.id,
+    p_actor: null,
+    p_by: "system",
+    p_ok: ok,
+    p_checks: checks,
+    p_note: ok ? null : verdict.notes.join(" "),
+    p_published_at: post.publishedAt?.toISOString() ?? null,
+  });
+  if (error) {
+    reportError("verifyPublication: rpc", error, { videoId });
+    return { result: "error", notes: [error.message] };
+  }
+  if (ok && post.views != null) {
+    await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
+  }
+  const email = await userEmail(v.creator_id);
+  if (email) {
+    await sendEmail(
+      ok
+        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto! Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+        : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+    );
+  }
+  return { result: ok ? "verified" : "failed", notes: verdict.notes };
+}
+
+/** Verifica todos los enlaces pendientes (tarea programada). */
+export async function verifyPendingPublications(limit = 100) {
+  const { data } = await db().from("campaign_videos").select("id").eq("status", "approved").eq("publication_status", "submitted").order("publication_submitted_at").limit(limit);
+  const counts: Record<string, number> = {};
+  for (const v of data ?? []) {
+    const r = await verifyPublication(v.id);
+    counts[r.result] = (counts[r.result] ?? 0) + 1;
+  }
+  return { checked: data?.length ?? 0, ...counts, apify: apifyConfigured() };
+}
+
+/**
+ * Mide las views de los vídeos publicados y verificados (tarea diaria):
+ *  · a diario los de los últimos 35 días y los que tienen un bonus en juego;
+ *  · una vez por semana los de hasta 120 días.
+ * Agrupa los enlaces por red para hacer una sola ejecución de Apify por lote.
+ */
+export async function measurePublishedVideos(opts: { max?: number; batch?: number } = {}) {
+  const max = opts.max ?? 400;
+  const batch = opts.batch ?? 40;
+  if (!apifyConfigured()) return { measured: 0, skipped: "sin APIFY_TOKEN" };
+  const admin = db();
+  const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
+  const { data } = await admin
+    .from("campaign_videos")
+    .select("id, published_url, published_at, verified_at, views_measured_at, bonus_status")
+    .eq("status", "approved")
+    .eq("publication_status", "verified")
+    .gte("published_at", since)
+    .order("views_measured_at", { ascending: true, nullsFirst: true })
+    .limit(2000);
+  const now = Date.now();
+  const due = (data ?? []).filter((v) => {
+    const pub = new Date(v.published_at ?? v.verified_at ?? 0).getTime();
+    const last = v.views_measured_at ? new Date(v.views_measured_at).getTime() : 0;
+    const daily = now - pub < 35 * 86_400_000 || v.bonus_status === "reserved" || v.bonus_status === "pending";
+    return now - last > (daily ? 20 : 7 * 24) * 3_600_000;
+  }).slice(0, max);
+
+  const groups = new Map<VideoPlatform, { id: string; link: ParsedVideoLink }[]>();
+  for (const v of due) {
+    const link = v.published_url ? parseVideoLink(v.published_url) : null;
+    if (!link) continue;
+    groups.set(link.platform, [...(groups.get(link.platform) ?? []), { id: v.id, link }]);
+  }
+  let measured = 0;
+  let notFound = 0;
+  let removed = 0;
+  let errors = 0;
+  for (const [platform, list] of groups) {
+    // Los enlaces cortos sin id van de uno en uno (si no, no se pueden emparejar con lo que devuelve la red).
+    const chunks: (typeof list)[] = [];
+    const short = list.filter((x) => !x.link.externalId);
+    const full = list.filter((x) => x.link.externalId);
+    for (let i = 0; i < full.length; i += batch) chunks.push(full.slice(i, i + batch));
+    for (const s of short) chunks.push([s]);
+    for (const chunk of chunks) {
+      let res: Map<string, PostStats>;
+      try {
+        res = await fetchPosts(platform, chunk.map((x) => x.link));
+      } catch (e) {
+        errors += chunk.length;
+        reportError("measurePublishedVideos: Apify", e, { platform, n: chunk.length });
+        continue;
+      }
+      for (const x of chunk) {
+        const p = res.get(x.link.url) ?? { found: false };
+        const { data: r, error } = await admin.rpc("record_video_metrics", {
+          p_video: x.id,
+          p_found: p.found && p.views != null,
+          p_views: p.views ?? null,
+          p_likes: p.likes ?? null,
+          p_comments: p.comments ?? null,
+          p_shares: p.shares ?? null,
+          p_source: "apify",
+          p_raw: null,
+          p_actor: null,
+        });
+        if (error) {
+          errors++;
+          reportError("record_video_metrics", error, { video: x.id });
+          continue;
+        }
+        if (p.found) measured++;
+        else notFound++;
+        if ((r as { removed?: boolean } | null)?.removed) removed++;
+      }
+    }
+  }
+  return { due: due.length, measured, not_found: notFound, removed, errors };
+}
+
+/** Evalúa los bonus en juego (tarea diaria, después de medir). Avisa al creador cuando llega al objetivo y al cobrarlo. */
+export async function evaluateBonuses() {
+  const admin = db();
+  const { data } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, bonus_reserved_cents, bonus_target_views, views").in("bonus_status", ["reserved", "pending"]).limit(2000);
+  const counts: Record<string, number> = {};
+  let errors = 0;
+  for (const v of data ?? []) {
+    const { data: r, error } = await admin.rpc("evaluate_video_bonus", { p_video: v.id, p_actor: null });
+    if (error) {
+      errors++;
+      reportError("evaluate_video_bonus", error, { video: v.id });
+      continue;
+    }
+    const result = (r as { result: string }).result;
+    counts[result] = (counts[result] ?? 0) + 1;
+    if (result === "pending" || result === "granted") {
+      const email = await userEmail(v.creator_id);
+      const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
+      if (email) {
+        await sendEmail(
+          result === "granted"
+            ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los 30 días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
+            : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los 30 días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+        );
+      }
+    }
+  }
+  return { evaluated: data?.length ?? 0, errors, ...counts };
+}
+
+/** Avisa a la organización de que tiene un enlace que revisar a mano (desde la acción del creador). */
+export async function notifyPublicationForReview(videoId: string, notes: string[]) {
+  const admin = db();
+  const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("id", videoId).maybeSingle();
+  const { data: c } = v ? await admin.from("campaigns").select("id, name, org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
+  if (!c) return;
+  for (const to of await orgEmails(c.org_id)) {
+    await sendEmail(simpleMail(to, `Publicación por revisar · ${c.name}`, `Un creador ha pegado el enlace de su vídeo publicado en «${c.name}» y no lo hemos podido comprobar del todo${notes.length ? `: ${notes.join(" ")}` : "."} Revísalo en la pestaña Vídeos.`, { label: "Revisar", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=videos` }));
+  }
+}

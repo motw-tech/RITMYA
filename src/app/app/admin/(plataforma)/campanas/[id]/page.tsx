@@ -9,6 +9,8 @@ import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
+import { CampaignPerformance } from "@/components/app/CampaignPerformance";
+import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 
 export default async function AdminCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -134,6 +136,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} /></div>
+                      <PublicationPanel v={v} by="admin" light />
                     </div>
                   );
                 })}
@@ -145,6 +148,12 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
         </div>
 
         <div className="space-y-6">
+          <Card title="Resultados">
+            <CampaignPerformance videos={videos ?? []} names={Object.fromEntries((creators ?? []).map((x) => [x.user_id, x.display_name ?? "Creador"]))} light />
+            {budget.bonus_reserved_cents || budget.bonus_charged_cents ? (
+              <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados de la bolsa · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
+            ) : null}
+          </Card>
           <Card title="Cómo se reparte el dinero">
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>

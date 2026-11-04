@@ -2,13 +2,17 @@ import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
-import { formatEur, formatMoney } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { countsForMax } from "@/lib/creator/rules";
 import { getVideoTotals } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "./VideoSubmit";
+import { getCampaignFlow, type CampaignFlowSettings } from "@/lib/campaign-settings";
+
+// La verificación del enlace publicado sigue después de responder (after) y puede tardar.
+export const maxDuration = 120;
 
 export const metadata = { title: "Mis vídeos" };
 
@@ -19,10 +23,11 @@ export const metadata = { title: "Mis vídeos" };
 export default async function CreatorVideos() {
   const s = await requireRole("creator");
   const supabase = await createClient();
-  const [{ data: apps }, { data: videos }, totals] = await Promise.all([
+  const [{ data: apps }, { data: videos }, totals, flow] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
     getVideoTotals(s.userId),
+    getCampaignFlow(),
   ]);
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
   const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
@@ -35,7 +40,7 @@ export default async function CreatorVideos() {
 
   return (
     <>
-      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle="Sube cada vídeo a su campaña. El artista lo aprueba, pide cambios o lo rechaza; al aprobarlo, el dinero pasa a tu saldo." />
+      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle={`Sube el borrador de cada vídeo sin publicarlo. El artista lo aprueba, pide cambios o lo rechaza; ${flow.pay_on === "publication" ? "cuando lo publiques y comprobemos el enlace, el dinero pasa a tu saldo" : "al aprobarlo, el dinero pasa a tu saldo"}. Después lo publicas y pegas aquí el enlace.`} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
@@ -46,7 +51,7 @@ export default async function CreatorVideos() {
         <section className="mt-6 space-y-6" aria-labelledby="en-curso">
           <h2 id="en-curso" className="text-sm font-bold uppercase tracking-wide">En curso</h2>
           {running.map((c) => (
-            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} editable />
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable />
           ))}
         </section>
       ) : !past.length ? (
@@ -63,7 +68,7 @@ export default async function CreatorVideos() {
         <section className="mt-8 space-y-6" aria-labelledby="anteriores">
           <h2 id="anteriores" className="text-sm font-bold uppercase tracking-wide">Anteriores</h2>
           {past.map((c) => (
-            <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} editable={false} />
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable={false} />
           ))}
         </section>
       )}
@@ -73,7 +78,7 @@ export default async function CreatorVideos() {
 
 const CLOSED: Record<string, string> = { paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" };
 
-function CampaignVideos({ c, app, videos, userId, editable }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; editable: boolean }) {
+function CampaignVideos({ c, app, videos, userId, flow, editable }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean }) {
   const platform = app?.platform ?? "tiktok";
   const used = videos.filter((v) => countsForMax(v.status)).length;
   const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
@@ -91,12 +96,15 @@ function CampaignVideos({ c, app, videos, userId, editable }: { c: Campaign; app
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
+          {editable && app?.bonus_target_views && app.bonus_cents ? (
+            <p className="text-xs text-subtle">Bonus: <strong className="text-brand">+{formatMoney(app.bonus_cents)}</strong> por cada vídeo que llegue a {formatNumber(app.bonus_target_views)} views a los {flow.bonus_day} días ({Number(app.bonus_multiplier ?? 2).toLocaleString("es-ES")}× tu media) y siga publicado.</p>
+          ) : null}
         </div>
         {editable && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
       </div>
       {editable && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
-      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={editable} showCaption />}
+      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={editable} showCaption bonusDay={flow.bonus_day} />}
     </Panel>
   );
 }

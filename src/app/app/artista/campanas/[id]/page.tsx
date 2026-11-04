@@ -18,6 +18,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
 import { Decide, ExtendBudget } from "./Decide";
 import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
+import { CampaignPerformance } from "@/components/app/CampaignPerformance";
+import { PublicationPanel } from "@/components/app/PublicationPanel";
+import { videoStage } from "@/lib/publication";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = [
@@ -66,7 +69,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     if (creatorFilter) q = q.eq("creator_id", creatorFilter);
     return q;
   };
-  const [{ data: apps }, { data: videos, count: videoTotal }, filterCounts, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }] = await Promise.all([
+  const [{ data: apps }, { data: videos, count: videoTotal }, filterCounts, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }, { data: approvedFull }] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at"),
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
     Promise.all(VIDEO_FILTERS.map((f) => countVideos(f.statuses))),
@@ -77,6 +80,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     orgFreeBalance(bundle.org.id),
     supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
+    supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("status", "approved"),
   ]);
   const admin = createAdminClient();
   const all = apps ?? [];
@@ -174,7 +179,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"} hint={c.budget_cents != null ? "Va íntegra a los creadores" : "Sin bolsa: el límite es tu saldo"} tone="brand" />
             <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${lite.filter((v) => v.status === "approved").length} vídeos aprobados${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
             <Tile icon="clock" label="Pendiente de aprobar" value={formatMoney(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
-            <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint="Bolsa − gastado − pendiente" tone={free != null && free < 0 ? "danger" : "ok"} />
+            <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint={budget.bonus_reserved_cents || budget.unpaid_cents ? `Bolsa − gastado − pendiente − ${[budget.bonus_reserved_cents ? `${formatMoney(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${formatMoney(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
           </div>
           {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={freeOrg} pendingRequest={budgetReq ?? null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {formatMoney(budgetReq.amount_cents)} pendiente de ingreso.</p>}
@@ -331,7 +336,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
                             <Avatar uid={v.creator_id} size={32} />
                             <div className="min-w-0 flex-1 basis-40">
-                              <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${vs.tone}`}>{vs.label}</span></p>
+                              <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${videoStage(v).tone || vs.tone}`}>{videoStage(v).label || vs.label}</span></p>
                               <p className="text-xs text-white/60">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
@@ -354,6 +359,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
                             {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
                           </p>
+                          <PublicationPanel v={v} by="org" />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
                               <VideoDecision videoId={v.id} status={v.status} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} />
@@ -432,6 +438,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         </Panel>
 
         <div className="space-y-6">
+          <Panel>
+            <SectionTitle icon="stats">Resultados</SectionTitle>
+            <CampaignPerformance videos={approvedFull ?? []} names={Object.fromEntries((creators ?? []).map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
+          </Panel>
           <Panel>
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>
             <p className="whitespace-pre-wrap text-sm text-white/75">{c.brief || "Sin brief todavía."}</p>

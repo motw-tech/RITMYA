@@ -3,12 +3,14 @@ import { VIDEO_STATUS } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import type { CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "@/app/app/creador/(panel)/videos/VideoSubmit";
+import { VideoProgress } from "@/app/app/creador/(panel)/videos/VideoProgress";
 
 /**
  * Lista de los vídeos del creador en una campaña (#237): la usan la ficha de campaña y Mis vídeos. Si la campaña
- * sigue en marcha, los vídeos con cambios pedidos llevan su formulario de nueva versión.
+ * sigue en marcha, los vídeos con cambios pedidos llevan su formulario de nueva versión. Tras aprobar el borrador,
+ * VideoProgress muestra el paso de publicación (pegar el enlace), la verificación, las views y el bonus (#291).
  */
-export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false }: { videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean }) {
+export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false, bonusDay = 30 }: { videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean; bonusDay?: number }) {
   if (!videos.length) return <p className="text-sm text-subtle">Aún no has subido ningún vídeo.</p>;
   return (
     <ul className="divide-y divide-white/10 text-sm">
@@ -18,7 +20,7 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
           <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <Icon name="videos" size={18} className="text-dim" />
             <div className="min-w-0 flex-1">
-              <p className="truncate">{v.video_url ? <a href={v.video_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">{v.video_url}</a> : "Archivo subido para revisión"}</p>
+              <p className="truncate">{v.video_url ? <a href={v.video_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">{v.video_url}</a> : v.status === "approved" ? "Borrador aprobado" : "Borrador subido para revisión"}</p>
               <p className="text-xs text-subtle">
                 {new Date(v.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}
                 {showCaption && v.caption ? ` · «${v.caption}»` : ""}
@@ -28,6 +30,7 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
             {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span>}
             {v.status === "changes_requested" && canResubmit && <VideoSubmit campaignId={campaignId} userId={userId} platform={platform} resubmitOf={v.id} compact />}
+            <VideoProgress v={v} bonusDay={bonusDay} />
           </li>
         );
       })}

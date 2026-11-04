@@ -31,6 +31,11 @@ export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
 export type OrgInvoiceStatus = "pending" | "paid" | "void";
 export type BudgetRequestStatus = "pending" | "applied" | "cancelled";
 export type ChangeRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type PublicationStatus = "pending" | "submitted" | "verified" | "failed" | "removed";
+export type BonusStatus = "reserved" | "pending" | "granted" | "missed" | "void";
+export type PaymentProviderId = "redsys" | "adyen";
+export type PaymentOrderStatus = "created" | "paid" | "failed" | "cancelled";
+export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {
@@ -42,7 +47,10 @@ type Overrides = {
   organization_members: { role: MemberRole; status: MemberStatus };
   campaigns: { status: CampaignStatus; paused_by: "org" | "admin" };
   campaign_applications: { status: ApplicationStatus };
-  campaign_videos: { status: VideoStatus };
+  campaign_videos: { status: VideoStatus; publication_status: PublicationStatus; bonus_status: BonusStatus };
+  video_metrics: { source: "apify" | "manual" };
+  payment_orders: { provider: PaymentProviderId; status: PaymentOrderStatus };
+  payout_batches: { status: PayoutBatchStatus };
   org_transactions: { kind: OrgTxKind };
   org_invoices: { status: OrgInvoiceStatus };
   creator_strikes: { kind: "warning" | "penalty"; issued_by_role: "admin" | "org" };
@@ -98,6 +106,9 @@ export type ContactMessage = Row<"contact_messages">;
 export type CampaignBudgetRequest = Row<"campaign_budget_requests">;
 export type CampaignChangeRequest = Row<"campaign_change_requests">;
 export type OrgNotification = Row<"org_notifications">;
+export type VideoMetric = Row<"video_metrics">;
+export type PaymentOrder = Row<"payment_orders">;
+export type PayoutBatch = Row<"payout_batches">;
 
 /** Resultados de las funciones de lectura agregada (devuelven jsonb). */
 export interface OrgMoneySummary {
@@ -117,6 +128,13 @@ export interface CampaignBudget {
   pending_videos: number;
   free_cents: number | null;
   charges_cents: number;
+  /** Aprobados que se pagan al verificar la publicación (campaigns.pay_on = publication). */
+  unpaid_cents?: number;
+  unpaid_videos?: number;
+  /** Bonus posibles reservados en la bolsa (se pagan o se liberan el día 30). */
+  bonus_reserved_cents?: number;
+  bonus_charged_cents?: number;
+  bonus_pool_cents?: number | null;
 }
 export interface CreatorMoneySummary {
   generated_cents: number;
@@ -128,6 +146,15 @@ export interface CreatorMoneySummary {
   requested_net_cents: number;
   requested_gross_cents: number;
   open_payouts: number;
+  pending_bonus_cents?: number;
+  bonus_cents?: number;
+  /** Borradores en revisión, al precio acordado. */
+  in_review_cents?: number;
+  in_review_videos?: number;
+  /** Aprobados que se pagan al verificar la publicación. */
+  awaiting_publication_cents?: number;
+  /** Bonus reservados de vídeos que aún pueden llegar al objetivo. */
+  bonus_possible_cents?: number;
 }
 export interface AdminMoneyTotals {
   pending_cents: number;

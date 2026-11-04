@@ -32,6 +32,32 @@ const serverSchema = z.object({
   APIFY_TIKTOK_ACTOR: optional,
   APIFY_INSTAGRAM_ACTOR: optional,
   APIFY_YOUTUBE_ACTOR: optional,
+  // Vídeos publicados (verificación y views): actores de Apify para un vídeo concreto.
+  APIFY_TIKTOK_VIDEO_ACTOR: optional,
+  APIFY_INSTAGRAM_VIDEO_ACTOR: optional,
+  APIFY_YOUTUBE_VIDEO_ACTOR: optional,
+  // Tareas programadas (/api/cron/*): Vercel Cron manda `Authorization: Bearer <CRON_SECRET>`.
+  CRON_SECRET: optional,
+  // Pasarela de pago para recargar saldo (#49): redsys | adyen. Sin ella, ingresos a mano como hasta ahora.
+  PAYMENT_PROVIDER: z.enum(["redsys", "adyen"]).optional().or(z.literal("")),
+  REDSYS_MERCHANT_CODE: optional,
+  REDSYS_TERMINAL: optional,
+  REDSYS_SECRET_KEY: optional,
+  REDSYS_ENV: z.enum(["test", "production"]).optional().or(z.literal("")),
+  ADYEN_API_KEY: optional,
+  ADYEN_MERCHANT_ACCOUNT: optional,
+  ADYEN_HMAC_KEY: optional,
+  ADYEN_ENV: z.enum(["test", "live"]).optional().or(z.literal("")),
+  ADYEN_LIVE_PREFIX: optional,
+  ADYEN_WEBHOOK_USERNAME: optional,
+  ADYEN_WEBHOOK_PASSWORD: optional,
+  ADYEN_TRANSFERS_API_KEY: optional,
+  ADYEN_BALANCE_ACCOUNT_ID: optional,
+  // Remesas SEPA de cobros a creadores (#56): cuenta de Viralizamos que paga.
+  SEPA_DEBTOR_NAME: optional,
+  SEPA_DEBTOR_IBAN: optional,
+  SEPA_DEBTOR_BIC: optional,
+  SEPA_INITIATING_PARTY_ID: optional,
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;

@@ -1,0 +1,54 @@
+"use server";
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { dbErrorMessage, reportError } from "@/lib/db";
+import { platformLabel } from "@/lib/platforms";
+import { parseVideoUrl } from "@/lib/scraping/urls";
+
+/**
+ * Paso 2 del flujo de borrador (#291): con el borrador aprobado, el creador publica en su red y pega el enlace.
+ * El enlace tiene que ser de un vídeo de la red con la que participa (#290) y, si lleva el usuario, el de su cuenta
+ * vinculada; la clave normalizada (video_key) impide usar el mismo vídeo dos veces (#37). Lo vuelve a comprobar
+ * submit_publication en SQL. La verificación (Apify) se lanza después de responder; si no se puede comprobar todo,
+ * queda para revisión manual de la organización o del admin.
+ */
+export async function submitPublication(input: { video_id: string; url: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("creator");
+  const p = z.object({ video_id: z.string().uuid(), url: z.string().trim().min(10).max(400) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Pega el enlace completo del vídeo publicado." };
+  const link = parseVideoUrl(p.data.url);
+  if (!link.ok) return { ok: false, error: link.error };
+  const admin = createAdminClient();
+  const { data: v } = await admin.from("campaign_videos").select("application_id").eq("id", p.data.video_id).eq("creator_id", s.userId).maybeSingle();
+  if (!v) return { ok: false, error: "Vídeo no encontrado." };
+  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform").eq("id", v.application_id).maybeSingle() : { data: null };
+  if (app && link.platform !== app.platform) {
+    return { ok: false, error: `En esta campaña participas con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
+  }
+  const { data, error } = await admin.rpc("submit_publication", {
+    p_creator: s.userId,
+    p_video: p.data.video_id,
+    p_url: link.url,
+    p_platform: link.platform,
+    p_external_id: link.key.split(":")[1] ?? null,
+    p_video_key: link.key,
+    p_handle: link.handle,
+  });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  after(async () => {
+    try {
+      const { verifyPublication, notifyPublicationForReview } = await import("@/lib/views");
+      const r = await verifyPublication(p.data.video_id);
+      if (r.result === "review") await notifyPublicationForReview(p.data.video_id, r.notes);
+    } catch (e) {
+      reportError("submitPublication: verificación", e, { video: p.data.video_id });
+    }
+  });
+  revalidatePath("/app/creador/videos");
+  revalidatePath("/app/artista", "layout");
+  const late = (data as { late?: boolean } | null)?.late;
+  return { ok: true, info: `Enlace enviado. Lo comprobamos en unos minutos y te avisamos por email.${late ? " Ojo: el plazo para publicar ya había pasado." : ""}` };
+}

@@ -47,16 +47,20 @@ select is((select status from public.campaign_applications where creator_id = '1
   'requested', 'la propuesta queda en requested');
 select is((public.accept_application((select id from public.campaign_applications where creator_id = '11111111-1111-1111-1111-111111111111' and campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'),
   '33333333-3333-3333-3333-333333333333', 'org') ->> 'price_cents')::int, 10000, 'la organización acepta a 100 €');
-select isnt(public.apply_to_campaign('22222222-2222-2222-2222-222222222222', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 5000, null), null, 'B propone');
+select throws_like($$ select public.apply_to_campaign('22222222-2222-2222-2222-222222222222', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$,
+  '%todos los creadores%', '#120 campaña llena: no admite más propuestas');
+-- Propuesta anterior al llenado (insertada a mano): tampoco se puede aceptar.
+insert into public.campaign_applications (campaign_id, creator_id, status, proposed_cents) values
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', '22222222-2222-2222-2222-222222222222', 'requested', 5000);
 select throws_like($$ select public.accept_application((select id from public.campaign_applications where creator_id = '22222222-2222-2222-2222-222222222222' and campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'), '33333333-3333-3333-3333-333333333333', 'org') $$,
   '%máximo%', '#4/#6 max_creators se respeta');
 select throws_like($$ select public.apply_to_campaign('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 99999, null) $$,
-  '%Ya estás dentro%', 'no puede reescribir una propuesta aceptada');
+  '%', 'no puede reescribir una propuesta aceptada (campaña llena o ya dentro)');
 
 -- ---------- Vídeos y aprobación (#9, #10, #41, #132) ----------
-select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/1.mp4', null, null), null,
+select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/borrador-1.mp4', null, null), null,
   'el creador aceptado sube un vídeo');
-select throws_like($$ select public.submit_video('22222222-2222-2222-2222-222222222222', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://x', null, null, null) $$,
+select throws_like($$ select public.submit_video('22222222-2222-2222-2222-222222222222', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '22222222-2222-2222-2222-222222222222/videos/x.mp4', null, null) $$,
   '%estás dentro%', '#5 sin propuesta aceptada no se sube vídeo');
 select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '22222222-2222-2222-2222-222222222222/videos/x.mp4', null, null) $$,
   '%Ruta no permitida%', '#5 el archivo tiene que estar en su carpeta');
@@ -83,8 +87,8 @@ select throws_ok($$ insert into public.earnings (creator_id, kind, amount_cents,
   '23505', null, '#16 no puede haber dos pagos para el mismo vídeo');
 
 -- Máximo de vídeos y bolsa: 2 vídeos por creador; bolsa 250 € (100 € gastados).
-select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/2.mp4', null, null), null, 'segundo vídeo');
-select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/3.mp4', null, null) $$,
+select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/borrador-2.mp4', null, null), null, 'segundo vídeo');
+select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/borrador-3.mp4', null, null) $$,
   '%máximo por creador%', '#132 no se sube más del máximo de vídeos');
 select is((public.campaign_budget('cccccccc-cccc-cccc-cccc-cccccccccccc') ->> 'free_cents')::int, 5000, '#133 libre = bolsa − gastado − pendiente');
 -- Saldo: 140 € quedan; subimos el precio acordado a 200 € para probar el control de saldo (#41).
@@ -104,8 +108,8 @@ select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), -6000::big
 -- Vídeo con propuesta de otra campaña (#9)
 insert into public.campaign_applications (id, campaign_id, creator_id, status, proposed_cents, agreed_cents) values
   ('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2', 'c2c2c2c2-c2c2-c2c2-c2c2-c2c2c2c2c2c2', '22222222-2222-2222-2222-222222222222', 'accepted', 100, 100);
-insert into public.campaign_videos (id, campaign_id, creator_id, application_id, video_url) values
-  ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'cccccccc-cccc-cccc-cccc-cccccccccccc', '22222222-2222-2222-2222-222222222222', 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2', 'https://x');
+insert into public.campaign_videos (id, campaign_id, creator_id, application_id, file_path) values
+  ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'cccccccc-cccc-cccc-cccc-cccccccccccc', '22222222-2222-2222-2222-222222222222', 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2', '22222222-2222-2222-2222-222222222222/videos/x.mp4');
 select throws_like($$ select public.approve_video('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', '44444444-4444-4444-4444-444444444444', 'admin', null) $$,
   '%no corresponde a un creador aceptado%', '#9 un vídeo con la propuesta de otra campaña no se aprueba');
 

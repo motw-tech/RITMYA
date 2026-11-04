@@ -129,13 +129,13 @@ describe("precio del creador: misma función en cliente y servidor (#32, #100, #
 });
 
 describe("ranking: cada regla, su cálculo (#124)", () => {
-  const base = { creator_id: "a", name: "A", avatar: null, videos: 3, on_time: 1, views_points: 7, campaigns_done: 1, warnings: 0, penalties: 0 };
+  const base = { creator_id: "a", name: "A", avatar: null, videos: 3, on_time: 1, views_points: 7, campaigns_done: 1, warnings: 0, penalties: 0, streaks: 1 };
   it("suma lo que dicen las reglas", () => {
     const r = scoreRow(base);
     expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.streak_bonus);
   });
   it("con avisos no hay bonus de racha y restan", () => {
-    const r = scoreRow({ ...base, warnings: 1 });
+    const r = scoreRow({ ...base, warnings: 1, streaks: 0 });
     expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.warning);
     expect(r.strikes).toBe(1);
   });

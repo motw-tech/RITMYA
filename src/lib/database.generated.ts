@@ -146,6 +146,11 @@ export type Database = {
       campaign_applications: {
         Row: {
           agreed_cents: number | null
+          bonus_cents: number | null
+          bonus_median_views: number | null
+          bonus_multiplier: number | null
+          bonus_pct: number | null
+          bonus_target_views: number | null
           campaign_id: string
           counter_cents: number | null
           counter_note: string | null
@@ -163,6 +168,11 @@ export type Database = {
         }
         Insert: {
           agreed_cents?: number | null
+          bonus_cents?: number | null
+          bonus_median_views?: number | null
+          bonus_multiplier?: number | null
+          bonus_pct?: number | null
+          bonus_target_views?: number | null
           campaign_id: string
           counter_cents?: number | null
           counter_note?: string | null
@@ -180,6 +190,11 @@ export type Database = {
         }
         Update: {
           agreed_cents?: number | null
+          bonus_cents?: number | null
+          bonus_median_views?: number | null
+          bonus_multiplier?: number | null
+          bonus_pct?: number | null
+          bonus_target_views?: number | null
           campaign_id?: string
           counter_cents?: number | null
           counter_note?: string | null
@@ -333,69 +348,147 @@ export type Database = {
       campaign_videos: {
         Row: {
           application_id: string | null
+          bonus_cents: number | null
+          bonus_earning_id: string | null
+          bonus_evaluated_at: string | null
+          bonus_note: string | null
+          bonus_reserved_cents: number | null
+          bonus_status: string | null
+          bonus_target_views: number | null
           campaign_id: string
           caption: string | null
+          comments: number | null
           created_at: string
           creator_id: string
           creator_pct: number | null
           decided_at: string | null
           decided_by: string | null
           earning_id: string | null
+          external_id: string | null
           file_path: string | null
           id: string
+          likes: number | null
+          missing_checks: number
           org_comment: string | null
+          platform: Database["public"]["Enums"]["platform"] | null
           platform_pct: number | null
           price_cents: number | null
+          publication_status: string | null
+          publication_submitted_at: string | null
+          publish_deadline_at: string | null
+          published_at: string | null
+          published_url: string | null
+          removed_at: string | null
           replaced_by: string | null
+          shares: number | null
           status: string
           updated_at: string
+          verification: Json | null
+          verification_note: string | null
+          verified_at: string | null
+          verified_by: string | null
           video_key: string | null
           video_url: string | null
           views: number | null
+          views_30d: number | null
+          views_7d: number | null
+          views_measured_at: string | null
         }
         Insert: {
           application_id?: string | null
+          bonus_cents?: number | null
+          bonus_earning_id?: string | null
+          bonus_evaluated_at?: string | null
+          bonus_note?: string | null
+          bonus_reserved_cents?: number | null
+          bonus_status?: string | null
+          bonus_target_views?: number | null
           campaign_id: string
           caption?: string | null
+          comments?: number | null
           created_at?: string
           creator_id: string
           creator_pct?: number | null
           decided_at?: string | null
           decided_by?: string | null
           earning_id?: string | null
+          external_id?: string | null
           file_path?: string | null
           id?: string
+          likes?: number | null
+          missing_checks?: number
           org_comment?: string | null
+          platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
+          publication_status?: string | null
+          publication_submitted_at?: string | null
+          publish_deadline_at?: string | null
+          published_at?: string | null
+          published_url?: string | null
+          removed_at?: string | null
           replaced_by?: string | null
+          shares?: number | null
           status?: string
           updated_at?: string
+          verification?: Json | null
+          verification_note?: string | null
+          verified_at?: string | null
+          verified_by?: string | null
           video_key?: string | null
           video_url?: string | null
           views?: number | null
+          views_30d?: number | null
+          views_7d?: number | null
+          views_measured_at?: string | null
         }
         Update: {
           application_id?: string | null
+          bonus_cents?: number | null
+          bonus_earning_id?: string | null
+          bonus_evaluated_at?: string | null
+          bonus_note?: string | null
+          bonus_reserved_cents?: number | null
+          bonus_status?: string | null
+          bonus_target_views?: number | null
           campaign_id?: string
           caption?: string | null
+          comments?: number | null
           created_at?: string
           creator_id?: string
           creator_pct?: number | null
           decided_at?: string | null
           decided_by?: string | null
           earning_id?: string | null
+          external_id?: string | null
           file_path?: string | null
           id?: string
+          likes?: number | null
+          missing_checks?: number
           org_comment?: string | null
+          platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
+          publication_status?: string | null
+          publication_submitted_at?: string | null
+          publish_deadline_at?: string | null
+          published_at?: string | null
+          published_url?: string | null
+          removed_at?: string | null
           replaced_by?: string | null
+          shares?: number | null
           status?: string
           updated_at?: string
+          verification?: Json | null
+          verification_note?: string | null
+          verified_at?: string | null
+          verified_by?: string | null
           video_key?: string | null
           video_url?: string | null
           views?: number | null
+          views_30d?: number | null
+          views_7d?: number | null
+          views_measured_at?: string | null
         }
         Relationships: [
           {
@@ -403,6 +496,13 @@ export type Database = {
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "campaign_applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_bonus_earning_id_fkey"
+            columns: ["bonus_earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
             referencedColumns: ["id"]
           },
           {
@@ -433,6 +533,20 @@ export type Database = {
             referencedRelation: "earnings"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "campaign_videos_replaced_by_fkey"
+            columns: ["replaced_by"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_verified_by_fkey"
+            columns: ["verified_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
         ]
       }
       campaigns: {
@@ -448,6 +562,7 @@ export type Database = {
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          hashtags: string[]
           id: string
           material_url: string | null
           max_creators: number | null
@@ -485,6 +600,7 @@ export type Database = {
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          hashtags?: string[]
           id?: string
           material_url?: string | null
           max_creators?: number | null
@@ -522,6 +638,7 @@ export type Database = {
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          hashtags?: string[]
           id?: string
           material_url?: string | null
           max_creators?: number | null
@@ -932,6 +1049,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      cron_runs: {
+        Row: {
+          error: string | null
+          finished_at: string | null
+          id: string
+          job: string
+          ok: boolean | null
+          started_at: string
+          summary: Json | null
+        }
+        Insert: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          job: string
+          ok?: boolean | null
+          started_at?: string
+          summary?: Json | null
+        }
+        Update: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          job?: string
+          ok?: boolean | null
+          started_at?: string
+          summary?: Json | null
+        }
+        Relationships: []
       }
       earnings: {
         Row: {
@@ -1438,10 +1585,150 @@ export type Database = {
           },
         ]
       }
+      payment_orders: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          deposit_id: string | null
+          error: string | null
+          id: string
+          order_ref: string
+          org_id: string
+          paid_at: string | null
+          provider: string
+          provider_ref: string | null
+          raw: Json | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          deposit_id?: string | null
+          error?: string | null
+          id?: string
+          order_ref: string
+          org_id: string
+          paid_at?: string | null
+          provider: string
+          provider_ref?: string | null
+          raw?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          deposit_id?: string | null
+          error?: string | null
+          id?: string
+          order_ref?: string
+          org_id?: string
+          paid_at?: string | null
+          provider?: string
+          provider_ref?: string | null
+          raw?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_orders_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_orders_deposit_id_fkey"
+            columns: ["deposit_id"]
+            isOneToOne: false
+            referencedRelation: "org_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_orders_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payout_batches: {
+        Row: {
+          cancelled_at: string | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          created_at: string
+          created_by: string | null
+          debtor_iban: string | null
+          execution_date: string
+          id: string
+          payouts_count: number
+          reference: string
+          status: string
+          total_cents: number
+          xml: string
+        }
+        Insert: {
+          cancelled_at?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          debtor_iban?: string | null
+          execution_date: string
+          id?: string
+          payouts_count: number
+          reference: string
+          status?: string
+          total_cents: number
+          xml: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          debtor_iban?: string | null
+          execution_date?: string
+          id?: string
+          payouts_count?: number
+          reference?: string
+          status?: string
+          total_cents?: number
+          xml?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payout_batches_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payout_batches_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payouts: {
         Row: {
           admin_note: string | null
           amount_cents: number
+          batch_id: string | null
           creator_id: string
           fee_cents: number
           fee_pct: number
@@ -1451,13 +1738,16 @@ export type Database = {
           net_cents: number | null
           paid_at: string | null
           paid_by: string | null
+          payment_reference: string | null
           requested_at: string
           status: string
+          transfer_provider_ref: string | null
           updated_at: string
         }
         Insert: {
           admin_note?: string | null
           amount_cents: number
+          batch_id?: string | null
           creator_id: string
           fee_cents?: number
           fee_pct?: number
@@ -1467,13 +1757,16 @@ export type Database = {
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
+          payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_provider_ref?: string | null
           updated_at?: string
         }
         Update: {
           admin_note?: string | null
           amount_cents?: number
+          batch_id?: string | null
           creator_id?: string
           fee_cents?: number
           fee_pct?: number
@@ -1483,11 +1776,20 @@ export type Database = {
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
+          payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_provider_ref?: string | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "payouts_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "payout_batches"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payouts_creator_id_fkey"
             columns: ["creator_id"]
@@ -1543,6 +1845,48 @@ export type Database = {
           terms_accepted_at?: string | null
           terms_version?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      ranking_snapshots: {
+        Row: {
+          created_at: string
+          ends_at: string
+          quarter: string
+          rows: Json
+          starts_at: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at: string
+          quarter: string
+          rows: Json
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          quarter?: string
+          rows?: Json
+          starts_at?: string
+        }
+        Relationships: []
+      }
+      scheduled_notices: {
+        Row: {
+          details: Json | null
+          key: string
+          sent_at: string
+        }
+        Insert: {
+          details?: Json | null
+          key: string
+          sent_at?: string
+        }
+        Update: {
+          details?: Json | null
+          key?: string
+          sent_at?: string
         }
         Relationships: []
       }
@@ -1606,6 +1950,63 @@ export type Database = {
           },
         ]
       }
+      video_metrics: {
+        Row: {
+          comments: number | null
+          created_by: string | null
+          found: boolean
+          id: string
+          likes: number | null
+          measured_at: string
+          raw: Json | null
+          shares: number | null
+          source: string
+          video_id: string
+          views: number | null
+        }
+        Insert: {
+          comments?: number | null
+          created_by?: string | null
+          found?: boolean
+          id?: string
+          likes?: number | null
+          measured_at?: string
+          raw?: Json | null
+          shares?: number | null
+          source?: string
+          video_id: string
+          views?: number | null
+        }
+        Update: {
+          comments?: number | null
+          created_by?: string | null
+          found?: boolean
+          id?: string
+          likes?: number | null
+          measured_at?: string
+          raw?: Json | null
+          shares?: number | null
+          source?: string
+          video_id?: string
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_metrics_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "video_metrics_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1621,7 +2022,11 @@ export type Database = {
         Returns: Json
       }
       accept_counter: {
-        Args: { p_campaign: string; p_creator: string; p_expected_cents: number }
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_expected_cents: number
+        }
         Returns: Json
       }
       add_earning: {
@@ -1699,11 +2104,24 @@ export type Database = {
         }[]
       }
       campaign_availability: { Args: { p_campaign: string }; Returns: string }
+      campaign_bonus_charged: { Args: { p_campaign: string }; Returns: number }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
+      campaign_committed: {
+        Args: { p_campaign: string; p_except?: string }
+        Returns: number
+      }
+      campaign_setting: {
+        Args: { p_default: string; p_key: string }
+        Returns: string
+      }
       campaign_spent: { Args: { p_campaign: string }; Returns: number }
       cancel_budget_request: {
         Args: { p_actor: string; p_request: string }
         Returns: undefined
+      }
+      cancel_payout_batch: {
+        Args: { p_actor: string; p_batch: string }
+        Returns: Json
       }
       close_campaign: {
         Args: {
@@ -1718,6 +2136,34 @@ export type Database = {
         Args: { p_default: number; p_key: string }
         Returns: number
       }
+      complete_payment_order: {
+        Args: {
+          p_amount_cents: number
+          p_error: string
+          p_ok: boolean
+          p_order_ref: string
+          p_provider: string
+          p_provider_ref: string
+          p_raw: Json
+        }
+        Returns: Json
+      }
+      confirm_payout_batch: {
+        Args: { p_actor: string; p_batch: string }
+        Returns: Json
+      }
+      create_payout_batch: {
+        Args: {
+          p_actor: string
+          p_debtor_iban: string
+          p_execution_date: string
+          p_expected_total: number
+          p_payouts: string[]
+          p_reference: string
+          p_xml: string
+        }
+        Returns: Json
+      }
       create_referral_commission: {
         Args: { p_actor: string; p_earning: string }
         Returns: Json
@@ -1728,6 +2174,7 @@ export type Database = {
           artist_name: string | null
           brief: string | null
           budget_cents: number | null
+          closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
           created_at: string
@@ -1735,6 +2182,7 @@ export type Database = {
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          hashtags: string[]
           id: string
           material_url: string | null
           max_creators: number | null
@@ -1744,14 +2192,18 @@ export type Database = {
           org_decided_by: string | null
           org_id: string
           org_note: string | null
+          paused_by: string | null
           platform_pct: number
           platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
+          review_note: string | null
           rules: string | null
           song_title: string | null
           sound_url: string | null
           start_date: string | null
           status: string
+          submitted_at: string | null
+          submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
           updated_at: string
@@ -1772,7 +2224,7 @@ export type Database = {
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
       creator_ranking: {
-        Args: { p_campaign?: string; p_since?: string }
+        Args: { p_campaign?: string; p_since?: string; p_until?: string }
         Returns: {
           avatar: string
           campaigns_done: number
@@ -1780,10 +2232,18 @@ export type Database = {
           name: string
           on_time: number
           penalties: number
+          streaks: number
           videos: number
           views_points: number
           warnings: number
         }[]
+      }
+      creator_reference_median: {
+        Args: {
+          p_creator: string
+          p_platform?: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }
       decide_video: {
@@ -1794,6 +2254,10 @@ export type Database = {
           p_status: string
           p_video: string
         }
+        Returns: Json
+      }
+      evaluate_video_bonus: {
+        Args: { p_actor?: string; p_video: string }
         Returns: Json
       }
       extend_campaign_budget: {
@@ -1892,6 +2356,7 @@ export type Database = {
         }
         Returns: Json
       }
+      pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }
         Returns: string
@@ -1899,6 +2364,21 @@ export type Database = {
       raise_unavailable: {
         Args: { p_availability: string; p_end: string }
         Returns: undefined
+      }
+      reconciliation_report: { Args: never; Returns: Json }
+      record_video_metrics: {
+        Args: {
+          p_actor: string
+          p_comments: number
+          p_found: boolean
+          p_likes: number
+          p_raw: Json
+          p_shares: number
+          p_source: string
+          p_video: string
+          p_views: number
+        }
+        Returns: Json
       }
       request_payout: {
         Args: { p_creator: string; p_fee_pct: number; p_min_cents: number }
@@ -1940,6 +2420,18 @@ export type Database = {
         }
         Returns: Json
       }
+      submit_publication: {
+        Args: {
+          p_creator: string
+          p_external_id: string
+          p_handle?: string
+          p_platform: Database["public"]["Enums"]["platform"]
+          p_url: string
+          p_video: string
+          p_video_key?: string
+        }
+        Returns: Json
+      }
       submit_video: {
         Args: {
           p_campaign: string
@@ -1952,6 +2444,23 @@ export type Database = {
         }
         Returns: string
       }
+      url_platform: {
+        Args: { p_url: string }
+        Returns: Database["public"]["Enums"]["platform"]
+      }
+      verify_publication: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_checks: Json
+          p_note: string
+          p_ok: boolean
+          p_published_at: string
+          p_video: string
+        }
+        Returns: Json
+      }
+      video_pay_on: { Args: never; Returns: string }
       withdraw_application: {
         Args: { p_campaign: string; p_creator: string; p_reason: string }
         Returns: Json

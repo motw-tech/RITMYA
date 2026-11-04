@@ -1,0 +1,133 @@
+import "server-only";
+import type { PostStats } from "@/lib/publication";
+import type { ParsedVideoLink, VideoPlatform } from "@/lib/video-links";
+
+/**
+ * Lectura de vídeos publicados concretos con Apify (views, likes, cuenta, fecha, texto y sonido).
+ * Un actor por red, configurable por variables de entorno; varios enlaces de la misma red van en una sola
+ * ejecución. Sin APIFY_TOKEN no se lee nada: la verificación queda para revisión manual y las views no se miden.
+ */
+
+const POST_ACTORS: Record<VideoPlatform, string> = {
+  tiktok: process.env.APIFY_TIKTOK_VIDEO_ACTOR || "clockworks~tiktok-scraper",
+  instagram: process.env.APIFY_INSTAGRAM_VIDEO_ACTOR || "apify~instagram-scraper",
+  youtube: process.env.APIFY_YOUTUBE_VIDEO_ACTOR || "streamers~youtube-scraper",
+};
+
+export const apifyConfigured = () => !!process.env.APIFY_TOKEN;
+
+async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs: number): Promise<unknown[]> {
+  const token = process.env.APIFY_TOKEN;
+  if (!token) throw new Error("APIFY_TOKEN no configurado");
+  const url = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=${timeoutSecs}&clean=true`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout((timeoutSecs + 15) * 1000),
+  });
+  if (!res.ok) throw new Error(`Apify ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  const data = (await res.json()) as unknown;
+  return Array.isArray(data) ? data : [];
+}
+
+type AnyRecord = Record<string, unknown>;
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : null);
+const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknown>((acc, k) => (acc && typeof acc === "object" ? (acc as AnyRecord)[k] : undefined), o);
+function toDate(v: unknown): Date | null {
+  if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v);
+  if (typeof v === "string" && v.trim()) {
+    const d = new Date(/^\d+$/.test(v) ? Number(v) * 1000 : v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+const tags = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((t) => (typeof t === "string" ? t : str(get(t, "name")) ?? "")).filter(Boolean) : [];
+
+/** Convierte un elemento del actor en PostStats (null si es un error o no es un vídeo). */
+export function parsePostItem(platform: VideoPlatform, item: unknown): (PostStats & { externalId: string | null }) | null {
+  if (!item || typeof item !== "object" || get(item, "error") || get(item, "errorDescription")) return null;
+  switch (platform) {
+    case "tiktok":
+      return {
+        found: true,
+        externalId: str(get(item, "id")),
+        url: str(get(item, "webVideoUrl")),
+        handle: str(get(item, "authorMeta.name"))?.toLowerCase() ?? null,
+        views: num(get(item, "playCount")) ?? num(get(item, "stats.playCount")),
+        likes: num(get(item, "diggCount")) ?? num(get(item, "stats.diggCount")),
+        comments: num(get(item, "commentCount")),
+        shares: num(get(item, "shareCount")),
+        publishedAt: toDate(get(item, "createTimeISO") ?? get(item, "createTime")),
+        caption: str(get(item, "text")),
+        hashtags: tags(get(item, "hashtags")),
+        musicId: str(get(item, "musicMeta.musicId")),
+        musicTitle: str(get(item, "musicMeta.musicName")),
+      };
+    case "instagram":
+      return {
+        found: true,
+        externalId: str(get(item, "shortCode")),
+        url: str(get(item, "url")),
+        handle: str(get(item, "ownerUsername"))?.toLowerCase() ?? null,
+        views: num(get(item, "videoPlayCount")) ?? num(get(item, "videoViewCount")),
+        likes: num(get(item, "likesCount")),
+        comments: num(get(item, "commentsCount")),
+        shares: null,
+        publishedAt: toDate(get(item, "timestamp")),
+        caption: str(get(item, "caption")),
+        hashtags: tags(get(item, "hashtags")),
+        musicId: str(get(item, "musicInfo.audio_id")),
+        musicTitle: str(get(item, "musicInfo.song_name")),
+      };
+    case "youtube": {
+      const channelUrl = str(get(item, "channelUrl")) ?? "";
+      const at = channelUrl.match(/youtube\.com\/@([^/?#]+)/);
+      return {
+        found: true,
+        externalId: str(get(item, "id")),
+        url: str(get(item, "url")),
+        handle: (at?.[1] ?? str(get(item, "channelUsername"))?.replace(/^@/, ""))?.toLowerCase() ?? null,
+        views: num(get(item, "viewCount")),
+        likes: num(get(item, "likes")),
+        comments: num(get(item, "commentsCount")),
+        shares: null,
+        publishedAt: toDate(get(item, "date") ?? get(item, "uploadDate")),
+        caption: [str(get(item, "title")), str(get(item, "text"))].filter(Boolean).join("\n") || null,
+        hashtags: tags(get(item, "hashtags")),
+        musicId: null,
+        musicTitle: null,
+      };
+    }
+  }
+}
+
+function inputFor(platform: VideoPlatform, urls: string[]): Record<string, unknown> {
+  switch (platform) {
+    case "tiktok":
+      return { postURLs: urls, resultsPerPage: 1, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false };
+    case "instagram":
+      return { directUrls: urls, resultsType: "posts", resultsLimit: 1, addParentData: false };
+    case "youtube":
+      return { startUrls: urls.map((url) => ({ url })), maxResults: urls.length, maxResultsShorts: 0, maxResultStreams: 0 };
+  }
+}
+
+/**
+ * Lee varios vídeos de una red. Devuelve un mapa enlace → datos; los que la red no devuelve quedan como
+ * { found: false }. Si el actor falla, lanza (no se confunde un fallo de Apify con un vídeo borrado).
+ */
+export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+  const out = new Map<string, PostStats>();
+  if (!links.length) return out;
+  const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), Math.min(300, 60 + links.length * 10));
+  const parsed = items.map((it) => parsePostItem(platform, it)).filter((p): p is PostStats & { externalId: string | null } => p !== null);
+  for (const link of links) {
+    // Enlaces cortos sin id: solo se pueden emparejar si se leyeron de uno en uno.
+    const hit = link.externalId ? parsed.find((p) => p.externalId === link.externalId) : links.length === 1 ? parsed[0] : undefined;
+    out.set(link.url, hit ? { ...hit, raw: undefined } : { found: false });
+  }
+  return out;
+}

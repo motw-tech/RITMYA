@@ -48,7 +48,7 @@ select is(public.campaign_availability('5ccccccc-cccc-cccc-cccc-cccccccccccc'), 
 
 -- ---------- Vídeos (#37 #104 #290) ----------
 select throws_like($$ select public.submit_video('51111111-1111-1111-1111-111111111111', '5ccccccc-cccc-cccc-cccc-cccccccccccc', 'https://youtu.be/dQw4w9WgXcQ', null, null, null, 'youtube:dQw4w9WgXcQ') $$,
-  '%vídeo de TikTok%', '#290 el enlace tiene que ser de la red con la que participa');
+  '%archivo del vídeo sin publicar%', '#291 el borrador es un archivo: el enlace (y su red) se comprueban al publicar');
 select isnt(public.submit_video('51111111-1111-1111-1111-111111111111', '5ccccccc-cccc-cccc-cccc-cccccccccccc', null, '51111111-1111-1111-1111-111111111111/videos/a.mp4', null, null), null, 'sube un vídeo (archivo)');
 update public.campaign_videos set status = 'changes_requested' where creator_id = '51111111-1111-1111-1111-111111111111';
 select throws_like($$ select public.submit_video('51111111-1111-1111-1111-111111111111', '5ccccccc-cccc-cccc-cccc-cccccccccccc', null, '51111111-1111-1111-1111-111111111111/videos/b.mp4', null, '5eeeeeee-eeee-eeee-eeee-eeeeeeeeeeee') $$,
@@ -65,7 +65,7 @@ select throws_like($$ select public.submit_video('51111111-1111-1111-1111-111111
 
 -- ---------- Totales y ranking (#108 #130) ----------
 select is(public.creator_video_totals('51111111-1111-1111-1111-111111111111') ->> 'videos', '0', 'sin vídeos aprobados todavía');
-select is((select count(*)::int from public.creator_ranking(null, '5ccccccc-cccc-cccc-cccc-cccccccccccc')), 0, 'el ranking de la campaña solo cuenta vídeos aprobados');
+select is((select count(*)::int from public.creator_ranking(p_campaign => '5ccccccc-cccc-cccc-cccc-cccccccccccc')), 0, 'el ranking de la campaña solo cuenta vídeos aprobados');
 
 select * from finish();
 rollback;

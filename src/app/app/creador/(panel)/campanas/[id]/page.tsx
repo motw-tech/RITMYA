@@ -17,6 +17,8 @@ import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
+import { BonusHint } from "@/components/app/creator/BonusHint";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export const metadata: Metadata = { title: "Campaña" };
 
@@ -32,7 +34,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
   // Ranking de la campaña: solo para quien participa (#102).
-  const ranking = v.participant ? await campaignRanking(c.id) : [];
+  const [ranking, flow] = await Promise.all([v.participant ? campaignRanking(c.id) : Promise.resolve([]), getCampaignFlow()]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const pill = v.isIn && v.availability !== "terminada" && v.availability !== "cerrada" ? AVAILABILITY_LABEL.abierta : AVAILABILITY_LABEL[v.availability];
   const missingLink = !v.platforms.some((p) => p.linked);
@@ -114,7 +116,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               </div>
               {v.isIn && v.maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
               {!v.canUpload && v.videos.length > 0 && <p className="mb-3 text-xs text-subtle">Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.</p>}
-              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload} />
+              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload} bonusDay={flow.bonus_day} />
             </Panel>
           )}
         </div>
@@ -130,6 +132,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
               {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{fmtDate(c.end_date)}</strong></li>}
+              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
+              <BonusHint creatorId={s.userId} priceCents={app?.agreed_cents ?? app?.proposed_cents ?? v.ranges[appPlatform]?.startCents ?? null} fixed={v.isIn ? { target: app?.bonus_target_views ?? null, cents: app?.bonus_cents ?? null } : null} />
             </ul>
           </Panel>
           <Panel>
