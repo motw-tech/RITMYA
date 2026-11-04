@@ -2,7 +2,7 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
+import { ACTION_PREFIXES, describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
 import { must } from "@/lib/must";
 import { z } from "@/lib/validation";
 import { formatDateTimeSecondsEs } from "@/lib/dates";
@@ -17,23 +17,6 @@ const filtersSchema = z.object({
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
   pagina: z.string().optional(),
 });
-
-const ACTION_PREFIXES: [string, string][] = [
-  ["", "Todas"],
-  ["creator.", "Creadores"],
-  ["account.", "Cuentas y acceso"],
-  ["payout.", "Cobros"],
-  ["earning.", "Movimientos"],
-  ["money.", "Aprobaciones de dinero"],
-  ["org.", "Organizaciones"],
-  ["campaign.", "Campañas"],
-  ["application.", "Propuestas"],
-  ["video.", "Vídeos"],
-  ["config.", "Configuración"],
-  ["auth.", "Enlaces de acceso"],
-  ["admin.", "Accesos del admin"],
-  ["contact.", "Mensajes"],
-];
 
 /** Registro de actividad con filtros y paginación (#180). */
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
