@@ -52,9 +52,19 @@ export const APPLICATION_STATUS: Record<string, { label: string; tone: string; l
   countered: { label: "Contraoferta", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   accepted: { label: "Dentro", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
-  withdrawn: { label: "Dejó la campaña", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  withdrawn: { label: "Propuesta retirada", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  left: { label: "Dejó la campaña", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
   removed: { label: "Dado de baja", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
 };
+
+/**
+ * Estado visible de una propuesta (#236): "withdrawn" es "Propuesta retirada" si nunca llegó a estar dentro (sin
+ * precio acordado) y "Dejó la campaña" si estaba dentro.
+ */
+export function applicationStatusOf(app: { status: string; agreed_cents: number | null }) {
+  const key = app.status === "withdrawn" && app.agreed_cents != null ? "left" : app.status;
+  return APPLICATION_STATUS[key] ?? { label: app.status, tone: "bg-white/10 text-white/60", light: "bg-border text-muted" };
+}
 
 export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: string }> = {
   submitted: { label: "En revisión", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn" },
@@ -62,6 +72,7 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   changes_requested: { label: "Cambios pedidos", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
   cancelled: { label: "Anulado", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  replaced: { label: "Sustituido por otra versión", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
 export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Viralizamos", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };

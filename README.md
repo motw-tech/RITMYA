@@ -109,7 +109,8 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 | `ADMIN_EMAILS` | Emails que serán admin al entrar con el email confirmado (coma). Solo para el alta del primer admin |
 | `VIEW_AS_SECRET` | Recomendado. Secreto largo y aleatorio para firmar la cookie del modo "ver como" (si falta, se usa la service role key) |
 | `REQUIRE_ADMIN_MFA` | `true` para obligar a todos los admins a usar verificación en dos pasos |
-| `APIFY_TOKEN` | Opcional. Sin él, el alta pide las cifras a mano |
+| `APIFY_TOKEN` | Opcional. Mide perfiles y lee la bio para vincular cuentas de TikTok, Instagram y YouTube. Sin él, el alta pide las cifras a mano y el equipo comprueba la vinculación |
+| `APIFY_TIKTOK_ACTOR`, `APIFY_INSTAGRAM_ACTOR`, `APIFY_YOUTUBE_ACTOR` | Opcionales. Actores públicos de Apify por red (por defecto `clockworks~tiktok-profile-scraper`, `apify~instagram-profile-scraper` y `streamers~youtube-scraper`) |
 
 ## Despliegue y entornos
 

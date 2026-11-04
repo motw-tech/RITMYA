@@ -9,6 +9,9 @@ import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
 
+/** Título propio en cada página del panel: «Mi dinero · Viralizamos» (#128). */
+export const metadata = { title: { default: "Panel de creador · Viralizamos", template: "%s · Viralizamos" } };
+
 const GROUPS: PanelNavGroup[] = [
   { items: [{ href: "/app/creador", label: "Inicio", icon: "home", exact: true }] },
   {

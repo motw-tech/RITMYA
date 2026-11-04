@@ -15,6 +15,10 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 update public.profiles set role = 'admin' where id = '44444444-4444-4444-4444-444444444444';
 update public.creators set review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
+-- Proponer y subir vídeos exige cuenta vinculada en la red de la campaña (#31, 20261104150000).
+insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
+  ('11111111-1111-1111-1111-111111111111', 'tiktok', 'creador.a', 'linked', now()),
+  ('22222222-2222-2222-2222-222222222222', 'tiktok', 'padrino.b', 'linked', now());
 -- A fue invitado por B (referido).
 update public.creators set referred_by = '22222222-2222-2222-2222-222222222222' where user_id = '11111111-1111-1111-1111-111111111111';
 insert into public.organizations (id, name, service_pct) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Test', 20);
@@ -50,7 +54,7 @@ select throws_like($$ select public.apply_to_campaign('11111111-1111-1111-1111-1
   '%Ya estás dentro%', 'no puede reescribir una propuesta aceptada');
 
 -- ---------- Vídeos y aprobación (#9, #10, #41, #132) ----------
-select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://www.tiktok.com/@a/video/1', null, null, null), null,
+select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/1.mp4', null, null), null,
   'el creador aceptado sube un vídeo');
 select throws_like($$ select public.submit_video('22222222-2222-2222-2222-222222222222', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://x', null, null, null) $$,
   '%estás dentro%', '#5 sin propuesta aceptada no se sube vídeo');
@@ -79,8 +83,8 @@ select throws_ok($$ insert into public.earnings (creator_id, kind, amount_cents,
   '23505', null, '#16 no puede haber dos pagos para el mismo vídeo');
 
 -- Máximo de vídeos y bolsa: 2 vídeos por creador; bolsa 250 € (100 € gastados).
-select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://www.tiktok.com/@a/video/2', null, null, null), null, 'segundo vídeo');
-select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'https://www.tiktok.com/@a/video/3', null, null, null) $$,
+select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/2.mp4', null, null), null, 'segundo vídeo');
+select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/3.mp4', null, null) $$,
   '%máximo por creador%', '#132 no se sube más del máximo de vídeos');
 select is((public.campaign_budget('cccccccc-cccc-cccc-cccc-cccccccccccc') ->> 'free_cents')::int, 5000, '#133 libre = bolsa − gastado − pendiente');
 -- Saldo: 140 € quedan; subimos el precio acordado a 200 € para probar el control de saldo (#41).

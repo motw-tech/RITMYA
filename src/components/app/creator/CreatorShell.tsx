@@ -121,7 +121,7 @@ export function CreatorShell({
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Panel">
         {groups.map((g, gi) => (
           <div key={gi}>
-            {g.title && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">{g.title}</p>}
+            {g.title && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{g.title}</p>}
             <ul className="space-y-0.5">
               {g.items.map((it) => {
                 const active = isActive(pathname, it);
@@ -130,10 +130,10 @@ export function CreatorShell({
                     <Link
                       href={it.href}
                       aria-current={active ? "page" : undefined}
-                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${active ? "bg-white/[.07] text-white" : "text-white/60 hover:bg-white/[.05] hover:text-white"}`}
+                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${active ? "bg-white/[.07] text-white" : "text-subtle hover:bg-white/[.05] hover:text-white"}`}
                     >
                       {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-brand" />}
-                      <Icon name={it.icon} size={17} className={active ? "text-brand" : "text-white/45 group-hover:text-white/80"} />
+                      <Icon name={it.icon} size={17} className={active ? "text-brand" : "text-dim group-hover:text-white/80"} />
                       <span className="flex-1">{it.label}</span>
                       {it.badge && <span className="rounded-full bg-brand/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand">{it.badge}<span className="sr-only"> pendientes</span></span>}
                     </Link>
@@ -158,15 +158,15 @@ export function CreatorShell({
         )}
       </nav>
       <div className="border-t border-white/10 p-3">
-        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">{kicker}</p>
+        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{kicker}</p>
         <div className="flex items-center gap-2.5">
           <Avatar src={user.avatar} name={user.name} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-white">{user.name}</p>
-            <p className="truncate text-[11px] text-white/60">{roleLabel} · {user.status}</p>
+            <p className="truncate text-[11px] text-dim">{roleLabel} · {user.status}</p>
           </div>
           <form action={viewingAs ? viewingAs.exitAction : signOutAction}>
-            <button className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
+            <button className="rounded-lg p-1.5 text-dim transition hover:bg-white/10 hover:text-white" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
               <Icon name="logout" size={17} />
             </button>
           </form>
@@ -197,7 +197,7 @@ export function CreatorShell({
       {open && (
         <div className="fixed inset-0 z-[70] md:hidden">
           <button className="absolute inset-0 bg-black/70" aria-label="Cerrar menú" tabIndex={-1} onClick={() => setOpen(false)} />
-          <aside ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menú del panel" className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-white/10 bg-[#0c0c0e] shadow-2xl">
+          <aside ref={drawerRef} id="vz-panel-drawer" role="dialog" aria-modal="true" aria-label="Menú del panel" className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-white/10 bg-[#0c0c0e] shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
               <Logo href={homeHref} image={logo} className="text-white" />
               <button className="rounded-lg p-1.5 text-white/60 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Cerrar">
@@ -211,7 +211,7 @@ export function CreatorShell({
 
       <div className="flex min-w-0 flex-col">
         <header className={`sticky ${viewingAs ? "top-10" : "top-0"} z-30 flex h-14 items-center gap-3 border-b border-white/10 bg-[#0c0c0e]/90 px-4 backdrop-blur sm:px-6`}>
-          <button ref={openerRef} className="rounded-lg p-2.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open}>
+          <button ref={openerRef} className="rounded-lg p-2.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="vz-panel-drawer">
             <Icon name="menu" />
           </button>
           <span className="md:hidden"><Logo href={homeHref} image={logo} className="text-white" /></span>
@@ -231,11 +231,11 @@ export function CreatorShell({
         <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
-        <footer className="px-4 pb-6 text-center text-[11px] text-white/55 sm:px-8">
+        <footer className="px-4 pb-6 text-center text-[11px] text-dim sm:px-8">
           © {new Date().getFullYear()} Viralizamos ·{" "}
-          <Link href="/legal" className="hover:text-white/60">Aviso legal</Link> ·{" "}
-          <Link href="/legal#terminos" className="hover:text-white/60">Términos</Link> ·{" "}
-          <Link href="/legal#privacidad" className="hover:text-white/60">Privacidad</Link>
+          <Link href="/legal" className="hover:text-white">Aviso legal</Link> ·{" "}
+          <Link href="/legal#terminos" className="hover:text-white">Términos</Link> ·{" "}
+          <Link href="/legal#privacidad" className="hover:text-white">Privacidad</Link>
         </footer>
       </div>
     </div>

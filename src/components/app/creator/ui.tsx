@@ -13,7 +13,7 @@ export function Banner({ icon, title, highlight, subtitle, action }: { icon: Ico
         <h1 className="font-display text-2xl font-extrabold uppercase leading-none tracking-tight sm:text-[28px]">
           {title} {highlight && <span className="text-brand">{highlight}</span>}
         </h1>
-        {subtitle && <p className="mt-1.5 text-sm text-white/55">{subtitle}</p>}
+        {subtitle && <p className="mt-1.5 text-sm text-subtle">{subtitle}</p>}
       </div>
       {action && <div className="relative shrink-0">{action}</div>}
     </div>
@@ -25,7 +25,7 @@ export function SectionTitle({ icon, children, aside }: { icon?: IconName; child
     <div className="mb-3 flex items-center gap-2">
       {icon && <Icon name={icon} size={16} className="text-brand" />}
       <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">{children}</h2>
-      {aside && <div className="ml-auto text-xs text-white/60">{aside}</div>}
+      {aside && <div className="ml-auto text-xs text-subtle">{aside}</div>}
     </div>
   );
 }
@@ -38,11 +38,11 @@ export function Tile({ label, value, hint, icon, tone }: { label: string; value:
   const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "brand" ? "text-brand" : tone === "danger" ? "text-danger" : "text-white";
   return (
     <div className="vz-tile">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-dim">
         {icon && <Icon name={icon} size={13} />} {label}
       </p>
       <p className={`font-display mt-1 text-2xl font-extrabold ${color}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-white/60">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-dim">{hint}</p>}
     </div>
   );
 }
@@ -50,11 +50,11 @@ export function Tile({ label, value, hint, icon, tone }: { label: string; value:
 export function EmptyState({ icon = "sparkles", title, text, action }: { icon?: IconName; title: string; text?: string; action?: ReactNode }) {
   return (
     <div className="rounded-2xl border border-dashed border-white/15 px-6 py-12 text-center">
-      <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-white/50">
+      <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-subtle">
         <Icon name={icon} size={22} />
       </span>
       <p className="font-semibold">{title}</p>
-      {text && <p className="mx-auto mt-1 max-w-md text-sm text-white/60">{text}</p>}
+      {text && <p className="mx-auto mt-1 max-w-md text-sm text-subtle">{text}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -87,7 +87,7 @@ export function StepCards({ steps, cols = 4 }: { steps: { n: string; title: stri
         <div key={s.title} className="vz-tile">
           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${s.tone === "ok" ? "bg-ok/15 text-ok" : "bg-brand/15 text-brand"}`}>{s.n}</span>
           <p className="mt-2 text-sm font-semibold">{s.title}</p>
-          <p className="mt-1 text-xs text-white/60">{s.text}</p>
+          <p className="mt-1 text-xs text-subtle">{s.text}</p>
         </div>
       ))}
     </div>
@@ -102,9 +102,9 @@ export function LinkRow({ href, icon, title, text }: { href: string; icon: IconN
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold">{title}</span>
-        <span className="block truncate text-xs text-white/60">{text}</span>
+        <span className="block truncate text-xs text-subtle">{text}</span>
       </span>
-      <Icon name="arrow" size={16} className="text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white" />
+      <Icon name="arrow" size={16} className="text-dim transition group-hover:translate-x-0.5 group-hover:text-white" />
     </Link>
   );
 }

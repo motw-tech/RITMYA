@@ -15,7 +15,7 @@ export type AccountStatus = Gen["Enums"]["account_status"];
 export type ReviewStatus = Gen["Enums"]["review_status"];
 export type Platform = Gen["Enums"]["platform"];
 export type ArtistType = Gen["Enums"]["artist_type"];
-export type LinkStatus = "pending" | "linked" | "rejected";
+export type LinkStatus = "pending" | "linked" | "rejected" | "unlinked";
 export type EarningKind = "video" | "bonus" | "referral" | "adjustment";
 export type EarningStatus = "pending" | "available" | "paid" | "cancelled";
 export type CostBearer = "org" | "viralizamos";
@@ -26,7 +26,7 @@ export type MemberRole = "owner" | "member";
 export type MemberStatus = "invited" | "active" | "removed";
 export type CampaignStatus = "draft" | "pending_review" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
 export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn" | "removed";
-export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected" | "cancelled";
+export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected" | "cancelled" | "replaced";
 export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
 export type OrgInvoiceStatus = "pending" | "paid" | "void";
 export type BudgetRequestStatus = "pending" | "applied" | "cancelled";
@@ -137,4 +137,9 @@ export interface AdminMoneyTotals {
   paid_net_cents: number;
   open_payouts: number;
   open_payouts_net_cents: number;
+}
+/** creator_video_totals: vídeos aprobados y ganado con ellos (movimientos de vídeo no cancelados). */
+export interface CreatorVideoTotals {
+  videos: number;
+  cents: number;
 }

@@ -27,7 +27,7 @@ const check = (ok, msg) => {
 await db.rpc("apply_to_campaign", { p_creator: CREATOR, p_campaign: CAMPAIGN, p_cents: 10000, p_message: null });
 const { data: app } = await db.from("campaign_applications").select("id, status").eq("campaign_id", CAMPAIGN).eq("creator_id", CREATOR).single();
 if (app.status !== "accepted") await db.rpc("accept_application", { p_app: app.id, p_actor: ORG_MEMBER, p_by: "org" });
-const { data: videoId, error: e0 } = await db.rpc("submit_video", { p_creator: CREATOR, p_campaign: CAMPAIGN, p_video_url: `https://www.tiktok.com/@c/video/${Date.now()}`, p_file_path: null, p_caption: null, p_resubmit_of: null });
+const { data: videoId, error: e0 } = await db.rpc("submit_video", { p_creator: CREATOR, p_campaign: CAMPAIGN, p_video_url: null, p_file_path: `${CREATOR}/videos/${Date.now()}.mp4`, p_caption: null, p_resubmit_of: null });
 if (e0) throw e0;
 
 // Dos aprobaciones simultáneas (organización y admin).

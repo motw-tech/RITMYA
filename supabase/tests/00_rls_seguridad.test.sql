@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(40);
+select plan(41);
 
 -- ---------- Datos de prueba (como postgres, sin sesión) ----------
 -- Creador A, creador B, miembro de organización (artista), admin y un creador suspendido.
@@ -61,8 +61,10 @@ select throws_ok($$ update public.creators set referred_by = '22222222-2222-2222
   '#3 el creador no puede cambiar de padrino');
 select throws_ok($$ update public.creators set metrics_verified = true, suggested_price_cents = 1, audience_factor = 3 where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#3 el creador no puede tocar métricas ni sugerido');
-select lives_ok($$ update public.creators set display_name = 'Creadora', fiscal = '{"tax_id":"Y"}' where user_id = '11111111-1111-1111-1111-111111111111' $$,
-  'el creador puede editar nombre y datos fiscales');
+select lives_ok($$ update public.creators set display_name = 'Creadora' where user_id = '11111111-1111-1111-1111-111111111111' $$,
+  'el creador puede editar su nombre');
+select throws_ok($$ update public.creators set fiscal = '{"tax_id":"Y"}', avatar_url = 'https://otra.web/x.png' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
+  '#99 #103 IBAN y foto solo por el servidor (reautenticación y archivo de su carpeta)');
 select throws_ok($$ insert into public.creators (user_id) values ('11111111-1111-1111-1111-111111111111') $$, '42501', null,
   '#3 nadie inserta en creators por PostgREST');
 select is((select count(*)::int from public.creator_private), 0, '#72 el creador no lee sus notas internas');

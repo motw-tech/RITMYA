@@ -1,77 +1,102 @@
 import Link from "next/link";
-import { Banner, EmptyState, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
-import { Icon } from "@/components/app/icons";
+import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
+import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
-import { VIDEO_STATUS } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, formatMoney } from "@/lib/pricing";
+import { platformLabel } from "@/lib/platforms";
+import { countsForMax } from "@/lib/creator/rules";
+import { getVideoTotals } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
+import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "./VideoSubmit";
 
+export const metadata = { title: "Mis vídeos" };
+
+/**
+ * Todos los vídeos del creador, agrupados por campaña (#107): «En curso» (puede subir más) y «Anteriores» (solo
+ * lectura: campañas pausadas, terminadas o que dejó). Las cifras salen de la misma fuente que Inicio (#108).
+ */
 export default async function CreatorVideos() {
   const s = await requireRole("creator");
   const supabase = await createClient();
-  const [{ data: apps }, { data: videos }] = await Promise.all([
-    supabase.from("campaign_applications").select("*").eq("creator_id", s.userId).eq("status", "accepted"),
+  const [{ data: apps }, { data: videos }, totals] = await Promise.all([
+    supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
+    getVideoTotals(s.userId),
   ]);
-  const ids = (apps ?? []).map((a) => a.campaign_id);
-  const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as never[] };
-  const active = (campaigns ?? []).filter((c) => c.status === "active" || c.status === "approved");
-  const approvedCount = (videos ?? []).filter((v) => v.status === "approved").length;
-  const earned = (videos ?? []).filter((v) => v.status === "approved").reduce((a, v) => a + (v.price_cents ?? 0), 0);
+  const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
+  const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
+  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);
+  const running = (campaigns ?? []).filter((c) => (c.status === "active" || c.status === "approved") && appOf(c.id)?.status === "accepted");
+  const past = (campaigns ?? []).filter((c) => !running.includes(c) && videosOf(c.id).length > 0);
+  const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
+  const changes = (videos ?? []).filter((v) => v.status === "changes_requested").length;
 
   return (
     <>
       <Banner icon="videos" title="Mis" highlight="vídeos" subtitle="Sube cada vídeo a su campaña. El artista lo aprueba, pide cambios o lo rechaza; al aprobarlo, el dinero pasa a tu saldo." />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon="campaigns" label="Campañas en las que estás" value={active.length} />
-        <Tile icon="check" label="Vídeos aprobados" value={approvedCount} hint={`${(videos ?? []).filter((v) => v.status === "submitted").length} en revisión`} tone="ok" />
-        <Tile icon="money" label="Ganado con vídeos" value={formatEur(earned)} tone="brand" />
+        <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
+        <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
+        <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint="En todas tus campañas" tone="brand" />
       </div>
 
-      {active.length ? (
-        <div className="mt-6 space-y-6">
-          {active.map((c) => {
-            const app = apps?.find((a) => a.campaign_id === c.id);
-            const mine = (videos ?? []).filter((v) => v.campaign_id === c.id);
-            return (
-              <Panel key={c.id}>
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <SectionTitle icon="campaigns">{c.name}</SectionTitle>
-                    <p className="text-xs text-white/55">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · cobras <strong className="text-ok">{formatEur(app?.agreed_cents ?? null)}</strong> por vídeo aprobado{c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">sound</a></> : null}</p>
-                  </div>
-                  <VideoSubmit campaignId={c.id} userId={s.userId} compact={mine.length > 0} />
-                </div>
-                {c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/65">{c.brief}</p>}
-                {mine.length ? (
-                  <ul className="divide-y divide-white/10 text-sm">
-                    {mine.map((v) => {
-                      const vs = VIDEO_STATUS[v.status];
-                      return (
-                        <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5">
-                          <Icon name="videos" size={18} className="text-white/40" />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate">{v.video_url ? <a href={v.video_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">{v.video_url}</a> : "Archivo subido para revisión"}</p>
-                            <p className="text-xs text-white/50">{new Date(v.created_at).toLocaleString("es-ES")}{v.caption ? ` · «${v.caption}»` : ""}{v.org_comment ? ` · Comentario del artista: ${v.org_comment}` : ""}</p>
-                          </div>
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-                          {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatEur(v.price_cents)}</span>}
-                          {v.status === "changes_requested" && <VideoSubmit campaignId={c.id} userId={s.userId} resubmitOf={v.id} compact />}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </Panel>
-            );
-          })}
-        </div>
-      ) : (
+      {running.length ? (
+        <section className="mt-6 space-y-6" aria-labelledby="en-curso">
+          <h2 id="en-curso" className="text-sm font-bold uppercase tracking-wide">En curso</h2>
+          {running.map((c) => (
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} editable />
+          ))}
+        </section>
+      ) : !past.length ? (
         <div className="mt-6">
           <EmptyState icon="videos" title="Aún no estás dentro de ninguna campaña" text="Cuando el artista acepte tu propuesta de precio, aquí podrás subir tus vídeos y seguir su aprobación." action={<Link href="/app/creador/campanas" className="btn-primary">Ver campañas</Link>} />
         </div>
+      ) : (
+        <div className="mt-6">
+          <Notice tone="info" title="Ahora mismo no estás en ninguna campaña en marcha" action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>}>Abajo tienes los vídeos de tus campañas anteriores.</Notice>
+        </div>
+      )}
+
+      {past.length > 0 && (
+        <section className="mt-8 space-y-6" aria-labelledby="anteriores">
+          <h2 id="anteriores" className="text-sm font-bold uppercase tracking-wide">Anteriores</h2>
+          {past.map((c) => (
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} editable={false} />
+          ))}
+        </section>
       )}
     </>
+  );
+}
+
+const CLOSED: Record<string, string> = { paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" };
+
+function CampaignVideos({ c, app, videos, userId, editable }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; editable: boolean }) {
+  const platform = app?.platform ?? "tiktok";
+  const used = videos.filter((v) => countsForMax(v.status)).length;
+  const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
+  const state = !editable ? (CLOSED[c.status] ?? (app?.status === "accepted" ? "Cerrada" : "Ya no participas")) : null;
+  return (
+    <Panel>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <SectionTitle icon="campaigns" aside={state ?? undefined}>
+            <Link href={`/app/creador/campanas/${c.id}`} className="hover:text-brand">{c.name}</Link>
+          </SectionTitle>
+          <p className="text-xs text-subtle">
+            {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
+            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatEur(app.agreed_cents)}</strong> por vídeo aprobado</> : null}
+            {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
+            {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
+          </p>
+        </div>
+        {editable && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
+      </div>
+      {editable && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
+      {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
+      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={editable} showCaption />}
+    </Panel>
   );
 }

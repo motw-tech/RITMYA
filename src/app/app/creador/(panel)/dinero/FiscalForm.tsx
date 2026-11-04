@@ -1,0 +1,136 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useId, useState, useTransition } from "react";
+import { FormMessage } from "@/components/app/creator/FormMessage";
+import { FISCAL_COUNTRIES } from "@/lib/niches";
+import { cleanIban, ibanError, maskIban } from "@/lib/creator/fiscal";
+import type { FiscalInput } from "@/lib/creator/validation";
+import type { Msg } from "@/lib/creator/result";
+import { saveFiscal } from "./actions";
+
+/**
+ * Datos de cobro (#99, #233): validación por campo (IBAN con dígito de control, NIF español) y, si cambia el IBAN,
+ * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar.
+ */
+export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean }) {
+  const router = useRouter();
+  const id = useId();
+  const [v, setV] = useState<FiscalInput>({
+    fiscal_name: initial?.fiscal_name ?? "",
+    tax_id: initial?.tax_id ?? "",
+    address: initial?.address ?? "",
+    city: initial?.city ?? "",
+    postal_code: initial?.postal_code ?? "",
+    country: (FISCAL_COUNTRIES.some(([c]) => c === initial?.country) ? initial?.country : "ES") as FiscalInput["country"],
+    iban: initial?.iban ?? "",
+    is_company: initial?.is_company ?? false,
+    vat_registered: initial?.vat_registered ?? false,
+  });
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [field, setField] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const [editing, setEditing] = useState(!initial?.tax_id);
+  const set = (p: Partial<FiscalInput>) => setV((x) => ({ ...x, ...p }));
+  const ibanChanged = !!initial?.iban && cleanIban(v.iban) !== cleanIban(initial.iban);
+  const ibanHint = v.iban.length >= 15 ? ibanError(v.iban) : null;
+  const err = (name: string) => (field === name && msg && !msg.ok ? { "aria-invalid": true, "aria-describedby": `${id}-msg` } : {});
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
+        <div>
+          <p className="font-semibold">{v.fiscal_name}</p>
+          <p className="text-subtle">{v.tax_id} · {v.address}, {v.postal_code} {v.city} ({v.country})</p>
+          <p className="text-subtle">IBAN {maskIban(v.iban)}</p>
+          <FormMessage msg={msg} className="mt-1 text-xs" />
+        </div>
+        <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setEditing(true); }}>Editar</button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await saveFiscal({ ...v, password: ibanChanged ? password : undefined });
+          setField(r.ok ? null : (r.field ?? null));
+          setMsg(r.ok ? { ok: true, text: ibanChanged ? "Datos guardados. Te hemos enviado un email avisando del cambio de IBAN." : "Datos guardados." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
+          if (r.ok) {
+            setPassword("");
+            setEditing(false);
+            router.refresh();
+          }
+        });
+      }}
+    >
+      <fieldset className="sm:col-span-2">
+        <legend className="label">¿Facturas como…?</legend>
+        <div className="flex gap-2">
+          <button type="button" className="vz-chip" data-on={!v.is_company} aria-pressed={!v.is_company} onClick={() => set({ is_company: false })}>Particular / autónomo</button>
+          <button type="button" className="vz-chip" data-on={!!v.is_company} aria-pressed={!!v.is_company} onClick={() => set({ is_company: true })}>Empresa</button>
+        </div>
+      </fieldset>
+      <div>
+        <label className="label" htmlFor={`${id}-name`}>{v.is_company ? "Razón social" : "Nombre y apellidos"}</label>
+        <input id={`${id}-name`} className="input" value={v.fiscal_name} onChange={(e) => set({ fiscal_name: e.target.value })} required autoComplete="name" {...err("fiscal_name")} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${id}-tax`}>{v.is_company ? "CIF" : "NIF / NIE / pasaporte"}</label>
+        <input id={`${id}-tax`} className="input" value={v.tax_id} onChange={(e) => set({ tax_id: e.target.value.toUpperCase() })} required {...err("tax_id")} />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor={`${id}-address`}>Dirección</label>
+        <input id={`${id}-address`} className="input" value={v.address} onChange={(e) => set({ address: e.target.value })} required autoComplete="street-address" {...err("address")} />
+      </div>
+      <div>
+        <label className="label" htmlFor={`${id}-city`}>Ciudad</label>
+        <input id={`${id}-city`} className="input" value={v.city} onChange={(e) => set({ city: e.target.value })} required autoComplete="address-level2" {...err("city")} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor={`${id}-cp`}>Código postal</label>
+          <input id={`${id}-cp`} className="input" value={v.postal_code} onChange={(e) => set({ postal_code: e.target.value })} required autoComplete="postal-code" {...err("postal_code")} />
+        </div>
+        <div>
+          <label className="label" htmlFor={`${id}-country`}>País</label>
+          <select id={`${id}-country`} className="input" value={v.country} onChange={(e) => set({ country: e.target.value as FiscalInput["country"] })} {...err("country")}>
+            {FISCAL_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
+          </select>
+        </div>
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor={`${id}-iban`}>IBAN donde quieres cobrar</label>
+        <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
+        <p id={`${id}-iban-help`} className="help">
+          {openPayout && initial?.iban ? "Tienes un cobro en curso: lo pagamos a este IBAN. Podrás cambiarlo cuando esté pagado." : ibanHint ?? "Solo lo usamos para hacerte la transferencia."}
+        </p>
+      </div>
+      {ibanChanged && (
+        <div className="sm:col-span-2">
+          {hasPassword ? (
+            <>
+              <label className="label" htmlFor={`${id}-pass`}>Tu contraseña actual (para cambiar el IBAN)</label>
+              <input id={`${id}-pass`} type="password" className="input max-w-72" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} {...err("password")} />
+            </>
+          ) : (
+            <p className="help">Por seguridad, para cambiar el IBAN tienes que haber entrado hace menos de 15 minutos. Te enviaremos un email avisando del cambio.</p>
+          )}
+        </div>
+      )}
+      <label className="flex items-center gap-2 text-sm text-white/75 sm:col-span-2">
+        <input type="checkbox" className="accent-[var(--brand)]" checked={!!v.vat_registered} onChange={(e) => set({ vat_registered: e.target.checked })} />
+        Estoy dado de alta y mis facturas llevan IVA o retención
+      </label>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar datos"}</button>
+        {initial?.tax_id && <button type="button" className="btn-ghost text-xs" onClick={() => setEditing(false)}>Cancelar</button>}
+        <span id={`${id}-msg`}><FormMessage msg={msg} /></span>
+      </div>
+    </form>
+  );
+}

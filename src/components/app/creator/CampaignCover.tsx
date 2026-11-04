@@ -32,12 +32,12 @@ export function BudgetBar({ total, spent, label = "disponibles", light = false }
     <div>
       <div className="flex items-baseline justify-between text-xs">
         <span className={light ? "text-foreground" : "text-white"}><strong className="text-sm">{eur(left)}</strong> {label}</span>
-        <span className={light ? "text-muted" : "text-white/60"}>de {eur(total)}</span>
+        <span className={light ? "text-muted" : "text-dim"}>de {eur(total)}</span>
       </div>
       <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
         <div className={`h-full rounded-full ${over ? "bg-danger" : "bg-gradient-to-r from-brand to-[#ffb199]"}`} style={{ width: `${pct}%` }} />
       </div>
-      <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-white/60"}`}>{over ? `Gastado por encima de la bolsa: +${eur(over)}` : `Gastado ${pct} %`}</p>
+      <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-dim"}`}>{over ? `Gastado por encima de la bolsa: +${eur(over)}` : `Gastado ${pct} %`}</p>
     </div>
   );
 }

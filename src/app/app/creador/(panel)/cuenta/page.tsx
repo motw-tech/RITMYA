@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import { Banner, Notice, Panel, SectionTitle, StatusPill } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPricingParams } from "@/lib/config";
-import { getMyCreator, primaryAccount } from "@/lib/creators";
+import { getMyCreator } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { formatMoney } from "@/lib/pricing";
+
+export const metadata = { title: "Mi cuenta" };
 
 export default async function CreatorAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("creator");
@@ -21,12 +23,16 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
   const { provider, hasPassword } = access;
   const available = (money as { available_cents?: number } | null)?.available_cents ?? 0;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
-  const main = primaryAccount(accounts);
 
   return (
     <>
       <Banner icon="user" title="Mi" highlight="cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." action={<StatusPill status={creator.review_status} />} />
 
+      {creator.review_status === "suspended" && (
+        <div className="mb-6">
+          <Notice tone="danger" title="Tu perfil está suspendido">{creator.review_note ? `${creator.review_note} ` : ""}No puedes cambiar tu perfil ni participar en campañas. Si crees que es un error, escríbenos desde Ayuda.</Notice>
+        </div>
+      )}
       {creator.review_status === "rejected" && (
         <div className="mb-6">
           <Notice tone="danger" title="Nos faltan cambios para aprobarte">{creator.review_note || "Revisa tu perfil y vuelve a enviarlo."}</Notice>
@@ -36,7 +42,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel>
           <SectionTitle icon="user">Tus datos</SectionTitle>
-          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url }} />
+          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url }} disabled={creator.review_status === "suspended"} />
         </Panel>
         <Panel>
           <SectionTitle icon="shield">Acceso</SectionTitle>
@@ -47,8 +53,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
           <ProfileForm
             initial={{ niches: creator.niches, content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
             params={params}
-            views30={main?.median_views_30d ?? 0}
-            suggestedCents={creator.suggested_price_cents}
+            accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
             priceCents={creator.price_cents}
             reviewStatus={creator.review_status}
           />
@@ -63,13 +68,13 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
                   <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? (st.amount_cents / 100).toFixed(2) + " €" : ""}` : "Aviso"}</span>
                   <div className="min-w-0 flex-1">
                     <p>{st.reason}</p>
-                    <p className="text-xs text-white/45">{new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
+                    <p className="text-xs text-dim">{new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-white/50">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos revisamos la cuenta y podemos suspenderla.</p>
+            <p className="text-sm text-subtle">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos revisamos la cuenta y podemos suspenderla.</p>
           )}
         </Panel>
         <Panel className="lg:col-span-2">

@@ -4,6 +4,8 @@ import { getCommissions, getPanelContent } from "@/lib/config";
 import { fillPanelText } from "@/lib/panel-content";
 import { HelpCenter } from "./HelpCenter";
 
+export const metadata = { title: "Ayuda" };
+
 export default async function CreatorHelp() {
   await requireRole("creator");
   const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);

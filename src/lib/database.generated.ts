@@ -156,6 +156,7 @@ export type Database = {
           decided_by: string | null
           id: string
           message: string | null
+          platform: Database["public"]["Enums"]["platform"]
           proposed_cents: number | null
           status: string
           updated_at: string
@@ -172,6 +173,7 @@ export type Database = {
           decided_by?: string | null
           id?: string
           message?: string | null
+          platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
           status?: string
           updated_at?: string
@@ -188,6 +190,7 @@ export type Database = {
           decided_by?: string | null
           id?: string
           message?: string | null
+          platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
           status?: string
           updated_at?: string
@@ -343,8 +346,10 @@ export type Database = {
           org_comment: string | null
           platform_pct: number | null
           price_cents: number | null
+          replaced_by: string | null
           status: string
           updated_at: string
+          video_key: string | null
           video_url: string | null
           views: number | null
         }
@@ -363,8 +368,10 @@ export type Database = {
           org_comment?: string | null
           platform_pct?: number | null
           price_cents?: number | null
+          replaced_by?: string | null
           status?: string
           updated_at?: string
+          video_key?: string | null
           video_url?: string | null
           views?: number | null
         }
@@ -383,8 +390,10 @@ export type Database = {
           org_comment?: string | null
           platform_pct?: number | null
           price_cents?: number | null
+          replaced_by?: string | null
           status?: string
           updated_at?: string
+          video_key?: string | null
           video_url?: string | null
           views?: number | null
         }
@@ -450,6 +459,7 @@ export type Database = {
           org_note: string | null
           paused_by: string | null
           platform_pct: number
+          platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
           review_note: string | null
           rules: string | null
@@ -486,6 +496,7 @@ export type Database = {
           org_note?: string | null
           paused_by?: string | null
           platform_pct?: number
+          platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
           review_note?: string | null
           rules?: string | null
@@ -522,6 +533,7 @@ export type Database = {
           org_note?: string | null
           paused_by?: string | null
           platform_pct?: number
+          platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
           review_note?: string | null
           rules?: string | null
@@ -630,6 +642,7 @@ export type Database = {
           handle: string
           id: string
           link_code: string | null
+          link_note: string | null
           link_requested_at: string | null
           link_status: string
           linked_at: string | null
@@ -649,6 +662,7 @@ export type Database = {
           handle: string
           id?: string
           link_code?: string | null
+          link_note?: string | null
           link_requested_at?: string | null
           link_status?: string
           linked_at?: string | null
@@ -668,6 +682,7 @@ export type Database = {
           handle?: string
           id?: string
           link_code?: string | null
+          link_note?: string | null
           link_requested_at?: string | null
           link_status?: string
           linked_at?: string | null
@@ -1605,6 +1620,10 @@ export type Database = {
         }
         Returns: Json
       }
+      accept_counter: {
+        Args: { p_campaign: string; p_creator: string; p_expected_cents: number }
+        Returns: Json
+      }
       add_earning: {
         Args: {
           p_actor: string
@@ -1635,8 +1654,9 @@ export type Database = {
           p_cents: number
           p_creator: string
           p_message: string
+          p_platform?: Database["public"]["Enums"]["platform"]
         }
-        Returns: string
+        Returns: Json
       }
       approve_video: {
         Args: {
@@ -1647,6 +1667,7 @@ export type Database = {
         }
         Returns: Json
       }
+      assert_creator_active: { Args: { p_creator: string }; Returns: undefined }
       attach_payout_invoice: {
         Args: {
           p_creator: string
@@ -1677,6 +1698,7 @@ export type Database = {
           provider: string
         }[]
       }
+      campaign_availability: { Args: { p_campaign: string }; Returns: string }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
       campaign_spent: { Args: { p_campaign: string }; Returns: number }
       cancel_budget_request: {
@@ -1723,6 +1745,7 @@ export type Database = {
           org_id: string
           org_note: string | null
           platform_pct: number
+          platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
           rules: string | null
           song_title: string | null
@@ -1740,7 +1763,29 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      creator_has_linked: {
+        Args: {
+          p_creator: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: boolean
+      }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_ranking: {
+        Args: { p_campaign?: string; p_since?: string }
+        Returns: {
+          avatar: string
+          campaigns_done: number
+          creator_id: string
+          name: string
+          on_time: number
+          penalties: number
+          videos: number
+          views_points: number
+          warnings: number
+        }[]
+      }
+      creator_video_totals: { Args: { p_creator: string }; Returns: Json }
       decide_video: {
         Args: {
           p_actor: string
@@ -1800,6 +1845,7 @@ export type Database = {
       }
       my_campaign_ids: { Args: never; Returns: string[] }
       my_org_ids: { Args: never; Returns: string[] }
+      my_pending_stats: { Args: never; Returns: number }
       my_role: {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]
@@ -1845,6 +1891,14 @@ export type Database = {
           p_service_pct: number
         }
         Returns: Json
+      }
+      platform_label: {
+        Args: { p: Database["public"]["Enums"]["platform"] }
+        Returns: string
+      }
+      raise_unavailable: {
+        Args: { p_availability: string; p_end: string }
+        Returns: undefined
       }
       request_payout: {
         Args: { p_creator: string; p_fee_pct: number; p_min_cents: number }
@@ -1893,6 +1947,7 @@ export type Database = {
           p_creator: string
           p_file_path: string
           p_resubmit_of: string
+          p_video_key?: string
           p_video_url: string
         }
         Returns: string

@@ -10,6 +10,8 @@ import { ShareLink } from "./ShareLink";
 
 const pct = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " %";
 
+export const metadata = { title: "Referidos" };
+
 export default async function CreatorReferrals() {
   const s = await requireRole("creator");
   const [bundle, commissions, money] = await Promise.all([getMyCreator(s.userId), getCommissions(), getMyEarnings(s.userId)]);
@@ -48,7 +50,7 @@ export default async function CreatorReferrals() {
                   <li key={r.user_id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{r.display_name || "Creador"}</p>
-                      <p className="text-xs text-white/50">Se unió el {r.referred_at ? new Date(r.referred_at).toLocaleDateString("es-ES") : "—"}</p>
+                      <p className="text-xs text-subtle">Se unió el {r.referred_at ? new Date(r.referred_at).toLocaleDateString("es-ES") : "—"}</p>
                     </div>
                     <StatusPill status={r.review_status} />
                     <span className="w-20 text-right font-semibold">{formatEur(bySource.get(r.user_id) ?? 0)}</span>
