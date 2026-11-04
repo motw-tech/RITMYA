@@ -1165,6 +1165,7 @@ export type Database = {
           id: string
           kind: string
           payout_id: string | null
+          request_id: string | null
           sound: string | null
           source_creator_id: string | null
           source_earning_id: string | null
@@ -1185,6 +1186,7 @@ export type Database = {
           id?: string
           kind: string
           payout_id?: string | null
+          request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
           source_earning_id?: string | null
@@ -1205,6 +1207,7 @@ export type Database = {
           id?: string
           kind?: string
           payout_id?: string | null
+          request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
           source_earning_id?: string | null
@@ -1319,6 +1322,7 @@ export type Database = {
           id: string
           kind: string
           payload: Json
+          request_id: string | null
           requested_by: string
           result: Json | null
           status: string
@@ -1333,6 +1337,7 @@ export type Database = {
           id?: string
           kind: string
           payload: Json
+          request_id?: string | null
           requested_by: string
           result?: Json | null
           status?: string
@@ -1347,6 +1352,7 @@ export type Database = {
           id?: string
           kind?: string
           payload?: Json
+          request_id?: string | null
           requested_by?: string
           result?: Json | null
           status?: string
@@ -2220,6 +2226,21 @@ export type Database = {
           p_creator: string
           p_description: string
           p_kind: string
+          p_sound: string
+          p_status: string
+        }
+        Returns: Json
+      }
+      add_earning_once: {
+        Args: {
+          p_actor: string
+          p_campaign: string
+          p_cents: number
+          p_cost_bearer: string
+          p_creator: string
+          p_description: string
+          p_kind: string
+          p_request_id: string
           p_sound: string
           p_status: string
         }

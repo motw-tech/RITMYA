@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { addOrgTransaction, registerOrgInvoice, reverseOrgTransaction, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
+import { addOrgTransaction, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
 
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? "";
 
@@ -84,6 +84,34 @@ export function OrgTxReverse({ id, orgId, amountLabel }: { id: string; orgId: st
       <ConfirmButton label="Anular" danger className="btn-secondary px-2 text-xs" pending={pending} confirmLabel="Sí, anular" effect={<>Crea un contra-asiento de {amountLabel} (y de su comisión, si la tiene).</>} />
       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setArm(false)}>No</button>
       <FormMsg state={state} className="w-full" />
+    </form>
+  );
+}
+
+/** Crédito permitido (#316): hasta cuánto puede quedar en negativo el saldo al pagar vídeos y bonus. */
+export function OrgCreditForm({ orgId, orgName, creditCents }: { orgId: string; orgName: string; creditCents: number }) {
+  const [state, action, pending] = useActionState(setOrgCreditLimit, {} as ActionState);
+  const [value, setValue] = useState(creditCents ? String(creditCents / 100) : "");
+  const uid = useId();
+  const cents = Math.round((Number(value) || 0) * 100);
+  return (
+    <form action={action} className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
+      <input type="hidden" name="org_id" value={orgId} />
+      <div>
+        <label className="label" htmlFor={`${uid}-credit`}>Crédito permitido (€)</label>
+        <input id={`${uid}-credit`} name="credit_eur" type="number" step="0.01" min="0" className="input max-w-32 text-xs" placeholder="0" value={value} onChange={(e) => setValue(e.target.value)} {...fieldA11y(state, "credit_eur")} />
+      </div>
+      <ConfirmButton
+        label="Guardar crédito"
+        className="btn-secondary text-xs"
+        pending={pending}
+        disabled={cents === creditCents}
+        confirmLabel="Sí, guardar"
+        effect={cents ? <>El saldo de <strong>{orgName}</strong> podrá quedar hasta <strong>−{formatMoney(cents)}</strong> al pagar vídeos y bonus.</> : <>{orgName} solo podrá gastar el saldo que tenga ingresado.</>}
+      />
+      <p className="w-full text-xs text-muted">Saldo negativo que admite la organización al aprobar vídeos y bonus (p. ej. con un ingreso acordado que aún no ha llegado). 0 = sin crédito.</p>
+      <FieldError state={state} name="credit_eur" />
+      <FormMsg state={state} okText="Guardado." className="w-full" />
     </form>
   );
 }

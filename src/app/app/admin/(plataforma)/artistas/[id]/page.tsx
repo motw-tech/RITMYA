@@ -9,7 +9,7 @@ import { formatEur, formatMoney } from "@/lib/pricing";
 import { must } from "@/lib/must";
 import { DeleteOrgButton, EditOrgForm, InviteMemberForm, MemberRow } from "../OrgForms";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
+import { OrgCreditForm, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
 import { ORG_TX_LABEL } from "@/lib/economics";
@@ -110,6 +110,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
               {money.credit_limit_cents ? ` · crédito permitido ${formatMoney(money.credit_limit_cents)}` : ""}
             </p>
             <OrgTransactionForm orgId={org.id} orgName={org.name} servicePct={Number(org.service_pct)} />
+            <OrgCreditForm orgId={org.id} orgName={org.name} creditCents={org.credit_limit_cents} />
             {txs.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {txs.map((t) => (

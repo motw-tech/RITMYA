@@ -11,7 +11,7 @@ import { checked, dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getCommissions } from "@/lib/config";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { execOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
+import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -92,6 +92,18 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
     } catch (e) {
       return { error: `No se pudo leer el % de servicio por defecto (${e instanceof Error ? e.message : "error"}). Escríbelo a mano.` };
     }
+  } else {
+    // Un % distinto del de Parámetros es una condición económica: exige «Mover dinero» (#317).
+    let def: number | null = null;
+    try {
+      def = (await getCommissions()).artist_pct;
+    } catch {
+      def = null;
+    }
+    if (def == null || servicePct !== def) {
+      const denied = permissionError(s.profile, "money.adjust");
+      if (denied) return { error: denied, fieldErrors: { service_pct: "Sin permiso para fijar otra comisión: déjalo vacío para usar la de Parámetros." } };
+    }
   }
   const row = clean(p.data, servicePct);
   const { data: org, error } = await admin.from("organizations").insert({ ...row, created_by: s.userId }).select("id").single();
@@ -123,6 +135,11 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Organización no encontrada." };
   const row = clean(p.data, p.data.service_pct ?? Number(before.service_pct));
+  // El % de servicio es lo que Viralizamos cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
+  if (row.service_pct !== Number(before.service_pct)) {
+    const denied = permissionError(s.profile, "money.adjust");
+    if (denied) return { error: denied, fieldErrors: { service_pct: "Sin permiso para cambiar la comisión: deja el valor que tenía." } };
+  }
   const { error } = await admin.from("organizations").update(row).eq("id", id.data);
   if (error) return { error: dbErrorMessage(error) };
   if (!(await saveInternalNote(id.data, p.data.internal_note))) return { error: "Datos guardados, pero no la nota interna." };
@@ -299,14 +316,38 @@ export async function reverseOrgTransaction(_prev: ActionState, formData: FormDa
   const p = z.object({ id: uuid(), org_id: uuid(), reason: z.string().trim().min(3, "Escribe el motivo de la anulación.").max(300) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
-  const { data: tx } = await admin.from("org_transactions").select("org_id").eq("id", p.data.id).maybeSingle();
+  const { data: tx, error: readError } = await admin.from("org_transactions").select("org_id, amount_cents, kind, reason").eq("id", p.data.id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
   if (!tx || tx.org_id !== p.data.org_id) return { error: "Movimiento no encontrado." };
-  const { data, error } = await admin.rpc("reverse_org_transaction", { p_tx: p.data.id, p_actor: s.userId, p_reason: p.data.reason });
+  // Anular mueve el mismo importe que el movimiento: por encima del umbral, doble aprobación (#318).
+  const input = { id: p.data.id, org_id: p.data.org_id, reason: p.data.reason };
+  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
+  const pending = await maybeRequireApproval(s.userId, "org_tx_reverse", tx.amount_cents, input, `Anular «${tx.reason ?? tx.kind}» (${formatMoney(tx.amount_cents)}) de ${org?.name ?? "la organización"}: ${p.data.reason}`);
+  if (pending) return pending;
+  return execReverseOrgTransaction(s.userId, input);
+}
+
+/**
+ * Crédito permitido (#316): saldo negativo que la organización puede alcanzar al pagar vídeos y bonus (p. ej. al
+ * forzar una ampliación de bolsa sin ingreso). Exige «Mover dinero»; por encima del umbral, doble aprobación.
+ */
+export async function setOrgCreditLimit(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z.object({ org_id: uuid(), credit_eur: optionalNumber(z.number().min(0, "No puede ser negativo.").max(1_000_000)) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { credit_eur: "Crédito permitido" });
+  const cents = Math.round((p.data.credit_eur ?? 0) * 100);
+  const admin = createAdminClient();
+  const { data: org, error } = await admin.from("organizations").select("name, credit_limit_cents").eq("id", p.data.org_id).maybeSingle();
   if (error) return { error: dbErrorMessage(error) };
-  const r = data as { delta_cents: number; balance_cents: number };
-  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
-  revalidatePath("/app/artista", "layout");
-  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}.` };
+  if (!org) return { error: "Organización no encontrada." };
+  if (org.credit_limit_cents === cents) return { ok: true, info: "Sin cambios." };
+  const input = { org_id: p.data.org_id, cents };
+  // Lo que cuenta es el riesgo: subirlo se compara con el umbral por el crédito nuevo; bajarlo no necesita a nadie más.
+  const pending = await maybeRequireApproval(s.userId, "org_credit", cents > org.credit_limit_cents ? cents : 0, input, `Crédito permitido de ${org.name}: ${formatMoney(org.credit_limit_cents)} → ${formatMoney(cents)}`);
+  if (pending) return pending;
+  return execOrgCreditLimit(s.userId, input);
 }
 
 /* ---------- Facturas a la organización ---------- */
