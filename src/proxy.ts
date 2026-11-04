@@ -14,6 +14,8 @@ const PUBLIC_APP = ["/app/suspendido"];
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const path = `${pathname}${search}`;
+  // Solo /app y sus subrutas (no /apple-icon ni otras rutas que empiezan por "/app").
+  const isApp = pathname === "/app" || pathname.startsWith("/app/");
 
   const forward = () => {
     const h = new Headers(request.headers);
@@ -46,7 +48,7 @@ export async function proxy(request: NextRequest) {
     return res;
   };
 
-  if (!signedIn && pathname.startsWith("/app") && !PUBLIC_APP.includes(pathname)) {
+  if (!signedIn && isApp && !PUBLIC_APP.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
     url.search = "";
@@ -63,7 +65,7 @@ export async function proxy(request: NextRequest) {
     signedIn &&
     request.method === "POST" &&
     request.cookies.has("vz_view_as") &&
-    pathname.startsWith("/app") &&
+    isApp &&
     !pathname.startsWith("/app/admin") &&
     !request.headers.has("next-action")
   ) {
