@@ -39,7 +39,7 @@ export async function mfaStartEnroll(): Promise<MfaResult> {
   const supabase = await createClient();
   // Los intentos a medias se borran para no acumular factores sin verificar.
   for (const f of user.factors ?? []) if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
-  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Viralizamos ${new Date().toISOString().slice(0, 16)}`, issuer: "Viralizamos" });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Añadido el ${new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "medium" })}`, issuer: "Viralizamos" });
   if (error || !data) return { ok: false, error: authErrorEs(error) };
   return { ok: true, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
 }
@@ -61,12 +61,18 @@ export async function mfaVerify(input: { factorId: string; code: string; next?: 
   return { ok: true, redirect: safeNext(p.data.next, "/app/admin") };
 }
 
-/** Desactiva la verificación en dos pasos (exige estar en aal2). */
+/**
+ * Quita un dispositivo de la verificación en dos pasos (exige estar en aal2). Con REQUIRE_ADMIN_MFA=true solo si
+ * queda otro verificado (#358): así se puede cambiar de móvil añadiendo antes el nuevo.
+ */
 export async function mfaUnenroll(input: { factorId: string }): Promise<MfaResult> {
   const s = await requireRole("admin");
-  if (process.env.REQUIRE_ADMIN_MFA === "true") return { ok: false, error: "La verificación en dos pasos es obligatoria para administradores. Añade otro dispositivo antes de quitar este." };
   const p = z.object({ factorId: z.string().uuid() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
+  const user = await getAuthUser();
+  const verified = (user?.factors ?? []).filter((f) => f.status === "verified" && f.factor_type === "totp");
+  if (!verified.some((f) => f.id === p.data.factorId)) return { ok: false, error: authErrorEs({ code: "mfa_factor_not_found" }) };
+  if (process.env.REQUIRE_ADMIN_MFA === "true" && verified.length < 2) return { ok: false, error: "La verificación en dos pasos es obligatoria para administradores. Añade otro dispositivo antes de quitar este." };
   const supabase = await createClient();
   const { error } = await supabase.auth.mfa.unenroll({ factorId: p.data.factorId });
   if (error) return { ok: false, error: authErrorEs(error) };

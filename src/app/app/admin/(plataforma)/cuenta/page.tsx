@@ -25,11 +25,15 @@ export default async function AdminAccountPage() {
                 {factors.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
                     <span>{f.friendly_name || "App de autenticación"}</span>
-                    {!required && <MfaRemoveButton factorId={f.id} />}
+                    {(!required || factors.length > 1) && <MfaRemoveButton factorId={f.id} last={factors.length === 1} />}
                   </li>
                 ))}
               </ul>
-              {required && <p className="help">Es obligatoria para los administradores (REQUIRE_ADMIN_MFA).</p>}
+              {/* Para cambiar de móvil o tener uno de reserva: se añade el nuevo y luego se quita el viejo (#358). */}
+              <Link href={`/auth/mfa?nuevo=1&next=${encodeURIComponent("/app/admin/cuenta")}`} className="btn-secondary">
+                Añadir otro dispositivo
+              </Link>
+              {required && <p className="help">Es obligatoria para los administradores (REQUIRE_ADMIN_MFA): para cambiar de móvil, añade el nuevo y después quita el anterior.</p>}
             </div>
           ) : (
             <div className="space-y-3 text-sm">
