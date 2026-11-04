@@ -11,9 +11,10 @@ const VISUALS: { value: StepVisual; label: string }[] = [
   { value: "none", label: "Sin ilustración" },
 ];
 
-export function StepsManager({ initial, hasDraft, navLinks, pricingNote }: { initial: StepsContent; hasDraft: boolean; navLinks: number; pricingNote: string }) {
+export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote }: { initial: StepsContent; hasDraft: boolean; version: string; navLinks: number; pricingNote: string }) {
   const ed = useSectionEditor("public.steps", initial, {
     hasDraft,
+    version,
     // La imagen solo se guarda en los pasos con ilustración "Imagen propia" (así se borra del bucket si cambias de ilustración).
     toPayload: (v) => ({ ...v, steps: v.steps.map((s) => (s.visual === "image" ? s : { ...s, image: undefined, image_alt: undefined })), payment: { ...v.payment, messages: v.payment.messages.map((m) => m.trim()).filter(Boolean) } }),
   });

@@ -11,7 +11,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="Legal" intro="Aviso legal, privacidad, cookies y términos de /legal. Los porcentajes de comisión se leen de Parámetros." />
-      <LegalForm initial={legal} hasDraft={drafts.has("public.legal")} defaults={LEGAL_DEFAULTS} />
+      <LegalForm initial={legal} hasDraft={drafts.has("public.legal")} version={drafts.version("public.legal")} defaults={LEGAL_DEFAULTS} />
       <History sectionKey="public.legal" />
     </>
   );

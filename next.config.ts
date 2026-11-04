@@ -74,6 +74,7 @@ const nextConfig: NextConfig = {
       { source: "/app/:path*", headers: noindex },
       { source: "/app", headers: noindex },
       { source: "/entrar", headers: noindex },
+      { source: "/recuperar", headers: noindex },
       { source: "/auth/:path*", headers: noindex },
       { source: "/api/:path*", headers: noindex },
     ];

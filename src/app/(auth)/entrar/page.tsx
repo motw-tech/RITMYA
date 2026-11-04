@@ -7,7 +7,7 @@ import { authCodeEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
 import { getAuthUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Entrar" };
+export const metadata: Metadata = { title: "Entrar", robots: { index: false, follow: false } };
 
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next: rawNext, error } = await searchParams;

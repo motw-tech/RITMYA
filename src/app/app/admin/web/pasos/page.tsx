@@ -13,7 +13,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="4 · Pasos" intro="«Empieza a ganar en 3 pasos»: tarjetas con reloj, slider de ganancias y notificación de vídeo aprobado." />
-      <StepsManager initial={steps} hasDraft={drafts.has("public.steps")} navLinks={links} pricingNote={note} />
+      <StepsManager initial={steps} hasDraft={drafts.has("public.steps")} version={drafts.version("public.steps")} navLinks={links} pricingNote={note} />
       <History sectionKey="public.steps" />
     </>
   );

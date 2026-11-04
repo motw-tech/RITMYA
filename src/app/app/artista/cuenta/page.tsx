@@ -4,6 +4,7 @@ import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
 import { PasswordChange } from "@/components/app/PasswordChange";
 import { EmailChange } from "@/components/app/EmailChange";
+import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("artist");
@@ -42,6 +43,10 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
             <form action={signOut}>
               <button className="btn-secondary min-h-11">Cerrar sesión</button>
             </form>
+            <p className="help mt-2">Solo en este navegador.</p>
+            <div className="mt-3">
+              <SignOutEverywhere />
+            </div>
           </Panel>
         </div>
       )}

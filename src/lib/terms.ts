@@ -1,5 +1,16 @@
+import "server-only";
+import { getLegalVersion } from "@/lib/config";
+
 /**
- * Versión vigente de los términos y la política de privacidad (/legal). Cámbiala cuando cambie el texto legal:
- * a quien tenga otra versión guardada se le volverá a pedir la aceptación al entrar en su panel.
+ * Versión vigente de los términos y la política de privacidad (/legal) = su fecha de «Última actualización» (#334).
+ * La sube sola cada publicación desde Admin → Web → Legal (o un cambio de los textos por defecto: ver
+ * LEGAL_DEFAULTS_UPDATED_AT). A quien tenga otra versión guardada se le vuelve a pedir la aceptación al entrar.
+ * null = no se ha podido leer (no se pide la aceptación por un fallo puntual).
  */
-export const TERMS_VERSION = "2026-11-04";
+export const getTermsVersion = getLegalVersion;
+
+/** ¿Tiene que volver a aceptar? (versión guardada distinta de la vigente). */
+export async function termsPending(saved: string | null | undefined): Promise<boolean> {
+  const current = await getTermsVersion();
+  return current != null && saved !== current;
+}

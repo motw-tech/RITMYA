@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { RecoverForm } from "./RecoverForm";
 
-export const metadata: Metadata = { title: "Recuperar contraseña" };
+export const metadata: Metadata = { title: "Recuperar contraseña", robots: { index: false, follow: false } };
 
 /**
  * "¿Has olvidado tu contraseña?": pide el email y envía un enlace para crear una nueva. `?caducado=1`: se llegó a

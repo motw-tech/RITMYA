@@ -43,12 +43,6 @@ export async function GET(request: NextRequest) {
     return go(next);
   }
 
-  // Primera confirmación de un cambio de email con doble confirmación: falta la del otro correo.
-  if (searchParams.get("message")) {
-    const url = new URL(next, origin);
-    if (url.searchParams.get("email") === "confirmado") url.searchParams.set("email", "pendiente");
-    return go(`${url.pathname}${url.search}`);
-  }
-
+  // (El aviso de «falta el otro correo» de un cambio de email lo decide verifyEmailLink en /auth/confirmar, #333.)
   return fail("enlace");
 }

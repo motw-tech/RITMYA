@@ -3,9 +3,12 @@ import { useState, useTransition } from "react";
 import { mfaStartEnroll, mfaVerify } from "@/lib/mfa-actions";
 import { FormMessage } from "../../ui";
 
-/** Alta (QR + código) o comprobación (código) de la verificación en dos pasos. */
-export function MfaFlow({ mode, factorId: initialFactor, next }: { mode: "enroll" | "challenge"; factorId?: string; next: string }) {
-  const [factorId, setFactorId] = useState(initialFactor);
+/**
+ * Alta (QR + código) o comprobación (código) de la verificación en dos pasos. `factors`: dispositivos verificados para
+ * la comprobación (si hay varios, se elige cuál). `adding`: alta de otro dispositivo (#358).
+ */
+export function MfaFlow({ mode, factors = [], next, adding = false }: { mode: "enroll" | "challenge"; factors?: { id: string; label: string }[]; next: string; adding?: boolean }) {
+  const [factorId, setFactorId] = useState<string | undefined>(factors[0]?.id);
   const [qr, setQr] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -40,7 +43,7 @@ export function MfaFlow({ mode, factorId: initialFactor, next }: { mode: "enroll
     return (
       <div className="mt-6 space-y-4">
         <ol className="list-decimal space-y-1 pl-5 text-sm text-white/75">
-          <li>Instala una app de autenticación en tu móvil.</li>
+          <li>Instala una app de autenticación en {adding ? "el otro dispositivo" : "tu móvil"}.</li>
           <li>Escanea el código QR que te enseñaremos.</li>
           <li>Escribe el código de 6 cifras que te dé la app.</li>
         </ol>
@@ -65,6 +68,18 @@ export function MfaFlow({ mode, factorId: initialFactor, next }: { mode: "enroll
           )}
         </div>
       )}
+      {factors.length > 1 && (
+        <div>
+          <label className="mb-1.5 block text-sm font-semibold" htmlFor="mfa-factor">Dispositivo</label>
+          <select id="mfa-factor" className="vz-auth-input" value={factorId} onChange={(e) => setFactorId(e.target.value)}>
+            {factors.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div>
         <label className="mb-1.5 block text-sm font-semibold" htmlFor="mfa-code">Código de 6 cifras</label>
         <input
@@ -85,7 +100,7 @@ export function MfaFlow({ mode, factorId: initialFactor, next }: { mode: "enroll
       </div>
       <FormMessage id="mfa-error" error={error} />
       <button className="vz-auth-primary" disabled={pending || code.length !== 6}>
-        {pending ? "Comprobando…" : mode === "enroll" ? "Activar y entrar" : "Verificar y entrar"}
+        {pending ? "Comprobando…" : adding ? "Añadir dispositivo" : mode === "enroll" ? "Activar y entrar" : "Verificar y entrar"}
       </button>
     </form>
   );

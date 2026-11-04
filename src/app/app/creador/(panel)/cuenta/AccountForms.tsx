@@ -5,6 +5,7 @@ import { FormMessage } from "@/components/app/creator/FormMessage";
 import { signOut } from "@/app/(auth)/actions";
 import { PasswordChange } from "@/components/app/PasswordChange";
 import { EmailChange } from "@/components/app/EmailChange";
+import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
 import type { Msg } from "@/lib/creator/result";
 import { deleteMyAccount } from "./actions";
 
@@ -45,6 +46,7 @@ export function DangerZone({ hasPassword, availableLabel, viewing = false }: { h
         </form>
         {!open && !viewing && <button type="button" className="btn-ghost text-xs text-danger" onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
       </div>
+      {!viewing && <SignOutEverywhere />}
       {open && (
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm" role="group" aria-labelledby={`${id}-title`}>
           <p id={`${id}-title`} className="font-semibold">Esto borra tu cuenta y tus datos personales. No se puede deshacer.</p>

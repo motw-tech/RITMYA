@@ -42,6 +42,8 @@ import {
   type TestimonialsContent,
 } from "@/lib/site-content";
 import { DEFAULT_THEME, type ThemeContent } from "@/lib/theme";
+import { effectiveLegalDate } from "@/lib/legal-defaults";
+import { sectionVersion } from "@/lib/web-editor";
 import { z } from "zod";
 
 export * from "@/lib/site-content";
@@ -98,15 +100,18 @@ const loadSite = cache(async (): Promise<Map<string, Row>> => {
   }
 });
 
-/** Claves públicas para los editores del admin: sin caché y con el borrador si lo hay. */
-const loadEditor = cache(async (): Promise<Map<string, Row>> => {
+/** Filas públicas y borradores para los editores del admin: sin caché, una consulta por petición. */
+const loadEditorRows = cache(async (): Promise<Row[]> => {
   try {
-    return toMap(await queryPublic(true), true);
+    return await queryPublic(true);
   } catch (e) {
     console.error("[config] no se pudo leer la configuración para el editor:", e);
-    return new Map();
+    return [];
   }
 });
+
+/** Claves públicas para los editores del admin: con el borrador si lo hay. */
+const loadEditor = cache(async (): Promise<Map<string, Row>> => toMap(await loadEditorRows(), true));
 
 export type Source = "site" | "editor";
 
@@ -115,15 +120,20 @@ async function raw(key: string, src: Source): Promise<unknown> {
   return map.get(key)?.value;
 }
 
-/** Claves con borrador pendiente de publicar (para avisos en el editor). */
-export const getDraftKeys = cache(async (): Promise<Set<string>> => {
-  try {
-    const { data } = await createAdminClient().from("config").select("key").like("key", "draft.public.%");
-    return new Set((data ?? []).map((r) => r.key.slice(DRAFT_PREFIX.length)));
-  } catch {
-    return new Set();
+/** Claves con borrador pendiente de publicar y versión de cada sección tal y como la ve el editor. */
+export class EditorDrafts extends Set<string> {
+  constructor(private readonly rows: Row[]) {
+    super(rows.filter((r) => r.key.startsWith(DRAFT_PREFIX)).map((r) => r.key.slice(DRAFT_PREFIX.length)));
   }
-});
+  /** Versión de la sección (publicado + borrador) para detectar guardados concurrentes (#364). */
+  version(key: string): string {
+    const at = (k: string) => this.rows.find((r) => r.key === k)?.updated_at;
+    return sectionVersion(at(key), at(`${DRAFT_PREFIX}${key}`));
+  }
+}
+
+/** Borradores y versiones del editor, de la MISMA lectura que los valores que se le pasan (getX("editor")). */
+export const getDraftKeys = cache(async (): Promise<EditorDrafts> => new EditorDrafts(await loadEditorRows()));
 
 /** Fecha de la última modificación del contenido público (para el sitemap). */
 export async function getConfigUpdatedAt(): Promise<Date | undefined> {
@@ -266,10 +276,27 @@ export const getStories = async (src: Source = "site") => readObject(storiesSche
 export const getClosing = async (src: Source = "site") => readObject(closingBase, await raw("public.closing", src), DEFAULT_CLOSING);
 export const getNav = async (src: Source = "site") => readObject(navSchema, await raw("public.nav", src), DEFAULT_NAV);
 export const getTheme = async (src: Source = "site"): Promise<ThemeContent> => readObject(themeSchema, await raw("public.theme", src), DEFAULT_THEME);
-export const getLegal = async (src: Source = "site"): Promise<LegalContent> => {
-  const v = readObject(legalSchema, await raw("public.legal", src), DEFAULT_LEGAL);
-  return { ...v, sections: { ...DEFAULT_LEGAL.sections, ...v.sections } };
-};
+function toLegal(stored: unknown): LegalContent {
+  const v = readObject(legalSchema, stored, DEFAULT_LEGAL);
+  const legal = { ...v, sections: { ...DEFAULT_LEGAL.sections, ...v.sections } };
+  return { ...legal, updated_at: effectiveLegalDate(legal) };
+}
+export const getLegal = async (src: Source = "site"): Promise<LegalContent> => toLegal(await raw("public.legal", src));
+
+/**
+ * Versión vigente de los términos y la privacidad (#334): la fecha de «Última actualización» de lo PUBLICADO
+ * (nunca la de un borrador, aunque quien pregunte esté en la vista previa). Si cambia, requireRole vuelve a pedir
+ * la aceptación a creadores y artistas. null = no se ha podido leer.
+ */
+export const getLegalVersion = cache(async (): Promise<string | null> => {
+  try {
+    return toLegal(toMap(await cachedPublic(), false).get("public.legal")?.value).updated_at;
+  } catch (e) {
+    // Sin poder leerla no se pide la aceptación (mejor que mandar a todos a /app/terminos por un fallo puntual).
+    console.error("[config] no se pudo leer la versión de los textos legales:", e);
+    return null;
+  }
+});
 export const getPages = async (src: Source = "site"): Promise<PagesContent> => lenientParse(pagesSchema, (await raw("public.pages", src)) ?? {}, {});
 export const getPageMeta = async (slug: PageSlug, src: Source = "site"): Promise<Partial<PageMeta>> => (await getPages(src))[slug] ?? {};
 

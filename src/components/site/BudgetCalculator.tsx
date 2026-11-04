@@ -1,17 +1,26 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
 import { estimateCampaign } from "@/lib/site-economics";
 
 /**
  * Calculadora de /precios con el modelo actual: el artista ingresa saldo, Viralizamos descuenta su % de servicio
  * (el de Parámetros, por defecto; cada organización puede tener el suyo) y el resto paga vídeos al precio de cada creador.
+ * Accesibilidad (#363): la tabla no es una región viva; el lector de pantalla oye solo una frase de resumen, un
+ * momento después de dejar de mover el deslizador.
  */
 export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur }: { servicePct: number; cpmEur: number; minPriceEur: number; maxPriceEur: number }) {
   const [budget, setBudget] = useState(1500);
   const [avgPrice, setAvgPrice] = useState(Math.min(Math.max(80, minPriceEur), maxPriceEur));
   const e = estimateCampaign(budget, servicePct, avgPrice, cpmEur);
   const priceMax = Math.max(minPriceEur + 5, Math.min(maxPriceEur, 1000));
+  const summary = e.videos > 0 ? `≈ ${formatInt(e.videos)} ${e.videos === 1 ? "vídeo" : "vídeos"} y ${formatInt(e.views)} views` : "";
+  // Empieza con el resumen inicial: el contenido presente al cargar no se anuncia, solo los cambios.
+  const [announced, setAnnounced] = useState(summary);
+  useEffect(() => {
+    const t = setTimeout(() => setAnnounced(summary), 700);
+    return () => clearTimeout(t);
+  }, [summary]);
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
@@ -36,7 +45,10 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur 
           </p>
         </div>
       </div>
-      <div className="card" aria-live="polite">
+      <div className="card">
+        <p className="sr-only" role="status">
+          {announced}
+        </p>
         <table className="w-full text-sm">
           <caption className="sr-only">Estimación de la campaña</caption>
           <tbody className="divide-y divide-border">

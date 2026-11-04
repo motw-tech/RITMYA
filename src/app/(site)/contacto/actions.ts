@@ -1,12 +1,12 @@
 "use server";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
-import { getLegal, getNav } from "@/lib/config";
+import { getLegalVersion, getNav } from "@/lib/config";
 import { CONTACT_LIMITS } from "./limits";
+import { CONTACT_WINDOW_MIN, contactIpHash, contactTokenAge, overContactLimit, signContactToken, tokenVerdict } from "@/lib/contact-guard";
 
 export interface ContactFields {
   name: string;
@@ -35,47 +35,20 @@ const schema = z.object({
   token: z.string().optional(),
 });
 
-/** Ventana y máximos del límite de envíos (por IP truncada y por email). */
-const WINDOW_MIN = 60;
-const MAX_PER_IP = 3;
-const MAX_PER_EMAIL = 3;
-/** Tiempo mínimo entre que se empieza a rellenar el formulario y se envía (los bots lo envían al instante). */
-const MIN_FILL_MS = 3000;
-const MAX_TOKEN_AGE_MS = 6 * 3600 * 1000;
 /** Plazo de conservación de los mensajes (documentado en la política de privacidad). */
 const RETENTION_MONTHS = 12;
 
 const secret = () => process.env.CONTACT_FORM_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "viralizamos-contacto";
-const sign = (ts: string) => createHmac("sha256", secret()).update(`contacto:${ts}`).digest("base64url");
 
 /** Token firmado con la hora a la que se empieza a rellenar el formulario (se pide al enfocar el primer campo). */
 export async function contactToken(): Promise<string> {
-  const ts = String(Date.now());
-  return `${ts}.${sign(ts)}`;
-}
-
-function tokenAge(token: string | undefined): number | null {
-  if (!token) return null;
-  const [ts, mac] = token.split(".");
-  if (!ts || !mac || !/^\d{13}$/.test(ts)) return null;
-  const expected = Buffer.from(sign(ts));
-  const got = Buffer.from(mac);
-  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
-  return Date.now() - Number(ts);
-}
-
-/** IP del visitante truncada (/24 en IPv4, /48 en IPv6) y con hash: sirve para limitar sin guardar la IP. */
-function ipHash(ip: string): string | null {
-  const v = ip.trim();
-  if (!v) return null;
-  const truncated = v.includes(":") ? v.split(":").slice(0, 3).join(":") : v.split(".").slice(0, 3).join(".");
-  return createHash("sha256").update(`${secret()}:${truncated}`).digest("hex").slice(0, 32);
+  return signContactToken(secret());
 }
 
 export async function sendContact(_prev: ContactState, formData: FormData): Promise<ContactState> {
   const raw = Object.fromEntries(formData) as Record<string, string>;
   const fields: ContactFields = { name: String(raw.name ?? "").slice(0, 200), email: String(raw.email ?? "").slice(0, 200), kind: String(raw.kind ?? "otro"), message: String(raw.message ?? "").slice(0, 3100) };
-  const [nav, legal] = await Promise.all([getNav(), getLegal()]);
+  const [nav, legalVersion] = await Promise.all([getNav(), getLegalVersion()]);
   const fallbackEmail = nav.footer_email || "nuestro email";
 
   const parsed = schema.safeParse(raw);
@@ -91,21 +64,21 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
   if (d.website) return { ok: true }; // honeypot: un bot lo ha rellenado; respondemos como si nada
   if (!d.consent) return { ok: false, error: "Necesitamos tu consentimiento para responderte.", fieldErrors: { consent: "Marca la casilla para poder responderte." }, fields };
 
-  const age = tokenAge(d.token);
-  if (age == null || age > MAX_TOKEN_AGE_MS) return { ok: false, error: `No hemos podido verificar el envío. Recarga la página e inténtalo de nuevo, o escríbenos a ${fallbackEmail}.`, fields };
-  if (age < MIN_FILL_MS) return { ok: true }; // enviado en menos de 3 s: automatizado; se descarta sin avisar
+  const verdict = tokenVerdict(contactTokenAge(secret(), d.token));
+  if (verdict === "invalid") return { ok: false, error: `No hemos podido verificar el envío. Recarga la página e inténtalo de nuevo, o escríbenos a ${fallbackEmail}.`, fields };
+  if (verdict === "bot") return { ok: true }; // enviado en menos de 3 s: automatizado; se descarta sin avisar
 
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0] || h.get("x-real-ip") || "";
-  const ipKey = ipHash(ip);
+  const ipKey = contactIpHash(secret(), ip);
   const admin = createAdminClient();
-  const since = new Date(Date.now() - WINDOW_MIN * 60 * 1000).toISOString();
+  const since = new Date(Date.now() - CONTACT_WINDOW_MIN * 60 * 1000).toISOString();
   try {
     const [byEmail, byIp] = await Promise.all([
       admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("email", d.email).gte("created_at", since),
       ipKey ? admin.from("contact_messages").select("id", { count: "exact", head: true }).eq("ip_hash", ipKey).gte("created_at", since) : Promise.resolve({ count: 0 }),
     ]);
-    if ((byEmail.count ?? 0) >= MAX_PER_EMAIL || (byIp.count ?? 0) >= MAX_PER_IP) {
+    if (overContactLimit(byEmail.count ?? 0, byIp.count ?? 0)) {
       return { ok: false, error: `Has enviado varios mensajes seguidos. Espera un rato o escríbenos a ${fallbackEmail}.`, fields };
     }
     const { error } = await admin.from("contact_messages").insert({
@@ -114,7 +87,7 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
       kind: d.kind,
       message: d.message,
       consent_at: new Date().toISOString(),
-      privacy_version: legal.updated_at,
+      privacy_version: legalVersion,
       ip_hash: ipKey,
       user_agent: (h.get("user-agent") ?? "").slice(0, 300) || null,
     });

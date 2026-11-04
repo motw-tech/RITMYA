@@ -3,8 +3,8 @@ import type { CaseItem, FaqContent, HomeStats, TestimonialsContent } from "@/lib
 import { Field, moveItem, NavLinksWarning, numText, numValue, RowTools, SaveBar, useSectionEditor } from "./editor";
 
 /* ---------- Cifras de la píldora del hero ---------- */
-export function StatsForm({ initial, hasDraft }: { initial: HomeStats; hasDraft: boolean }) {
-  const ed = useSectionEditor("public.home_stats", initial, { hasDraft });
+export function StatsForm({ initial, hasDraft, version }: { initial: HomeStats; hasDraft: boolean; version: string }) {
+  const ed = useSectionEditor("public.home_stats", initial, { hasDraft, version });
   return (
     <div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -26,8 +26,8 @@ export function StatsForm({ initial, hasDraft }: { initial: HomeStats; hasDraft:
 }
 
 /* ---------- Testimonios ---------- */
-export function TestimonialsForm({ initial, hasDraft }: { initial: TestimonialsContent; hasDraft: boolean }) {
-  const ed = useSectionEditor("public.testimonials", { ...initial, items: initial.items.map((t) => ({ ...t, handle: t.handle ?? "" })) }, { hasDraft });
+export function TestimonialsForm({ initial, hasDraft, version }: { initial: TestimonialsContent; hasDraft: boolean; version: string }) {
+  const ed = useSectionEditor("public.testimonials", { ...initial, items: initial.items.map((t) => ({ ...t, handle: t.handle ?? "" })) }, { hasDraft, version });
   const c = ed.value;
   const upd = (i: number, p: Partial<(typeof c.items)[number]>) => ed.set((v) => ({ ...v, items: v.items.map((x, k) => (k === i ? { ...x, ...p } : x)) }));
   return (
@@ -64,8 +64,8 @@ export function TestimonialsForm({ initial, hasDraft }: { initial: TestimonialsC
 }
 
 /* ---------- FAQ ---------- */
-export function FaqForm({ initial, hasDraft, navLinks }: { initial: FaqContent; hasDraft: boolean; navLinks: number }) {
-  const ed = useSectionEditor("public.faq", initial, { hasDraft });
+export function FaqForm({ initial, hasDraft, version, navLinks }: { initial: FaqContent; hasDraft: boolean; version: string; navLinks: number }) {
+  const ed = useSectionEditor("public.faq", initial, { hasDraft, version });
   const c = ed.value;
   const upd = (i: number, p: Partial<(typeof c.items)[number]>) => ed.set((v) => ({ ...v, items: v.items.map((x, k) => (k === i ? { ...x, ...p } : x)) }));
   return (
@@ -104,9 +104,10 @@ export function FaqForm({ initial, hasDraft, navLinks }: { initial: FaqContent; 
 /* ---------- Casos de éxito ---------- */
 type CaseRow = Omit<CaseItem, "song" | "note"> & { song: string; note: string };
 
-export function CasesForm({ initial, hasDraft }: { initial: CaseItem[]; hasDraft: boolean }) {
+export function CasesForm({ initial, hasDraft, version }: { initial: CaseItem[]; hasDraft: boolean; version: string }) {
   const ed = useSectionEditor<CaseRow[]>("public.cases", initial.map((c) => ({ ...c, song: c.song ?? "", note: c.note ?? "" })), {
     hasDraft,
+    version,
     // Las cifras vacías se guardan como "sin dato" (no como 0).
     toPayload: (rows) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => !(typeof v === "number" && Number.isNaN(v))))),
   });

@@ -13,7 +13,7 @@ export default async function Page() {
         title="Diseño"
         intro="Colores, logo y favicon de la web pública y de las pantallas de entrar y registro. Los paneles (admin, artistas y creadores) mantienen sus colores base, así que un color ilegible nunca deja inutilizable el editor; el logo y el nombre sí se usan en todas partes."
       />
-      <ThemeEditor initial={theme} hasDraft={drafts.has("public.theme")} />
+      <ThemeEditor initial={theme} hasDraft={drafts.has("public.theme")} version={drafts.version("public.theme")} />
       <History sectionKey="public.theme" />
     </>
   );

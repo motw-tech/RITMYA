@@ -2,8 +2,8 @@
 import type { ClosingContent } from "@/lib/site-content";
 import { Field, SaveBar, useSectionEditor } from "../_shared/editor";
 
-export function ClosingForm({ initial, hasDraft }: { initial: ClosingContent; hasDraft: boolean }) {
-  const ed = useSectionEditor("public.closing", initial, { hasDraft });
+export function ClosingForm({ initial, hasDraft, version }: { initial: ClosingContent; hasDraft: boolean; version: string }) {
+  const ed = useSectionEditor("public.closing", initial, { hasDraft, version });
   const c = ed.value;
   const f = (k: keyof ClosingContent) => ({ value: String(c[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });
   return (

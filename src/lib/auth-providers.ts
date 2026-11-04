@@ -1,4 +1,7 @@
 /** Proveedores de acceso con redes (OAuth vía Supabase) y textos de la pantalla de acceso. Sin dependencias de servidor. */
+import { isMediaUrl } from "@/lib/site-content";
+
+export { isMediaUrl };
 
 export type OAuthProvider = "google" | "apple" | "facebook" | "discord" | "twitch" | "spotify" | "twitter";
 
@@ -37,10 +40,9 @@ export const PROVIDER_LABEL: Record<OAuthProvider, string> = {
 
 /**
  * Los logos por defecto se dibujan en el propio proyecto (src/app/(auth)/ProviderIcon.tsx): la pantalla de acceso
- * no carga nada de CDNs de terceros. Los logos personalizados solo se aceptan del bucket "media" de Supabase.
+ * no carga nada de CDNs de terceros. Los logos personalizados solo se aceptan del bucket "media" de Supabase
+ * (isMediaUrl de site-content, la misma comprobación que el editor de la web).
  */
-export const MEDIA_PREFIX = () => `${(process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "")}/storage/v1/object/public/media/`;
-export const isMediaUrl = (url: string | undefined | null): url is string => !!url && !!process.env.NEXT_PUBLIC_SUPABASE_URL && url.startsWith(MEDIA_PREFIX()) && !url.includes("..");
 
 export const DEFAULT_AUTH: AuthContent = {
   providers: ["google", "discord"],

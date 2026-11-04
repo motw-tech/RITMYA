@@ -17,6 +17,7 @@ export function VideoManager({
   folder = "hero",
   saveLabel = "Publicar",
   hasDraft = false,
+  version,
 }: {
   initial: HeroVideoItem[];
   configKey?: "public.hero_videos" | "public.auth_videos";
@@ -25,8 +26,9 @@ export function VideoManager({
   /** Compatibilidad con Admin → Registro y acceso: el mensaje de guardado ahora es común. */
   savedText?: string;
   hasDraft?: boolean;
+  version: string;
 }) {
-  const ed = useSectionEditor<Row[]>(configKey, initial, { hasDraft });
+  const ed = useSectionEditor<Row[]>(configKey, initial, { hasDraft, version });
   const [busy, setBusy] = useState(0);
   const rows = ed.value;
   const upd = (i: number, p: Partial<Row>) => ed.set((xs) => xs.map((x, k) => (k === i ? { ...x, ...p } : x)));

@@ -14,7 +14,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="Menú (header y footer)" intro="Los enlaces de arriba y de abajo de la web pública y los datos de contacto. Los enlaces a secciones ocultas o vacías no se muestran hasta que tengan contenido." />
-      <NavForm initial={nav} hasDraft={drafts.has("public.nav")} unavailable={unavailable} />
+      <NavForm initial={nav} hasDraft={drafts.has("public.nav")} version={drafts.version("public.nav")} unavailable={unavailable} />
       <History sectionKey="public.nav" />
     </>
   );

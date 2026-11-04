@@ -12,7 +12,7 @@ export default async function Page() {
   return (
     <>
       <PageTitle title="3 · Presentación" intro="Titular grande, carrusel de tarjetas y botones, debajo del hero." />
-      <ShowcaseManager initial={showcase} hasDraft={drafts.has("public.showcase")} navLinks={links} />
+      <ShowcaseManager initial={showcase} hasDraft={drafts.has("public.showcase")} version={drafts.version("public.showcase")} navLinks={links} />
       <History sectionKey="public.showcase" />
       <Card title="Vista previa (lo guardado)" className="mt-8 overflow-hidden">
         <p className="help mb-3">{showcase.cards.length ? "Así se ve la sección con lo último guardado." : "Sin tarjetas reales la sección no se publica. Así quedaría, con tarjetas de ejemplo:"}</p>

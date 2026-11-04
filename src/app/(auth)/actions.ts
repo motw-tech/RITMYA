@@ -1,18 +1,20 @@
 "use server";
 import { redirect } from "next/navigation";
+import { draftMode } from "next/headers";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthUser, getSession } from "@/lib/auth";
+import { getAuthUser, getSession, homeFor } from "@/lib/auth";
 import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
 import { applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
+import { emailChangeDone, emailChangeNext } from "@/lib/auth-flow";
 import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_LIMITED, underLimit } from "@/lib/rate-limit";
 import { endViewAs } from "@/lib/view-as";
-import { TERMS_VERSION } from "@/lib/terms";
+import { getTermsVersion } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 
@@ -65,8 +67,9 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   // Cuenta nueva de verdad (una ya registrada vuelve sin identidades): constancia del consentimiento y referido.
   if (data.user && (data.user.identities?.length ?? 0) > 0) {
     const admin = createAdminClient();
-    await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", data.user.id);
-    await admin.from("activity_log").insert({ actor_id: data.user.id, action: "auth.terms_accepted", object_type: "profile", object_id: data.user.id, details: { version: TERMS_VERSION, source: "signup" } });
+    const version = await getTermsVersion();
+    await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);
+    await admin.from("activity_log").insert({ actor_id: data.user.id, action: "auth.terms_accepted", object_type: "profile", object_id: data.user.id, details: { version, source: "signup" } });
     if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 
@@ -173,6 +176,8 @@ export async function verifyEmailLink(_prev: AuthState, formData: FormData): Pro
     if (data.user) await markRecovery(data.user.id);
     redirect("/auth/nueva-contrasena");
   }
+  // Cambio de email con doble confirmación: tras el primero de los dos enlaces aún falta el otro (#333).
+  if (p.data.type === "email_change") redirect(emailChangeNext(safeNext(p.data.next), emailChangeDone(data)));
   redirect(safeNext(p.data.next));
 }
 
@@ -209,18 +214,38 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   if (!s) redirect("/entrar");
   if (s.viewingAs) return { error: "Estás en modo vista (solo lectura)." };
   if (formData.get("consent") !== "on") return { error: "Tienes que aceptar los términos y la política de privacidad para continuar." };
+  const version = await getTermsVersion();
+  if (!version) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   const admin = createAdminClient();
-  const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION }).eq("id", s.userId);
+  const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.terms_accepted", object_type: "profile", object_id: s.userId, details: { version: TERMS_VERSION, source: "app" } });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "auth.terms_accepted", object_type: "profile", object_id: s.userId, details: { version, source: "app" } });
   redirect(safeNext(formData.get("next")));
 }
 
 /* ---------- Cerrar sesión ---------- */
-/** En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de verdad. */
+/**
+ * En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de ESTE navegador
+ * (#357: no la de los demás dispositivos) y la vista previa de borradores, que no debe sobrevivir a la sesión (#359).
+ */
 export async function signOut() {
   if (await endViewAs()) redirect("/app/admin");
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
+  redirect("/");
+}
+
+/** «Cerrar sesión en todos los dispositivos» (Mi cuenta): revoca todas las sesiones de la cuenta y lo registra (#357). */
+export async function signOutEverywhere() {
+  const s = await getSession();
+  if (!s) redirect("/entrar");
+  if (s.viewingAs) redirect(`${homeFor(s.profile.role)}/cuenta?solo-lectura=1`);
+  await createAdminClient().from("activity_log").insert({ actor_id: s.userId, action: "auth.signed_out_everywhere", object_type: "profile", object_id: s.userId, details: null });
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  // Si Auth no responde, al menos se cierra la de este navegador.
+  if (error) await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
   redirect("/");
 }

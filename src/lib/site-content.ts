@@ -60,7 +60,8 @@ export function isMediaPath(path: string): boolean {
   return /^(hero|auth|showcase|steps|brand|stories)\/[\w.-]+$/.test(path) && !path.includes("..");
 }
 
-export const isMediaUrl = (v: string) => mediaPathFromUrl(v) !== undefined;
+/** ¿Es la URL pública de un archivo del bucket media del proyecto? Única comprobación (también para los logos de acceso, #360). */
+export const isMediaUrl = (v: unknown): v is string => mediaPathFromUrl(v) !== undefined;
 
 const HREF_MSG = "Enlace no válido: usa una ruta que empiece por / (p. ej. /contacto), una URL https://, mailto: o tel:";
 const MEDIA_MSG = "El archivo debe subirse desde el editor";

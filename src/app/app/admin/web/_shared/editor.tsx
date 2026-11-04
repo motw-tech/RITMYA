@@ -78,10 +78,12 @@ type Msg = { ok: boolean; text: string; issues?: string[] } | null;
 
 /**
  * Estado común de cada editor: valor, cambios pendientes, guardar como borrador o publicar, descartar el borrador.
- * El mensaje de "guardado" desaparece en cuanto se vuelve a editar.
+ * El mensaje de "guardado" desaparece en cuanto se vuelve a editar. `version` es la de la sección al abrir el editor
+ * (getDraftKeys().version): si otra persona guarda entretanto, el guardado se rechaza en vez de pisarla (#364).
  */
-export function useSectionEditor<T>(key: SectionKey, initial: T, opts: { hasDraft?: boolean; toPayload?: (v: T) => unknown } = {}) {
+export function useSectionEditor<T>(key: SectionKey, initial: T, opts: { hasDraft?: boolean; version: string; toPayload?: (v: T) => unknown }) {
   const [value, setValue] = useState<T>(initial);
+  const [version, setVersion] = useState(opts.version);
   const [baseline, setBaseline] = useState(() => JSON.stringify(initial));
   const [msg, setMsg] = useState<Msg>(null);
   const [hasDraft, setHasDraft] = useState(!!opts.hasDraft);
@@ -97,9 +99,10 @@ export function useSectionEditor<T>(key: SectionKey, initial: T, opts: { hasDraf
 
   const save = (mode: "draft" | "publish") =>
     start(async () => {
-      let r: SaveResult = await saveSection(key, payload(), mode);
-      if (!r.ok && r.needsConfirm && window.confirm(r.error ?? "¿Guardar igualmente?")) r = await saveSection(key, payload(), mode, { confirmLowContrast: true });
+      let r: SaveResult = await saveSection(key, payload(), mode, { version });
+      if (!r.ok && r.needsConfirm && window.confirm(r.error ?? "¿Guardar igualmente?")) r = await saveSection(key, payload(), mode, { version, confirmLowContrast: true });
       if (r.ok) {
+        if (r.version) setVersion(r.version);
         setBaseline(JSON.stringify(value));
         setHasDraft(mode === "draft");
         setMsg({ ok: true, text: mode === "draft" ? "Borrador guardado. Solo se ve en la vista previa." : "Publicado. Ya se ve en la web." });
@@ -111,7 +114,7 @@ export function useSectionEditor<T>(key: SectionKey, initial: T, opts: { hasDraf
   const discard = () =>
     start(async () => {
       if (!window.confirm("¿Descartar el borrador? Volverás a ver lo publicado.")) return;
-      const r = await discardDraft(key);
+      const r = await discardDraft(key, version);
       if (r.ok) window.location.reload();
       else setMsg({ ok: false, text: r.error ?? "No se pudo descartar" });
     });
