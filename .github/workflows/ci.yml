@@ -1,0 +1,59 @@
+name: CI
+
+# Cada PR y cada push a main: tipos, lint, tests unitarios y build de la app; y en paralelo, la base de datos
+# desde cero con las migraciones, los tests pgTAP (RLS y dinero) y la comprobación de que los tipos generados
+# coinciden con las migraciones. Protege main en GitHub (Settings → Branches) exigiendo estos dos checks.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App (typecheck, lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Valores ficticios: el build no se conecta a ninguna base de datos.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx eslint .
+      - run: npm test
+      - run: npm run build
+
+  database:
+    name: Base de datos (migraciones, pgTAP, tipos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.0
+      - name: Arrancar Supabase local (solo lo necesario)
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+      - name: Aplicar todas las migraciones desde cero (y la semilla local)
+        run: supabase db reset --local
+      - name: Tests pgTAP (RLS, privilegios y operaciones de dinero)
+        run: supabase test db
+      - name: Los tipos generados coinciden con las migraciones
+        run: |
+          supabase gen types typescript --local > /tmp/database.generated.ts
+          if ! diff -u src/lib/database.generated.ts /tmp/database.generated.ts; then
+            echo "::error::src/lib/database.generated.ts no coincide con las migraciones. Ejecuta 'npm run db:types' y súbelo."
+            exit 1
+          fi
