@@ -1,0 +1,17 @@
+# Despliegue de producción: cada push a main llama al Deploy Hook de Vercel.
+# Los Deploy Hooks despliegan la última versión de la rama sin exigir que el autor del commit sea miembro del equipo de Vercel.
+name: Despliegue de main en Vercel
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lanzar el Deploy Hook de Vercel
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_MAIN }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "Falta el secreto VERCEL_DEPLOY_HOOK_MAIN"; exit 0; fi
+          curl -fsS -X POST "$HOOK"

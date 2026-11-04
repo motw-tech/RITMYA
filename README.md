@@ -43,6 +43,9 @@ cp .env.example .env.local   # y rellena
 npm run dev                  # http://localhost:3000
 ```
 
+## Despliegue
+Cada push a `main` lanza el workflow `.github/workflows/deploy-main.yml`, que llama al Deploy Hook de Vercel (secreto `VERCEL_DEPLOY_HOOK_MAIN`) y despliega producción, sin depender de quién hizo el commit. También se puede lanzar a mano desde GitHub → Actions → «Despliegue de main en Vercel» → Run workflow.
+
 ## Estructura
 ```
 src/app/(site)        páginas públicas
