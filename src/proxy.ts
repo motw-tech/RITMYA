@@ -1,59 +1,79 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/safe-next";
+
+/** Rutas de /app que se ven sin sesión (la de cuenta suspendida se muestra después de cerrarla). */
+const PUBLIC_APP = ["/app/suspendido"];
 
 /**
  * Refresca la sesión de Supabase en cada petición y protege /app.
  * La autorización fina por rol se hace en los layouts de cada área.
+ * Además: guarda la ruta pedida en la cabecera x-vz-path (para volver a ella y para la auditoría)
+ * y, en modo "ver como", corta cualquier envío POST al panel observado (también los que llegan sin JavaScript).
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const { pathname, search } = request.nextUrl;
+  const path = `${pathname}${search}`;
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value),
-          );
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-        },
+  const forward = () => {
+    const h = new Headers(request.headers);
+    h.set("x-vz-path", path.slice(0, 512));
+    return NextResponse.next({ request: { headers: h } });
+  };
+  let response = forward();
+
+  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = forward();
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
       },
     },
-  );
+  });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims verifica el JWT (en local con claves asimétricas; si no, contra Auth) y refresca la sesión si caducó.
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = !!data?.claims?.sub;
 
-  const { pathname } = request.nextUrl;
+  const redirectTo = (target: string) => {
+    const res = NextResponse.redirect(new URL(target, request.url), 303);
+    // Conserva las cookies de sesión refrescadas en esta misma petición.
+    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
 
-  if (!user && pathname.startsWith("/app")) {
+  if (!signedIn && pathname.startsWith("/app") && !PUBLIC_APP.includes(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
-    url.searchParams.set("next", pathname);
+    url.search = "";
+    url.searchParams.set("next", safeNext(path));
     return NextResponse.redirect(url);
   }
 
-  if (user && (pathname === "/entrar" || pathname === "/registro")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/app";
-    url.search = "";
-    return NextResponse.redirect(url);
+  // Quien ya tiene sesión y abre /entrar o /registro vuelve al panel: lo deciden esas páginas con getUser
+  // (aquí el JWT puede seguir siendo válido aunque la sesión se haya cerrado, y eso provocaría un bucle).
+
+  // Modo vista: el panel observado es de solo lectura. Las acciones con JavaScript (cabecera next-action)
+  // las corta requireRole con un aviso; aquí se cortan los formularios enviados sin JavaScript.
+  if (
+    signedIn &&
+    request.method === "POST" &&
+    request.cookies.has("vz_view_as") &&
+    pathname.startsWith("/app") &&
+    !pathname.startsWith("/app/admin") &&
+    !request.headers.has("next-action")
+  ) {
+    const back = safeNext(path);
+    return redirectTo(`${back}${back.includes("?") ? "&" : "?"}solo-lectura=1`);
   }
 
   return response;
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
 };

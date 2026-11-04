@@ -39,9 +39,12 @@ export async function createCreator(_prev: NewCreatorState, formData: FormData):
 
   let userId: string;
   try {
+    // Un email que ya tiene cuenta no se toca: ni se cambia su rol ni se sobrescribe su ficha.
     const r = await createUserAsAdmin({ email: d.email, fullName: d.full_name, role: "creator", invite: d.invite === "on" });
+    if (r.existed) return { error: r.role === "creator" ? "Ya existe un creador con ese email. Búscalo en la lista de creadores y edítalo desde su ficha." : "Ese email ya tiene una cuenta de artista o de administrador. Usa otro email." };
     userId = r.userId;
-    await ensureProfile(userId, "creator", d.full_name);
+    const finalRole = await ensureProfile(userId, "creator", d.full_name, { created: true });
+    if (finalRole !== "creator") return { error: "No se pudo crear la ficha de creador para ese email." };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "No se pudo crear el usuario" };
   }

@@ -106,15 +106,16 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   const email = emailRaw.trim().toLowerCase();
   let userId: string;
   try {
+    // Una cuenta existente nunca cambia de rol: un creador o un admin no se convierten en artista.
     const r = await createUserAsAdmin({ email, fullName, role: "artist", invite: false });
+    if (r.existed && r.role === "creator") return { error: "Ese email ya tiene una cuenta de creador. Usa otro email para el equipo." };
+    if (r.existed && r.role === "admin") return { error: "Ese email es de un administrador. Usa otro email para el equipo." };
     userId = r.userId;
-    await ensureProfile(userId, "artist", fullName);
+    const finalRole = await ensureProfile(userId, "artist", fullName, { created: !r.existed });
+    if (finalRole !== "artist") return { error: "Ese email ya tiene una cuenta que no es de artista. Usa otro email para el equipo." };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "No se pudo crear el usuario" };
   }
-  // Si ya era creador, no lo convertimos: avisamos.
-  const { data: prof } = await admin.from("profiles").select("role").eq("id", userId).maybeSingle();
-  if (prof && prof.role !== "artist" && prof.role !== "admin") return { error: "Ese email ya tiene una cuenta de creador. Usa otro email para el equipo." };
 
   const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active", invited_by: actorId, joined_at: new Date().toISOString() }, { onConflict: "org_id,email" });
   if (error) return { error: error.message };
@@ -122,14 +123,14 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
 
   let link: string;
   try {
-    link = await accessLinkFor(email, "/app/artista");
+    link = await accessLinkFor(email, "/app/artista", actorId);
   } catch (e) {
     return { error: `Miembro añadido, pero no se pudo generar el enlace: ${e instanceof Error ? e.message : "error"}` };
   }
   let mailed = false;
   if (sendMail) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores. Entra con el botón de abajo (enlace de un solo uso).`, { label: "Entrar en mi panel", href: link }));
+    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }));
     mailed = r.ok;
   }
   return { link, mailed };
@@ -146,12 +147,13 @@ export async function inviteMember(_prev: OrgState, formData: FormData): Promise
 }
 
 export async function memberAccessLink(memberId: string): Promise<{ ok: boolean; link?: string; error?: string }> {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  if (!z.string().uuid().safeParse(memberId).success) return { ok: false, error: "No encontrado" };
   const admin = createAdminClient();
-  const { data: m } = await admin.from("organization_members").select("email").eq("id", memberId).maybeSingle();
+  const { data: m } = await admin.from("organization_members").select("email").eq("id", memberId).neq("status", "removed").maybeSingle();
   if (!m) return { ok: false, error: "No encontrado" };
   try {
-    return { ok: true, link: await accessLinkFor(m.email, "/app/artista") };
+    return { ok: true, link: await accessLinkFor(m.email, "/app/artista", s.userId) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo generar el enlace" };
   }

@@ -33,8 +33,9 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   ]);
   const emails = new Map<string, string>();
   if (ids.length) {
-    const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
-    for (const u of data?.users ?? []) if (ids.includes(u.id)) emails.set(u.id, u.email ?? "");
+    // Solo los emails de los creadores de esta página (sin descargar toda la lista de usuarios de Auth).
+    const { data } = await admin.rpc("auth_users_by_ids", { p_ids: ids });
+    for (const u of data ?? []) emails.set(u.id, u.email ?? "");
   }
   const accByCreator = new Map<string, typeof accounts>();
   for (const a of accounts ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);

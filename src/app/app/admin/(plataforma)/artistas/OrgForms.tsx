@@ -14,7 +14,7 @@ function Msg({ state }: { state: OrgState }) {
 /** Enlace de acceso listo para copiar o mandar por WhatsApp. */
 export function LinkResult({ link, name, email, info, orgId }: { link: string; name: string; email: string; info?: string; orgId?: string }) {
   const [copied, setCopied] = useState(false);
-  const text = `Hola ${name}, aquí tienes tu acceso al panel de Viralizamos: ${link}`;
+  const text = `Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`;
   return (
     <div className="space-y-3 rounded-lg border border-ok/30 bg-ok/5 p-4">
       <p className="text-sm font-semibold">{name} ({email}) ya puede entrar</p>
@@ -167,7 +167,7 @@ export function MemberRow({ id, orgId, name, email, role, status, extra }: { id:
       {link ? (
         <>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos: ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         </>
       ) : (
         <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>

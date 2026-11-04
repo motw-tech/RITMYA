@@ -11,9 +11,10 @@ export default async function OnboardingPage() {
   let bundle = await getMyCreator(s.userId);
   if (!bundle) {
     // La ficha de creador la crea un trigger al registrarse; si faltara (p. ej. alta por redes), la creamos aquí.
-    await ensureProfile(s.userId, "creator", s.profile.full_name ?? s.email.split("@")[0]);
+    // En modo vista no se escribe nada.
+    if (!s.viewingAs) await ensureProfile(s.userId, "creator", s.profile.full_name ?? s.email.split("@")[0]);
     bundle = await getMyCreator(s.userId);
-    if (!bundle) redirect("/app?error=perfil");
+    if (!bundle) redirect("/app/sin-perfil");
   }
   const { creator, accounts } = bundle;
   const scrapingEnabled = !!process.env.APIFY_TOKEN;

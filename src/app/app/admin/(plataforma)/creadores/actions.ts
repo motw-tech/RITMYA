@@ -5,7 +5,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
 import type { Creator, Json, ReviewStatus } from "@/lib/database.types";
-import { creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, sendEmail } from "@/lib/email";
+import { adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, sendEmail } from "@/lib/email";
+import { authErrorEs } from "@/lib/auth-errors";
 
 export interface AdminState {
   ok?: boolean;
@@ -141,8 +142,10 @@ export async function updateCreatorProfile(_prev: AdminState, formData: FormData
   // Email (auth) y nombre (profile)
   const { data: u } = await admin.auth.admin.getUserById(d.id);
   if (u?.user && u.user.email?.toLowerCase() !== d.email.toLowerCase()) {
+    // Un email de ADMIN_EMAILS confirmado convierte la cuenta en admin: no se asigna a un creador desde aquí.
+    if (adminEmails().map((e) => e.toLowerCase()).includes(d.email.trim().toLowerCase())) return { error: "Ese email está reservado para administradores." };
     const { error } = await admin.auth.admin.updateUserById(d.id, { email: d.email, email_confirm: true });
-    if (error) return { error: `No se pudo cambiar el email: ${error.message}` };
+    if (error) return { error: `No se pudo cambiar el email: ${authErrorEs(error)}` };
   }
   await admin.from("profiles").update({ full_name: d.display_name, country: d.country }).eq("id", d.id);
 

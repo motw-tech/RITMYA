@@ -15,7 +15,7 @@ export function AccessLinkButton({ email, name }: { email: string; name: string 
         <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>
           {copied ? "Copiado" : "Copiar enlace"}
         </button>
-        <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso a Viralizamos: ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+        <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso a Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
       </div>
     );
   }

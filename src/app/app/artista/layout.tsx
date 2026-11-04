@@ -1,6 +1,8 @@
 import { CreatorShell, type PanelNavGroup } from "@/components/app/creator/CreatorShell";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
+import { Suspense } from "react";
+import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyOrg } from "@/lib/orgs";
@@ -37,6 +39,11 @@ export default async function ArtistLayout({ children }: { children: React.React
       homeHref="/app/artista"
     >
       {children}
+      {s.viewingAs && (
+        <Suspense>
+          <ReadOnlyNotice />
+        </Suspense>
+      )}
     </CreatorShell>
   );
 }

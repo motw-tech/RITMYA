@@ -4,9 +4,12 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
 import type { NavContent } from "@/lib/config";
+import { useSignedIn } from "@/lib/use-signed-in";
 
 
-export function Header({ signedIn, logo, nav }: { signedIn: boolean; logo?: LogoImage; nav: NavContent }) {
+export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
+  // Se decide en el navegador para que la web pública no lea cookies en el servidor (y pueda ser estática).
+  const signedIn = useSignedIn();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (
