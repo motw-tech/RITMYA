@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { applyReferral, REF_RE } from "@/lib/referrals";
 import { authCodeEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
+import { markRecovery } from "@/lib/recovery-cookie";
+import { isRecoverySession } from "@/lib/recovery-sign";
 
 /**
  * Vuelta de OAuth (Google, Discord…) y de los enlaces de Supabase con `code` (PKCE: mismo navegador donde se pidió).
@@ -36,6 +38,13 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.warn("[auth/callback] exchangeCodeForSession:", error.code, error.message);
       return fail(error.code ?? "enlace");
+    }
+    // Enlace de recuperación con `code` (plantilla por defecto de Supabase): la sesión se abre aquí y no en
+    // /auth/confirmar, así que también hay que dejar la marca de recuperación; si no, /auth/nueva-contrasena
+    // devuelve a /recuperar?caducado=1 en bucle.
+    if (data.user && isRecoverySession((data as { redirectType?: string | null }).redirectType, data.session?.access_token)) {
+      await markRecovery(data.user.id);
+      return go("/auth/nueva-contrasena");
     }
     // Referido del alta con redes: solo para cuentas recién creadas (applyReferral comprueba la antigüedad).
     const ref = searchParams.get("ref");

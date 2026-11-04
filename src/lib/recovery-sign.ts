@@ -30,3 +30,20 @@ export function readRecoveryWith(secret: string, value: string | undefined, user
   if (Number(expRaw) * 1000 < now) return false;
   return u === userId.toLowerCase();
 }
+
+/**
+ * ¿La sesión recién abierta con `code` (PKCE) viene de un enlace de recuperación? supabase-js devuelve
+ * `redirectType: "recovery"` cuando el código lo pidió resetPasswordForEmail, y GoTrue anota el método «recovery» en
+ * el `amr` del token. Basta con cualquiera de los dos.
+ */
+export function isRecoverySession(redirectType: string | null | undefined, accessToken: string | null | undefined): boolean {
+  if (redirectType === "recovery") return true;
+  const payload = accessToken?.split(".")[1];
+  if (!payload) return false;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { amr?: { method?: string }[] };
+    return Array.isArray(claims.amr) && claims.amr.some((a) => a?.method === "recovery");
+  } catch {
+    return false;
+  }
+}
