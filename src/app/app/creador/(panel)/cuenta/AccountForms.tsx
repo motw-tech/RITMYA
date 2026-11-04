@@ -7,8 +7,9 @@ import { signOut } from "@/app/(auth)/actions";
 import { COUNTRIES, LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES, audienceFactor, creatorPriceBounds, formatEur, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { savePrice } from "../../onboarding/actions";
-import { changeEmail, deleteMyAccount, resubmitProfile, saveAccountBasics, saveCreatorProfile } from "../actions";
+import { deleteMyAccount, resubmitProfile, saveAccountBasics, saveCreatorProfile } from "../actions";
 import { PasswordChange } from "@/components/app/PasswordChange";
+import { EmailChange } from "@/components/app/EmailChange";
 
 type Msg = { ok: boolean; text: string } | null;
 const MsgLine = ({ msg }: { msg: Msg }) => (msg ? <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p> : null);
@@ -159,20 +160,10 @@ export function ProfileForm({ initial, params, views30, suggestedCents, priceCen
   );
 }
 
-export function AccessForms({ email, provider, hasPassword }: { email: string; provider: string; hasPassword: boolean }) {
-  const [newEmail, setNewEmail] = useState(email);
-  const [m1, setM1] = useState<Msg>(null);
-  const [p1, s1] = useTransition();
-  const social = provider !== "email";
+export function AccessForms({ email, provider, hasPassword, emailStatus }: { email: string; provider: string; hasPassword: boolean; emailStatus?: "confirmado" | "pendiente" }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); s1(async () => { const r = await changeEmail({ email: newEmail }); setM1(r.ok ? { ok: true, text: "Te hemos enviado un correo al email nuevo para confirmarlo." } : { ok: false, text: r.error ?? "Error" }); }); }}>
-        <label className="label" htmlFor="email">Email</label>
-        <input id="email" type="email" className="input" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-        <p className="help">{social ? `Entras con ${provider}. Puedes añadir un email alternativo.` : "Tendrás que confirmar el cambio desde el correo nuevo."}</p>
-        <button className="btn-secondary text-xs" disabled={p1 || newEmail === email}>{p1 ? "Enviando…" : "Cambiar email"}</button>
-        <MsgLine msg={m1} />
-      </form>
+      <EmailChange email={email} provider={provider} hasPassword={hasPassword} status={emailStatus} />
       <div>
         <p className="label">Contraseña</p>
         <PasswordChange hasPassword={hasPassword} />
@@ -181,8 +172,9 @@ export function AccessForms({ email, provider, hasPassword }: { email: string; p
   );
 }
 
-export function DangerZone() {
+export function DangerZone({ hasPassword, viewing = false }: { hasPassword: boolean; viewing?: boolean }) {
   const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
@@ -190,17 +182,18 @@ export function DangerZone() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <form action={signOut}>
-          <button className="btn-secondary text-xs"><Icon name="logout" size={14} /> Cerrar sesión</button>
+          <button className="btn-secondary text-xs"><Icon name="logout" size={14} /> {viewing ? "Volver al admin" : "Cerrar sesión"}</button>
         </form>
-        {!open && <button className="btn-ghost text-xs text-danger" onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
+        {!open && !viewing && <button className="btn-ghost text-xs text-danger" onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
       </div>
       {open && (
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm">
           <p className="font-semibold">Esto borra tu cuenta, tus vídeos y tus datos. No se puede deshacer.</p>
-          <p className="mt-1 text-white/60">Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong> para confirmar.</p>
+          <p className="mt-1 text-white/60">Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong>{hasPassword ? " y tu contraseña" : ""} para confirmar.{!hasPassword && " Por seguridad, tienes que haber entrado hace menos de 15 minutos."}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input className="input max-w-40" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="BORRAR" />
-            <button className="btn-primary bg-danger text-xs hover:bg-danger" disabled={pending || confirm !== "BORRAR"} onClick={() => start(async () => { const r = await deleteMyAccount({ confirm }); if (r.ok) window.location.assign(window.location.origin + "/?adios=1"); else setMsg({ ok: false, text: r.error ?? "Error" }); })}>
+            <input className="input max-w-40" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="BORRAR" aria-label="Escribe BORRAR para confirmar" />
+            {hasPassword && <input type="password" className="input max-w-52" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Tu contraseña" aria-label="Tu contraseña actual" autoComplete="current-password" maxLength={200} />}
+            <button className="btn-primary bg-danger text-xs hover:bg-danger" disabled={pending || confirm !== "BORRAR" || (hasPassword && !password)} onClick={() => start(async () => { const r = await deleteMyAccount({ confirm, password: hasPassword ? password : undefined }); if (r.ok) window.location.assign(window.location.origin + "/?adios=1"); else setMsg({ ok: false, text: r.error ?? "Error" }); })}>
               {pending ? "Borrando…" : "Borrar definitivamente"}
             </button>
             <button className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>

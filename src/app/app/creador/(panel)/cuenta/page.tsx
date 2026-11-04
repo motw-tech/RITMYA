@@ -1,19 +1,20 @@
 import { redirect } from "next/navigation";
 import { Banner, Notice, Panel, SectionTitle, StatusPill } from "@/components/app/creator/ui";
-import { requireRole } from "@/lib/auth";
+import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
-import { hasPasswordSet } from "@/lib/password-actions";
 
-export default async function CreatorAccount() {
+export default async function CreatorAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("creator");
-  const [bundle, params, supabase] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient()]);
+  const [bundle, params, supabase, sp] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient(), searchParams]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
-  const [{ data: { user } }, { data: strikes }, hasPassword] = await Promise.all([supabase.auth.getUser(), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), hasPasswordSet()]);
-  const provider = (user?.app_metadata?.provider as string) ?? "email";
+  // Datos de acceso de la cuenta mostrada (en modo vista, los del creador observado, no los del admin).
+  const [{ data: strikes }, access] = await Promise.all([supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), getAccountAuth(s)]);
+  const { provider, hasPassword } = access;
+  const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   const main = primaryAccount(accounts);
 
   return (
@@ -33,7 +34,7 @@ export default async function CreatorAccount() {
         </Panel>
         <Panel>
           <SectionTitle icon="shield">Acceso</SectionTitle>
-          <AccessForms email={s.email} provider={provider} hasPassword={hasPassword} />
+          <AccessForms email={access.email} provider={provider} hasPassword={hasPassword} emailStatus={emailStatus} />
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="sparkles">Perfil de creador y precio</SectionTitle>
@@ -67,7 +68,7 @@ export default async function CreatorAccount() {
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone />
+          <DangerZone hasPassword={hasPassword} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

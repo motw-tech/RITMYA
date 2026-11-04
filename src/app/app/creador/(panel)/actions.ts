@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { clearSessionCookies, reauthenticate } from "@/lib/reauth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCommissions, getPanelContent } from "@/lib/config";
@@ -163,25 +164,24 @@ export async function resubmitProfile(): Promise<Result> {
   return { ok: true };
 }
 
-export async function changeEmail(input: { email: string }): Promise<Result> {
-  await requireRole("creator");
-  const p = z.object({ email: z.string().trim().email() }).safeParse(input);
-  if (!p.success) return fail("Email no válido.");
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ email: p.data.email });
-  if (error) return fail(error.message);
-  return { ok: true };
-}
+/* El cambio de email está en @/lib/password-actions (requestEmailChange): reautenticación y doble confirmación. */
 
-export async function deleteMyAccount(input: { confirm: string }): Promise<Result> {
+export async function deleteMyAccount(input: { confirm: string; password?: string }): Promise<Result> {
   const s = await requireRole("creator");
-  if (input.confirm.trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");
+  if (String(input.confirm ?? "").trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");
+  // Reautenticación: contraseña actual (o haber entrado hace poco si la cuenta no tiene).
+  const reauthError = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
+  if (reauthError) return fail(reauthError);
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]).limit(1);
   if (open?.length) return fail("Tienes un cobro en curso. Escríbenos y lo cerramos antes de borrar la cuenta.");
   await log(s.userId, "creator.self_delete", "creator", s.userId, { email: s.email });
   const { error } = await admin.auth.admin.deleteUser(s.userId);
-  if (error) return fail(error.message);
+  if (error) return fail("No se ha podido borrar la cuenta. Escríbenos a hola@viralizamos.es.");
+  // Sin cookies de sesión de una cuenta que ya no existe.
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+  await clearSessionCookies();
   return { ok: true };
 }
 
