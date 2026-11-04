@@ -144,15 +144,17 @@ export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns"):
 }
 
 /**
- * Pendientes de la organización sin descargar filas (#152, #257): campañas por aprobar, propuestas de precio y
- * vídeos por revisar (lo que le toca decidir) y avisos sin leer de la persona.
+ * Pendientes de la organización sin descargar filas (#152, #257): campañas por aprobar, propuestas de precio,
+ * vídeos por revisar y publicaciones que la verificación automática dejó para revisión manual (#326, mismo
+ * criterio que «Te toca» y el filtro «Publicación por revisar»), y avisos sin leer de la persona.
  */
 export async function orgPendingCounts(orgId: string, userId: string): Promise<{ todo: number; unread: number }> {
   const admin = createAdminClient();
-  const [{ count: approvals }, { count: proposals }, { count: videos }, { data: recent }] = await Promise.all([
+  const [{ count: approvals }, { count: proposals }, { count: videos }, { count: publications }, { data: recent }] = await Promise.all([
     admin.from("campaigns").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("status", "pending_approval"),
     admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted"),
+    admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
     admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).gte("created_at", new Date(Date.now() - 30 * 86400_000).toISOString()).order("created_at", { ascending: false }).limit(100),
   ]);
   let unread = 0;
@@ -161,7 +163,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
     const seen = new Set((reads ?? []).map((r) => r.notification_id));
     unread = recent.filter((n) => !seen.has(n.id)).length;
   }
-  return { todo: (approvals ?? 0) + (proposals ?? 0) + (videos ?? 0), unread };
+  return { todo: (approvals ?? 0) + (proposals ?? 0) + (videos ?? 0) + (publications ?? 0), unread };
 }
 
 /** Responsables activos de una organización (para avisos de equipo). */

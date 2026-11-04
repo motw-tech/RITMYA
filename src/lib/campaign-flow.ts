@@ -275,6 +275,22 @@ export async function orgMoneySummary(orgId: string): Promise<OrgMoneySummary> {
   return (data as unknown as OrgMoneySummary) ?? { balance_cents: 0, deposits_cents: 0, fees_cents: 0, charges_cents: 0, refunds_cents: 0, adjustments_cents: 0, movements: 0, credit_limit_cents: 0 };
 }
 
+/**
+ * Tipo (earnings.kind: video, bonus…) del movimiento del creador ligado a cada cargo de la organización, para
+ * etiquetar los cargos y anulaciones de bonus (#352). Por lotes de 200 ids.
+ */
+export async function earningKinds(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((x): x is string => !!x))];
+  const out = new Map<string, string>();
+  const admin = createAdminClient();
+  for (let i = 0; i < unique.length; i += 200) {
+    const { data, error } = await admin.from("earnings").select("id, kind").in("id", unique.slice(i, i + 200));
+    if (error) reportError("earningKinds", error);
+    for (const e of data ?? []) out.set(e.id, e.kind);
+  }
+  return out;
+}
+
 /** Bolsa de la campaña: gastado (en neto), pendiente de aprobar y libre. Misma base que el control al aprobar. */
 export async function campaignBudget(campaignId: string): Promise<CampaignBudget> {
   const { data, error } = await createAdminClient().rpc("campaign_budget", { p_campaign: campaignId });
