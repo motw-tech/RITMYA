@@ -16,6 +16,7 @@ import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCrea
 import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
 import type { CreatorAccount } from "@/lib/database.types";
+import { formatDateTimeEs } from "@/lib/dates";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   await requireRole("admin");
@@ -82,7 +83,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         <div className="min-w-0 space-y-6">
           <Card title="Estado">
-            <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${new Date(c.org_decided_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}` : ""}</p>
+            <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
             <StatusButtons id={c.id} status={c.status} />
             {c.org_note && (
               <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
@@ -117,7 +118,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
                         <p className={`mt-1 text-xs ${isPast(a.deadline_at) && !appsWithVideo.has(a.id) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{isPast(a.deadline_at) && !appsWithVideo.has(a.id) ? " · FUERA DE PLAZO" : ""}
+                          Plazo del primer vídeo: {formatDateTimeEs(a.deadline_at)}{isPast(a.deadline_at) && !appsWithVideo.has(a.id) ? " · FUERA DE PLAZO" : ""}
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
@@ -147,7 +148,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       <div className="flex flex-wrap items-center gap-2">
                         <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-semibold text-brand hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${vs.light}`}>{vs.label}</span>
-                        <span className="text-xs text-muted">{new Date(v.created_at).toLocaleString("es-ES")}</span>
+                        <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
                         {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">Ver en TikTok ↗</a>}
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>

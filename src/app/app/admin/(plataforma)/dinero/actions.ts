@@ -6,6 +6,7 @@ import { accountLinkMail, mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { madridYmd } from "@/lib/dates";
 import { userContact } from "@/lib/notify";
 import { permissionError } from "@/lib/admin-permissions";
 import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, maybeRequireApproval } from "@/lib/money-ops";
@@ -219,7 +220,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   if (d.age_45 != null) ages["45+"] = d.age_45;
   const audience = { views_30d: d.views_30d, female_pct: d.female_pct, male_pct: d.male_pct, ages: Object.keys(ages).length ? ages : undefined, countries: Object.keys(countries.shares).length ? countries.shares : undefined };
   // Sin fechas, los 30 días anteriores a la subida (lo que pide grabar el panel del creador).
-  const periodEnd = d.period_end ?? row.period_end ?? row.created_at.slice(0, 10);
+  const periodEnd = d.period_end ?? row.period_end ?? madridYmd(row.created_at);
   const periodStart = d.period_start ?? row.period_start ?? new Date(new Date(`${periodEnd}T00:00:00Z`).getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
   if (periodStart > periodEnd) return { error: "El periodo termina antes de empezar.", fieldErrors: { period_end: "Anterior al inicio." } };
   const { error } = await admin

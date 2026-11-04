@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { madridYmd } from "@/lib/dates";
 import { getCommissions } from "@/lib/config";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
@@ -380,7 +381,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     if (!dep || dep.org_id !== d.org_id || dep.kind !== "deposit") return { error: "El ingreso elegido no es de esta organización." };
   }
   const cents = Math.round(d.amount_eur * 100);
-  const { data: inv, error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, file_path: d.file_path, issued_at: d.issued_at || new Date().toISOString().slice(0, 10), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId }).select("id").single();
+  const { data: inv, error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, file_path: d.file_path, issued_at: d.issued_at || madridYmd(new Date()), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId }).select("id").single();
   if (error) return { error: error.code === "23505" ? `Ya existe una factura con el número ${d.number}. Cada número se usa una sola vez.` : dbErrorMessage(error), fieldErrors: error.code === "23505" ? { number: "Número ya usado." } : undefined };
   await audit(s.userId, "org.invoice", "organization", d.org_id, { invoice: inv.id, number: d.number, cents, status: d.status, deposit_id: d.deposit_id || null });
   const [{ data: members }, { data: org }] = await Promise.all([

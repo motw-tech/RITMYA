@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
+import { madridDayEndIso, madridDayStartIso } from "@/lib/dates";
 import type { ActivityLog } from "@/lib/database.types";
 
 /**
@@ -101,8 +102,9 @@ export async function fetchActivity(f: ActivityFilters & { creatorId?: string },
   if (f.type) q = q.eq("object_type", f.type);
   if (f.creatorId) q = q.or(`object_id.eq.${f.creatorId},details->>creator_id.eq.${f.creatorId}`);
   else if (f.object) q = q.eq("object_id", f.object);
-  if (f.from) q = q.gte("created_at", `${f.from}T00:00:00`);
-  if (f.to) q = q.lte("created_at", `${f.to}T23:59:59.999`);
+  // «Desde» y «hasta» son días en hora de Madrid (con su desfase de invierno o verano), no en UTC (#323).
+  if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) q = q.gte("created_at", madridDayStartIso(f.from));
+  if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) q = q.lt("created_at", madridDayEndIso(f.to));
   const res = await q;
   const rows = must(res, "registro de actividad") ?? [];
   const ids = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => !!x))];

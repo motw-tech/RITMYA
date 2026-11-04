@@ -15,6 +15,7 @@ import { History } from "../../actividad/History";
 import { ORG_TX_LABEL } from "@/lib/economics";
 import { orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
+import { formatDateEs } from "@/lib/dates";
 
 const sp = z.object({ pagina: z.string().optional(), aviso: z.string().max(500).optional().catch(undefined) });
 
@@ -48,13 +49,13 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const balance = money.balance_cents;
   const { data: reversals } = await admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null);
   const reversed = new Set((reversals ?? []).map((t) => t.reversal_of));
-  const deposits = depositRows.filter((t) => !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${new Date(t.created_at).toLocaleDateString("es-ES")} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
+  const deposits = depositRows.filter((t) => !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${formatDateEs(t.created_at)} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
 
   return (
     <>
       <PageTitle
         title={org.name}
-        intro={`${orgTypeLabel(org.type)} · alta el ${new Date(org.created_at).toLocaleDateString("es-ES")} · saldo ${formatMoney(balance)}`}
+        intro={`${orgTypeLabel(org.type)} · alta el ${formatDateEs(org.created_at)} · saldo ${formatMoney(balance)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>
@@ -117,7 +118,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                   <li key={t.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="flex-1">
                       <span className="font-medium">{ORG_TX_LABEL[t.kind]}</span>
-                      <span className="text-muted"> · {new Date(t.created_at).toLocaleDateString("es-ES")}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
+                      <span className="text-muted"> · {formatDateEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
                     </span>
                     <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"} ${reversed.has(t.id) ? "line-through opacity-60" : ""}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
                     {["deposit", "refund", "adjustment"].includes(t.kind) && !t.reversal_of && !reversed.has(t.id) && <OrgTxReverse id={t.id} orgId={org.id} amountLabel={formatMoney(t.amount_cents)} />}
@@ -135,7 +136,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
               <ul className="mt-4 divide-y divide-border text-xs">
                 {invoices.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {new Date(i.issued_at).toLocaleDateString("es-ES")}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
+                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
                     <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
                     <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} />
                   </li>

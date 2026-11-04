@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
 import { must } from "@/lib/must";
 import { z } from "@/lib/validation";
+import { formatDateTimeSecondsEs } from "@/lib/dates";
 
 const filtersSchema = z.object({
   actor: z.string().uuid().optional().catch(undefined),
@@ -99,7 +100,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             <tbody className="divide-y divide-border">
               {rows.map((r) => (
                 <tr key={r.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{new Date(r.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "medium" })}</td>
+                  <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{formatDateTimeSecondsEs(r.created_at)}</td>
                   <td className="px-4 py-2 text-xs">{r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</td>
                   <td className="px-4 py-2"><span className="font-medium">{describeAction(r.action)}</span><div className="font-mono text-[11px] text-muted">{r.action}</div></td>
                   <td className="px-4 py-2 text-xs">

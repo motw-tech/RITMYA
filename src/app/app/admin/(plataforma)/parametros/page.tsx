@@ -5,6 +5,7 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
 import { configVersion } from "@/lib/config-write";
+import { formatDateTimeEs } from "@/lib/dates";
 
 export default async function AdminParams() {
   await requireRole("admin");
@@ -28,7 +29,7 @@ export default async function AdminParams() {
         <div className="min-w-0 space-y-6">
           <Card title="Precio sugerido por vídeo">
             <PricingForm initial={cfg.pricing} version={cfg.pricingAt} />
-            {cfg.pricingAt && <p className="help mt-3">Versión vigente: {new Date(cfg.pricingAt).toLocaleString("es-ES")}.</p>}
+            {cfg.pricingAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(cfg.pricingAt)}.</p>}
           </Card>
           <Card title="Recalcular los sugeridos existentes">
             <RecomputePanel />
@@ -36,7 +37,7 @@ export default async function AdminParams() {
         </div>
         <Card title="Comisiones y bolsas">
           <CommissionsForm initial={cfg.commissions} version={cfg.commissionsAt} />
-          {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {new Date(cfg.commissionsAt).toLocaleString("es-ES")}.</p>}
+          {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(cfg.commissionsAt)}.</p>}
         </Card>
         <Card title="Vídeos: publicación y bonus">
           {flowVersion === undefined ? (

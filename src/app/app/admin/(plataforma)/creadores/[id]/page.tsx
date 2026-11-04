@@ -19,8 +19,9 @@ import type { CreatorMoneySummary } from "@/lib/database.types";
 import { referralLink } from "@/lib/referrals";
 import { StrikeAdmin } from "../../campanas/CampaignForms";
 import { History } from "../../actividad/History";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
-const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-ES") : null);
+const fmtDate = (iso: string | null) => (iso ? formatDateEs(iso) : null);
 
 /** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -68,7 +69,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   // Misma cuenta principal que en la lista de creadores (#268).
   const main = primaryAccount(accounts);
   const outdated = !!pricingVersion && (!creator.suggested_pricing_at || creator.suggested_pricing_at < pricingVersion);
-  const pricingLabel = creator.suggested_pricing_at ? `con los parámetros del ${new Date(creator.suggested_pricing_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}${outdated ? ", ya cambiados" : ""}` : "versión de parámetros desconocida";
+  const pricingLabel = creator.suggested_pricing_at ? `con los parámetros del ${formatDateTimeEs(creator.suggested_pricing_at)}${outdated ? ", ya cambiados" : ""}` : "versión de parámetros desconocida";
 
   return (
     <>
@@ -237,7 +238,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                       const acc = h.creator_accounts as unknown as { platform: string; handle: string };
                       return (
                         <tr key={h.id}>
-                          <td className="py-1">{new Date(h.measured_at).toLocaleString("es-ES")}</td>
+                          <td className="py-1">{formatDateTimeEs(h.measured_at)}</td>
                           <td>{acc.platform} @{acc.handle}</td>
                           <td className="text-right">{formatNumber(h.followers)}</td>
                           <td className="text-right">{formatNumber(h.median_views_30d)}</td>

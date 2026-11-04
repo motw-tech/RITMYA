@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/pricing";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
 import type { OrgType } from "@/lib/database.types";
+import { formatDateEs } from "@/lib/dates";
 
 const filters = z.object({
   tipo: z.enum(["all", "artist", "label", "distributor", "manager", "brand"]).catch("all"),
@@ -74,7 +75,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
                     <td className="px-4 py-3 text-right">{st?.members ?? 0}</td>
                     <td className="px-4 py-3 text-right">{st?.campaigns ?? 0} <span className="text-xs text-muted">({st?.active_campaigns ?? 0} en marcha)</span></td>
                     <td className="px-4 py-3 text-xs text-muted">{o.contact_email ?? "—"}</td>
-                    <td className="px-4 py-3 text-xs text-muted">{new Date(o.created_at).toLocaleDateString("es-ES")}</td>
+                    <td className="px-4 py-3 text-xs text-muted">{formatDateEs(o.created_at)}</td>
                   </tr>
                 );
               })}
