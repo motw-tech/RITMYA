@@ -2,62 +2,107 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
-import { Icon } from "@/components/app/icons";
+import { Icon, type IconName } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { getMyOrg } from "@/lib/orgs";
+import { getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { APPLICATION_STATUS, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
-import { campaignBudget } from "@/lib/campaign-flow";
+import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
+import { campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { formatMoney, formatNumber } from "@/lib/pricing";
+import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { Decide } from "./Decide";
-import { CreatorTools, OrgFileLink, ProposalDecision, VideoDecision } from "./Review";
+import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
+import { Decide, ExtendBudget } from "./Decide";
+import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
-const TABS: { key: Tab; label: string; icon: "referrals" | "user" | "videos" | "money" }[] = [
-  { key: "propuestas", label: "Propuestas", icon: "referrals" },
-  { key: "creadores", label: "Creadores dentro", icon: "user" },
-  { key: "videos", label: "Vídeos", icon: "videos" },
-  { key: "dinero", label: "Dinero por creador", icon: "money" },
+const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = [
+  { key: "propuestas", label: "Propuestas", icon: "referrals", countLabel: "pendientes" },
+  { key: "creadores", label: "Creadores dentro", icon: "user", countLabel: "dentro" },
+  { key: "videos", label: "Vídeos", icon: "videos", countLabel: "por revisar" },
+  { key: "dinero", label: "Dinero por creador", icon: "money", countLabel: "" },
+];
+const PAGE = 25;
+const VIDEO_FILTERS: { key: string; label: string; statuses: VideoStatus[] }[] = [
+  { key: "pendientes", label: "En revisión", statuses: ["submitted"] },
+  { key: "cambios", label: "Cambios pedidos", statuses: ["changes_requested"] },
+  { key: "aprobados", label: "Aprobados", statuses: ["approved"] },
+  { key: "rechazados", label: "Rechazados y anulados", statuses: ["rejected", "cancelled"] },
+  { key: "todos", label: "Todos", statuses: ["submitted", "changes_requested", "approved", "rejected", "cancelled"] },
 ];
 
-export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> }) {
+/** «Ver en TikTok / Instagram / YouTube» según el dominio del enlace (#253). */
+function platformOf(url: string): { label: string; icon: IconName } {
+  if (/tiktok\.com/i.test(url)) return { label: "Ver en TikTok", icon: "tiktok" };
+  if (/instagram\.com/i.test(url)) return { label: "Ver en Instagram", icon: "instagram" };
+  if (/youtu\.?be/i.test(url)) return { label: "Ver en YouTube", icon: "youtube" };
+  return { label: "Ver vídeo", icon: "external" };
+}
+
+export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string }> }) {
   const s = await requireRole("artist");
   const { id } = await params;
-  const { t } = await searchParams;
-  const bundle = await getMyOrg(s.userId);
+  const sp = await searchParams;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147).
+  const bundle = await getOrgForCampaign(s, id);
   if (!bundle) notFound();
   const supabase = await createClient();
-  const { data: c } = await supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).maybeSingle();
+  const { data: c } = await supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).neq("status", "draft").maybeSingle();
   if (!c) notFound();
-  const [{ data: apps }, { data: videos }, { data: txs }, budget] = await Promise.all([
+  const isOwner = memberCan(bundle.membership.role, "money");
+  const filter = VIDEO_FILTERS.find((f) => f.key === sp.estado) ?? VIDEO_FILTERS[0];
+  const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
+  const page = Math.max(1, Number(sp.p) || 1);
+
+  let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" });
+  if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
+  const countVideos = (st: VideoStatus[]) => {
+    let q = supabase.from("campaign_videos").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).in("status", st);
+    if (creatorFilter) q = q.eq("creator_id", creatorFilter);
+    return q;
+  };
+  const [{ data: apps }, { data: videos, count: videoTotal }, filterCounts, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at"),
-    supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }),
+    videosQ.range((page - 1) * PAGE, page * PAGE - 1),
+    Promise.all(VIDEO_FILTERS.map((f) => countVideos(f.statuses))),
+    // Para contadores por creador y fuera de plazo: solo columnas ligeras de todos los vídeos (#257).
+    supabase.from("campaign_videos").select("id, creator_id, application_id, status").eq("campaign_id", c.id),
     supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]),
     campaignBudget(c.id),
+    orgFreeBalance(bundle.org.id),
+    supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
+    supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const admin = createAdminClient();
-  const ids = [...new Set([...(apps ?? []).map((a) => a.creator_id), ...(videos ?? []).map((v) => v.creator_id)])];
+  const all = apps ?? [];
+  const lite = approvedAll ?? [];
+  const vids = videos ?? [];
+  const ids = [...new Set([...all.map((a) => a.creator_id), ...vids.map((v) => v.creator_id)])];
   const [{ data: creators }, { data: accounts }] = await Promise.all([
-    ids.length ? admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country").in("user_id", ids) : Promise.resolve({ data: [] as never[] }),
-    ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
+    ids.length ? admin.from("creators").select("user_id, display_name, avatar_url, niches").in("user_id", ids) : Promise.resolve({ data: [] as never[] }),
+    // Solo las columnas que se enseñan (#257).
+    ids.length ? admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
   ]);
   const cr = (uid: string) => creators?.find((x) => x.user_id === uid);
-  const main = (uid: string) => primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === uid));
+  const main = (uid: string) => primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
-  const all = apps ?? [];
   const pendingProps = all.filter((a) => a.status === "requested");
   const countered = all.filter((a) => a.status === "countered");
   const accepted = all.filter((a) => a.status === "accepted");
   const closedApps = all.filter((a) => ["rejected", "withdrawn", "removed"].includes(a.status));
-  const vids = videos ?? [];
-  const pendingVideos = vids.filter((v) => v.status === "submitted");
-  const approvedVideos = vids.filter((v) => v.status === "approved");
-  // Bolsa (en neto: lo que va a los creadores) con la misma base que el control al aprobar (#133, #135).
+  const pendingCount = lite.filter((v) => v.status === "submitted").length;
+  const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   const free = budget.free_cents;
   const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
+  const exhausted = c.budget_cents != null && budget.spent_cents >= c.budget_cents;
+  const openNo = campaignOpenForCreators(c.status);
+  const extendNo = canExtendBudget(c.status, c.budget_cents);
+  const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134).
   const charged = new Map<string, number>();
   let otherCharges = 0;
@@ -66,14 +111,21 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     if (t.video_id) charged.set(t.video_id, (charged.get(t.video_id) ?? 0) - t.amount_cents);
     else otherCharges -= t.amount_cents;
   }
-  // Campañas del modelo anterior: el cargo incluía la comisión de entonces y no coincide con lo que consume la bolsa.
   const legacyCharges = (txs ?? []).some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
   const maxVideos = c.max_videos_per_creator;
-  const approvedOf = (uid: string) => approvedVideos.filter((v) => v.creator_id === uid).length;
-  const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(t as Tab) ? (t as Tab) : pendingVideos.length && !pendingProps.length ? "videos" : "propuestas";
-  const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingVideos.length, dinero: 0 };
-  const hasVideo = (appId: string) => vids.some((v) => v.application_id === appId);
-  const isOverdue = (a: (typeof all)[number]) => !!a.deadline_at && new Date(a.deadline_at) < new Date() && !hasVideo(a.id);
+  const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : pendingCount && !pendingProps.length ? "videos" : "propuestas";
+  const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount, dinero: 0 };
+  const overdueOf = (a: (typeof all)[number]) => isOverdue(a, lite.filter((v) => v.application_id === a.id));
+  const overdue = accepted.filter(overdueOf);
+  const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
+  const base = `/app/artista/campanas/${c.id}`;
+  const videosHref = (q: Record<string, string | null | undefined>) => {
+    const u = new URLSearchParams({ t: "videos" });
+    const next = { estado: filter.key, creador: creatorFilter, ...q };
+    for (const [k, v] of Object.entries(next)) if (v) u.set(k, v);
+    return `${base}?${u.toString()}`;
+  };
+  const pages = Math.max(1, Math.ceil((videoTotal ?? 0) / PAGE));
 
   const Avatar = ({ uid, size = 36 }: { uid: string; size?: number }) => {
     const x = cr(uid);
@@ -81,14 +133,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       // eslint-disable-next-line @next/next/no-img-element
       <img src={x.avatar_url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
     ) : (
-      <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(x?.display_name ?? "C")[0]}</span>
+      <span aria-hidden="true" style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(x?.display_name ?? "C")[0]}</span>
     );
   };
   const creatorLine = (uid: string) => {
     const m = main(uid);
     const x = cr(uid);
     return (
-      <p className="truncate text-xs text-white/50">
+      <p className="truncate text-xs text-white/60">
         {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views medias` : "sin cuenta"}
         {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
         {m?.url ? <> · <a href={m.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver perfil</a></> : null}
@@ -98,7 +150,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
   return (
     <>
-      <Link href="/app/artista/campanas" className="mb-4 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
+      <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
+
+      {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Viralizamos">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
       {/* Cabecera */}
       <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_1fr]">
@@ -106,75 +160,100 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
-            <span className="text-[11px] text-white/45">{c.start_date ? `del ${new Date(c.start_date).toLocaleDateString("es-ES")}` : ""}{c.end_date ? ` al ${new Date(c.end_date).toLocaleDateString("es-ES")}` : ""} · plazo del primer vídeo {deliveryLabel(c.delivery_days)}</span>
+            <span className="text-[11px] text-white/60">{c.start_date ? `del ${formatDateEs(c.start_date)}` : ""}{c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""} · plazo del primer vídeo {deliveryLabel(c.delivery_days)}</span>
+            <span className="ml-auto flex flex-wrap gap-2">
+              {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
+              <a href={`${base}/export`} className="btn-ghost min-h-11 text-xs" download><Icon name="invoice" size={14} /> CSV</a>
+            </span>
           </div>
           <div>
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
-            <p className="mt-1 text-sm text-white/55">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
+            <p className="mt-1 text-sm text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"} hint={c.budget_cents != null ? "Va íntegra a los creadores" : "Sin bolsa: el límite es tu saldo"} tone="brand" />
-            <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${approvedVideos.length} vídeo${approvedVideos.length !== 1 ? "s" : ""} aprobado${approvedVideos.length !== 1 ? "s" : ""}${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
+            <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${lite.filter((v) => v.status === "approved").length} vídeos aprobados${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
             <Tile icon="clock" label="Pendiente de aprobar" value={formatMoney(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
             <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint="Bolsa − gastado − pendiente" tone={free != null && free < 0 ? "danger" : "ok"} />
           </div>
-          {c.status === "pending_approval" ? (
-            <Notice tone="warn" title="Esta campaña espera tu aprobación">Revisa el brief, la bolsa y las fechas y apruébala en «Tu decisión» (abajo a la derecha). Hasta entonces los creadores no la ven.</Notice>
-          ) : pendingProps.length || pendingVideos.length ? (
-            <Notice tone="info" title={`Te toca: ${[pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", pendingVideos.length ? `${pendingVideos.length} vídeo${pendingVideos.length > 1 ? "s" : ""} por revisar` : ""].filter(Boolean).join(" y ")}`}>Usa las pestañas de abajo.</Notice>
+          {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={freeOrg} pendingRequest={budgetReq ?? null} />}
+          {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {formatMoney(budgetReq.amount_cents)} pendiente de ingreso.</p>}
+          {c.status === "pending_review" ? (
+            c.review_note ? (
+              <Notice tone="warn" title="Viralizamos te pide cambios antes de publicarla">{c.review_note} <Link href={`${base}/editar`} className="text-brand underline">Editar la campaña</Link></Notice>
+            ) : (
+              <Notice tone="info" title="En revisión por Viralizamos">La revisamos antes de publicarla y te avisamos. Los creadores aún no la ven; puedes seguir editándola.</Notice>
+            )
+          ) : c.status === "pending_approval" ? (
+            <Notice tone="warn" title="Esta campaña espera tu aprobación">Revisa el brief, la bolsa y las fechas y apruébala en el bloque «Tu decisión». Hasta entonces los creadores no la ven.</Notice>
+          ) : c.status === "paused" ? (
+            <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Viralizamos"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
+          ) : exhausted && c.status !== "cancelled" && c.status !== "finished" ? (
+            <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
+          ) : pendingProps.length || pendingCount || overdue.length ? (
+            <Notice tone="info" title={`Te toca: ${[pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>Usa las pestañas de abajo.</Notice>
           ) : (
-            <p className="text-xs text-white/45">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}</p>
+            <p className="text-xs text-white/60">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
           )}
+          {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Viralizamos">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
+          {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Viralizamos no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
         </div>
       </div>
 
       {/* Gestión */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
         <Panel className="p-0! sm:p-0!">
-          <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 pt-2">
+          <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 pt-2">
             {TABS.map((tb) => (
-              <Link key={tb.key} href={`/app/artista/campanas/${c.id}?t=${tb.key}`} className={`flex shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-white/[.06] text-white" : "text-white/50 hover:text-white"}`}>
+              <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-white/[.06] text-white" : "text-white/60 hover:text-white"}`}>
                 <Icon name={tb.icon} size={14} /> {tb.label}
-                {counts[tb.key] > 0 && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-white/10 text-white/70" : "bg-brand text-white"}`}>{counts[tb.key]}</span>}
+                {counts[tb.key] > 0 && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-white/10 text-white/80" : "bg-brand text-white"}`}>{counts[tb.key]}<span className="sr-only"> {tb.countLabel}</span></span>}
               </Link>
             ))}
-          </div>
+          </nav>
           <div className="p-5">
             {tab === "propuestas" && (
               <>
-                <p className="mb-4 text-xs text-white/55">Cada creador propone su precio por vídeo. Acepta, haz contraoferta o rechaza. Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                <p className="mb-4 text-xs text-white/60">Cada creador propone su precio por vídeo. Acepta, haz contraoferta o rechaza. Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                {openNo && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/50">
-                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un email con cada propuesta."}
+                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">
+                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Viralizamos la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
                   </div>
                 ) : (
                   <ul className="divide-y divide-white/10">
                     {[...pendingProps, ...countered].map((a) => {
-                      // Cada vídeo aprobado cuesta exactamente el precio acordado (sin comisiones dentro de la campaña).
-                      const perVideo = (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
+                      const isCounter = a.status === "countered";
+                      const perVideo = (isCounter ? a.counter_cents : a.proposed_cents) ?? 0;
+                      const fit = videosThatFit(free, perVideo);
                       return (
                         <li key={a.id} className="py-4">
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-3">
                             <Avatar uid={a.creator_id} />
                             <div className="min-w-0 flex-1">
-                              <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"} {a.status === "countered" && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
+                              <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"} {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
                               {creatorLine(a.creator_id)}
                             </div>
                             <div className="text-right">
-                              <p className="font-display text-2xl font-extrabold">{formatMoney(a.proposed_cents)}</p>
-                              <p className="text-[11px] text-white/45">por vídeo{a.counter_cents ? ` · tu contraoferta ${formatMoney(a.counter_cents)}` : ""}</p>
+                              {/* En contraoferta, la cifra principal es la tuya (#250). */}
+                              <p className="text-[11px] text-white/60">{isCounter ? "Tu contraoferta" : "Pide"}</p>
+                              <p className="font-display text-2xl font-extrabold">{formatMoney(perVideo)}</p>
+                              <p className="text-[11px] text-white/60">por vídeo{isCounter ? ` · pidió ${formatMoney(a.proposed_cents)}` : ""}</p>
                             </div>
                           </div>
-                          <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/60">Si aceptas, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{free != null ? ` (caben ${Math.max(0, Math.floor(free / Math.max(1, perVideo)))} vídeos con lo libre, descontando lo que está pendiente de aprobar)` : ""}.{a.message ? ` · «${a.message}»` : ""}</p>
-                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} /></div>
+                          <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/70">
+                            {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{fit != null ? ` (caben ${fit} vídeo${fit === 1 ? "" : "s"} con lo libre, descontando lo pendiente de aprobar)` : ""}.{a.message ? ` · «${a.message}»` : ""}
+                            {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
+                          </p>
+                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} suggestedCents={suggested} /></div>
                         </li>
                       );
                     })}
                   </ul>
                 )}
                 {closedApps.length > 0 && (
-                  <details className="mt-4 text-xs text-white/50">
-                    <summary className="cursor-pointer">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
+                  <details className="mt-4 text-xs text-white/60">
+                    <summary className="min-h-11 cursor-pointer py-3">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
                     <ul className="mt-2 space-y-1">
                       {closedApps.map((a) => (
                         <li key={a.id}>{cr(a.creator_id)?.display_name ?? "Creador"} · <span className={APPLICATION_STATUS[a.status].tone.split(" ")[1]}>{APPLICATION_STATUS[a.status].label}</span>{a.counter_note ? ` · motivo: ${a.counter_note}` : ""}</li>
@@ -185,15 +264,15 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               </>
             )}
 
-            {tab === "creadores" && (
-              accepted.length ? (
+            {tab === "creadores" &&
+              (accepted.length ? (
                 <ul className="divide-y divide-white/10">
                   {accepted.map((a) => {
-                    const mine = vids.filter((v) => v.application_id === a.id);
-                    const overdue = isOverdue(a);
+                    const mine = lite.filter((v) => v.application_id === a.id);
+                    const late = overdueOf(a);
                     return (
                       <li key={a.id} className="py-4">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <Avatar uid={a.creator_id} />
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"}</p>
@@ -201,100 +280,124 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           </div>
                           <div className="text-right text-xs">
                             <p className="font-semibold text-white">{formatMoney(a.agreed_cents)} / vídeo</p>
-                            <p className="text-white/45">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
+                            <p className="text-white/60">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>
                         {a.deadline_at && (
-                          <p className={`mt-2 text-xs ${overdue ? "font-semibold text-danger" : "text-white/45"}`}>
-                            {overdue ? "⚠ Fuera de plazo: " : "Plazo del primer vídeo: "}{new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{hasVideo(a.id) ? " · ya ha subido vídeo" : ""}
+                          <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-white/60"}`}>
+                            {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo del primer vídeo: "}{formatDateTimeEs(a.deadline_at)}{mine.some((v) => v.status !== "rejected" && v.status !== "cancelled") ? " · ya ha subido vídeo" : ""}
                           </p>
                         )}
-                        <div className="mt-2"><CreatorTools applicationId={a.id} overdue={overdue} /></div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Link href={videosHref({ estado: "todos", creador: a.creator_id, p: null })} className="btn-ghost min-h-11 text-xs">Ver sus vídeos</Link>
+                          <CreatorTools applicationId={a.id} overdue={late} />
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
               ) : (
-                <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/50">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
-              )
-            )}
+                <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
+              ))}
 
             {tab === "videos" && (
-              vids.length ? (
-                <ul className="divide-y divide-white/10">
-                  {[...pendingVideos, ...vids.filter((v) => v.status !== "submitted")].map((v) => {
-                    const vs = VIDEO_STATUS[v.status];
-                    const app = all.find((a) => a.id === v.application_id);
-                    // Mismo importe que cobrará la aprobación (propuesta aceptada) o el congelado al aprobar (#42).
-                    const price = videoPrice(v, app);
-                    const charge = charged.get(v.id);
-                    const reachedMax = maxVideos != null && approvedOf(v.creator_id) >= maxVideos;
-                    return (
-                      <li key={v.id} className="py-4">
-                        <div className="flex items-center gap-3">
-                          <Avatar uid={v.creator_id} size={32} />
-                          <div className="min-w-0 flex-1">
-                            <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${vs.tone}`}>{vs.label}</span></p>
-                            <p className="text-xs text-white/45">{new Date(v.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{v.caption ? ` · «${v.caption}»` : ""}</p>
+              <>
+                {/* Filtros en la URL (#248) */}
+                <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
+                  {VIDEO_FILTERS.map((f, i) => (
+                    <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>
+                      {f.label} <span className="ml-1 text-white/60">{filterCounts[i].count ?? 0}</span>
+                    </Link>
+                  ))}
+                  {creatorFilter && (
+                    <Link href={videosHref({ creador: null, p: null })} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand/15 px-3 font-semibold text-brand">
+                      {cr(creatorFilter)?.display_name ?? "Creador"} <Icon name="close" size={12} /><span className="sr-only">Quitar filtro de creador</span>
+                    </Link>
+                  )}
+                </div>
+                {vids.length ? (
+                  <ul className="divide-y divide-white/10">
+                    {vids.map((v) => {
+                      const vs = VIDEO_STATUS[v.status];
+                      const app = all.find((a) => a.id === v.application_id);
+                      // Mismo importe que cobrará la aprobación (propuesta aceptada) o el congelado al aprobar (#42).
+                      const price = videoPrice(v, app);
+                      const charge = charged.get(v.id);
+                      const reachedMax = maxVideos != null && approvedOf(v.creator_id) >= maxVideos;
+                      const blocked = canApproveVideo(v.status, c.status, app?.status ?? null) ?? (price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${maxVideos} vídeos aprobados, el máximo por creador de esta campaña.` : undefined);
+                      const reverseNo = canReverseApproval(v.status, v.decided_at);
+                      return (
+                        <li key={v.id} className="py-4">
+                          <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+                            <Avatar uid={v.creator_id} size={32} />
+                            <div className="min-w-0 flex-1 basis-40">
+                              <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${vs.tone}`}>{vs.label}</span></p>
+                              <p className="text-xs text-white/60">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
+                            </div>
+                            <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
+                              {v.video_url && (() => { const pl = platformOf(v.video_url); return <a href={v.video_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
+                              {v.file_path && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
+                            </div>
                           </div>
-                          <div className="flex shrink-0 gap-2 text-xs">
-                            {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="btn-secondary text-xs"><Icon name="tiktok" size={12} /> Ver en TikTok</a>}
-                            {v.file_path && <span className="btn-secondary text-xs"><OrgFileLink path={v.file_path} label="Ver archivo" /></span>}
-                          </div>
-                        </div>
-                        <p className="mt-2 text-xs text-white/55">
-                          {v.status === "approved" ? (
-                            <>Recibe el creador: <strong className="text-white">{formatMoney(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-white">{formatMoney(charge)}</strong> (incluye la comisión del modelo anterior)</> : null}</>
-                          ) : v.status === "cancelled" ? (
-                            <>Anulado por Viralizamos: el cargo se devolvió a tu saldo.</>
-                          ) : price != null ? (
-                            <>Si lo apruebas, el creador cobra <strong className="text-white">{formatMoney(price)}</strong> de la bolsa</>
-                          ) : (
-                            <>Este vídeo no corresponde a un creador aceptado en la campaña: no se puede aprobar.</>
+                          <p className="mt-2 text-xs text-white/70">
+                            {v.status === "approved" ? (
+                              <>Recibe el creador: <strong className="text-white">{formatMoney(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-white">{formatMoney(charge)}</strong> (incluye la comisión del modelo anterior)</> : null}</>
+                            ) : v.status === "cancelled" ? (
+                              <>Anulado: el cargo se devolvió a la bolsa y a tu saldo.</>
+                            ) : price != null && (v.status === "submitted" || v.status === "changes_requested") ? (
+                              <>Si lo apruebas: cargo a la bolsa <strong className="text-white">{formatMoney(price)}</strong> · recibe el creador <strong className="text-white">{formatMoney(price)}</strong></>
+                            ) : v.status === "rejected" ? (
+                              <>No aprobado.</>
+                            ) : (
+                              <>Este vídeo no corresponde a un creador aceptado en la campaña: no se puede aprobar.</>
+                            )}
+                            {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
+                            {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
+                          </p>
+                          {(v.status === "submitted" || v.status === "changes_requested") && (
+                            <div className="mt-3">
+                              <VideoDecision videoId={v.id} status={v.status} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} />
+                            </div>
                           )}
-                          {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
-                          {v.org_comment ? ` · tu comentario: ${v.org_comment}` : ""}
-                        </p>
-                        {(v.status === "submitted" || v.status === "changes_requested") && (
-                          <div className="mt-3">
-                            <VideoDecision
-                              videoId={v.id}
-                              status={v.status}
-                              priceLabel={price != null ? formatMoney(price) : undefined}
-                              blocked={price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${maxVideos} vídeos aprobados, el máximo por creador de esta campaña.` : undefined}
-                            />
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/50">Aún no hay vídeos. Llegan cuando los creadores aceptados los suben; te avisamos por email.</div>
-              )
+                          {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} /></div>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">{filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : "No hay vídeos con este filtro."}</div>
+                )}
+                {pages > 1 && (
+                  <nav aria-label="Páginas de vídeos" className="mt-4 flex items-center justify-between text-xs text-white/60">
+                    {page > 1 ? <Link href={videosHref({ p: String(page - 1) })} className="btn-ghost min-h-11 text-xs">← Anteriores</Link> : <span />}
+                    <span>Página {page} de {pages}</span>
+                    {page < pages ? <Link href={videosHref({ p: String(page + 1) })} className="btn-ghost min-h-11 text-xs">Siguientes →</Link> : <span />}
+                  </nav>
+                )}
+              </>
             )}
 
             {tab === "dinero" && (
               <>
-                <p className="mb-4 text-xs text-white/55">Lo que se ha cargado a tu saldo por cada creador (cargos reales, con las anulaciones descontadas). Solo cuentan los vídeos aprobados y cada uno cobra exactamente su precio.</p>
-                {accepted.length || approvedVideos.length ? (
+                <p className="mb-4 text-xs text-white/60">Lo que se ha cargado a tu saldo por cada creador (cargos reales, con las anulaciones descontadas). Solo cuentan los vídeos aprobados y cada uno cobra exactamente su precio. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
+                {accepted.length || charged.size ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead className="text-left text-[11px] uppercase tracking-wide text-white/45">
-                        <tr><th className="py-2">Creador</th><th className="text-right">€/vídeo</th><th className="text-right">Aprobados</th><th className="text-right">Cobrado</th><th className="text-right">% de la bolsa</th></tr>
+                      <caption className="sr-only">Dinero por creador</caption>
+                      <thead className="text-left text-[11px] uppercase tracking-wide text-white/60">
+                        <tr><th scope="col" className="py-2">Creador</th><th scope="col" className="text-right">€/vídeo</th><th scope="col" className="text-right">Aprobados</th><th scope="col" className="text-right">Cobrado</th><th scope="col" className="text-right">% de la bolsa</th></tr>
                       </thead>
                       <tbody className="divide-y divide-white/10">
-                        {[...new Set([...accepted.map((a) => a.creator_id), ...approvedVideos.map((v) => v.creator_id)])].map((uid) => {
+                        {[...new Set([...accepted.map((a) => a.creator_id), ...lite.filter((v) => v.status === "approved").map((v) => v.creator_id)])].map((uid) => {
                           const app = all.find((a) => a.creator_id === uid && a.status === "accepted") ?? all.find((a) => a.creator_id === uid);
-                          const mine = approvedVideos.filter((v) => v.creator_id === uid);
-                          const total = vids.filter((v) => v.creator_id === uid).reduce((x, v) => x + (charged.get(v.id) ?? 0), 0);
+                          const total = [...charged.entries()].reduce((x, [vid, n]) => x + (lite.find((v) => v.id === vid)?.creator_id === uid ? n : 0), 0);
                           return (
                             <tr key={uid}>
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{formatMoney(app?.agreed_cents ?? null)}</td>
-                              <td className="text-right">{mine.length}{maxVideos ? `/${maxVideos}` : ""}</td>
+                              <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
                               <td className="text-right font-semibold text-ok">{formatMoney(total)}</td>
-                              <td className="text-right text-white/50">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
+                              <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
                         })}
@@ -302,23 +405,23 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <tr>
                             <td className="py-2 font-medium text-white/70">Otros cargos (bonus)</td><td /><td />
                             <td className="text-right font-semibold text-ok">{formatMoney(otherCharges)}</td>
-                            <td className="text-right text-white/50">{c.budget_cents ? `${Math.round((otherCharges / c.budget_cents) * 100)} %` : "—"}</td>
+                            <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((otherCharges / c.budget_cents) * 100)} %` : "—"}</td>
                           </tr>
                         )}
                       </tbody>
                       <tfoot className="border-t border-white/20 text-sm font-semibold">
                         <tr>
-                          <td className="py-2">Total</td><td /><td className="text-right">{approvedVideos.length}</td>
+                          <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
                           <td className="text-right text-ok">{formatMoney([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges)}</td>
-                          <td className="text-right text-white/50">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
+                          <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
                         </tr>
                       </tfoot>
                     </table>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/50">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
+                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
                 )}
-                <p className="mt-4 text-xs text-white/45">
+                <p className="mt-4 text-xs text-white/60">
                   {legacyCharges
                     ? "Los vídeos aprobados antes del cambio de modelo se cargaron con la comisión de entonces (por eso el cargo es mayor que lo que recibe el creador); la bolsa solo descuenta lo que recibió el creador. Desde el cambio, el servicio de Viralizamos se descuenta al hacer el ingreso y dentro de la campaña no hay ninguna comisión más."
                     : "El servicio de Viralizamos se descontó al hacer el ingreso (lo ves en «Saldo y facturas»); dentro de la campaña no hay ninguna comisión más."}
@@ -334,19 +437,19 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <p className="whitespace-pre-wrap text-sm text-white/75">{c.brief || "Sin brief todavía."}</p>
             {(c.sound_url || c.material_url) && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer" className="btn-secondary text-xs"><Icon name="tiktok" size={12} /> Sound</a>}
-                {c.material_url && <a href={c.material_url} target="_blank" rel="noreferrer" className="btn-secondary text-xs"><Icon name="external" size={12} /> Material</a>}
+                {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={platformOf(c.sound_url).icon} size={12} /> Sound</a>}
+                {c.material_url && <a href={c.material_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Material</a>}
               </div>
             )}
             {c.rules && (
-              <ul className="mt-3 space-y-1 text-xs text-white/60">
+              <ul className="mt-3 space-y-1 text-xs text-white/70">
                 {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" />{r}</li>)}
               </ul>
             )}
           </Panel>
           <Panel>
             <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>
-            <Decide campaignId={c.id} status={c.status} note={c.org_note ?? ""} />
+            <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />
           </Panel>
         </div>
       </div>
