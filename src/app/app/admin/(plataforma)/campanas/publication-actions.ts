@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { permissionError } from "@/lib/admin-permissions";
-import { decidePublication, recheckPublication, recordManualViews, type PublicationDecision } from "@/lib/publication-review";
+import { decidePublication, recheckPublication, recordManualViews, restorePublication, type PublicationDecision } from "@/lib/publication-review";
 
 /**
  * Acciones del admin sobre la publicación y las views de un vídeo aprobado (#291, #146). Verificar como correcta
@@ -11,6 +11,8 @@ import { decidePublication, recheckPublication, recordManualViews, type Publicat
 
 export async function decidePublicationAdmin(input: PublicationDecision): Promise<{ ok: boolean; error?: string; info?: string }> {
   const s = await requireRole("admin");
+  const deniedManage = permissionError(s.profile, "platform.manage");
+  if (deniedManage) return { ok: false, error: deniedManage };
   if (input?.ok) {
     const denied = permissionError(s.profile, "money.adjust");
     if (denied) return { ok: false, error: denied };
@@ -19,7 +21,9 @@ export async function decidePublicationAdmin(input: PublicationDecision): Promis
 }
 
 export async function recheckPublicationAdmin(videoId: string): Promise<{ ok: boolean; error?: string; info?: string }> {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   if (!z.string().uuid().safeParse(videoId).success) return { ok: false, error: "Vídeo no válido." };
   return recheckPublication(videoId);
 }
@@ -29,4 +33,12 @@ export async function recordViewsAdmin(input: { video_id: string; views: number 
   const denied = permissionError(s.profile, "money.adjust");
   if (denied) return { ok: false, error: denied };
   return recordManualViews(s.userId, input);
+}
+
+/** «Restaurar publicación»: un vídeo marcado como retirado por error vuelve a verificado (puede reabrir el bonus). */
+export async function restorePublicationAdmin(input: { video_id: string; note: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { ok: false, error: denied };
+  return restorePublication(s.userId, input);
 }

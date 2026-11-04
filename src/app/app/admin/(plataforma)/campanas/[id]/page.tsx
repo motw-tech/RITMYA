@@ -19,9 +19,13 @@ import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { hasPermission } from "@/lib/admin-permissions";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  // Sin «Gestionar campañas…» el admin solo consulta; la bolsa se cambia con «Mover dinero».
+  const canManage = hasPermission(s.profile, "platform.manage");
+  const canMoney = hasPermission(s.profile, "money.adjust");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { aviso } = await searchParams;
@@ -69,6 +73,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         }
       />
 
+      {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
       {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
@@ -86,7 +91,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         <div className="min-w-0 space-y-6">
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
-            <StatusButtons id={c.id} status={c.status} />
+            {canManage && <StatusButtons id={c.id} status={c.status} />}
             {c.org_note && (
               <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Nota de la organización</p>
@@ -124,11 +129,11 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
                         <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} />
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} />}
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
@@ -156,8 +161,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} /></div>
-                      <PublicationPanel v={v} by="admin" light />
+                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} /></div>}
+                      <PublicationPanel v={v} by="admin" light readOnly={!canManage} />
                     </div>
                   );
                 })}
@@ -184,7 +189,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             </ol>
           </Card>
           <Card title="Datos de la campaña">
-            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} />
+            {canManage ? <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} budgetLocked={!canMoney} /> : <p className="text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
           </Card>
           <History type="campaign" id={c.id} />
           <Card title="Zona peligrosa">

@@ -105,7 +105,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
-                    <td className="px-4 py-3"><StatusBadge status={c.review_status} /></td>
+                    <td className="px-4 py-3">{c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
                   </tr>
                 );

@@ -6,7 +6,7 @@ import { proposalRangeFor } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { reportError } from "@/lib/db";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount } from "@/lib/database.types";
-import { availabilityReason, campaignAvailability, countsForMax, type Availability } from "@/lib/creator/rules";
+import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
 
@@ -77,8 +77,7 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
   ]);
   const { availability, spent, free, creatorsIn } = avail.get(c.id)!;
   const mine = videos ?? [];
-  const isIn = app?.status === "accepted";
-  const running = (c.status === "approved" || c.status === "active") && availability !== "terminada";
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
   const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params)]));
@@ -95,12 +94,12 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     spent,
     creatorsIn,
     isIn,
-    canUpload: isIn && running && creator?.review_status === "approved",
+    canUpload,
     maxReached,
     // Misma regla que el panel del artista, el admin y el aviso de plazo (#330): los rechazados y anulados no cuentan.
     overdue: isIn && !!app && isOverdue(app, mine),
     firstVideoDue: isIn && !!app?.deadline_at && !mine.some(countsForDeadline),
-    budgetShort: isIn && c.budget_cents != null && free != null && (free <= 0 || free < (app?.agreed_cents ?? 0)),
+    budgetShort,
     canPropose: !reason,
     reason,
     platforms,

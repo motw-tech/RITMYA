@@ -114,6 +114,8 @@ export const statusText: Record<string, string> = {
   pending: "En revisión",
   approved: "Aprobado",
   rejected: "Con cambios pendientes",
+  /** Rechazo definitivo (review_status = rejected con rejected_final): se pasa como estado aparte. */
+  rejected_final: "No aprobado",
   suspended: "Suspendido",
 };
 

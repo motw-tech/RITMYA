@@ -19,6 +19,16 @@ describe("permisos de admin", () => {
   it("[] = solo lectura", () => {
     expect(hasPermission(admin([]), "money.pay")).toBe(false);
     expect(permissionError(admin([]), "money.adjust")).toMatch(/Mover dinero/);
+    // Tampoco gestiona campañas, creadores ni vinculaciones.
+    expect(hasPermission(admin([]), "platform.manage")).toBe(false);
+    expect(permissionError(admin([]), "platform.manage")).toMatch(/Gestionar campañas/);
+    expect(hasPermission(admin(null), "platform.manage")).toBe(true);
+    expect(hasPermission(admin(["platform.manage"]), "platform.manage")).toBe(true);
+  });
+
+  it("la penalización económica se aprueba con «Mover dinero»", () => {
+    expect(approvalBlocker({ kind: "strike_penalty", requested_by: "a1", status: "pending" }, { userId: "a2", profile: admin(["platform.manage"]) })).toMatch(/No tienes permiso/);
+    expect(approvalBlocker({ kind: "strike_penalty", requested_by: "a1", status: "pending" }, { userId: "a2", profile: admin(["money.adjust"]) })).toBeNull();
   });
 
   it("lista = solo esos permisos", () => {
@@ -52,7 +62,7 @@ describe("doble aprobación", () => {
   });
 
   it("todas las operaciones tienen permiso de aprobación", () => {
-    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config"] as MoneyApprovalKind[]) {
+    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty"] as MoneyApprovalKind[]) {
       expect(APPROVAL_PERMISSION[k]).toBeTruthy();
     }
   });

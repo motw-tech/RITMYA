@@ -5,6 +5,8 @@
 
 type AuthLikeError = { code?: string | null; status?: number | null; message?: string | null; name?: string | null } | null | undefined;
 
+const OTHER_BROWSER = "El enlace se abrió en otro navegador. Abre el enlace en el mismo navegador donde lo pediste, o pide uno nuevo desde este dispositivo.";
+
 const MESSAGES: Record<string, string> = {
   invalid_credentials: "Email o contraseña incorrectos.",
   email_not_confirmed: "Confirma tu email antes de entrar. Revisa tu correo.",
@@ -29,7 +31,9 @@ const MESSAGES: Record<string, string> = {
   refresh_token_already_used: "Tu sesión ha caducado. Vuelve a entrar.",
   flow_state_not_found: "El enlace se abrió en otro navegador o ya se usó. Ábrelo en el mismo navegador donde lo pediste o entra con tu contraseña.",
   flow_state_expired: "El enlace ha caducado. Pide uno nuevo.",
-  bad_code_verifier: "El enlace se abrió en otro navegador. Ábrelo en el mismo navegador donde lo pediste o entra con tu contraseña.",
+  // Enlace con `code` (PKCE) abierto en otro navegador o dispositivo: falta el verificador que guardó el que lo pidió.
+  bad_code_verifier: OTHER_BROWSER,
+  pkce_code_verifier_not_found: OTHER_BROWSER,
   provider_email_needs_verification: "Tu email en esa red aún no está verificado. Verifícalo allí y vuelve a intentarlo.",
   identity_already_exists: "Esa cuenta de la red social ya está vinculada a otro usuario.",
   manual_linking_disabled: "No se puede vincular esa cuenta ahora mismo.",
@@ -71,5 +75,7 @@ export function authCodeEs(code: string | null | undefined): string | undefined 
   if (!code) return undefined;
   if (code === "enlace") return "El enlace no es válido o ha caducado. Entra de nuevo o pide otro.";
   if (code === "sesion") return "Tu sesión ha caducado. Vuelve a entrar.";
+  // Alta confirmada desde otro navegador: el email queda confirmado aunque la sesión no se pueda abrir aquí.
+  if (code === "email_confirmado") return "Tu email ya está confirmado. Entra con tu email y tu contraseña.";
   return MESSAGES[code];
 }

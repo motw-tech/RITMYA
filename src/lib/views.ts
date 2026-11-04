@@ -99,6 +99,11 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats): Pr
     reportError("verifyPublication: Apify", e, { videoId });
     return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
   }
+  // Error puntual de la red con este enlace: no es «no encontrado»; se reintenta más tarde.
+  if (!post.found && post.error) {
+    reportError("verifyPublication: error de la red", new Error(post.error), { videoId });
+    return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
+  }
   // Recién publicado: la red puede tardar en mostrarlo. Se reintenta en la siguiente pasada.
   const submittedAgoH = v.publication_submitted_at ? (Date.now() - new Date(v.publication_submitted_at).getTime()) / 3_600_000 : 99;
   if (!post.found && submittedAgoH < 24) return { result: "waiting", notes: ["Todavía no vemos el vídeo publicado."] };
@@ -143,22 +148,26 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats): Pr
     return { result: "error", notes: [error.message] };
   }
   // Con pay_on = 'publication' verificar = cargar: aviso del cargo y de la bolsa a la organización (#304).
-  const paid = (data as { paid?: boolean; price_cents?: number } | null)?.paid;
+  const r = (data ?? {}) as { paid?: boolean; price_cents?: number; no_balance?: boolean };
+  const paid = !!r.paid;
   if (ok && paid) {
     try {
-      await notifyPublicationCharge(v.campaign_id, (data as { price_cents: number }).price_cents, "system", { wait: true });
+      await notifyPublicationCharge(v.campaign_id, r.price_cents ?? 0, "system", { wait: true });
     } catch (e) {
       reportError("verifyPublication: aviso del cargo", e, { videoId });
     }
   }
+  // Verificada pero sin saldo de la organización: el pago queda pendiente (aviso a la organización y a Viralizamos, una vez).
+  if (ok && r.no_balance) await notifyPublicationWithoutBalance(v.id);
   if (ok && post.views != null) {
-    await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
+    const { error: mError } = await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
+    if (mError) reportError("verifyPublication: primera medición", mError, { videoId });
   }
   const email = await userEmail(v.creator_id);
   if (email) {
     await sendEmail(
       ok
-        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : ""} Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
         : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
     );
   }
@@ -234,7 +243,8 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
       count(await verifyPublication(x.id, posts.get(x.link!.url) ?? { found: false }));
     }
   }
-  return { checked: (data?.length ?? 0) - deferred, deferred, ...counts, apify: apifyConfigured(), ms: Date.now() - started };
+  // errors: lo que lee el registro de tareas (itemErrors) para marcar la ejecución «con errores» (#313).
+  return { checked: (data?.length ?? 0) - deferred, deferred, ...counts, errors: counts.error ?? 0, apify: apifyConfigured(), ms: Date.now() - started };
 }
 
 /**
@@ -251,7 +261,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   if (!apifyConfigured()) return { measured: 0, skipped: "sin APIFY_TOKEN" };
   const admin = db();
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
-  const { data } = await admin
+  const { data, error: listError } = await admin
     .from("campaign_videos")
     .select("id, published_url, published_at, verified_at, views_measured_at, bonus_status")
     .eq("status", "approved")
@@ -259,6 +269,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
     .gte("published_at", since)
     .order("views_measured_at", { ascending: true, nullsFirst: true })
     .limit(2000);
+  if (listError) throw new Error(listError.message);
   const now = Date.now();
   const due = (data ?? []).filter((v) => {
     const pub = new Date(v.published_at ?? v.verified_at ?? 0).getTime();
@@ -302,7 +313,13 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
         continue;
       }
       for (const x of chunk) {
-        const p = res.get(x.link.url) ?? { found: false };
+        const p: PostStats = res.get(x.link.url) ?? { found: false };
+        // Error puntual de la red con este enlace: no se registra (no suma «no encontrado») y cuenta como error.
+        if (measureOutcome(p) === "error") {
+          errors++;
+          reportError("measurePublishedVideos: error de la red", new Error(p.error ?? "error"), { video: x.id });
+          continue;
+        }
         // Encontrado sin contador (#307): no es «no encontrado»; la medición se guarda sin views y el vídeo sigue publicado.
         const { data: r, error } = await admin.rpc("record_video_metrics", {
           p_video: x.id,
@@ -338,7 +355,9 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
  */
 export async function evaluateBonuses() {
   const admin = db();
-  const { data } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, bonus_reserved_cents, bonus_target_views, views").in("bonus_status", ["reserved", "pending"]).limit(2000);
+  const { data, error: listError } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, bonus_reserved_cents, bonus_target_views, views").in("bonus_status", ["reserved", "pending"]).limit(2000);
+  if (listError) throw new Error(listError.message);
+  const { bonus_day: bonusDay } = await getCampaignFlow();
   const counts: Record<string, number> = {};
   let errors = 0;
   for (const v of data ?? []) {
@@ -350,6 +369,12 @@ export async function evaluateBonuses() {
     }
     const res = r as { result: string; first?: boolean; org_id?: string; cents?: number; balance_cents?: number };
     counts[res.result] = (counts[res.result] ?? 0) + 1;
+    // Pasado el día del bonus sin views medidas: no se decide solo. Aviso a Viralizamos una vez por vídeo (también
+    // sale en la bandeja hasta que alguien anote las views).
+    if (res.result === "waiting_measure") {
+      if (await claimNotice(`bonus-unmeasured:${v.id}`)) await notifyBonusUnmeasured(v.campaign_id, v.id);
+      continue;
+    }
     const notice = bonusNotice(res);
     if (!notice) continue;
     if (notice === "no_balance") {
@@ -362,8 +387,8 @@ export async function evaluateBonuses() {
     if (email) {
       await sendEmail(
         notice === "granted"
-          ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los 30 días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
-          : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los 30 días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+          ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los ${bonusDay} días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
+          : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los ${bonusDay} días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
       );
     }
   }
@@ -381,6 +406,80 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   } catch (e) {
     reportError("notifyBonusWithoutBalance", e, { campaignId, videoId });
   }
+}
+
+/** Bonus en juego sin views medidas pasado su día: aviso a Viralizamos (una vez por vídeo, ver evaluateBonuses). */
+async function notifyBonusUnmeasured(campaignId: string, videoId: string) {
+  const { data: c } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
+  if (!c) return;
+  for (const to of adminEmails()) {
+    await sendEmail(simpleMail(to, `Bonus sin views medidas · ${c.name}`, `Un vídeo de «${c.name}» tiene un bonus en juego y ya ha pasado su día, pero no tenemos sus views medidas. El bonus no se decide hasta que anotes las views a mano en la campaña (o lo marques como retirado). Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }));
+  }
+}
+
+/** Texto para el creador cuando su publicación está verificada pero la organización aún no tiene saldo para pagarla. */
+export const PAYMENT_PENDING_TEXT = "El pago está pendiente: la organización tiene que añadir saldo y te llegará en cuanto lo haga.";
+
+/**
+ * Publicación verificada sin saldo de la organización (abono al publicar): aviso a la organización y a Viralizamos,
+ * una vez por vídeo. El pago se reintenta en las tareas programadas (payPendingPublications).
+ */
+export async function notifyPublicationWithoutBalance(videoId: string) {
+  try {
+    if (!(await claimNotice(`pub-no-balance:${videoId}`))) return;
+    const admin = db();
+    const { data: v } = await admin.from("campaign_videos").select("campaign_id, price_cents").eq("id", videoId).maybeSingle();
+    const { data: c } = v ? await admin.from("campaigns").select("id, name, org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
+    if (!v || !c) return;
+    const text = `La publicación de un vídeo de «${c.name}» está verificada, pero el saldo de la organización no llega para pagar al creador (${formatMoney(v.price_cents)}). El pago queda pendiente y se hace en cuanto haya saldo.`;
+    for (const to of adminEmails()) await sendEmail(simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` }));
+    await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero`, { kind: "budget", onlyOwners: true, wait: true });
+  } catch (e) {
+    reportError("notifyPublicationWithoutBalance", e, { videoId });
+  }
+}
+
+/**
+ * Paga las publicaciones verificadas que esperaban saldo de la organización (tareas programadas «publicaciones» y
+ * «conciliacion»): verify_publication sobre el vídeo verificado reintenta el pago. Las que siguen sin saldo esperan.
+ */
+export async function payPendingPublications(opts: { limit?: number } = {}) {
+  const admin = db();
+  const { data, error } = await admin
+    .from("campaign_videos")
+    .select("id, campaign_id, creator_id")
+    .eq("status", "approved")
+    .is("earning_id", null)
+    .not("payment_pending_at", "is", null)
+    .order("payment_pending_at", { ascending: true })
+    .limit(opts.limit ?? 200);
+  if (error) throw new Error(error.message);
+  let paid = 0;
+  let waiting = 0;
+  let errors = 0;
+  for (const v of data ?? []) {
+    const { data: r, error: e } = await admin.rpc("verify_publication", { p_video: v.id, p_actor: null, p_by: "system", p_ok: true, p_checks: null, p_note: null, p_published_at: null });
+    if (e) {
+      errors++;
+      reportError("payPendingPublications", e, { video: v.id });
+      continue;
+    }
+    const res = (r ?? {}) as { paid?: boolean; price_cents?: number };
+    if (!res.paid) {
+      waiting++;
+      continue;
+    }
+    paid++;
+    try {
+      await notifyPublicationCharge(v.campaign_id, res.price_cents ?? 0, "system", { wait: true });
+      const email = await userEmail(v.creator_id);
+      const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
+      if (email) await sendEmail(simpleMail(email, `Pago recibido · ${c?.name ?? "campaña"}`, `Ya tienes en tu saldo el pago de tu vídeo publicado en «${c?.name ?? "la campaña"}» (${formatMoney(res.price_cents ?? 0)}).`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
+    } catch (e2) {
+      reportError("payPendingPublications: avisos", e2, { video: v.id });
+    }
+  }
+  return { pending_payments: data?.length ?? 0, paid, waiting_balance: waiting, errors };
 }
 
 /** Avisa a la organización de que tiene un enlace que revisar a mano (una vez por enlace: verifyPublication). */

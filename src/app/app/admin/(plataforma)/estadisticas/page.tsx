@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must, mustCount } from "@/lib/must";
 import { statsStatusLabel } from "@/lib/admin-labels";
@@ -21,7 +22,8 @@ const filters = z.object({
 const hasData = (a: Audience) => !!a && Object.values(a).some((v) => v != null && (typeof v !== "object" || Object.keys(v).length > 0));
 
 export default async function AdminStats({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const f = filters.parse(await searchParams);
   const { page, from, to, size } = pageRange(f.pagina, 20);
   const admin = createAdminClient();
@@ -69,7 +71,7 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
                   <span className="text-xs text-muted">· enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · "${u.note}"` : ""}</span>
                   <span className="ml-auto text-xs"><PrivateFileLink path={u.video_path} label="▶ Ver grabación" /></span>
                 </div>
-                <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} />
+                {canManage ? <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
               </Card>
             );
           })}

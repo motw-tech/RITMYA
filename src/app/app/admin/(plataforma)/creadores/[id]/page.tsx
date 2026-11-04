@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -25,7 +26,8 @@ const fmtDate = (iso: string | null) => (iso ? formatDateEs(iso) : null);
 
 /** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
@@ -78,7 +80,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         intro={`${email} · entra con ${provider} · alta el ${fmtDate(creator.created_at)} · paso del asistente ${Math.min(creator.onboarding_step, 5)}/5`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <span className="badge bg-border">{reviewStatusLabel[creator.review_status]}</span>
+            <span className="badge bg-border">{creator.review_status === "rejected" && !creator.rejected_final ? "Cambios pedidos" : reviewStatusLabel[creator.review_status]}</span>
             <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />
             {/* Enlace de acceso de un solo uso para este creador. */}
             <AccessLinkButton email={email} name={creator.display_name || ""} />
@@ -136,7 +138,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                       <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{linkStatusLabel[a.link_status]}</span>
                       {a.id === main?.id && <span className="badge bg-brand-soft text-brand">Principal</span>}
                       {a.link_code && a.link_status !== "linked" && <span className="text-muted">Código en bio: <code className="font-mono">{a.link_code}</code>{a.url ? <> · <a className="text-brand hover:underline" href={a.url} target="_blank" rel="noreferrer">comprobar perfil</a></> : null}</span>}
-                      <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} handle={a.handle} />
+                      {canManage && <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} handle={a.handle} />}
                     </div>
                   </div>
                 ))}
@@ -258,10 +260,10 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
 
         <div className="min-w-0 space-y-6">
           <Card title="Revisión">
-            <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} />
+            {canManage ? <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
           </Card>
           <Card title={`Avisos y penalizaciones (${strikes.length})`}>
-            <StrikeAdmin creatorId={id} />
+            {canManage && <StrikeAdmin creatorId={id} />}
             {strikes.length ? (
               <ul className="mt-3 divide-y divide-border text-xs">
                 {strikes.map((st) => (

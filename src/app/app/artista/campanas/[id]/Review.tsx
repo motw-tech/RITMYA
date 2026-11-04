@@ -52,9 +52,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const [rejectReason, setRejectReason] = useState("");
   const { pending, msg, run } = useRun();
   const ids = useId();
-  if (status !== "requested") return null;
+  if (status !== "requested" && status !== "countered") return null;
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
-  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  // Rechazar (o retirar la contraoferta) se puede siempre que la propuesta siga abierta, también con la campaña
+  // pausada (canRejectProposal); aceptar y contraofertar, solo con la campaña abierta a creadores.
+  const isCounter = status === "countered";
+  const canDecide = !isCounter && !blocked;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
   const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0);
@@ -62,11 +65,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
+      {mode === "idle" && blocked && !isCounter && <p className="text-white/60">{blocked}</p>}
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>
-          <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>
-          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>Rechazar</button>
+          {canDecide && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
+          {canDecide && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
+          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>{isCounter ? "Retirar contraoferta" : "Rechazar"}</button>
         </div>
       )}
       {mode === "accept" && (
@@ -92,9 +96,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       )}
       {mode === "reject" && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle")); }}>
+          {isCounter && <p className="w-full text-white/60">Retirar la contraoferta cierra la propuesta (queda rechazada) y se lo decimos al creador.</p>}
           <label htmlFor={`${ids}-r`} className="sr-only">Motivo del rechazo (opcional, lo verá el creador)</label>
           <input id={`${ids}-r`} className="input max-w-72" placeholder="Motivo (opcional, lo verá el creador)" value={rejectReason} maxLength={500} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
-          <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : "Confirmar rechazo"}</button>
+          <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : isCounter ? "Retirar y rechazar" : "Confirmar rechazo"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
         </form>
       )}

@@ -183,6 +183,8 @@ const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "V
 
 export async function reviewStats(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = statsSchema.safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, STATS_LABELS);
   const d = p.data;
@@ -273,6 +275,8 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
 /** Vincula, rechaza o retira la vinculación. El creador sale de la cuenta (no del formulario) y siempre se le avisa (#157, #266). */
 export async function setLinkStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = z.object({ account_id: uuid(), status: z.enum(["pending", "linked", "rejected"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
@@ -281,9 +285,12 @@ export async function setLinkStatus(_prev: ActionState, formData: FormData): Pro
   if (!acc) return { error: "Cuenta no encontrada." };
   // Al rechazar, el motivo queda en la cuenta (link_note): el creador lo ve en Cuentas vinculadas y le llega por email.
   if (p.data.status === "rejected" && !p.data.note) return { error: "Escribe el motivo del rechazo: lo verá el creador.", fieldErrors: { note: "Obligatorio al rechazar." } };
+  // «Quitar vinculación» (volver a pendiente) borra también el código y la fecha de la petición, como cuando el
+  // creador cancela: si no, la cuenta reaparecería en «Cuentas por verificar» con el código antiguo.
+  const unlink = p.data.status === "pending" ? { link_code: null, link_requested_at: null } : {};
   const { error } = await admin
     .from("creator_accounts")
-    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null })
+    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null, ...unlink })
     .eq("id", p.data.account_id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });

@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { formatMoney } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
+import { isRejectedFinal } from "@/lib/creator/server";
+import { recentStrikes, STRIKE_WINDOW_DAYS } from "@/lib/creator/rules";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -23,29 +25,37 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
   ]);
   const { provider, hasPassword } = access;
   const m = (money ?? {}) as { available_cents?: number; pending_cents?: number };
-  // Saldo sin cobrar (disponible + pendiente): con él no se puede borrar la cuenta (#310).
+  // Saldo sin cobrar (disponible + pendiente): para borrar la cuenta con él hay que confirmarlo (#310, D1-2).
   const balance = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.pending_cents ?? 0);
+  const rejectedFinal = isRejectedFinal(creator);
+  // Solo cuentan para los 3 los de los últimos 90 días, como en issue_strike (D1-5).
+  const recent = recentStrikes(strikes ?? []);
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
 
   return (
     <>
-      <Banner icon="user" title="Mi" highlight="cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." action={<StatusPill status={creator.review_status} />} />
+      <Banner icon="user" title="Mi" highlight="cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
 
       {creator.review_status === "suspended" && (
         <div className="mb-6">
           <Notice tone="danger" title="Tu perfil está suspendido">{creator.review_note ? `${creator.review_note} ` : ""}No puedes cambiar tu perfil ni participar en campañas. Si crees que es un error, escríbenos desde Ayuda.</Notice>
         </div>
       )}
-      {creator.review_status === "rejected" && (
+      {creator.review_status === "rejected" && !rejectedFinal && (
         <div className="mb-6">
           <Notice tone="danger" title="Nos faltan cambios para aprobarte">{creator.review_note || "Revisa tu perfil y vuelve a enviarlo."}</Notice>
+        </div>
+      )}
+      {rejectedFinal && (
+        <div className="mb-6">
+          <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@viralizamos.es.</Notice>
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel>
           <SectionTitle icon="user">Tus datos</SectionTitle>
-          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url }} disabled={creator.review_status === "suspended"} />
+          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url }} disabled={creator.review_status === "suspended" || rejectedFinal} />
         </Panel>
         <Panel>
           <SectionTitle icon="shield">Acceso</SectionTitle>
@@ -58,12 +68,12 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
             params={params}
             accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
             priceCents={creator.price_cents}
-            reviewStatus={creator.review_status}
+            reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
           />
         </Panel>
         <Panel className="lg:col-span-2">
           <div id="avisos" />
-          <SectionTitle icon="shield" aside={`${strikes?.length ?? 0} / 3`}>Avisos y penalizaciones</SectionTitle>
+          <SectionTitle icon="shield" aside={`${recent.length} / 3 en ${STRIKE_WINDOW_DAYS} días`}>Avisos y penalizaciones</SectionTitle>
           {strikes?.length ? (
             <ul className="divide-y divide-white/10 text-sm">
               {strikes.map((st) => (
@@ -71,18 +81,18 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
                   <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? (st.amount_cents / 100).toFixed(2) + " €" : ""}` : "Aviso"}</span>
                   <div className="min-w-0 flex-1">
                     <p>{st.reason}</p>
-                    <p className="text-xs text-dim">{formatDateEs(st.created_at)} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
+                    <p className="text-xs text-dim">{formatDateEs(st.created_at)} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}{recent.includes(st) ? "" : ` · ya no cuenta (más de ${STRIKE_WINDOW_DAYS} días)`}</p>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-subtle">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos revisamos la cuenta y podemos suspenderla.</p>
+            <p className="text-sm text-subtle">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos en 90 días revisamos la cuenta y podemos suspenderla.</p>
           )}
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone hasPassword={hasPassword} balanceLabel={balance > 0 ? formatMoney(balance) : null} viewing={!!s.viewingAs} />
+          <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(Math.max(0, m.available_cents ?? 0)), pending: formatMoney(Math.max(0, m.pending_cents ?? 0)) } : null} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

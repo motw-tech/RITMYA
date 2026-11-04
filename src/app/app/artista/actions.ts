@@ -78,8 +78,10 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     if (!rows?.length) return fail("La campaña acaba de cambiar. Recarga la página.");
     await log(g.s.userId, "campaign.org_approve", c.id, { note: noteChanged ? note : undefined });
     if (c.budget_cents != null) {
-      const free = await orgFreeBalance(c.org_id);
-      if (free < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
+      // Margen = saldo libre + crédito permitido, igual que al aprobar vídeos y al ampliar la bolsa.
+      const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+      const credit = org?.credit_limit_cents ?? 0;
+      if (free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`);
     refresh(c.id);
@@ -193,7 +195,8 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   const mode = campaignEditMode(c.status);
   if (!mode) return { error: "Esta campaña está cerrada: ya no se puede cambiar." };
   // En una campaña publicada la bolsa no viaja en el formulario: se conserva la actual.
-  const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents != null ? c.budget_cents / 100 : "" } : raw);
+  // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
+  const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? c.budget_cents / 100 : "" } : raw);
   if (!p.success) return { error: firstIssue(p.error) };
   const next = campaignContentRow(p.data);
   const note = typeof raw.change_note === "string" ? raw.change_note.trim().slice(0, 1000) : "";
@@ -202,7 +205,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
 
   if (mode === "direct") {
     const changes = campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const);
-    if (!Object.keys(changes).length && c.status === "pending_review" && !c.review_note) return { ok: true, info: "No has cambiado nada." };
+    // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
+    // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
+    if (!Object.keys(changes).length && (c.status === "pending_approval" || (c.status === "pending_review" && !c.review_note))) return { ok: true, info: "No has cambiado nada." };
     const { data: rows, error } = await admin
       .from("campaigns")
       .update({ ...next, status: "pending_review", review_note: null, submitted_by: g.s.userId, submitted_at: now })
@@ -296,7 +301,7 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const { org_id: orgId, email, name, role } = p.data;
-  const { data: existing } = await admin.from("organization_members").select("id, status").eq("org_id", orgId).eq("email", email).maybeSingle();
+  const { data: existing } = await admin.from("organization_members").select("id, user_id, status").eq("org_id", orgId).eq("email", email).maybeSingle();
   if (existing?.status === "active") return fail("Esa persona ya forma parte del equipo.");
   const since = new Date(Date.now() - 24 * 3600_000).toISOString();
   const { count } = await admin.from("activity_log").select("id", { count: "exact", head: true }).eq("action", "org.invite_by_owner").eq("object_id", orgId).gte("created_at", since);
@@ -313,8 +318,21 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   } catch (e) {
     return fail(e instanceof Error ? e.message : "No se pudo crear la cuenta.");
   }
+  // La misma persona puede estar ya en el equipo con otra fila (p. ej. con el email anterior a un cambio): se busca
+  // por cuenta, no solo por email, para no duplicarla (una fila por persona y organización).
+  const { data: byUser } = await admin.from("organization_members").select("id, status").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
+  if (byUser?.status === "active") return fail("Esa persona ya forma parte del equipo.");
   // «invited» hasta que entre por primera vez (entonces pasa a activo, src/lib/orgs.ts).
-  const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: name, role, status: "invited", invited_by: g.s.userId, invited_at: new Date().toISOString(), joined_at: null }, { onConflict: "org_id,email" });
+  const invite = { org_id: orgId, user_id: userId, email, full_name: name, role, status: "invited" as const, invited_by: g.s.userId, invited_at: new Date().toISOString(), joined_at: null };
+  let error;
+  if (byUser) {
+    // Reinvitación de alguien quitado o pendiente: se reutiliza su fila. Si además había otra fila con este email
+    // (sin cuenta o de la misma persona), sobra.
+    if (existing && existing.id !== byUser.id && (!existing.user_id || existing.user_id === userId)) await admin.from("organization_members").delete().eq("id", existing.id);
+    ({ error } = await admin.from("organization_members").update(invite).eq("id", byUser.id));
+  } else {
+    ({ error } = await admin.from("organization_members").upsert(invite, { onConflict: "org_id,email" }));
+  }
   if (error) return fail(dbErrorMessage(error));
   await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role });
   let link: string;

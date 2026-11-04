@@ -30,6 +30,7 @@ export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: num
         )}
       </div>
       {ps === "failed" && v.verification_note && <p className="mt-1 text-danger">{v.verification_note}</p>}
+      {v.payment_pending_at && !v.earning_id && <p className="mt-1 text-warn">Publicación verificada. El pago está pendiente: la organización tiene que añadir saldo y te llegará en cuanto lo haga.</p>}
       {(ps === "pending" || ps === "failed") && (
         <>
           {ps === "pending" && <p className="mt-1">Tu borrador está aprobado: publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}

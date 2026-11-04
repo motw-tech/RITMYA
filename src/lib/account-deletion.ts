@@ -12,6 +12,7 @@ import { formatMoney } from "@/lib/pricing";
  * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, la baja se para y devuelve el importe
  * (`balanceCents`); solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). En ese caso se
  * conservan sus datos fiscales (IBAN) para poder pagarle. Los vídeos aprobados que aún no ha publicado se liberan.
+ * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
  */
 export async function removeCreatorAccount(
   userId: string,
@@ -85,6 +86,12 @@ export async function removeCreatorAccount(
     user_metadata: { deleted: true },
   });
   if (e3) reportError("baja: auth", e3, { userId });
+  else {
+    // Sin sus accesos de Google/Discord (D1-3): si vuelve con ellos se le crea una cuenta nueva en lugar de chocar con
+    // la anonimizada (baneada). Solo funciona sobre la cuenta ya anonimizada (email baja-…), por eso va después.
+    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
+    if (e4) reportError("baja: identidades OAuth", e4, { userId });
+  }
   await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents });
   return { ok: true, mode: "anonymized" };
 }

@@ -86,5 +86,7 @@ describe("medición diaria de views (#307)", () => {
   });
   it("no encontrado → no encontrado", () => {
     expect(measureOutcome({ found: false })).toBe("not_found");
+    // Error puntual de la red (B4): ni medición ni «no encontrado».
+    expect(measureOutcome({ found: false, error: "Timeout" })).toBe("error");
   });
 });

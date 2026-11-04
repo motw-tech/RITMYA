@@ -19,7 +19,8 @@ const state = vi.hoisted(() => ({
   signOutScopes: [] as string[],
   draftDisabled: 0,
   marked: [] as string[],
-  exchange: { data: { user: { id: "u1" } }, error: null as null | { code: string; message: string } },
+  exchange: { data: { user: { id: "u1" } } as { user: { id: string }; redirectType?: string }, error: null as null | { code: string; message: string } },
+  viewAsEnded: 0,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -63,7 +64,12 @@ vi.mock("@/lib/rate-limit", () => ({
   LIMITS: {},
   RATE_LIMITED: "Demasiados intentos",
 }));
-vi.mock("@/lib/view-as", () => ({ endViewAs: async () => false }));
+vi.mock("@/lib/view-as", () => ({
+  endViewAs: async () => {
+    state.viewAsEnded++;
+    return false;
+  },
+}));
 vi.mock("@/lib/terms", () => ({ getTermsVersion: async () => "2026-11-04" }));
 vi.mock("@/lib/email", () => ({ sendEmail: async () => undefined, simpleMail: () => ({}) }));
 vi.mock("@/lib/env", () => ({ siteUrl: () => "https://viralizamos.test" }));
@@ -94,6 +100,8 @@ beforeEach(() => {
   state.signOutScopes = [];
   state.draftDisabled = 0;
   state.marked = [];
+  state.exchange = { data: { user: { id: "u1" } }, error: null };
+  state.viewAsEnded = 0;
 });
 
 describe("verifyEmailLink (/auth/confirmar)", () => {
@@ -184,5 +192,31 @@ describe("/auth/callback", () => {
   it("error del proveedor o sin parámetros: a /entrar con el error", async () => {
     expect((await get("error=access_denied")).headers.get("location")).toMatch(/^https:\/\/viralizamos\.test\/entrar\?error=/);
     expect((await get("")).headers.get("location")).toMatch(/\/entrar\?error=enlace/);
+  });
+
+  it("recuperación con code: marca, termina el modo vista y va a la contraseña nueva", async () => {
+    state.exchange = { data: { user: { id: "u1" }, redirectType: "recovery" }, error: null };
+    expect((await get("code=abc&next=/auth/nueva-contrasena")).headers.get("location")).toBe("https://viralizamos.test/auth/nueva-contrasena");
+    expect(state.marked).toEqual(["u1"]);
+    expect(state.viewAsEnded).toBe(1);
+  });
+
+  it("enlace con code abierto en otro navegador", async () => {
+    state.exchange = { data: { user: { id: "u1" } }, error: { code: "pkce_code_verifier_not_found", message: "x" } };
+    // Recuperación: a /recuperar con el aviso, no a /entrar.
+    expect((await get("code=abc&next=/auth/nueva-contrasena")).headers.get("location")).toBe("https://viralizamos.test/recuperar?error=pkce_code_verifier_not_found");
+    // Alta: el email ya está confirmado.
+    expect((await get("code=abc&next=/app&alta=1")).headers.get("location")).toBe("https://viralizamos.test/entrar?error=email_confirmado&next=%2Fapp");
+    expect((await get("code=abc&next=/app")).headers.get("location")).toBe("https://viralizamos.test/entrar?error=pkce_code_verifier_not_found&next=%2Fapp");
+    expect(state.viewAsEnded).toBe(0);
+  });
+
+  it("recuperación caducada: directamente a /recuperar", async () => {
+    expect((await get("error=access_denied&error_code=otp_expired&next=/auth/nueva-contrasena")).headers.get("location")).toBe("https://viralizamos.test/recuperar?error=otp_expired");
+  });
+
+  it("primer enlace de un cambio de email (plantilla por defecto): aviso de que falta el otro correo", async () => {
+    const r = await get("message=Confirmation+link+accepted.+Please+proceed+to+confirm+link+sent+to+the+other+email&next=/app/creador/cuenta?email=confirmado");
+    expect(r.headers.get("location")).toBe("https://viralizamos.test/app/creador/cuenta?email=pendiente");
   });
 });

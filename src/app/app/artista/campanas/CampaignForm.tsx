@@ -11,7 +11,7 @@ import { READ_ONLY_HINT, usePanel } from "../PanelContext";
  * porcentajes ni estado. `mode`: "new" (propuesta nueva), "direct" (antes de publicarse: se guarda y vuelve a
  * revisión) o "request" (publicada: propuesta de cambios que Viralizamos aprueba; la bolsa va por «Ampliar bolsa»).
  */
-export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number }) {
+export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0 }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number }) {
   const { readOnly } = usePanel();
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
   const back = campaign ? `/app/artista/campanas/${campaign.id}` : "/app/artista/campanas";
@@ -25,7 +25,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents }: { m
           budget={
             mode === "request"
               ? { editable: false, note: "La bolsa de una campaña publicada se amplía desde la campaña con «Ampliar bolsa» (se descuenta de tu saldo libre)." }
-              : { editable: true, balanceCents: freeBalanceCents, balanceLabel: "tu saldo libre", note: "Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
+              : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
           }
         />
         {mode === "request" && (

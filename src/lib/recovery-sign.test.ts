@@ -1,21 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { isRecoverySession, readRecoveryWith, signRecoveryWith } from "./recovery-sign";
 
-const jwt = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
 const USER = "11111111-1111-4111-8111-111111111111";
 
 describe("isRecoverySession", () => {
   it("acepta el redirectType de supabase-js", () => {
-    expect(isRecoverySession("recovery", null)).toBe(true);
+    expect(isRecoverySession("recovery")).toBe(true);
   });
-  it("acepta el método recovery en el amr del token", () => {
-    expect(isRecoverySession(null, jwt({ amr: [{ method: "recovery", timestamp: 1 }] }))).toBe(true);
-  });
-  it("rechaza sesiones normales (contraseña, OAuth) y tokens rotos", () => {
-    expect(isRecoverySession(null, jwt({ amr: [{ method: "password" }] }))).toBe(false);
-    expect(isRecoverySession(null, jwt({ amr: [{ method: "oauth" }] }))).toBe(false);
-    expect(isRecoverySession(null, "basura")).toBe(false);
-    expect(isRecoverySession(undefined, undefined)).toBe(false);
+  it("rechaza sesiones normales (enlace mágico, alta, OAuth)", () => {
+    expect(isRecoverySession("magiclink")).toBe(false);
+    expect(isRecoverySession("signup")).toBe(false);
+    expect(isRecoverySession(null)).toBe(false);
+    expect(isRecoverySession(undefined)).toBe(false);
   });
 });
 

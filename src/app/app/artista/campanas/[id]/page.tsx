@@ -76,7 +76,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const countOf = (key: string) => filterCounts[VIDEO_FILTERS.findIndex((f) => f.key === key)]?.count ?? 0;
   // Sin filtro elegido: lo que toca revisar (borradores y, si no hay, publicaciones).
   const filter = VIDEO_FILTERS.find((f) => f.key === sp.estado) ?? (!countOf("pendientes") && countOf("publicacion") ? VIDEO_FILTERS.find((f) => f.key === "publicacion")! : VIDEO_FILTERS[0]);
-  let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" });
+  let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
@@ -143,7 +143,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
-  const overdueOf = (a: (typeof all)[number]) => isOverdue(a, lite.filter((v) => v.application_id === a.id));
+  const overdueOf = (a: (typeof all)[number]) => isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
   const overdue = accepted.filter(overdueOf);
   const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
   const base = `/app/artista/campanas/${c.id}`;
@@ -204,7 +204,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Tile icon="clock" label="Pendiente de aprobar" value={formatMoney(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
             <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint={budget.bonus_reserved_cents || budget.unpaid_cents ? `Bolsa − gastado − pendiente − ${[budget.bonus_reserved_cents ? `${formatMoney(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${formatMoney(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
           </div>
-          {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={freeOrg} pendingRequest={budgetReq ?? null} />}
+          {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={freeOrg} creditCents={bundle.org.credit_limit_cents ?? 0} pendingRequest={budgetReq ?? null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {formatMoney(budgetReq.amount_cents)} pendiente de ingreso.</p>}
           {c.status === "pending_review" ? (
             c.review_note ? (

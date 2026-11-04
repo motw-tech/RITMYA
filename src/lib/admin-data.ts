@@ -19,7 +19,7 @@ export const getAdminCounts = cache(async (): Promise<AdminCounts | null> => {
 
 /** Total de cosas que esperan una decisión del admin (el número de «Bandeja»). */
 export function inboxTotal(c: AdminCounts): number {
-  return c.pending_creators + c.links + c.applications + c.payouts_open + c.stats_pending + c.messages + c.videos_submitted + c.overdue + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.invoices_overdue + c.emails_failed + c.approvals;
+  return c.pending_creators + c.links + c.applications + c.payouts_open + c.stats_pending + c.messages + c.videos_submitted + c.overdue + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + (c.bonus_unmeasured ?? 0) + c.invoices_overdue + c.emails_failed + c.approvals;
 }
 
 /** Nombres visibles de creadores por id, en un Map (sin `.find` dentro de bucles) (#189). */

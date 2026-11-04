@@ -7,6 +7,7 @@ import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, toJson } from "@/lib/db";
 import { hitLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 /**
  * Revisión manual de la publicación (#291) por la organización o el admin: cuando la verificación automática no
@@ -30,13 +31,16 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
     p_published_at: null,
   });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { creator_id: string; campaign_id: string; paid: boolean; price_cents: number };
-  const [{ data: u }, { data: c }] = await Promise.all([admin.auth.admin.getUserById(r.creator_id), admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle()]);
+  const r = data as { creator_id: string; campaign_id: string; paid: boolean; price_cents: number; no_balance?: boolean };
+  const [{ data: u }, { data: c }, flow] = await Promise.all([admin.auth.admin.getUserById(r.creator_id), admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle(), getCampaignFlow()]);
+  const { PAYMENT_PENDING_TEXT, notifyPublicationWithoutBalance } = await import("@/lib/views");
+  // Verificada sin saldo de la organización: el pago queda pendiente (aviso único a la organización y a Viralizamos).
+  if (p.data.ok && r.no_balance) await notifyPublicationWithoutBalance(p.data.video_id);
   const email = u?.user?.email;
   if (email) {
     await sendEmail(
       p.data.ok
-        ? simpleMail(email, `Publicación verificada · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» está verificado.${r.paid ? " El pago ya está en tu saldo." : ""} Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+        ? simpleMail(email, `Publicación verificada · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» está verificado.${r.paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
         : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
     );
   }
@@ -48,7 +52,12 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
   revalidatePath("/app/artista", "layout");
   revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
   revalidatePath("/app/creador", "layout");
-  return { ok: true, info: p.data.ok ? `Publicación verificada.${r.paid ? " Pago hecho al creador." : ""}` : "Se lo hemos enviado al creador." };
+  return {
+    ok: true,
+    info: p.data.ok
+      ? `Publicación verificada.${r.paid ? " Pago hecho al creador." : r.no_balance ? " La organización no tiene saldo: el pago queda pendiente y se hará en cuanto lo tenga." : ""}`
+      : "Se lo hemos enviado al creador.",
+  };
 }
 
 const RECHECK_TEXT: Record<string, string> = {
@@ -104,4 +113,34 @@ export async function recordManualViews(actorId: string, input: { video_id: stri
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador", "layout");
   return { ok: true, info: r.removed ? "Marcado como retirado de la red." : "Views guardadas." };
+}
+
+/**
+ * Restaurar una publicación marcada como retirada por error (p. ej. un fallo puntual de la red al medir): vuelve a
+ * verificada y, si el bonus se anuló por la retirada y su día no ha pasado, se reabre (verify_publication del admin
+ * sobre un vídeo 'removed'; queda en Actividad con el motivo).
+ */
+export async function restorePublication(actorId: string, input: { video_id: string; note: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const p = z.object({ video_id: z.string().uuid(), note: z.string().trim().min(3).max(500) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Escribe por qué se restaura la publicación." };
+  const admin = createAdminClient();
+  const { data: v, error: readError } = await admin.from("campaign_videos").select("publication_status").eq("id", p.data.video_id).maybeSingle();
+  if (readError) return { ok: false, error: dbErrorMessage(readError) };
+  if (v?.publication_status !== "removed") return { ok: false, error: "Este vídeo no está marcado como retirado." };
+  const { data, error } = await admin.rpc("verify_publication", {
+    p_video: p.data.video_id,
+    p_actor: actorId,
+    p_by: "admin",
+    p_ok: true,
+    p_checks: null,
+    p_note: p.data.note,
+    p_published_at: null,
+  });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as { campaign_id: string; restored?: boolean; bonus_reopened?: boolean; paid?: boolean; no_balance?: boolean };
+  if (!r.restored) return { ok: false, error: "Este vídeo no está marcado como retirado." };
+  revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: `Publicación restaurada.${r.bonus_reopened ? " El bonus vuelve a estar en juego." : ""}${r.paid ? " Pago pendiente hecho al creador." : ""}` };
 }

@@ -486,6 +486,8 @@ export const legalSchema = z.object({
   dpo_email: z.union([z.literal(""), z.email("Email del DPD no válido").max(80)]),
   /** Fecha de última actualización (AAAA-MM-DD); se pone sola al publicar. */
   updated_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** Versión exacta de la publicación (fecha y hora ISO); se pone sola al publicar. Ver src/lib/terms-version.ts. */
+  version: z.string().max(40).optional(),
   /** Texto de cada sección en markdown sencillo; vacío = texto por defecto. */
   sections: z.object({
     aviso: text(6000),

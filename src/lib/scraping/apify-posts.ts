@@ -102,8 +102,32 @@ function inputFor(platform: VideoPlatform, urls: string[]): Record<string, unkno
 }
 
 /**
+ * Elemento de error que devuelve el actor para un enlace concreto (null si no lo es). `gone` = el mensaje dice que
+ * el vídeo no existe, es privado o se ha borrado (eso sí es «no encontrado»); cualquier otro error (bloqueo, tiempo
+ * agotado, límite…) es un fallo puntual que no debe contar para darlo por retirado.
+ */
+export function parseItemError(item: unknown): { message: string; gone: boolean; urls: string[] } | null {
+  if (!item || typeof item !== "object") return null;
+  const raw = get(item, "error") ?? get(item, "errorDescription");
+  if (!raw) return null;
+  const message = (typeof raw === "string" ? raw : str(get(raw, "message")) ?? JSON.stringify(raw)).slice(0, 300);
+  const desc = str(get(item, "errorDescription")) ?? "";
+  const gone = /not.?found|no longer|does ?n[o']t exist|unavailable|removed|deleted|private|restricted|404/i.test(`${message} ${desc}`);
+  const urls = ["url", "inputUrl", "input", "postUrl", "webVideoUrl", "directUrl", "requestUrl", "submittedVideoUrl"]
+    .map((k) => str(get(item, k)))
+    .filter((u): u is string => !!u);
+  return { message, gone, urls };
+}
+
+/** ¿El error es de este enlace? (por la URL que repite el actor o por el id del vídeo). */
+const errorMatches = (e: { urls: string[] }, link: ParsedVideoLink) =>
+  e.urls.some((u) => u === link.url || (!!link.externalId && u.includes(link.externalId)));
+
+/**
  * Lee varios vídeos de una red. Devuelve un mapa enlace → datos; los que la red no devuelve quedan como
- * { found: false }. Si el actor falla, lanza (no se confunde un fallo de Apify con un vídeo borrado).
+ * { found: false }. Si el actor falla, lanza (no se confunde un fallo de Apify con un vídeo borrado). Un enlace
+ * para el que el actor devuelve un error puntual (o un error que no se puede atribuir a ningún enlace) queda como
+ * { found: false, error }: ni verificado ni «no encontrado».
  */
 export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
   const out = new Map<string, PostStats>();
@@ -112,10 +136,18 @@ export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink
   const timeout = Math.max(30, Math.min(300, 60 + links.length * 10, opts.maxSecs ?? 300));
   const items = await runActor(POST_ACTORS[platform], inputFor(platform, links.map((l) => l.url)), timeout, 15);
   const parsed = items.map((it) => parsePostItem(platform, it)).filter((p): p is PostStats & { externalId: string | null } => p !== null);
+  const errors = items.map(parseItemError).filter((e): e is NonNullable<ReturnType<typeof parseItemError>> => e !== null);
+  // Errores que no dicen de qué enlace son: no se puede saber a cuál afectan, así que ningún enlace sin datos cuenta como «no encontrado».
+  const orphan = errors.find((e) => !links.some((l) => errorMatches(e, l)));
   for (const link of links) {
     // Enlaces cortos sin id: solo se pueden emparejar si se leyeron de uno en uno.
     const hit = link.externalId ? parsed.find((p) => p.externalId === link.externalId) : links.length === 1 ? parsed[0] : undefined;
-    out.set(link.url, hit ? { ...hit, raw: undefined } : { found: false });
+    if (hit) {
+      out.set(link.url, { ...hit, raw: undefined });
+      continue;
+    }
+    const err = errors.find((e) => errorMatches(e, link)) ?? (links.length === 1 ? errors[0] : orphan);
+    out.set(link.url, err && !err.gone ? { found: false, error: err.message } : { found: false });
   }
   return out;
 }

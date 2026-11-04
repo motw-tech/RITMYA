@@ -126,6 +126,8 @@ describe("vídeos", () => {
     expect(isOverdue(app, [{ status: "rejected" }], now)).toBe(true);
     expect(isOverdue(app, [{ status: "submitted" }], now)).toBe(false);
     expect(isOverdue({ ...app, deadline_at: "2026-11-20T00:00:00Z" }, [], now)).toBe(false);
+    expect(isOverdue(app, [], now, "finished")).toBe(false);
+    expect(isOverdue(app, [], now, "active")).toBe(true);
   });
   it("#143 avisos de bolsa al cruzar el 80 % y el 100 %", () => {
     expect(budgetThresholdCrossed(1000, 700, 850)).toBe(80);
@@ -166,6 +168,16 @@ describe("formulario de campaña", () => {
     expect(long.success ? "" : long.error.issues[0].message).toMatch(/^Brief: máximo/);
     const dates = campaignContentSchema.safeParse({ name: "Ok", start_date: "2026-12-10", end_date: "2026-12-01" });
     expect(dates.success).toBe(false);
+  });
+  it("bolsa y máximos: vacío = sin límite; 0 no se acepta", () => {
+    const empty = campaignContentSchema.safeParse({ name: "Ok", budget_eur: "", max_creators: "", max_videos_per_creator: "" });
+    expect(empty.success && [empty.data.budget_eur, empty.data.max_creators, empty.data.max_videos_per_creator]).toEqual([undefined, undefined, undefined]);
+    const one = campaignContentSchema.safeParse({ name: "Ok", budget_eur: "1", max_creators: "1", max_videos_per_creator: "1" });
+    expect(one.success).toBe(true);
+    for (const [field, msg] of [["budget_eur", /^Bolsa: mínimo 1 €/], ["max_creators", /^Máx\. creadores: mínimo 1/], ["max_videos_per_creator", /^Máx\. vídeos por creador: mínimo 1/]] as const) {
+      const zero = campaignContentSchema.safeParse({ name: "Ok", [field]: "0" });
+      expect(zero.success ? "" : zero.error.issues[0].message).toMatch(msg);
+    }
   });
   it("diferencias solo en los campos pedidos", () => {
     expect(campaignDiff({ brief: "a", name: "x" }, { brief: "b", name: "x" }, ["brief", "name"] as const)).toEqual({ brief: { from: "a", to: "b" } });

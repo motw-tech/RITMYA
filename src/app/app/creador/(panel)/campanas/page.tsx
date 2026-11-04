@@ -9,7 +9,7 @@ import { formatEur } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
-import { SUSPENDED_TEXT } from "@/lib/creator/server";
+import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
 
@@ -51,6 +51,8 @@ export default async function CreatorCampaigns() {
       <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Tú propones tu precio por vídeo; el artista lo acepta o te hace una contraoferta." />
       {review === "suspended" ? (
         <div className="mb-6"><Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice></div>
+      ) : isRejectedFinal(bundle?.creator) ? (
+        <div className="mb-6"><Notice tone="danger" title="Tu perfil no ha sido aprobado">Puedes ver las campañas, pero no participar en ellas. Si crees que es un error, escríbenos desde Ayuda.</Notice></div>
       ) : review !== "approved" ? (
         <div className="mb-6"><Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice></div>
       ) : null}

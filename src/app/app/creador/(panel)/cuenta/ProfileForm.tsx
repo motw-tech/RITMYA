@@ -25,7 +25,8 @@ export function ProfileForm({ initial, params, accounts, priceCents, reviewStatu
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const { min, max } = pricing.bounds;
-  const suspended = reviewStatus === "suspended";
+  // Suspendido o rechazado definitivamente (D1-1): no puede guardar ni reenviar.
+  const suspended = reviewStatus === "suspended" || reviewStatus === "rejected_final";
 
   return (
     <form

@@ -68,3 +68,32 @@ export function daysToBonus(publishedAt: string | Date | null | undefined, bonus
   const t = new Date(publishedAt).getTime() + bonusDay * 86_400_000;
   return Math.max(0, Math.ceil((t - now.getTime()) / 86_400_000));
 }
+
+/** Días antes del día del bonus a partir de los que la bandeja avisa si no hay views medidas. */
+export const BONUS_UNMEASURED_LEAD_DAYS = 3;
+/** Una medición más antigua que esto ya no cuenta como reciente para la bandeja. */
+export const BONUS_UNMEASURED_STALE_DAYS = 2;
+
+/**
+ * ¿Bonus en juego sin views medidas? (misma regla que admin_counts.bonus_unmeasured). Desde 3 días antes del día del
+ * bonus: sin medición en los últimos 2 días o, pasado el día, sin la medición que necesita evaluate_video_bonus
+ * (posterior al día anterior al del bonus y sin «no encontrado» pendiente). Sin medición el bonus no se decide solo:
+ * el admin tiene que anotar las views a mano.
+ */
+export function bonusUnmeasured(
+  v: { status: string; publication_status: string | null; bonus_status: string | null; published_at: string | null; verified_at: string | null; views_measured_at: string | null; missing_checks: number },
+  bonusDay: number,
+  now = Date.now(),
+): boolean {
+  if (v.status !== "approved" || v.publication_status !== "verified" || (v.bonus_status !== "reserved" && v.bonus_status !== "pending")) return false;
+  const baseIso = v.published_at ?? v.verified_at;
+  if (!baseIso) return false;
+  const DAY = 86_400_000;
+  const base = new Date(baseIso).getTime();
+  const day = Math.max(1, bonusDay);
+  if (now < base + (day - BONUS_UNMEASURED_LEAD_DAYS) * DAY) return false;
+  if (!v.views_measured_at) return true;
+  const measured = new Date(v.views_measured_at).getTime();
+  if (measured < now - BONUS_UNMEASURED_STALE_DAYS * DAY) return true;
+  return now >= base + day * DAY && (measured < base + (day - 1) * DAY || v.missing_checks > 0);
+}

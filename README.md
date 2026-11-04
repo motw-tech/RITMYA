@@ -165,10 +165,15 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 1. Crea un proyecto en [supabase.com](https://supabase.com) (región Frankfurt).
 2. Aplica las migraciones con la CLI (`supabase link` y `supabase db push`, ver «Migraciones»).
 3. Authentication → Providers → Email: deja activado, con **Confirm email** y **Secure email change** activados. En **Authentication → URL Configuration** pon:
-   - Site URL: `https://viralizamos.es` (o la URL de Vercel mientras tanto)
-   - Redirect URLs: `https://viralizamos.es/auth/callback`, `https://viralizamos.es/auth/confirmar`, `http://localhost:3000/auth/callback`, `http://localhost:3000/auth/confirmar`
-4. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
-5. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
+   - Site URL: `https://viralizamos.es` (o la URL de Vercel mientras tanto). Tiene que tener **el mismo host que `NEXT_PUBLIC_SITE_URL`**: es a donde Supabase manda los enlaces si la redirección pedida no está en la lista.
+   - Redirect URLs (con comodín `**`: la app siempre pide `/auth/callback?next=…`, y Supabase compara la URL entera, query incluida, así que una entrada exacta como `https://viralizamos.es/auth/callback` **no** casa):
+     - `https://viralizamos.es/auth/callback**`
+     - `https://viralizamos.vercel.app/auth/callback**`
+     - `https://*-marcocachigarcia-yahooes-projects.vercel.app/**` (previews de Vercel del equipo actual; cambia el slug si el proyecto pasa a otro equipo)
+     - `http://localhost:3000/auth/callback**`
+4. **Plantillas de email**: sube al proyecto de producción las de `supabase/templates/` (ver «Acceso y seguridad»). Sin ellas, Supabase usa las suyas por defecto y los enlaces solo funcionan en el mismo navegador donde se pidieron.
+5. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
+6. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
 
 > No desactives "Confirm email" en producción ni en entornos accesibles desde internet: sin confirmación, cualquiera puede registrar un email ajeno (incluido uno de `ADMIN_EMAILS`, aunque la app ya exige email confirmado para promocionar a admin).
 

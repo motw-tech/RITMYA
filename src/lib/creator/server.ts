@@ -15,18 +15,22 @@ import type { ReviewStatus } from "@/lib/database.types";
 export type CreatorAction = "campaigns" | "profile" | "link" | "payout";
 
 /** Lee el estado de revisión con la service role (no depende de la RLS ni de la sesión). */
-export async function creatorReview(userId: string): Promise<{ review_status: ReviewStatus; review_note: string | null } | null> {
-  const { data, error } = await createAdminClient().from("creators").select("review_status, review_note").eq("user_id", userId).maybeSingle();
+export async function creatorReview(userId: string): Promise<{ review_status: ReviewStatus; rejected_final: boolean; review_note: string | null } | null> {
+  const { data, error } = await createAdminClient().from("creators").select("review_status, rejected_final, review_note").eq("user_id", userId).maybeSingle();
   if (error) reportError("creatorReview", error, { userId });
   return data ?? null;
 }
 
 export const SUSPENDED_TEXT = "Tu perfil está suspendido: no puedes proponer, aceptar ni subir vídeos. Escríbenos desde Ayuda.";
+export const REJECTED_TEXT = "Tu solicitud no ha sido aprobada, así que no puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda.";
+
+/** Rechazo definitivo (D1-1): review_status = rejected con rejected_final. Sin él, «rejected» son cambios pedidos. */
+export const isRejectedFinal = (c: { review_status: string; rejected_final?: boolean | null } | null | undefined) => c?.review_status === "rejected" && !!c.rejected_final;
 
 /**
  * ¿Puede el creador hacer esto? Devuelve el motivo si no.
  * - campaigns (proponer, aceptar contraofertas, subir vídeos): perfil aprobado.
- * - profile y link (editar el perfil, vincular cuentas): cualquier estado salvo suspendido.
+ * - profile y link (editar el perfil, vincular cuentas): cualquier estado salvo suspendido o rechazado definitivamente.
  * - payout (pedir el cobro del saldo ya generado y subir la factura): también suspendido; ese dinero es suyo.
  */
 export async function creatorCannot(userId: string, action: CreatorAction): Promise<string | null> {
@@ -34,6 +38,7 @@ export async function creatorCannot(userId: string, action: CreatorAction): Prom
   if (!c) return "No encontramos tu ficha de creador. Escríbenos desde Ayuda.";
   if (action === "payout") return null;
   if (c.review_status === "suspended") return SUSPENDED_TEXT;
+  if (isRejectedFinal(c) && (action === "profile" || action === "link")) return REJECTED_TEXT;
   if (action === "campaigns" && c.review_status !== "approved") return "Tu perfil tiene que estar aprobado para participar en campañas.";
   return null;
 }

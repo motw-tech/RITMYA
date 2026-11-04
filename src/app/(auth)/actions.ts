@@ -28,7 +28,8 @@ export interface AuthState {
   values?: Record<string, string>;
 }
 
-const callbackUrl = (next: string) => `${siteUrl()}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
+/** `signup`: enlace de confirmación del alta (si falla por abrirse en otro navegador, el email ya queda confirmado). */
+const callbackUrl = (next: string, signup = false) => `${siteUrl()}/auth/callback?next=${encodeURIComponent(safeNext(next))}${signup ? "&alta=1" : ""}`;
 
 const email = z.string().trim().toLowerCase().email("Email no válido").max(254, "Email no válido");
 
@@ -58,7 +59,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const { data, error } = await supabase.auth.signUp({
     email: d.email,
     password: d.password,
-    options: { data: { full_name: d.full_name }, emailRedirectTo: callbackUrl("/app") },
+    options: { data: { full_name: d.full_name }, emailRedirectTo: callbackUrl("/app", true) },
   });
   if (error) {
     // Mismo resultado exista o no la cuenta: no revelamos qué emails están registrados.
@@ -150,7 +151,7 @@ export async function resendConfirmation(_prev: AuthState, formData: FormData): 
   if (!e.success) return { error: "Email no válido" };
   if (!(await mailAllowed("resend", e.data))) return { error: RATE_LIMITED };
   const supabase = await createClient();
-  const { error } = await supabase.auth.resend({ type: "signup", email: e.data, options: { emailRedirectTo: callbackUrl("/app") } });
+  const { error } = await supabase.auth.resend({ type: "signup", email: e.data, options: { emailRedirectTo: callbackUrl("/app", true) } });
   if (error) {
     if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error) };
     console.warn("[auth] confirmación no reenviada:", error.code, error.message);

@@ -15,13 +15,14 @@ const TOPUP_EXPIRY_MS = 24 * 3_600_000;
  * Recarga de saldo con la pasarela (#49): crea el pedido y devuelve cómo ir a pagar. El ingreso no se registra
  * aquí: lo registra la notificación firmada de la pasarela (/api/pagos/*), una sola vez por pedido.
  * La organización es la que se ve en la página (org_id del formulario, no la cookie) y pasa por orgGuard (#355):
- * miembro activo de una organización activa. Recargar mete dinero y no lo mueve: basta con el permiso de campañas,
- * como en «Saldo y facturas», que ven todos los miembros.
+ * miembro activo. Recargar mete dinero y no lo mueve: basta con el permiso de campañas, como en «Saldo y facturas»,
+ * que ven todos los miembros, y se permite aunque la organización esté pausada (normalmente, para salir de la pausa
+ * por falta de saldo). El abono lo hace complete_payment_order, que no mira el estado de la organización.
  */
 export async function startTopUp(input: { org_id: string; amount_eur: number }): Promise<{ ok: boolean; error?: string; checkout?: CheckoutStart }> {
   const p = z.object({ org_id: z.string().uuid(), amount_eur: z.number().min(TOPUP_MIN_CENTS / 100).max(TOPUP_MAX_CENTS / 100) }).safeParse(input);
   if (!p.success) return { ok: false, error: `Indica un importe entre ${TOPUP_MIN_CENTS / 100} € y ${(TOPUP_MAX_CENTS / 100).toLocaleString("es-ES")} €.` };
-  const g = await orgGuard({ orgId: p.data.org_id });
+  const g = await orgGuard({ orgId: p.data.org_id }, "campaigns", { allowPaused: true });
   if (!g.ok) return { ok: false, error: g.error };
   const s = g.s;
   const provider = activeProvider();

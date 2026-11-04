@@ -3,11 +3,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminEmails, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
-import { evaluateBonuses, measurePublishedVideos, verifyPendingPublications } from "@/lib/views";
+import { evaluateBonuses, measurePublishedVideos, payPendingPublications, verifyPendingPublications } from "@/lib/views";
 import { snapshotPreviousQuarter } from "@/lib/ranking";
 import { claimNotice } from "@/lib/cron/run";
 import { alertCronProblems } from "@/lib/cron/status";
 import { reportError } from "@/lib/db";
+import { todayMadrid } from "@/lib/creator/rules";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -39,18 +40,23 @@ export async function deadlineNotices() {
   let sent = 0;
 
   // 1. Borrador: propuestas aceptadas sin ningún vídeo que cuente (los rechazados y anulados no cuentan, #330).
-  const { data: apps } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, deadline_at").eq("status", "accepted").not("deadline_at", "is", null).lte("deadline_at", soon).gte("deadline_at", weekAgo).limit(1000);
+  const { data: apps, error: appsError } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, deadline_at").eq("status", "accepted").not("deadline_at", "is", null).lte("deadline_at", soon).gte("deadline_at", weekAgo).limit(1000);
+  // Una consulta que falla no puede pasar por «nada que avisar»: la tarea queda como fallida.
+  if (appsError) throw new Error(appsError.message);
   const appIds = (apps ?? []).map((a) => a.id);
-  const { data: withVideo } = appIds.length ? await admin.from("campaign_videos").select("application_id").in("application_id", appIds).not("status", "in", "(rejected,cancelled)") : { data: [] as { application_id: string | null }[] };
+  const { data: withVideo, error: withVideoError } = appIds.length ? await admin.from("campaign_videos").select("application_id").in("application_id", appIds).not("status", "in", "(rejected,cancelled)") : { data: [] as { application_id: string | null }[], error: null };
+  if (withVideoError) throw new Error(withVideoError.message);
   const has = new Set((withVideo ?? []).map((v) => v.application_id));
   const campaignIds = [...new Set((apps ?? []).map((a) => a.campaign_id))];
-  const { data: camps } = campaignIds.length ? await admin.from("campaigns").select("id, name, org_id, status").in("id", campaignIds) : { data: [] as { id: string; name: string; org_id: string; status: string }[] };
+  const { data: camps } = campaignIds.length ? await admin.from("campaigns").select("id, name, org_id, status, end_date").in("id", campaignIds) : { data: [] as { id: string; name: string; org_id: string; status: string; end_date: string | null }[] };
   for (const a of apps ?? []) {
     const c = camps?.find((x) => x.id === a.campaign_id);
     if (!c || has.has(a.id) || !["approved", "active"].includes(c.status) || !a.deadline_at) continue;
     const late = new Date(a.deadline_at).getTime() < now;
     if (!(await claimNotice(`${late ? "draft-late" : "draft-24h"}:${a.id}`))) continue;
-    const email = await userEmail(a.creator_id);
+    // Campaña ya terminada (end_date pasada): submit_video no admite el borrador, así que no se le pide subirlo (D1-4).
+    const ended = !!c.end_date && c.end_date < todayMadrid();
+    const email = ended ? null : await userEmail(a.creator_id);
     if (email) {
       await sendEmail(
         late
@@ -65,7 +71,8 @@ export async function deadlineNotices() {
   }
 
   // 2. Publicación: borradores aprobados sin enlace (o con un enlace no válido) cerca o fuera del plazo.
-  const { data: vids } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, publish_deadline_at").eq("status", "approved").in("publication_status", ["pending", "failed"]).not("publish_deadline_at", "is", null).lte("publish_deadline_at", soon).gte("publish_deadline_at", weekAgo).limit(1000);
+  const { data: vids, error: vidsError } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, publish_deadline_at").eq("status", "approved").in("publication_status", ["pending", "failed"]).not("publish_deadline_at", "is", null).lte("publish_deadline_at", soon).gte("publish_deadline_at", weekAgo).limit(1000);
+  if (vidsError) throw new Error(vidsError.message);
   const vCampaignIds = [...new Set((vids ?? []).map((v) => v.campaign_id))];
   const { data: vCamps } = vCampaignIds.length ? await admin.from("campaigns").select("id, name, org_id").in("id", vCampaignIds) : { data: [] as { id: string; name: string; org_id: string }[] };
   for (const v of vids ?? []) {
@@ -167,8 +174,15 @@ async function pendingBonusSummary() {
 export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> = {
   /** Diario: views de los vídeos publicados (Apify). */
   views: () => measurePublishedVideos(),
-  /** Diario: verificación de los enlaces pegados que siguen pendientes. */
-  publicaciones: () => verifyPendingPublications(),
+  /**
+   * Diario: primero paga las publicaciones verificadas que esperaban saldo de la organización (abono al publicar) y
+   * después verifica los enlaces pegados que siguen pendientes. Los errores de las dos partes suman en `errors`.
+   */
+  publicaciones: async () => {
+    const pay = await payPendingPublications();
+    const r = await verifyPendingPublications();
+    return { ...r, pending_payments: pay, errors: r.errors + pay.errors };
+  },
   /** Diario, después de medir: bonus a 30 días. */
   bonus: async () => ({ ...(await evaluateBonuses()), ...(await pendingBonusSummary()) }),
   /** Diario: avisos de plazos (solo avisos; sin acciones automáticas hasta decidir #288). */
@@ -177,7 +191,11 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
    * Diario: caduca los pedidos de recarga abandonados (#339), concilia saldos y cobros, guarda la foto del ranking al
    * cerrar cada trimestre y revisa que las demás tareas se ejecuten (#313).
    */
-  conciliacion: async () => ({ ...(await expireTopUps()), ...(await reconcile()), ranking: await snapshotPreviousQuarter(), cron: await alertCronProblems() }),
+  conciliacion: async () => {
+    // Antes de conciliar se reintentan los pagos de publicaciones que esperaban saldo (así no salen como diferencia si ya hay saldo).
+    const pay = await payPendingPublications();
+    return { ...(await expireTopUps()), pending_payments: pay, errors: pay.errors, ...(await reconcile()), ranking: await snapshotPreviousQuarter(), cron: await alertCronProblems() };
+  },
   /** Diario: limpieza de archivos abandonados del bucket privado (#312). */
   limpieza: () => cleanPrivateStorage(),
 };

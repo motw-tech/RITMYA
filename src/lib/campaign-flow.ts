@@ -310,7 +310,7 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
   const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   if (r.applied) {
     if (c) await notifyOrg(c.org_id, `Bolsa ampliada en ${c.name}`, `${actor.name} ha ampliado la bolsa de «${c.name}» en ${formatMoney(cents)} (ahora ${formatMoney(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
-    return { ok: true, applied: true, info: `Bolsa ampliada en ${formatMoney(cents)}: ahora es de ${formatMoney(r.budget_cents)}. Saldo libre restante: ${formatMoney(r.free_cents)}.` };
+    return { ok: true, applied: true, info: `Bolsa ampliada en ${formatMoney(cents)}: ahora es de ${formatMoney(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${formatMoney(r.free_cents)}.` : `Usas ${formatMoney(-r.free_cents)} de tu crédito permitido.`}` };
   }
   mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`);
   return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${formatMoney(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Viralizamos.` };
@@ -374,13 +374,15 @@ export async function removeCreatorFromCampaign(actorId: string, by: "org" | "ad
  * Aviso o penalización a un creador. La penalización (solo admin) resta dinero con motivo, en la misma transacción.
  * Los avisos cuentan 90 días; los admins reciben un solo email al cruzar el umbral de 3 (#40).
  */
-export async function issueStrike(actorId: string, by: "org" | "admin", input: { creator_id: string; campaign_id?: string | null; kind: "warning" | "penalty"; reason: string; amount_cents?: number }): Promise<Res & { count?: number }> {
+export async function issueStrike(actorId: string, by: "org" | "admin", input: { creator_id: string; campaign_id?: string | null; kind: "warning" | "penalty"; reason: string; amount_cents?: number; request_id?: string | null }): Promise<Res & { count?: number; duplicate?: boolean }> {
   const admin = createAdminClient();
   if (input.kind === "penalty" && by !== "admin") return { ok: false, error: "Las penalizaciones económicas solo las pone Viralizamos; tú puedes dar un aviso." };
   const cents = input.kind === "penalty" ? Math.abs(input.amount_cents ?? 0) : null;
-  const { data, error } = await admin.rpc("issue_strike", { p_creator: input.creator_id, p_campaign: input.campaign_id ?? null, p_kind: input.kind, p_reason: input.reason, p_cents: cents, p_actor: actorId, p_by: by });
+  // Con request_id (formulario del admin), un doble envío de la misma penalización no resta dos veces.
+  const { data, error } = await admin.rpc("issue_strike_once", { p_request_id: input.request_id ?? null, p_creator: input.creator_id, p_campaign: input.campaign_id ?? null, p_kind: input.kind, p_reason: input.reason, p_cents: cents, p_actor: actorId, p_by: by });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const { count, threshold_crossed } = data as { count: number; threshold_crossed?: boolean };
+  const { count, threshold_crossed, duplicate } = data as { count: number; threshold_crossed?: boolean; duplicate?: boolean };
+  if (duplicate) return { ok: true, count, duplicate: true };
   mailCreator(
     input.creator_id,
     () =>

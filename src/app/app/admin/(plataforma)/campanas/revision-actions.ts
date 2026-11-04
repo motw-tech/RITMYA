@@ -42,6 +42,8 @@ function refresh(campaignId: string) {
 /** Publica una campaña propuesta por la organización (ya la aprobó al proponerla): pasa a «Aprobada». */
 export async function approveCampaignReview(input: { id: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
@@ -60,6 +62,8 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
 export async function returnCampaignReview(input: { id: string; note: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid, note: z.string().trim().min(5, "Explica qué tienen que cambiar").max(1000) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos" };
   const admin = createAdminClient();
@@ -76,6 +80,8 @@ export async function returnCampaignReview(input: { id: string; note: string }):
 /** Aplica (o rechaza) una propuesta de cambios sobre una campaña publicada. */
 export async function decideChangeRequest(input: { id: string; approve: boolean; note?: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid, approve: z.boolean(), note }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
@@ -126,11 +132,13 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
  */
 export async function decideBudgetRequest(input: { id: string; apply: boolean; confirmed?: boolean }): Promise<R & { confirm?: string }> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid, apply: z.boolean(), confirmed: z.boolean().optional() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   if (p.data.apply) {
-    const denied = permissionError(s.profile, "money.adjust");
-    if (denied) return { ok: false, error: denied };
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { ok: false, error: deniedMoney };
   }
   const admin = createAdminClient();
   const { data: r, error: readError } = await admin.from("campaign_budget_requests").select("id, org_id, campaign_id, status, amount_cents").eq("id", p.data.id).maybeSingle();

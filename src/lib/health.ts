@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getEnabledProviders } from "@/lib/auth-settings";
 import { siteUrl } from "@/lib/env";
 import { emailFromStatus } from "@/lib/email";
-import { cronRunsCheck, cronSecretCheck, paymentCheck, sepaCheck, type HealthItem } from "@/lib/health-checks";
+import { cronRunsCheck, cronSecretCheck, legalHolderCheck, paymentCheck, sepaCheck, type HealthItem } from "@/lib/health-checks";
+import { getLegal } from "@/lib/config";
 import { cronStatus } from "@/lib/cron/status";
 
 export type { HealthItem } from "@/lib/health-checks";
@@ -117,6 +118,13 @@ async function computeHealth(): Promise<HealthItem[]> {
     items.push(cronRunsCheck(await cronStatus()));
   } catch (e) {
     items.push({ ok: false, label: "Ejecución de las tareas programadas", detail: `No se pudo leer cron_runs: ${e instanceof Error ? e.message : "error"}` });
+  }
+
+  // Aviso legal sin titular (lo publicado).
+  try {
+    items.push(legalHolderCheck(await getLegal()));
+  } catch (e) {
+    items.push({ ok: false, label: "Datos del titular (aviso legal)", detail: `No se pudo leer: ${e instanceof Error ? e.message : "error"}` });
   }
 
   return items;

@@ -320,6 +320,7 @@ export type Database = {
           likes: number | null
           missing_checks: number
           org_comment: string | null
+          payment_pending_at: string | null
           platform: Database["public"]["Enums"]["platform"] | null
           platform_pct: number | null
           price_cents: number | null
@@ -369,6 +370,7 @@ export type Database = {
           likes?: number | null
           missing_checks?: number
           org_comment?: string | null
+          payment_pending_at?: string | null
           platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
@@ -418,6 +420,7 @@ export type Database = {
           likes?: number | null
           missing_checks?: number
           org_comment?: string | null
+          payment_pending_at?: string | null
           platform?: Database["public"]["Enums"]["platform"] | null
           platform_pct?: number | null
           price_cents?: number | null
@@ -993,6 +996,7 @@ export type Database = {
           referral_code: string | null
           referred_at: string | null
           referred_by: string | null
+          rejected_final: boolean
           review_note: string | null
           review_status: Database["public"]["Enums"]["review_status"]
           suggested_computed_cents: number | null
@@ -1019,6 +1023,7 @@ export type Database = {
           referral_code?: string | null
           referred_at?: string | null
           referred_by?: string | null
+          rejected_final?: boolean
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
           suggested_computed_cents?: number | null
@@ -1045,6 +1050,7 @@ export type Database = {
           referral_code?: string | null
           referred_at?: string | null
           referred_by?: string | null
+          rejected_final?: boolean
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
           suggested_computed_cents?: number | null
@@ -1979,12 +1985,14 @@ export type Database = {
           id: string
           invoice_number: string | null
           invoice_path: string | null
+          invoice_received_at: string | null
           net_cents: number | null
           paid_at: string | null
           paid_by: string | null
           payment_reference: string | null
           requested_at: string
           status: string
+          transfer_attempt: number
           transfer_claimed_at: string | null
           transfer_provider_ref: string | null
           updated_at: string
@@ -1999,12 +2007,14 @@ export type Database = {
           id?: string
           invoice_number?: string | null
           invoice_path?: string | null
+          invoice_received_at?: string | null
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_attempt?: number
           transfer_claimed_at?: string | null
           transfer_provider_ref?: string | null
           updated_at?: string
@@ -2019,12 +2029,14 @@ export type Database = {
           id?: string
           invoice_number?: string | null
           invoice_path?: string | null
+          invoice_received_at?: string | null
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
           status?: string
+          transfer_attempt?: number
           transfer_claimed_at?: string | null
           transfer_provider_ref?: string | null
           updated_at?: string
@@ -2574,6 +2586,7 @@ export type Database = {
         }
         Returns: Json
       }
+      drop_oauth_identities: { Args: { p_user: string }; Returns: number }
       evaluate_video_bonus: {
         Args: { p_actor?: string; p_video: string }
         Returns: Json
@@ -2622,6 +2635,19 @@ export type Database = {
           p_creator: string
           p_kind: string
           p_reason: string
+        }
+        Returns: Json
+      }
+      issue_strike_once: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_campaign: string
+          p_cents: number
+          p_creator: string
+          p_kind: string
+          p_reason: string
+          p_request_id: string
         }
         Returns: Json
       }

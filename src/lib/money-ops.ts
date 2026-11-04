@@ -12,7 +12,8 @@ import { saveConfig } from "@/lib/config-write";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
-import { AdyenRejectedError, adyenPayoutsConfig, startAdyenPayout } from "@/lib/payments/adyen-payouts";
+import { AdyenRejectedError, adyenPayoutsConfig, adyenTransferKey, startAdyenPayout } from "@/lib/payments/adyen-payouts";
+import { issueStrike } from "@/lib/campaign-flow";
 
 /**
  * Operaciones de dinero del admin, separadas de las acciones para poder ejecutarlas también al aprobar una
@@ -33,12 +34,23 @@ export async function dualApprovalThresholdCents(): Promise<number | null> {
 
 export { APPROVAL_PERMISSION } from "@/lib/admin-rules";
 
-/** Crea la petición de aprobación (sin mirar el umbral). Con `requestId`, un doble envío no crea dos (#342). */
+/**
+ * Crea la petición de aprobación (sin mirar el umbral). Con `requestId`, un doble envío no crea dos (#342): la clave
+ * solo es única entre peticiones pendientes o aprobadas, así que una rechazada, retirada o fallida se puede volver a
+ * pedir. El mensaje del doble envío dice el estado real de la petición que ya existe.
+ */
 export async function requestApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string, requestId?: string | null): Promise<ActionState> {
   const admin = createAdminClient();
   const { data, error } = await admin.from("money_approvals").insert({ kind, payload: JSON.parse(JSON.stringify(payload)), amount_cents: Math.abs(amountCents), summary, requested_by: actorId, request_id: requestId ?? null }).select("id").single();
   if (error) {
-    if (error.code === "23505" && requestId) return { ok: true, info: "Esa petición ya estaba registrada (doble envío): no se ha duplicado. Sigue pendiente de aprobación." };
+    if (error.code === "23505" && requestId) {
+      const { data: existing, error: readError } = await admin.from("money_approvals").select("status").eq("request_id", requestId).in("status", ["pending", "approved"]).limit(1).maybeSingle();
+      if (readError) return { error: dbErrorMessage(readError) };
+      if (existing?.status === "pending") return { ok: true, duplicate: true, info: "Esa petición ya estaba registrada (doble envío): no se ha duplicado. Sigue pendiente de aprobación." };
+      if (existing?.status === "approved") return { ok: true, duplicate: true, info: "Esa petición ya se aprobó y se ejecutó: no se ha duplicado." };
+      // La que chocaba se acaba de decidir (rechazada, retirada o fallida): ya se puede volver a pedir.
+      return { error: "Esa petición acaba de cambiar de estado. Vuelve a intentarlo." };
+    }
     return { error: dbErrorMessage(error) };
   }
   await audit(actorId, "money.approval_requested", "money_approval", data.id, { kind, amount_cents: Math.abs(amountCents), summary });
@@ -52,7 +64,7 @@ export async function maybeRequireApproval(actorId: string, kind: MoneyApprovalK
   const threshold = await dualApprovalThresholdCents();
   if (!needsDualApproval(threshold, amountCents)) return null;
   const r = await requestApproval(actorId, kind, amountCents, payload, summary, requestId);
-  if (r.error || r.info?.startsWith("Esa petición ya")) return r;
+  if (r.error || r.duplicate) return r;
   return { ok: true, info: `Supera ${formatMoney(threshold!)}: queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero).` };
 }
 
@@ -112,7 +124,9 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                   ? await execEarningStatus(approver.userId, p as unknown as EarningStatusInput)
                   : row.kind === "org_credit"
                     ? await execOrgCreditLimit(approver.userId, p as unknown as OrgCreditInput)
-                    : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                    : row.kind === "strike_penalty"
+                      ? await execStrikePenalty(approver.userId, p as unknown as StrikePenaltyInput)
+                      : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -196,10 +210,10 @@ export async function execAdyenPayout(actorId: string, payoutId: string): Promis
   if (!isValidIban(f.iban)) return { error: "El IBAN del creador no es válido." };
   const { data: claimed, error: claimError } = await admin.rpc("claim_payout_transfer", { p_payout: p.id, p_actor: actorId });
   if (claimError) return { error: dbErrorMessage(claimError) };
-  const claim = (claimed as { claim: string }).claim;
+  const { claim, attempt } = claimed as { claim: string; attempt?: number };
   let transfer: { id: string; status: string };
   try {
-    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: p.id, description: "Viralizamos · cobro" });
+    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: adyenTransferKey(p.id, attempt), description: "Viralizamos · cobro" });
   } catch (e) {
     reportError("execAdyenPayout", e, { payout: p.id });
     if (e instanceof AdyenRejectedError) {
@@ -256,12 +270,36 @@ export async function execAddEarning(actorId: string, d: EarningInput): Promise<
   });
   if (error) return { error: dbErrorMessage(error) };
   const r = data as { referral: { cents: number; pct: number } | null; charged_org: boolean; duplicate?: boolean };
-  if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
+  if (r.duplicate) return { ok: true, duplicate: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   revalidatePath(`/app/admin/creadores/${d.creator_id}`);
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/creador", "layout");
   if (r.charged_org) revalidatePath("/app/artista", "layout");
   return { ok: true, info: ["Movimiento guardado.", r.charged_org ? "Cargado a la organización." : "", r.referral ? `Comisión de referido generada: ${formatMoney(r.referral.cents)} (${r.referral.pct} %).` : ""].filter(Boolean).join(" ") };
+}
+
+/* ---------- Penalizaciones (C1) ---------- */
+
+export interface StrikePenaltyInput {
+  creator_id: string;
+  campaign_id?: string | null;
+  reason: string;
+  /** Importe de la penalización en positivo: se resta del saldo del creador. */
+  cents: number;
+  /** Clave de idempotencia del formulario: el mismo envío repetido no resta dos veces. */
+  request_id?: string | null;
+}
+
+/** Penalización económica a un creador (función issue_strike_once): aviso + ajuste negativo en una transacción. */
+export async function execStrikePenalty(actorId: string, d: StrikePenaltyInput): Promise<ActionState> {
+  const r = await issueStrike(actorId, "admin", { creator_id: d.creator_id, campaign_id: d.campaign_id ?? null, kind: "penalty", reason: d.reason, amount_cents: d.cents, request_id: d.request_id ?? null });
+  if (!r.ok) return { error: r.error };
+  if (r.duplicate) return { ok: true, duplicate: true, info: "Esa penalización ya estaba aplicada (doble envío): no se ha duplicado." };
+  if (d.campaign_id) revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
+  revalidatePath(`/app/admin/creadores/${d.creator_id}`);
+  revalidatePath("/app/admin/dinero");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: `Penalización de ${formatMoney(d.cents)} aplicada. Lleva ${r.count} aviso(s)/penalización(es).` };
 }
 
 /* ---------- Saldo de organizaciones ---------- */

@@ -14,7 +14,7 @@ const CHECK_ICON: Record<string, string> = { ok: "✓", fail: "✗", unknown: "?
  * «Anulado» y, si llegó a verificarse, su publicación: sin plazo ni bonus en juego (#351). `showStatus = false`
  * cuando la fila ya enseña la etapa (videoStage), para no repetir la misma etiqueta.
  */
-export function PublicationPanel({ v, by, light = false, showStatus = true }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean }) {
+export function PublicationPanel({ v, by, light = false, showStatus = true, readOnly = false }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean; readOnly?: boolean }) {
   if (v.status !== "approved" && v.status !== "cancelled") return null;
   const ps = (v.publication_status ?? "pending") as PublicationStatus;
   if (v.status === "cancelled") {
@@ -66,6 +66,9 @@ export function PublicationPanel({ v, by, light = false, showStatus = true }: { 
         </p>
       )}
       {v.verification_note && (ps === "submitted" || ps === "failed") && <p className={`mt-1 ${ps === "failed" ? "text-danger" : ""}`}>{v.verification_note}</p>}
+      {v.payment_pending_at && !v.earning_id && (
+        <p className="mt-1 font-semibold text-warn">Pago al creador pendiente de saldo desde el {formatDateEs(v.payment_pending_at)}: se hará en cuanto la organización tenga saldo.</p>
+      )}
       {bonus && v.bonus_target_views ? (
         <p className="mt-1">
           <span className={BONUS_STATUS[bonus].tone}>{BONUS_STATUS[bonus].label}</span>
@@ -73,8 +76,8 @@ export function PublicationPanel({ v, by, light = false, showStatus = true }: { 
           {v.bonus_note && (bonus === "missed" || bonus === "void") ? ` · ${v.bonus_note}` : ""}
         </p>
       ) : null}
-      {v.status === "approved" && (
-        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} />
+      {v.status === "approved" && !readOnly && (
+        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} canRestore={ps === "removed"} />
       )}
     </div>
   );

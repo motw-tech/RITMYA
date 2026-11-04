@@ -76,12 +76,14 @@ const reviewSchema = z.object({
  */
 export async function setReviewStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const { id, status, note, force } = parsed.data;
   if (status === "changes" && (note ?? "").length < 3) return { error: "Para pedir cambios escribe qué debe cambiar: es lo que recibirá el creador por correo.", fieldErrors: { note: "Obligatoria para pedir cambios." } };
   const admin = createAdminClient();
-  const { data: before, error: readError } = await admin.from("creators").select("review_status, review_note").eq("user_id", id).maybeSingle();
+  const { data: before, error: readError } = await admin.from("creators").select("review_status, rejected_final, review_note").eq("user_id", id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Creador no encontrado." };
 
@@ -91,10 +93,13 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
     if (missing.length && !force) return { error: `Le falta: ${missing.join("; ")}.`, confirm: "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste." };
   }
 
+  // «Pedir cambios» y «Rechazar» comparten review_status = rejected; rejected_final distingue el rechazo definitivo
+  // (el creador no puede reenviar el perfil) de los cambios pedidos (D1-1).
   const dbStatus: ReviewStatus = status === "changes" ? "rejected" : status;
-  const { error } = await admin.from("creators").update({ review_status: dbStatus, review_note: note || null }).eq("user_id", id);
+  const rejectedFinal = status === "rejected";
+  const { error } = await admin.from("creators").update({ review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }).eq("user_id", id);
   if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}) });
+  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}) });
 
   // Correo al creador. "Pendiente" no avisa.
   const info: string[] = [];
@@ -118,6 +123,8 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
 
 export async function refreshMetrics(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const parsed = z.object({ id: uuid(), account_id: uuid() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const own = await ownedAccount(parsed.data.id, parsed.data.account_id);
@@ -199,6 +206,8 @@ function cleanNiches(raw: string | undefined): string[] {
 /** Edición completa de la ficha por el admin. */
 export async function updateCreatorProfile(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const deniedManage = permissionError(s.profile, "platform.manage");
+  if (deniedManage) return { error: deniedManage };
   const parsed = profileSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
@@ -277,6 +286,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
 /** Edita las cifras de una cuenta social (y su verificación). Vacío = sin dato (null), nunca 0 (#167). */
 export async function updateAccountAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const parsed = z
     .object({
       id: uuid(),
@@ -309,6 +320,8 @@ export async function updateAccountAdmin(_prev: ActionState, formData: FormData)
 /** Quita una cuenta social (con su historial de mediciones). Guarda una copia en el registro (#158). */
 export async function deleteAccountAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const parsed = z.object({ id: uuid(), account_id: uuid() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const own = await ownedAccount(parsed.data.id, parsed.data.account_id);

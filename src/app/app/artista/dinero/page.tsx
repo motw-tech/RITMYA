@@ -29,7 +29,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   const supabase = await createClient();
   const [{ data: txs, count: txTotal }, { data: invoices }, { data: campaigns }, money] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
-    supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).order("created_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
+    supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }),
     supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
@@ -50,7 +50,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     <>
       <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`Cada euro que entra y sale, con su motivo. Tu tarifa de servicio actual es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint="Lo que queda para pagar vídeos" tone={balance < 0 ? "danger" : "brand"} />
+        <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(money.credit_limit_cents)}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
         <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Viralizamos: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
         <Tile icon="videos" label="Vídeos aprobados" value={`−${formatMoney(money.charges_cents)}`} hint="Cargos de vídeos y bonus" />
         <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Viralizamos"} />

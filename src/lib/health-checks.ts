@@ -64,3 +64,11 @@ export function cronRunsCheck(states: { job: string; label: string; state: CronS
     detail: bad.map((s) => `${s.label}: ${CRON_STATE_LABEL[s.state].toLowerCase()}${s.detail ? ` (${s.detail})` : ""}`).join(" · "),
   };
 }
+
+/** Aviso legal: sin nombre o NIF del titular, /legal muestra «Datos del titular pendientes de completar». */
+export function legalHolderCheck(legal: { holder_name?: string | null; holder_nif?: string | null }): HealthItem {
+  const label = "Datos del titular (aviso legal)";
+  const missing = [!legal.holder_name?.trim() && "nombre o razón social", !legal.holder_nif?.trim() && "NIF"].filter(Boolean);
+  if (missing.length) return { ok: false, label, detail: `Faltan los datos del titular (${missing.join(" y ")}): complétalos en Admin → Web → Legal.` };
+  return { ok: true, label, detail: "Titular y NIF completos." };
+}

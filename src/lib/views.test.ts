@@ -17,7 +17,7 @@ const videos = [
 function query(table: string) {
   const data = table === "campaign_videos" ? videos : table === "campaigns" ? { id: "c1", name: "Campaña", org_id: "o1" } : [];
   const q: Record<string, unknown> = {};
-  for (const m of ["select", "in", "eq", "limit", "order"]) q[m] = () => q;
+  for (const m of ["select", "in", "eq", "limit", "order", "is", "not"]) q[m] = () => q;
   q.maybeSingle = async () => ({ data, error: null });
   q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok);
   return q;
@@ -47,7 +47,7 @@ vi.mock("@/lib/cron/run", () => ({
 }));
 vi.mock("@/lib/campaign-flow", () => ({ notifyOrg: vi.fn(async () => undefined), notifyPublicationCharge: vi.fn() }));
 vi.mock("@/lib/scraping/apify-posts", () => ({ apifyConfigured: () => false, fetchPosts: vi.fn() }));
-vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({ auto_verify: false, publish_grace_hours: 24 }) }));
+vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({ auto_verify: false, publish_grace_hours: 24, bonus_day: 45 }) }));
 vi.mock("@/lib/db", () => ({ reportError: vi.fn(), toJson: (v: unknown) => v }));
 
 beforeEach(() => {
@@ -58,6 +58,27 @@ beforeEach(() => {
     v2: { error: { message: "fallo" } },
     v3: { data: { result: "no_balance", first: true, cents: 3000, balance_cents: 0 } },
   };
+});
+
+describe("evaluateBonuses · sin views medidas y día del bonus configurable", () => {
+  it("avisa a Viralizamos una sola vez de un bonus sin medir y usa bonus_day en los correos", async () => {
+    rpcResults = { v1: { data: { result: "granted" } }, v2: { data: { result: "waiting_measure" } }, v3: { data: { result: "waiting" } } };
+    const { evaluateBonuses } = await import("@/lib/views");
+    await evaluateBonuses();
+    await evaluateBonuses();
+    expect(sent.filter((m) => m.to === "admin@test.local" && m.title.startsWith("Bonus sin views medidas")).length).toBe(1);
+    expect(sent.filter((m) => m.to === "creadora@test.local").map((m) => m.title)).toEqual(["Bonus disponible · Campaña"]);
+  });
+});
+
+describe("payPendingPublications", () => {
+  it("cuenta los pagos hechos, los que siguen sin saldo y los errores", async () => {
+    rpcResults = { v1: { data: { paid: true, price_cents: 10000 } }, v2: { data: { paid: false, no_balance: true } }, v3: { error: { message: "fallo" } } };
+    const { payPendingPublications } = await import("@/lib/views");
+    const r = await payPendingPublications();
+    expect(r).toEqual({ pending_payments: 3, paid: 1, waiting_balance: 1, errors: 1 });
+    expect(sent.filter((m) => m.to === "creadora@test.local").map((m) => m.title)).toEqual(["Pago recibido · Campaña"]);
+  });
 });
 
 describe("evaluateBonuses", () => {

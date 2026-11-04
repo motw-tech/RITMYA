@@ -78,17 +78,25 @@ export async function saveProfile(input: { niches: string[]; content_language: s
 
 /**
  * Baja de la cuenta. Reautenticación (contraseña actual, o haber entrado hace poco si la cuenta no tiene). Con saldo
- * sin cobrar (disponible o pendiente) no se puede: primero se pide el cobro o se escribe al equipo (#310). Con
- * historial de pagos la cuenta se anonimiza y se conservan los registros económicos (ver account-deletion).
+ * sin cobrar (disponible o pendiente) solo sigue si el creador confirma ese mismo importe (`confirmBalanceCents`,
+ * #310, D1-2): se conservan sus datos de cobro para pagárselo. Con historial de pagos la cuenta se anonimiza y se
+ * conservan los registros económicos (ver account-deletion).
  */
-export async function deleteMyAccount(input: { confirm: string; password?: string }): Promise<ActionResult> {
+export async function deleteMyAccount(input: { confirm: string; password?: string; confirmBalanceCents?: number }): Promise<ActionResult> {
   const s = await requireRole("creator");
   if (String(input.confirm ?? "").trim().toUpperCase() !== "BORRAR") return fail("Escribe BORRAR para confirmar.");
   const reauthError = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
   if (reauthError) return fail(reauthError);
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
-  const r = await removeCreatorAccount(s.userId, s.userId, "Baja solicitada por el creador");
-  if (r.balanceCents) return fail(`Tienes ${formatMoney(r.balanceCents)} sin cobrar. Pide el cobro en Mi dinero antes de borrar la cuenta (si parte está pendiente, espera a que esté disponible o escríbenos a hola@viralizamos.es).`);
+  const confirmBalanceCents = Number.isSafeInteger(input.confirmBalanceCents) && (input.confirmBalanceCents ?? 0) > 0 ? input.confirmBalanceCents : undefined;
+  const r = await removeCreatorAccount(s.userId, s.userId, "Baja solicitada por el creador", { confirmBalanceCents });
+  if (r.balanceCents) {
+    return fail(
+      confirmBalanceCents
+        ? `Tu saldo sin cobrar ha cambiado: ahora es ${formatMoney(r.balanceCents)}. Recarga la página y vuelve a confirmarlo.`
+        : `Tienes ${formatMoney(r.balanceCents)} sin cobrar. Pide el cobro en Mi dinero o marca que borras la cuenta con ese saldo sin cobrar.`,
+    );
+  }
   if (!r.ok) return fail(r.error ?? "No se ha podido dar de baja la cuenta. Escríbenos a hola@viralizamos.es.");
   // Sin cookies de sesión de una cuenta que ya no existe (o que queda anonimizada y bloqueada).
   const supabase = await createClient();

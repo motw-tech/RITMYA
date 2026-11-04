@@ -100,8 +100,8 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, pendingVid
   );
 }
 
-/** «Ampliar bolsa» (#48): con saldo libre se aplica al momento; si no, queda pendiente del próximo ingreso. */
-export function ExtendBudget({ campaignId, freeOrgCents, pendingRequest }: { campaignId: string; freeOrgCents: number; pendingRequest: { id: string; amount_cents: number; created_at: string } | null }) {
+/** «Ampliar bolsa» (#48): con saldo libre (más el crédito permitido) se aplica al momento; si no, queda pendiente del próximo ingreso. */
+export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendingRequest }: { campaignId: string; freeOrgCents: number; creditCents?: number; pendingRequest: { id: string; amount_cents: number; created_at: string } | null }) {
   const { readOnly } = usePanel();
   const [open, setOpen] = useState(false);
   const [eur, setEur] = useState("");
@@ -117,15 +117,16 @@ export function ExtendBudget({ campaignId, freeOrgCents, pendingRequest }: { cam
     );
   }
   const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
+  const room = freeOrgCents + creditCents;
   if (!open) return <button id="ampliar-bolsa" type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
   return (
     <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100 }), () => setOpen(false)); }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <label htmlFor="extend-eur" className="sr-only">Euros que añadir a la bolsa</label>
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
-      <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > freeOrgCents ? "Pedir ampliación" : "Ampliar"}</button>
+      <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <p id="extend-help" className="w-full text-white/60">
-        Saldo libre de la organización: {formatMoney(Math.max(freeOrgCents, 0))}.{cents > freeOrgCents ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
+        Saldo libre de la organización: {formatMoney(Math.max(freeOrgCents, 0))}{creditCents > 0 ? ` (más ${formatMoney(creditCents)} de crédito permitido)` : ""}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
       </p>
       <ResultMsg msg={msg} className="w-full" />
     </form>

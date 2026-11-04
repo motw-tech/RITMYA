@@ -27,7 +27,7 @@ async function allTransactions(orgId: string) {
   const admin = createAdminClient();
   const out: { created_at: string; kind: "deposit" | "fee" | "charge" | "refund" | "adjustment"; campaign_id: string | null; reason: string | null; amount_cents: number; service_pct: number | null; earning_id: string | null; reversal_of: string | null }[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data } = await admin.from("org_transactions").select("created_at, kind, campaign_id, reason, amount_cents, service_pct, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).range(from, from + 999);
+    const { data } = await admin.from("org_transactions").select("created_at, kind, campaign_id, reason, amount_cents, service_pct, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + 999);
     out.push(...(data ?? []));
     if (!data || data.length < 1000 || from > 100_000) break;
   }

@@ -91,15 +91,19 @@ export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   return data ?? [];
 }
 
-/** Comprueba pertenencia activa y que la organización no esté pausada (con la clave de servicio, para acciones). */
-export async function assertMember(userId: string, orgId: string): Promise<OrganizationMember> {
+/**
+ * Comprueba pertenencia activa y que la organización no esté pausada (con la clave de servicio, para acciones).
+ * `allowPaused`: solo para recargar saldo, que no mueve dinero ni campañas y es lo que necesita una organización
+ * pausada por falta de saldo.
+ */
+export async function assertMember(userId: string, orgId: string, opts: { allowPaused?: boolean } = {}): Promise<OrganizationMember> {
   const admin = createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin.from("organization_members").select("*").eq("user_id", userId).eq("org_id", orgId).eq("status", "active").maybeSingle(),
     admin.from("organizations").select("status").eq("id", orgId).maybeSingle(),
   ]);
   if (!data || !org) throw new Error("No perteneces a esta organización.");
-  if (org.status !== "active") throw new Error("Tu organización está pausada: habla con Viralizamos.");
+  if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Viralizamos.");
   return data;
 }
 
@@ -127,15 +131,15 @@ export type OrgGuard = { ok: true; s: SessionInfo; member: OrganizationMember; o
 /**
  * Regla de acceso de todas las acciones del panel de la organización, en un solo sitio: rol «artist»
  * (en modo vista, requireRole corta la acción), recurso existente, miembro activo de una organización activa
- * y permiso de su rol en el equipo.
+ * y permiso de su rol en el equipo. `allowPaused` (solo recargas) deja pasar a una organización pausada.
  */
-export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns"): Promise<OrgGuard> {
+export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns", opts: { allowPaused?: boolean } = {}): Promise<OrgGuard> {
   const s = await requireRole("artist");
   const r = await resolveOrgFor(t);
   if (!r) return { ok: false, error: "No encontrado." };
   let member: OrganizationMember;
   try {
-    member = await assertMember(s.userId, r.orgId);
+    member = await assertMember(s.userId, r.orgId, opts);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sin permiso." };
   }

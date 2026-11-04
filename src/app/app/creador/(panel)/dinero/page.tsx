@@ -79,7 +79,12 @@ export default async function CreatorMoney() {
                     : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
                 <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />
-                <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
+                {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
+                {openPayout.batch_id || openPayout.transfer_provider_ref ? (
+                  <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
+                ) : (
+                  <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
+                )}
               </div>
             )}
           </Panel>

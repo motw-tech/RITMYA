@@ -48,7 +48,7 @@ export default async function ArtistHome() {
   const changes = (vids ?? []).filter((v) => v.status === "changes_requested");
   // Publicaciones que la verificación automática no pudo confirmar (#326): mismo criterio que el menú y la campaña.
   const pubReview = (vids ?? []).filter((v) => v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
-  const overdue = (apps ?? []).filter((a) => a.status === "accepted" && isOverdue(a, (vids ?? []).filter((v) => v.application_id === a.id)));
+  const overdue = (apps ?? []).filter((a) => a.status === "accepted" && isOverdue(a, (vids ?? []).filter((v) => v.application_id === a.id), undefined, campaigns.find((c) => c.id === a.campaign_id)?.status));
   const creatorIds = [...new Set([...(apps ?? []).map((p) => p.creator_id), ...(vids ?? []).map((v) => v.creator_id)])];
   const { data: creators } = creatorIds.length ? await createAdminClient().from("creators").select("user_id, display_name").in("user_id", creatorIds) : { data: [] as { user_id: string; display_name: string | null }[] };
   const cname = (uid: string) => creators?.find((x) => x.user_id === uid)?.display_name ?? "Creador";

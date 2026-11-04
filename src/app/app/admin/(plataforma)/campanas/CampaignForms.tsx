@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useId, useState, useTransition } from "react";
+import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Campaign, CampaignStatus } from "@/lib/database.types";
 import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign } from "./actions";
 import { Icon } from "@/components/app/icons";
@@ -19,7 +19,7 @@ function Msg({ state }: { state: CampaignState }) {
 
 type OrgOption = { id: string; name: string; balance_cents?: number };
 
-function Fields({ v, orgs, lockOrg, lockReason, money, state }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number }; state?: CampaignState }) {
+function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number }; state?: CampaignState; budgetLocked?: boolean }) {
   const [orgId, setOrgId] = useState(lockOrg ?? v?.org_id ?? "");
   const balance = orgs.find((o) => o.id === orgId)?.balance_cents;
   return (
@@ -41,7 +41,9 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state }: { v?: Partial<Ca
         {balance != null && <p className="help">Saldo de la organización: {formatMoney(balance)}.</p>}
       </div>
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
-      <CampaignFields v={v} budget={{ editable: true, spentCents: money?.spent_cents, balanceCents: balance }} errors={state?.fieldErrors} />
+      {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio. */}
+      {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String(v.budget_cents / 100) : ""} />}
+      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.spent_cents, balanceCents: balance, note: budgetLocked ? "Cambiar la bolsa exige el permiso «Mover dinero»." : undefined }} errors={state?.fieldErrors} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>
@@ -71,12 +73,12 @@ export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: st
 }
 
 /** `orgLocked`: la campaña ya tiene propuestas aceptadas o cargos, así que no puede cambiar de organización (#163). */
-export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number }) {
+export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budgetLocked }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number; budgetLocked?: boolean }) {
   const [state, action, pending] = useActionState(updateCampaign, {} as CampaignState);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={campaign.id} />
-      <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} />
+      <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} budgetLocked={budgetLocked} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
         <Msg state={state} />
@@ -229,7 +231,16 @@ export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId:
 }
 
 export function StrikeAdmin({ creatorId, campaignId }: { creatorId: string; campaignId?: string }) {
-  const [state, action, pending] = useActionState(strikeAdmin, {} as CampaignState);
+  // Mismo request_id para todos los envíos de esta penalización (doble clic, reintento) hasta que se guarda: un
+  // doble envío no resta dos veces (como los bonus y ajustes, #342).
+  const requestId = useRef<string | null>(null);
+  const [state, action, pending] = useActionState(async (prev: CampaignState, fd: FormData) => {
+    requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null;
+    if (requestId.current) fd.set("request_id", requestId.current);
+    const r = await strikeAdmin(prev, fd);
+    if (r.ok) requestId.current = null;
+    return r;
+  }, {} as CampaignState);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"warning" | "penalty">("warning");
   if (!open) return <button type="button" className="btn-ghost px-2 text-xs text-warn" onClick={() => setOpen(true)}>⚠ Aviso / penalización</button>;

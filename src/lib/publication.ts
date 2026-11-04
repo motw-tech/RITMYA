@@ -39,14 +39,18 @@ export interface PostStats {
   musicId?: string | null;
   musicTitle?: string | null;
   raw?: unknown;
+  /** La red devolvió un error puntual para este enlace (no se sabe si existe): ni verificado ni «no encontrado». */
+  error?: string | null;
 }
 
 /**
  * Lectura diaria de un vídeo publicado (#307): «measured» (con views), «no_views» (la red lo devuelve pero sin
- * contador: sigue publicado, se deja para revisión manual) o «not_found» (no aparece; dos seguidas = retirado).
+ * contador: sigue publicado, se deja para revisión manual), «not_found» (no aparece; dos seguidas = retirado) o
+ * «error» (la red dio un error puntual para ese enlace: no se registra la medición y cuenta como error de la tarea).
  */
-export type MeasureOutcome = "measured" | "no_views" | "not_found";
-export function measureOutcome(p: Pick<PostStats, "found" | "views">): MeasureOutcome {
+export type MeasureOutcome = "measured" | "no_views" | "not_found" | "error";
+export function measureOutcome(p: Pick<PostStats, "found" | "views" | "error">): MeasureOutcome {
+  if (!p.found && p.error) return "error";
   if (!p.found) return "not_found";
   return p.views == null ? "no_views" : "measured";
 }

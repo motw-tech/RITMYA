@@ -9,6 +9,7 @@ import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
 import type { CampaignStatus } from "@/lib/database.types";
 import { CampaignRowActions } from "./CampaignForms";
+import { hasPermission } from "@/lib/admin-permissions";
 
 const filters = z.object({
   estado: z.enum(["all", "open", ...CAMPAIGN_STATUSES] as [string, ...string[]]).catch("all"),
@@ -19,7 +20,8 @@ const filters = z.object({
 
 /** Campañas con búsqueda, filtros por estado y organización y paginación; conteos en SQL (#184, #188, #189). */
 export default async function AdminCampaigns({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -40,7 +42,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageTitle title="Campañas" intro="Las creas tú para una organización; su equipo la aprueba desde su panel y los creadores se apuntan desde el suyo." actions={<Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link>} />
+      <PageTitle title="Campañas" intro="Las creas tú para una organización; su equipo la aprueba desde su panel y los creadores se apuntan desde el suyo." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
       <div className="mb-4 space-y-2">
         <FilterPills base="/app/admin/campanas" params={params} name="estado" value={f.estado} options={[["all", "Todas"], ["open", "Abiertas"], ...CAMPAIGN_STATUSES.map((s) => [s, CAMPAIGN_STATUS[s].label] as [string, string])]} label="Estado de la campaña" />
         <form className="flex flex-wrap gap-2" role="search">
@@ -81,7 +83,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">{c.start_date ?? "—"} → {c.end_date ?? "—"}</td>
                     <td className="px-4 py-3"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
-                    <td className="px-2 py-3"><CampaignRowActions id={c.id} name={c.name} status={c.status} /></td>
+                    <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} />}</td>
                   </tr>
                 );
               })}

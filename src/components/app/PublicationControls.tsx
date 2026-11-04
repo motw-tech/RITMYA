@@ -2,17 +2,18 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { decidePublicationOrg, recheckPublicationOrg } from "@/app/app/artista/publication-actions";
-import { decidePublicationAdmin, recheckPublicationAdmin, recordViewsAdmin } from "@/app/app/admin/(plataforma)/campanas/publication-actions";
+import { decidePublicationAdmin, recheckPublicationAdmin, recordViewsAdmin, restorePublicationAdmin } from "@/app/app/admin/(plataforma)/campanas/publication-actions";
 
 type R = { ok: boolean; error?: string; info?: string };
 
 /**
  * Revisión manual del enlace publicado (organización o admin) y, para el admin, views anotadas a mano (#291, #146).
  * `canDecide`: el enlace está pegado y pendiente o marcado como no válido. `canMeasure`: publicado y verificado.
+ * `canRestore`: marcado como retirado de la red (el admin lo puede restaurar si fue un error).
  */
-export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean }) {
+export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"idle" | "reject" | "views">("idle");
+  const [mode, setMode] = useState<"idle" | "reject" | "views" | "restore">("idle");
   const [note, setNote] = useState("");
   const [views, setViews] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,7 +30,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
   const decide = (ok: boolean) => run(() => (by === "org" ? decidePublicationOrg : decidePublicationAdmin)({ video_id: videoId, ok, note: ok ? undefined : note }));
   const recheck = () => run(() => (by === "org" ? recheckPublicationOrg : recheckPublicationAdmin)(videoId));
 
-  if (!canDecide && !canMeasure) return null;
+  if (!canDecide && !canMeasure && !(by === "admin" && canRestore)) return null;
   return (
     <div className="mt-2 space-y-2 text-xs">
       {mode === "idle" && (
@@ -42,6 +43,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
             </>
           )}
           {by === "admin" && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}
+          {by === "admin" && canRestore && <button className="btn-ghost text-xs" onClick={() => setMode("restore")}>Restaurar publicación</button>}
         </div>
       )}
       {mode === "reject" && (
@@ -56,6 +58,13 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
           <input type="number" min={0} className="input max-w-36" placeholder="Views" value={views} onChange={(e) => setViews(e.target.value)} />
           <button className="btn-secondary text-xs" disabled={pending || views === ""} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: Number(views) }))}>Guardar views</button>
           <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: null, removed: true }))}>Ya no está publicado</button>
+          <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+        </div>
+      )}
+      {mode === "restore" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input max-w-80" placeholder="Por qué se restaura (p. ej. sigue publicado, fallo al medir)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          <button className="btn-secondary text-xs" disabled={pending || note.trim().length < 3} onClick={() => run(() => restorePublicationAdmin({ video_id: videoId, note }))}>Restaurar</button>
           <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
         </div>
       )}

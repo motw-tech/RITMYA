@@ -17,28 +17,33 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   const supabase = await createClient();
   const ids = campaigns.map((c) => c.id);
   // Solo columnas ligeras para contar (#257).
-  const [{ data: apps }, { data: videos }, { data: txs }] = ids.length
+  const [{ data: apps }, { data: videos }, { data: txs }, { data: pubs }] = ids.length
     ? await Promise.all([
         supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", ids).in("status", ["requested", "countered", "accepted"]),
         supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]),
         // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
         supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", ids).not("budget_used_cents", "is", null),
+        // Publicaciones que la verificación automática dejó para revisión manual (#326): mismo criterio que el badge
+        // del menú (orgPendingCounts) y el filtro «Publicación por revisar» de la campaña.
+        supabase.from("campaign_videos").select("campaign_id").in("campaign_id", ids).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
       ])
-    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string | null; budget_used_cents: number | null }[] }];
+    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string | null; budget_used_cents: number | null }[] }, { data: [] as { campaign_id: string }[] }];
   const by = <T extends { campaign_id: string | null }>(xs: T[] | null, id: string): T[] => (xs ?? []).filter((x) => x.campaign_id === id);
   const n = (xs: { status: string }[], st: string) => xs.filter((x) => x.status === st).length;
   const toReview = campaigns
     .map((c) => {
       const a = by(apps, c.id);
       const v = by(videos, c.id);
-      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
+      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), pubsToReview: by(pubs, c.id).length, approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
     })
-    .filter((x) => x.proposals || x.vids || x.approval || x.waiting);
+    .filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval || x.waiting);
   const open = (st: string) => (OPEN_CAMPAIGN_STATES as string[]).includes(st);
   const filtered = f === "active" ? campaigns.filter((c) => open(c.status)) : f === "closed" ? campaigns.filter((c) => !open(c.status)) : campaigns;
   const totalVideos = (videos ?? []).filter((v) => v.status === "approved").length;
   const totalViews = (videos ?? []).reduce((a, v) => a + (v.views ?? 0), 0);
-  const pendingTotal = toReview.reduce((a, x) => a + x.proposals + x.vids + (x.approval ? 1 : 0), 0);
+  const pendingTotal = toReview.reduce((a, x) => a + x.proposals + x.vids + x.pubsToReview + (x.approval ? 1 : 0), 0);
+  // Enlace de cada fila: a lo primero que toca revisar.
+  const reviewHref = (x: (typeof toReview)[number]) => `/app/artista/campanas/${x.c.id}${x.proposals ? "?t=propuestas" : x.vids ? "?t=videos" : x.pubsToReview ? "?t=videos&estado=publicacion" : "?t=propuestas"}`;
 
   return (
     <>
@@ -48,21 +53,25 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         <Panel className="mb-6">
           <SectionTitle icon="bell" aside={pendingTotal ? `${pendingTotal} pendientes` : undefined}>Te toca revisar</SectionTitle>
           <ul className="divide-y divide-white/10">
-            {toReview.map(({ c, proposals, vids, approval, waiting }) => (
+            {toReview.map((x) => {
+              const { c, proposals, vids, pubsToReview, approval, waiting } = x;
+              const mine = proposals + vids + pubsToReview + (approval ? 1 : 0);
+              return (
               <li key={c.id}>
-                <Link href={`/app/artista/campanas/${c.id}${vids && !proposals ? "?t=videos" : "?t=propuestas"}`} className="group flex min-h-11 items-center gap-3 py-3">
+                <Link href={reviewHref(x)} className="group flex min-h-11 items-center gap-3 py-3">
                   <CampaignCover image={c.cover_url} video={null} className="h-12 w-12 shrink-0" rounded="rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
                     <p className="text-xs text-white/60">
-                      {[approval ? "Campaña esperando tu aprobación" : "", proposals ? `${proposals} propuesta${proposals > 1 ? "s" : ""} de precio` : "", vids ? `${vids} vídeo${vids > 1 ? "s" : ""} por revisar` : "", waiting ? `${waiting} esperando al creador` : ""].filter(Boolean).join(" · ")}
+                      {[approval ? "Campaña esperando tu aprobación" : "", proposals ? `${proposals} propuesta${proposals > 1 ? "s" : ""} de precio` : "", vids ? `${vids} vídeo${vids > 1 ? "s" : ""} por revisar` : "", pubsToReview ? `${pubsToReview} publicaci${pubsToReview > 1 ? "ones" : "ón"} por revisar` : "", waiting ? `${waiting} esperando al creador` : ""].filter(Boolean).join(" · ")}
                     </p>
                   </div>
-                  {proposals + vids + (approval ? 1 : 0) > 0 && <span className="font-display text-xl font-extrabold text-brand">{proposals + vids + (approval ? 1 : 0)}<span className="sr-only"> pendientes</span></span>}
+                  {mine > 0 && <span className="font-display text-xl font-extrabold text-brand">{mine}<span className="sr-only"> pendientes</span></span>}
                   <Icon name="chevron" size={16} className="-rotate-90 text-white/50" />
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Panel>
       )}

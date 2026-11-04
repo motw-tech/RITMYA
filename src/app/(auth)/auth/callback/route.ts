@@ -5,6 +5,8 @@ import { authCodeEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
 import { markRecovery } from "@/lib/recovery-cookie";
 import { isRecoverySession } from "@/lib/recovery-sign";
+import { callbackFailPath, emailChangeNext } from "@/lib/auth-flow";
+import { endViewAs } from "@/lib/view-as";
 
 /**
  * Vuelta de OAuth (Google, Discord…) y de los enlaces de Supabase con `code` (PKCE: mismo navegador donde se pidió).
@@ -15,7 +17,9 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const next = safeNext(searchParams.get("next"));
   const go = (path: string) => NextResponse.redirect(new URL(path, origin), 303);
-  const fail = (code: string) => go(`/entrar?error=${encodeURIComponent(authCodeEs(code) ? code : "enlace")}&next=${encodeURIComponent(next)}`);
+  // `alta=1`: enlace de confirmación del registro (lo añade callbackUrl en signUp y resendConfirmation).
+  const signup = searchParams.get("alta") === "1";
+  const fail = (code: string) => go(callbackFailPath(authCodeEs(code) ? code : "enlace", next, signup));
 
   // Error devuelto por Supabase o por el proveedor (cancelado, enlace caducado, email sin verificar…).
   const errorCode = searchParams.get("error_code") || searchParams.get("error");
@@ -42,7 +46,9 @@ export async function GET(request: NextRequest) {
     // Enlace de recuperación con `code` (plantilla por defecto de Supabase): la sesión se abre aquí y no en
     // /auth/confirmar, así que también hay que dejar la marca de recuperación; si no, /auth/nueva-contrasena
     // devuelve a /recuperar?caducado=1 en bucle.
-    if (data.user && isRecoverySession((data as { redirectType?: string | null }).redirectType, data.session?.access_token)) {
+    // Si un admin estaba en «modo vista», la sesión nueva lo termina (igual que verifyEmailLink).
+    await endViewAs();
+    if (data.user && isRecoverySession((data as { redirectType?: string | null }).redirectType)) {
       await markRecovery(data.user.id);
       return go("/auth/nueva-contrasena");
     }
@@ -52,6 +58,9 @@ export async function GET(request: NextRequest) {
     return go(next);
   }
 
-  // (El aviso de «falta el otro correo» de un cambio de email lo decide verifyEmailLink en /auth/confirmar, #333.)
+  // Cambio de email con la plantilla por defecto (doble confirmación): tras el primero de los dos enlaces Supabase
+  // vuelve sin `code` y con `?message=Confirmation link accepted…`. Falta confirmar el otro correo (#333); el texto de
+  // la URL no se pinta, solo se usa como señal.
+  if (searchParams.get("message")) return go(emailChangeNext(next, false));
   return fail("enlace");
 }
