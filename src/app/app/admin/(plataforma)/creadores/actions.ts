@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
 import { approvalChecklist } from "@/lib/creator-review";
 import type { ReviewStatus, TablesUpdate } from "@/lib/database.types";
-import { accountBlockedMail, accountReactivatedMail, adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, mailInfo, sendEmail } from "@/lib/email";
+import { accountBlockedMail, accountReactivatedMail, adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, mailInfo, sendEmail, simpleMail } from "@/lib/email";
+import { maskEmail } from "@/lib/admin-users";
 import { authErrorEs } from "@/lib/auth-errors";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -208,15 +209,31 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
   if (!before) return { error: "Creador no encontrado." };
 
-  // Email (auth): el cambio queda registrado con el anterior y el nuevo (#158).
+  // Email (auth): cambiarlo da acceso a la cuenta (con «¿Olvidaste tu contraseña?»), así que exige el permiso
+  // «Enlaces de acceso» y se avisa a la dirección antigua y a la nueva (#302). Queda registrado con el anterior y el nuevo (#158).
   const { data: u } = await admin.auth.admin.getUserById(d.id);
   const oldEmail = u?.user?.email ?? null;
+  let emailChanged = false;
   if (u?.user && oldEmail?.toLowerCase() !== d.email) {
+    const denied = permissionError(s.profile, "access.links");
+    if (denied) {
+      await audit(s.userId, "creator.email_change_denied", "creator", d.id, { email: d.email });
+      return { error: denied, fieldErrors: { email: "Sin permiso para cambiar el email de la cuenta." } };
+    }
     // Un email de ADMIN_EMAILS confirmado convierte la cuenta en admin: no se asigna a un creador desde aquí.
     if (adminEmails().map((e) => e.toLowerCase()).includes(d.email)) return { error: "Ese email está reservado para administradores.", fieldErrors: { email: "Reservado para administradores." } };
     const { error } = await admin.auth.admin.updateUserById(d.id, { email: d.email, email_confirm: true });
     if (error) return { error: `No se pudo cambiar el email: ${authErrorEs(error)}`, fieldErrors: { email: authErrorEs(error) } };
     await audit(s.userId, "creator.email_changed", "creator", d.id, { before: { email: oldEmail }, after: { email: d.email } });
+    emailChanged = true;
+    const name = d.display_name;
+    const mails = [
+      ...(oldEmail ? [simpleMail(oldEmail, "Hemos cambiado el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha cambiado el email de tu cuenta a ${maskEmail(d.email)}. A partir de ahora entras con esa dirección. Si no lo has pedido tú, responde a este correo cuanto antes.`, undefined, "account.email_changed")] : []),
+      simpleMail(d.email, "Este es ahora el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha puesto esta dirección como email de tu cuenta${oldEmail ? ` (antes ${maskEmail(oldEmail)})` : ""}. Entra con ella; si no tienes contraseña, usa «¿Has olvidado tu contraseña?». Si no esperabas este cambio, responde a este correo.`, undefined, "account.email_changed"),
+    ];
+    const results = await Promise.all(mails.map((m) => sendEmail(m, { creator_id: d.id })));
+    const failed = results.filter((r) => !r.ok && !r.skipped).length;
+    if (failed) reportError("updateCreatorProfile: aviso de cambio de email", new Error(`${failed} correo(s) sin enviar`), { creator: d.id });
   }
   const profilePatch = { full_name: d.display_name, country: d.country };
   const { error: pe } = await admin.from("profiles").update(profilePatch).eq("id", d.id);
@@ -244,7 +261,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   await audit(s.userId, "creator.update", "creator", d.id, { before: { ...before, ...profileBefore }, after: { ...patch, ...profilePatch, suggested_price_cents: suggested }, internal_note_changed: true });
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
-  return { ok: true, info: suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : undefined };
+  const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
+  return { ok: true, info: notes.join(" ") || undefined };
 }
 
 /** Edita las cifras de una cuenta social (y su verificación). Vacío = sin dato (null), nunca 0 (#167). */
