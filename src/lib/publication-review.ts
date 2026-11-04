@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, toJson } from "@/lib/db";
+import { audit } from "@/lib/audit";
 
 /**
  * Revisión manual de la publicación (#291) por la organización o el admin: cuando la verificación automática no
@@ -72,9 +73,18 @@ export async function recordManualViews(actorId: string, input: { video_id: stri
   if (!p.success) return { ok: false, error: "Indica las views." };
   const found = !p.data.removed;
   if (found && p.data.views == null) return { ok: false, error: "Indica las views." };
-  const { data, error } = await createAdminClient().rpc("record_video_metrics", { p_video: p.data.video_id, p_found: found, p_views: found ? p.data.views : null, p_likes: null, p_comments: null, p_shares: null, p_source: "manual", p_raw: null, p_actor: actorId });
+  const admin = createAdminClient();
+  // Views anteriores, para dejar en Actividad el antes → después (#315): las manuales deciden el bonus.
+  const { data: before } = await admin.from("campaign_videos").select("views, publication_status, creator_id").eq("id", p.data.video_id).maybeSingle();
+  const { data, error } = await admin.rpc("record_video_metrics", { p_video: p.data.video_id, p_found: found, p_views: found ? p.data.views : null, p_likes: null, p_comments: null, p_shares: null, p_source: "manual", p_raw: null, p_actor: actorId });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as { campaign_id: string; removed: boolean };
+  await audit(actorId, "video.views_manual", "campaign", r.campaign_id, {
+    video: p.data.video_id,
+    creator_id: before?.creator_id ?? undefined,
+    before: { views: before?.views ?? null, publication_status: before?.publication_status ?? null },
+    after: { views: found ? p.data.views : (before?.views ?? null), publication_status: r.removed ? "removed" : (before?.publication_status ?? null) },
+  });
   revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador", "layout");
