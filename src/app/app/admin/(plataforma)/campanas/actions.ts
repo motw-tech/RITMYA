@@ -236,14 +236,19 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
 /** Solo se borran campañas sin propuestas, vídeos ni movimientos (borradores); el resto se cancela (#19). */
 export async function deleteCampaign(id: string): Promise<ActionState> {
   const s = await requireRole("admin");
+  // Borrar es definitivo: mismo permiso que borrar organizaciones (#348).
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
   if (!uuid().safeParse(id).success) return { error: "Campaña no válida." };
   const admin = createAdminClient();
-  const [{ count: apps }, { count: videos }, { count: txs }, { data: c }] = await Promise.all([
+  const [{ count: apps, error: e1 }, { count: videos, error: e2 }, { count: txs, error: e3 }, { data: c, error: e4 }] = await Promise.all([
     admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id),
     admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("campaign_id", id),
     admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("campaign_id", id),
     admin.from("campaigns").select("name, org_id, status, budget_cents, created_at").eq("id", id).maybeSingle(),
   ]);
+  // Si un recuento falla no se sabe si tiene historial: no se borra (#348).
+  if (e1 || e2 || e3 || e4) return { error: dbErrorMessage(e1 ?? e2 ?? e3 ?? e4) };
   if (!c) return { error: "Campaña no encontrada." };
   if ((apps ?? 0) + (videos ?? 0) + (txs ?? 0) > 0) return { error: "No se puede borrar: tiene propuestas, vídeos o cargos que hay que conservar. Cancélala en su lugar." };
   const { error } = await admin.from("campaigns").delete().eq("id", id);

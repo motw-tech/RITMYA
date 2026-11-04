@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { approveCampaignReview, decideBudgetRequest, decideChangeRequest, returnCampaignReview } from "./revision-actions";
 
-type R = { ok: boolean; error?: string; info?: string };
+type R = { ok: boolean; error?: string; info?: string; confirm?: string };
 
 function useRun() {
   const router = useRouter();
@@ -56,11 +56,30 @@ export function ChangeRequestButtons({ id }: { id: string }) {
 
 export function BudgetRequestButtons({ id }: { id: string }) {
   const { pending, run, out } = useRun();
+  // Aviso si, aun con el crédito permitido, no habrá saldo para pagar los vídeos (#316): se aplica solo si se confirma.
+  const [warning, setWarning] = useState<string | null>(null);
+  const apply = (confirmed: boolean) =>
+    run(async () => {
+      const r = await decideBudgetRequest({ id, apply: true, confirmed });
+      if (r.confirm) {
+        setWarning(r.confirm);
+        return { ok: false, error: "Confirma para aplicarla." };
+      }
+      setWarning(null);
+      return r;
+    });
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: true }))} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
+      <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(false)} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
       <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false }))}>Anular</button>
-      {out}
+      {warning ? (
+        <span className="flex w-full flex-wrap items-center gap-2 text-xs">
+          <span className="text-warn">{warning}</span>
+          <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(true)}>Aplicar igualmente</button>
+        </span>
+      ) : (
+        out
+      )}
     </div>
   );
 }
