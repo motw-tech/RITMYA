@@ -17,6 +17,8 @@ import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateTimeEs } from "@/lib/dates";
+import { viewOnLabel } from "@/lib/platforms";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   await requireRole("admin");
@@ -40,7 +42,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as { user_id: string; display_name: string | null; suggested_price_cents: number | null; price_cents: number | null; audience_country: string }[], error: null }),
     creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
   ]);
-  const [budget, balancesRes] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances")]);
+  const [budget, balancesRes, flow] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances"), getCampaignFlow()]);
   const balances = new Map((must(balancesRes, "saldos") ?? []).map((b) => [b.org_id, Number(b.balance_cents ?? 0)]));
   const orgOptions = orgs.map((o) => ({ id: o.id, name: o.name, balance_cents: balances.get(o.id) ?? 0 }));
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
@@ -149,12 +151,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-semibold text-brand hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${vs.light}`}>{vs.label}</span>
                         <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
-                        {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">Ver en TikTok ↗</a>}
+                        {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(v.video_url)} ↗</a>}
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} /></div>
+                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} /></div>
                       <PublicationPanel v={v} by="admin" light />
                     </div>
                   );
