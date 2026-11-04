@@ -22,7 +22,7 @@ const KNOWN_ACTIONS = [
   "payout_batch.created", "payout_batch.confirmed", "payout_batch.cancelled", "payout_batch.downloaded",
   "payment.started", "payment.paid", "payment.failed",
   "earning.add", "earning.pending", "earning.available", "earning.cancelled",
-  "bonus.reached", "bonus.no_balance", "referral.joined",
+  "bonus.reached", "bonus.no_balance", "referral.joined", "ranking.prize_awarded",
   "money.approval_requested", "money.approval_approved", "money.approval_rejected", "money.approval_cancelled", "money.approval_failed",
   "strike.warning_by_admin", "strike.penalty_by_admin", "strike.warning_by_org",
   // organizaciones

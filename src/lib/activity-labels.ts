@@ -71,6 +71,8 @@ const LABELS: [RegExp, string][] = [
   [/^bonus\.reached$/, "Bonus alcanzado"],
   [/^bonus\.no_balance$/, "Bonus en espera (sin saldo)"],
   [/^bonus\./, "Bonus"],
+  [/^ranking\.prize_awarded$/, "Premio del ranking entregado"],
+  [/^ranking\./, "Ranking"],
   [/^referral\.joined$/, "Alta con código de referido"],
   [/^referral\./, "Referido"],
   [/^money\.approval_requested$/, "Aprobación de dinero pedida"],
@@ -144,6 +146,7 @@ export const ACTION_PREFIXES: [string, string][] = [
   ["admin.", "Accesos del admin"],
   ["contact.", "Mensajes"],
   ["email.", "Correos"],
+  ["ranking.", "Ranking y premios"],
   ["referral.", "Referidos"],
 ];
 
