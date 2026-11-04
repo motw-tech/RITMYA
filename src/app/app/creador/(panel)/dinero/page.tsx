@@ -11,10 +11,10 @@ import { invoiceData } from "@/lib/creator/invoice";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { formatDateEs } from "@/lib/dates";
 
 export const metadata = { title: "Mi dinero" };
 
-const fmtDate = (d: string) => new Date(d).toLocaleDateString("es-ES");
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
@@ -76,7 +76,7 @@ export default async function CreatorMoney() {
                 <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
                   {openPayout.status === "requested"
                     ? fill(panel.invoice_note)
-                    : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? fmtDate(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
+                    : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
                 <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />
                 <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
@@ -98,7 +98,7 @@ export default async function CreatorMoney() {
                   <li key={e.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
-                      <p className="text-xs text-subtle">{fmtDate(e.created_at)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
+                      <p className="text-xs text-subtle">{formatDateEs(e.created_at)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
                     </div>
                     <span className={`text-xs ${e.status === "available" && !e.payout_id ? "text-ok" : e.status === "paid" || e.payout_id ? "text-subtle" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusText(e)}</span>
                     <span className={`w-20 text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
@@ -120,7 +120,7 @@ export default async function CreatorMoney() {
                   <li key={p.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-dim">({payoutBreakdown(p).text})</span> : null}</p>
-                      <p className="text-xs text-subtle">Pedido el {fmtDate(p.requested_at)}{p.paid_at ? ` · pagado el ${fmtDate(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
+                      <p className="text-xs text-subtle">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
                   </li>

@@ -6,6 +6,7 @@ import { getMyCreator } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { formatMoney } from "@/lib/pricing";
+import { formatDateEs } from "@/lib/dates";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -68,7 +69,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
                   <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? (st.amount_cents / 100).toFixed(2) + " €" : ""}` : "Aviso"}</span>
                   <div className="min-w-0 flex-1">
                     <p>{st.reason}</p>
-                    <p className="text-xs text-dim">{new Date(st.created_at).toLocaleDateString("es-ES")} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
+                    <p className="text-xs text-dim">{formatDateEs(st.created_at)} · {st.issued_by_role === "org" ? "del artista" : "de Viralizamos"}</p>
                   </div>
                 </li>
               ))}

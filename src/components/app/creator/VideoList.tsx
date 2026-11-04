@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/pricing";
 import type { CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "@/app/app/creador/(panel)/videos/VideoSubmit";
 import { VideoProgress } from "@/app/app/creador/(panel)/videos/VideoProgress";
+import { formatDateTimeEs } from "@/lib/dates";
 
 /**
  * Lista de los vídeos del creador en una campaña (#237): la usan la ficha de campaña y Mis vídeos. Si la campaña
@@ -22,7 +23,7 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
             <div className="min-w-0 flex-1">
               <p className="truncate">{v.video_url ? <a href={v.video_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">{v.video_url}</a> : v.status === "approved" ? "Borrador aprobado" : "Borrador subido para revisión"}</p>
               <p className="text-xs text-subtle">
-                {new Date(v.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}
+                {formatDateTimeEs(v.created_at)}
                 {showCaption && v.caption ? ` · «${v.caption}»` : ""}
                 {v.org_comment ? ` · Comentario del artista: ${v.org_comment}` : ""}
               </p>

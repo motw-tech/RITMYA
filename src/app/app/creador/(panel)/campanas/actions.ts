@@ -16,10 +16,10 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
  * estado de la propuesta) se hacen bajo bloqueo en las funciones RPC; aquí, el perfil, el rango de precio y los avisos.
  */
 
-const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string) => {
+const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string, opts: { panel?: boolean } = {}) => {
   const { notifyOrg: send } = await import("@/lib/campaign-flow");
   // Ya estamos fuera del camino de la respuesta (notifyLater): se espera a los correos.
-  await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`, { wait: true });
+  await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`, { wait: true, ...opts });
 };
 
 /** Propone (o cambia) el precio por vídeo en una campaña, con la red con la que participa (#30, #31, #290). */
@@ -57,6 +57,9 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
   }
 
+  // Si respondía a una contraoferta, el aviso del panel ya lo crea el trigger applications_notify_org (#350).
+  const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
+  const fromCounter = prev?.status === "countered";
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: p.data.message || null, p_platform: p.data.platform });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
@@ -66,9 +69,10 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     if (!(await allowed("proposalMail", `${c.id}:${s.userId}`))) return;
     await notifyOrg(
       c.org_id,
-      updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${name} ${updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}). Acéptala, haz una contraoferta o recházala desde tu panel.`,
+      fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
+      `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}). Acéptala, haz una contraoferta o recházala desde tu panel.`,
       c.id,
+      fromCounter ? { panel: false } : {},
     );
   });
   revalidatePath("/app/creador/campanas");
