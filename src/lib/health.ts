@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEnabledProviders } from "@/lib/auth-settings";
+import { siteUrl } from "@/lib/env";
 
 export interface HealthItem {
   ok: boolean;
@@ -43,7 +44,7 @@ export async function systemHealth(): Promise<HealthItem[]> {
   items.push({ ok: serviceOk, label: "Clave de servicio de Supabase", detail: serviceOk ? detail : `${detail} Sin ella fallan el onboarding de creadores, las listas del admin y las altas manuales. Supabase → Project Settings → API → “service_role” (secret).` });
 
   const site = process.env.NEXT_PUBLIC_SITE_URL;
-  items.push({ ok: !!site && site.startsWith("https://"), label: "URL pública del sitio", detail: site ? site : "Falta NEXT_PUBLIC_SITE_URL (se usan enlaces a localhost en los correos)." });
+  items.push({ ok: !!site && site.startsWith("https://"), label: "URL pública del sitio", detail: site ? site : `Falta NEXT_PUBLIC_SITE_URL: los enlaces de los correos y de acceso usan ${siteUrl()} (la URL de Vercel si existe; si no, localhost).` });
 
   const admins = (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim()).filter(Boolean);
   items.push({ ok: admins.length > 0, label: "Emails de administración", detail: admins.length ? admins.join(", ") : "Falta ADMIN_EMAILS: nadie recibe los avisos de contacto." });

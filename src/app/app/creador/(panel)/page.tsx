@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { getMyEarnings } from "@/lib/money";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function CreatorHome() {
@@ -59,7 +59,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Sugerido ${formatEur(creator.suggested_price_cents)}` : "Sin cifras verificadas"} tone="brand" />
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${main.platform} · @${main.handle}` : "Vincula una cuenta"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={money.earnings.filter((e) => e.kind === "video" && e.status !== "cancelled").length} hint="En todas tus campañas" />
-        <Tile icon="money" label="Saldo disponible" value={formatEur(money.summary.available_cents)} hint={money.summary.pending_cents ? `${formatEur(money.summary.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
+        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.summary.available_cents)} hint={money.summary.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.summary.pending_cents ? `${formatMoney(money.summary.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">

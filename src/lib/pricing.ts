@@ -114,9 +114,20 @@ export function creatorPriceBounds(suggestedCents: number, params: PricingParams
   };
 }
 
+/** Importe redondeado al euro: solo para precios orientativos y textos de marketing. */
 export function formatEur(cents: number | null | undefined): string {
   if (cents == null) return "—";
   return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
+}
+
+/**
+ * Importe exacto con céntimos (184,50 €): saldos, cobros, movimientos, cargos y facturas.
+ * Las cantidades redondas se muestran sin decimales (200 €) para no recargar las tablas.
+ */
+export function formatMoney(cents: number | null | undefined): string {
+  if (cents == null) return "—";
+  const exact = cents % 100 !== 0;
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, useGrouping: true }).format(cents / 100);
 }
 
 export function formatNumber(n: number | null | undefined): string {

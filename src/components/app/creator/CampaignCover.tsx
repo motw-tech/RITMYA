@@ -18,8 +18,9 @@ export function CampaignCover({ image, video, className = "", rounded = "rounded
 export function BudgetBar({ total, spent, label = "disponibles", light = false }: { total: number | null; spent: number; label?: string; light?: boolean }) {
   if (total == null) return null;
   const left = Math.max(0, total - spent);
+  const over = Math.max(0, spent - total);
   const pct = total > 0 ? Math.min(100, Math.round((spent / total) * 100)) : 0;
-  const eur = (c: number) => (c / 100).toLocaleString("es-ES", { maximumFractionDigits: 0 }) + " €";
+  const eur = (c: number) => (c / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " €";
   return (
     <div>
       <div className="flex items-baseline justify-between text-xs">
@@ -27,9 +28,9 @@ export function BudgetBar({ total, spent, label = "disponibles", light = false }
         <span className={light ? "text-muted" : "text-white/45"}>de {eur(total)}</span>
       </div>
       <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
-        <div className="h-full rounded-full bg-gradient-to-r from-brand to-[#ffb199]" style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${over ? "bg-danger" : "bg-gradient-to-r from-brand to-[#ffb199]"}`} style={{ width: `${pct}%` }} />
       </div>
-      <p className={`mt-1 text-[11px] ${light ? "text-muted" : "text-white/40"}`}>Gastado {pct} %</p>
+      <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-white/40"}`}>{over ? `Gastado por encima de la bolsa: +${eur(over)}` : `Gastado ${pct} %`}</p>
     </div>
   );
 }

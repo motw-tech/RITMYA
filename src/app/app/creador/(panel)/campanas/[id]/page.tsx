@@ -5,7 +5,7 @@ import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { VIDEO_STATUS, creatorFacingBudget, deliveryLabel, split } from "@/lib/economics";
+import { VIDEO_STATUS, creatorFacingBudget, deliveryLabel } from "@/lib/economics";
 import { formatEur, proposalRange } from "@/lib/pricing";
 import { getPricingParams } from "@/lib/config";
 import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
@@ -20,20 +20,21 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const s = await requireRole("creator");
   const { id } = await params;
   const [bundle, supabase, pricing] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
-  const { data: c } = await supabase.from("campaigns").select("*").eq("id", id).maybeSingle();
+  const { data: c } = await supabase.rpc("creator_campaigns").eq("id", id).maybeSingle();
   if (!c) notFound();
   const [{ data: app }, { data: myVideos }] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
     supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("creator_id", s.userId).order("created_at", { ascending: false }),
   ]);
   const admin = createAdminClient();
-  const [{ data: approvedVideos }, { count: creatorsIn }] = await Promise.all([
-    admin.from("campaign_videos").select("price_cents, creator_pct").eq("campaign_id", c.id).eq("status", "approved"),
+  const [{ data: spentRaw }, { count: creatorsIn }] = await Promise.all([
+    admin.rpc("campaign_spent", { p_campaign: c.id }),
     admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted"),
   ]);
   const approved = bundle?.creator.review_status === "approved";
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const spentNet = (approvedVideos ?? []).reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? c.creator_pct), 0).pool_cost_cents, 0);
+  // Bolsa consumida en neto (lo que han recibido los creadores), la misma cifra que usa la aprobación.
+  const spentNet = Number(spentRaw ?? 0);
   const range = proposalRange(bundle?.creator.suggested_price_cents ?? bundle?.creator.price_cents ?? null, c.suggested_min_cents, c.suggested_max_cents, pricing);
   const ranking = await campaignRanking(c.id);
   const isIn = app?.status === "accepted";

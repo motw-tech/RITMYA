@@ -34,8 +34,8 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
   return <section className={`rounded-2xl border border-white/10 bg-surface p-5 sm:p-6 ${className}`}>{children}</section>;
 }
 
-export function Tile({ label, value, hint, icon, tone }: { label: string; value: ReactNode; hint?: ReactNode; icon?: IconName; tone?: "brand" | "ok" | "warn" }) {
-  const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "brand" ? "text-brand" : "text-white";
+export function Tile({ label, value, hint, icon, tone }: { label: string; value: ReactNode; hint?: ReactNode; icon?: IconName; tone?: "brand" | "ok" | "warn" | "danger" }) {
+  const color = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "brand" ? "text-brand" : tone === "danger" ? "text-danger" : "text-white";
   return (
     <div className="vz-tile">
       <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/45">

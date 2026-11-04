@@ -1,4 +1,5 @@
 "use server";
+import type { Json } from "@/lib/database.types";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -35,7 +36,7 @@ export async function savePanel(input: unknown): Promise<SaveResult> {
   const p = schema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Revisa los campos" };
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "app.panel", value: p.data as never, description: "Panel de creador: comunidad, cobros, estadísticas y ayuda", updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key: "app.panel", value: p.data as Json, description: "Panel de creador: comunidad, cobros, estadísticas y ayuda", updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
   await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "app.panel", details: null });
   revalidatePath("/app/creador", "layout");

@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
+import { checked, reportError } from "@/lib/db";
 
 export interface NewCreatorState {
   error?: string;
@@ -71,7 +72,7 @@ export async function createCreator(_prev: NewCreatorState, formData: FormData):
 
   const niches = (d.niches || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 5);
   const price = num(d.price_eur);
-  await admin
+  const { error: updateError } = await admin
     .from("creators")
     .update({
       display_name: d.full_name,
@@ -81,9 +82,12 @@ export async function createCreator(_prev: NewCreatorState, formData: FormData):
       price_cents: price ? price * 100 : null,
       review_status: d.status,
       onboarding_step: 5,
-      internal_note: [d.internal_note, measureError ? `Lectura automática falló: ${measureError}` : null].filter(Boolean).join("\n") || null,
     })
     .eq("user_id", userId);
+  if (updateError) reportError("alta manual de creador: ficha", updateError, { userId });
+  // La nota interna va a creator_private (solo admin), no a la fila que lee el creador.
+  const internalNote = [d.internal_note, measureError ? `Lectura automática falló: ${measureError}` : null].filter(Boolean).join("\n");
+  if (internalNote) checked("alta manual de creador: nota interna", await admin.from("creator_private").upsert({ user_id: userId, internal_note: internalNote }, { onConflict: "user_id" }));
   await recomputeCreatorPrice(userId);
   if (!price) {
     const { data: c } = await admin.from("creators").select("suggested_price_cents").eq("user_id", userId).single();

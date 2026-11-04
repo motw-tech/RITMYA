@@ -17,7 +17,7 @@ export function DeleteCreatorButton({ id, name, redirectTo, small }: { id: strin
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      <span className={`${small ? "text-xs" : "text-sm"} text-danger`}>¿Borrar a {name} y todos sus datos?</span>
+      <span className={`${small ? "text-xs" : "text-sm"} text-danger`}>¿Dar de baja a {name}? Si tiene pagos, se anonimiza y se conserva su historial.</span>
       <button
         type="button"
         className={`rounded-full bg-danger px-3 py-1 font-semibold text-white ${small ? "text-xs" : "text-sm"}`}

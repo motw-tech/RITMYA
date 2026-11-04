@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { siteUrl } from "@/lib/env";
 
 export const REF_RE = /^[a-z0-9]{6,12}$/i;
 
@@ -40,6 +41,6 @@ export async function applyReferral(userId: string, code: string | null | undefi
 }
 
 export function referralLink(code: string) {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "https://viralizamos.vercel.app";
+  const base = siteUrl();
   return `${base.replace(/\/$/, "")}/registro?ref=${code}`;
 }

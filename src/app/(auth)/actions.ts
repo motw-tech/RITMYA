@@ -13,6 +13,7 @@ import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_L
 import { endViewAs } from "@/lib/view-as";
 import { TERMS_VERSION } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
 
 export interface AuthState {
   error?: string;
@@ -23,7 +24,6 @@ export interface AuthState {
   values?: Record<string, string>;
 }
 
-const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 const callbackUrl = (next: string) => `${siteUrl()}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
 
 const email = z.string().trim().toLowerCase().email("Email no válido").max(254, "Email no válido");

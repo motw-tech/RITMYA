@@ -187,3 +187,5 @@ const Edit = Profile;
 
 export const CreatorAdminForms = { Review, Profile, Edit, AccountRow, AccountActions, AccountStatus };
 export { markVerified };
+// Exportaciones con nombre: desde un Server Component no se puede acceder a propiedades de un objeto de cliente.
+export { Review as CreatorReviewForm, Profile as CreatorProfileForm, AccountRow as CreatorAccountRow, AccountStatus as CreatorAccountStatusForm };

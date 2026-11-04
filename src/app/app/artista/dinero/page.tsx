@@ -3,7 +3,8 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { ORG_TX_LABEL } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
+import { orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { OrgFileLink } from "../campanas/[id]/Review";
 
@@ -19,28 +20,34 @@ export default async function ArtistMoney() {
     );
   }
   const supabase = await createClient();
-  const [{ data: txs }, { data: invoices }, { data: campaigns }] = await Promise.all([
-    supabase.from("org_transactions").select("*").eq("org_id", bundle.org.id).order("created_at", { ascending: false }),
+  const [{ data: txs }, { data: invoices }, { data: campaigns }, money] = await Promise.all([
+    supabase.from("org_transactions").select("*").eq("org_id", bundle.org.id).order("created_at", { ascending: false }).limit(300),
     supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }),
     supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id),
+    // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
+    orgMoneySummary(bundle.org.id),
   ]);
-  const balance = (txs ?? []).reduce((a, t) => a + t.amount_cents, 0);
-  const deposits = (txs ?? []).filter((t) => t.kind === "deposit").reduce((a, t) => a + t.amount_cents, 0);
-  const charges = (txs ?? []).filter((t) => t.kind === "charge").reduce((a, t) => a + Math.abs(t.amount_cents), 0);
-  const fees = (txs ?? []).filter((t) => t.kind === "fee").reduce((a, t) => a + Math.abs(t.amount_cents), 0);
+  const balance = money.balance_cents;
   const servicePct = Number(bundle.org.service_pct ?? 20);
+  // % efectivo = lo cobrado de servicio / lo ingresado (cada ingreso puede llevar su propio %) (#239).
+  const effectivePct = money.deposits_cents ? Math.round((money.fees_cents / money.deposits_cents) * 1000) / 10 : null;
+  const otherCents = money.adjustments_cents - money.refunds_cents;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
 
   return (
     <>
-      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`Cada euro que entra y sale, con su motivo. Tu tarifa de servicio es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="money" label="Saldo para campañas" value={formatEur(balance)} hint="Lo que queda para pagar vídeos" tone="brand" />
-        <Tile icon="check" label="Ingresado" value={formatEur(deposits)} hint={fees ? `Servicio Viralizamos ${servicePct} %: ${formatEur(fees)}` : "Pagos recibidos"} />
-        <Tile icon="videos" label="Pagado a creadores" value={formatEur(charges)} hint="Vídeos aprobados, íntegro al creador" />
-        <Tile icon="invoice" label="Facturas pendientes" value={formatEur(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
+      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`Cada euro que entra y sale, con su motivo. Tu tarifa de servicio actual es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint="Lo que queda para pagar vídeos" tone={balance < 0 ? "danger" : "brand"} />
+        <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Viralizamos: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
+        <Tile icon="videos" label="Vídeos aprobados" value={`−${formatMoney(money.charges_cents)}`} hint="Cargos de vídeos y bonus" />
+        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Viralizamos"} />
+        <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
+      <p className="mt-3 text-xs text-white/45">
+        Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
+      </p>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="videos">Movimientos</SectionTitle>
@@ -52,7 +59,7 @@ export default async function ArtistMoney() {
                     <p className="font-medium">{t.kind === "adjustment" ? (t.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : ORG_TX_LABEL[t.kind]}{t.campaign_id ? ` · ${cname(t.campaign_id) ?? "campaña"}` : ""}</p>
                     <p className="text-xs text-white/50">{new Date(t.created_at).toLocaleString("es-ES")}{t.reason ? ` · ${t.reason}` : ""}</p>
                   </div>
-                  <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{t.amount_cents > 0 ? "+" : ""}{formatEur(t.amount_cents)}</span>
+                  <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
                 </li>
               ))}
             </ul>
@@ -68,10 +75,10 @@ export default async function ArtistMoney() {
                 <li key={i.id} className="flex items-center gap-3 py-2.5">
                   <Icon name="invoice" size={18} className="text-white/40" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">Factura {i.number} · {formatEur(i.amount_cents)}</p>
+                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}</p>
                     <p className="text-xs text-white/50">{new Date(i.issued_at).toLocaleDateString("es-ES")}{i.concept ? ` · ${i.concept}` : ""}</p>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : "Pendiente"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-white/10 text-white/60" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
                   <span className="text-xs"><OrgFileLink path={i.file_path} label="Descargar" /></span>
                 </li>
               ))}

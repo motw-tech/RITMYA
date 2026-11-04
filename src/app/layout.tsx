@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { jakarta, outfit } from "./fonts";
 import { getTheme, themeCss } from "@/lib/config";
-import { siteUrl } from "@/lib/site-url";
+import { siteUrl } from "@/lib/env";
 import { SITE_DESCRIPTION } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {

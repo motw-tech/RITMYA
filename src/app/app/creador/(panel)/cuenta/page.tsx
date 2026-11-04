@@ -5,6 +5,7 @@ import { getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
+import { formatMoney } from "@/lib/pricing";
 
 export default async function CreatorAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("creator");
@@ -12,8 +13,13 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
   // Datos de acceso de la cuenta mostrada (en modo vista, los del creador observado, no los del admin).
-  const [{ data: strikes }, access] = await Promise.all([supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), getAccountAuth(s)]);
+  const [{ data: strikes }, access, { data: money }] = await Promise.all([
+    supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
+    getAccountAuth(s),
+    supabase.rpc("creator_money_summary", { p_creator: s.userId }),
+  ]);
   const { provider, hasPassword } = access;
+  const available = (money as { available_cents?: number } | null)?.available_cents ?? 0;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   const main = primaryAccount(accounts);
 
@@ -68,7 +74,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone hasPassword={hasPassword} viewing={!!s.viewingAs} />
+          <DangerZone hasPassword={hasPassword} availableLabel={available > 0 ? formatMoney(available) : null} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, formatMoney } from "@/lib/pricing";
 import { orgBalance } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -45,7 +45,7 @@ export default async function ArtistHome() {
         <Tile icon="bell" label="Te toca" value={todo} hint={todo ? "Pendientes de tu decisión" : "Nada pendiente"} tone={todo ? "warn" : undefined} />
         <Tile icon="campaigns" label="Campañas en marcha" value={active.length} hint={`${campaigns.length} en total`} tone="brand" />
         <Tile icon="user" label="Propuestas de precio" value={props?.length ?? 0} hint="Creadores que quieren entrar" />
-        <Tile icon="money" label="Saldo" value={formatEur(balance)} hint="Ingresos − vídeos aprobados" />
+        <Tile icon="money" label="Saldo" value={formatMoney(balance)} hint="Ingresos − servicio − vídeos ± ajustes" tone={balance < 0 ? "danger" : undefined} />
       </div>
       <Panel className="mt-6">
         <SectionTitle icon="bell" aside={todo ? `${todo} pendientes` : undefined}>Hoy te toca</SectionTitle>

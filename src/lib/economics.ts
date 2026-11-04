@@ -24,6 +24,22 @@ export function split(priceCents: number, creatorPct: number, platformPct: numbe
   return { price_cents: priceCents, creator_pct: creatorPct, platform_pct: platformPct, creator_fee_cents, creator_net_cents: priceCents, artist_fee_cents, artist_total_cents, viralizamos_cents: artist_fee_cents, pool_cost_cents };
 }
 
+/**
+ * Importe de un vídeo, con la misma regla que la aprobación (función approve_video):
+ * - pendiente: el precio acordado de la propuesta aceptada del mismo creador en la misma campaña (null si no la hay:
+ *   ese vídeo no se puede aprobar);
+ * - aprobado/anulado: el importe congelado al aprobar (lo que recibió el creador).
+ * Nunca se usa el precio que el vídeo traía al subirse.
+ */
+export function videoPrice(
+  video: { status: string; price_cents: number | null; application_id: string | null; campaign_id: string; creator_id: string },
+  app: { id: string; status: string; agreed_cents: number | null; campaign_id: string; creator_id: string } | null | undefined,
+): number | null {
+  if (video.status === "approved" || video.status === "cancelled") return video.price_cents;
+  if (!app || app.id !== video.application_id || app.campaign_id !== video.campaign_id || app.creator_id !== video.creator_id || app.status !== "accepted") return null;
+  return app.agreed_cents;
+}
+
 /** Cuántos vídeos caben en la bolsa a un precio dado. */
 export function videosInBudget(budgetCents: number | null, priceCents: number, creatorPct: number, platformPct: number): number | null {
   if (!budgetCents || !priceCents) return null;
@@ -44,6 +60,7 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   approved: { label: "Aprobado", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
   changes_requested: { label: "Cambios pedidos", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
+  cancelled: { label: "Anulado", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
 export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Viralizamos", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };

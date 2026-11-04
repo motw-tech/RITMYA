@@ -3,7 +3,7 @@ import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { APPLICATION_STATUS, creatorFacingBudget, split } from "@/lib/economics";
+import { APPLICATION_STATUS, creatorFacingBudget } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,14 +13,15 @@ export default async function CreatorCampaigns() {
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const approved = bundle?.creator.review_status === "approved";
   const [{ data: campaigns }, { data: apps }] = await Promise.all([
-    supabase.from("campaigns").select("*").in("status", ["approved", "active"]).order("created_at", { ascending: false }),
+    // Los creadores leen las campañas con creator_campaigns(): sin las notas internas de la organización.
+    supabase.rpc("creator_campaigns").in("status", ["approved", "active"]).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
   ]);
   const list = campaigns ?? [];
-  // Gasto por campaña (en neto para creadores): vídeos aprobados × precio.
+  // Gasto por campaña en neto (lo que han recibido los creadores), calculado en SQL como en la aprobación.
   const admin = createAdminClient();
-  const { data: approvedVideos } = list.length ? await admin.from("campaign_videos").select("campaign_id, price_cents, creator_pct").in("campaign_id", list.map((c) => c.id)).eq("status", "approved") : { data: [] as { campaign_id: string; price_cents: number | null; creator_pct: number | null }[] };
-  const spentNet = (id: string) => (approvedVideos ?? []).filter((v) => v.campaign_id === id).reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).pool_cost_cents, 0);
+  const spent = new Map(await Promise.all(list.filter((c) => c.budget_cents != null).map(async (c) => [c.id, Number((await admin.rpc("campaign_spent", { p_campaign: c.id })).data ?? 0)] as const)));
+  const spentNet = (id: string) => spent.get(id) ?? 0;
   const mine = list.filter((c) => apps?.some((a) => a.campaign_id === c.id && ["accepted", "requested", "countered"].includes(a.status)));
   const others = list.filter((c) => !mine.includes(c));
 

@@ -1,0 +1,1801 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  public: {
+    Tables: {
+      activity_log: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json | null
+          id: number
+          object_id: string | null
+          object_type: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json | null
+          id?: number
+          object_id?: string | null
+          object_type?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json | null
+          id?: number
+          object_id?: string | null
+          object_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activity_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      artists: {
+        Row: {
+          artist_name: string | null
+          balance_cents: number
+          created_at: string
+          fiscal_address: string | null
+          fiscal_id: string | null
+          fiscal_name: string | null
+          instagram_url: string | null
+          spotify_url: string | null
+          tiktok_url: string | null
+          type: Database["public"]["Enums"]["artist_type"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          artist_name?: string | null
+          balance_cents?: number
+          created_at?: string
+          fiscal_address?: string | null
+          fiscal_id?: string | null
+          fiscal_name?: string | null
+          instagram_url?: string | null
+          spotify_url?: string | null
+          tiktok_url?: string | null
+          type?: Database["public"]["Enums"]["artist_type"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          artist_name?: string | null
+          balance_cents?: number
+          created_at?: string
+          fiscal_address?: string | null
+          fiscal_id?: string | null
+          fiscal_name?: string | null
+          instagram_url?: string | null
+          spotify_url?: string | null
+          tiktok_url?: string | null
+          type?: Database["public"]["Enums"]["artist_type"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "artists_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      auth_rate_limits: {
+        Row: {
+          hits: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          hits?: number
+          key: string
+          window_start?: string
+        }
+        Update: {
+          hits?: number
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
+      campaign_applications: {
+        Row: {
+          agreed_cents: number | null
+          campaign_id: string
+          counter_cents: number | null
+          counter_note: string | null
+          created_at: string
+          creator_id: string
+          deadline_at: string | null
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          message: string | null
+          proposed_cents: number | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          agreed_cents?: number | null
+          campaign_id: string
+          counter_cents?: number | null
+          counter_note?: string | null
+          created_at?: string
+          creator_id: string
+          deadline_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          message?: string | null
+          proposed_cents?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          agreed_cents?: number | null
+          campaign_id?: string
+          counter_cents?: number | null
+          counter_note?: string | null
+          created_at?: string
+          creator_id?: string
+          deadline_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          message?: string | null
+          proposed_cents?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_applications_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_applications_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "campaign_applications_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_videos: {
+        Row: {
+          application_id: string | null
+          campaign_id: string
+          caption: string | null
+          created_at: string
+          creator_id: string
+          creator_pct: number | null
+          decided_at: string | null
+          decided_by: string | null
+          earning_id: string | null
+          file_path: string | null
+          id: string
+          org_comment: string | null
+          platform_pct: number | null
+          price_cents: number | null
+          status: string
+          updated_at: string
+          video_url: string | null
+          views: number | null
+        }
+        Insert: {
+          application_id?: string | null
+          campaign_id: string
+          caption?: string | null
+          created_at?: string
+          creator_id: string
+          creator_pct?: number | null
+          decided_at?: string | null
+          decided_by?: string | null
+          earning_id?: string | null
+          file_path?: string | null
+          id?: string
+          org_comment?: string | null
+          platform_pct?: number | null
+          price_cents?: number | null
+          status?: string
+          updated_at?: string
+          video_url?: string | null
+          views?: number | null
+        }
+        Update: {
+          application_id?: string | null
+          campaign_id?: string
+          caption?: string | null
+          created_at?: string
+          creator_id?: string
+          creator_pct?: number | null
+          decided_at?: string | null
+          decided_by?: string | null
+          earning_id?: string | null
+          file_path?: string | null
+          id?: string
+          org_comment?: string | null
+          platform_pct?: number | null
+          price_cents?: number | null
+          status?: string
+          updated_at?: string
+          video_url?: string | null
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_videos_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_videos_earning_id_fkey"
+            columns: ["earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaigns: {
+        Row: {
+          artist_name: string | null
+          brief: string | null
+          budget_cents: number | null
+          cover_url: string | null
+          cover_video_url: string | null
+          created_at: string
+          created_by: string | null
+          creator_pct: number
+          delivery_days: number
+          end_date: string | null
+          id: string
+          material_url: string | null
+          max_creators: number | null
+          max_videos_per_creator: number | null
+          name: string
+          org_decided_at: string | null
+          org_decided_by: string | null
+          org_id: string
+          org_note: string | null
+          platform_pct: number
+          price_per_video_cents: number | null
+          rules: string | null
+          song_title: string | null
+          sound_url: string | null
+          start_date: string | null
+          status: string
+          suggested_max_cents: number | null
+          suggested_min_cents: number | null
+          updated_at: string
+        }
+        Insert: {
+          artist_name?: string | null
+          brief?: string | null
+          budget_cents?: number | null
+          cover_url?: string | null
+          cover_video_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          creator_pct?: number
+          delivery_days?: number
+          end_date?: string | null
+          id?: string
+          material_url?: string | null
+          max_creators?: number | null
+          max_videos_per_creator?: number | null
+          name: string
+          org_decided_at?: string | null
+          org_decided_by?: string | null
+          org_id: string
+          org_note?: string | null
+          platform_pct?: number
+          price_per_video_cents?: number | null
+          rules?: string | null
+          song_title?: string | null
+          sound_url?: string | null
+          start_date?: string | null
+          status?: string
+          suggested_max_cents?: number | null
+          suggested_min_cents?: number | null
+          updated_at?: string
+        }
+        Update: {
+          artist_name?: string | null
+          brief?: string | null
+          budget_cents?: number | null
+          cover_url?: string | null
+          cover_video_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          creator_pct?: number
+          delivery_days?: number
+          end_date?: string | null
+          id?: string
+          material_url?: string | null
+          max_creators?: number | null
+          max_videos_per_creator?: number | null
+          name?: string
+          org_decided_at?: string | null
+          org_decided_by?: string | null
+          org_id?: string
+          org_note?: string | null
+          platform_pct?: number
+          price_per_video_cents?: number | null
+          rules?: string | null
+          song_title?: string | null
+          sound_url?: string | null
+          start_date?: string | null
+          status?: string
+          suggested_max_cents?: number | null
+          suggested_min_cents?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaigns_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_org_decided_by_fkey"
+            columns: ["org_decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      config: {
+        Row: {
+          description: string | null
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          description?: string | null
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          description?: string | null
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
+      contact_messages: {
+        Row: {
+          consent_at: string | null
+          created_at: string
+          email: string
+          handled: boolean
+          id: string
+          ip_hash: string | null
+          kind: string
+          message: string
+          name: string
+          privacy_version: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          consent_at?: string | null
+          created_at?: string
+          email: string
+          handled?: boolean
+          id?: string
+          ip_hash?: string | null
+          kind?: string
+          message: string
+          name: string
+          privacy_version?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          consent_at?: string | null
+          created_at?: string
+          email?: string
+          handled?: boolean
+          id?: string
+          ip_hash?: string | null
+          kind?: string
+          message?: string
+          name?: string
+          privacy_version?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      creator_accounts: {
+        Row: {
+          created_at: string
+          creator_id: string
+          followers: number | null
+          handle: string
+          id: string
+          link_code: string | null
+          link_requested_at: string | null
+          link_status: string
+          linked_at: string | null
+          mean_views_30d: number | null
+          measured_at: string | null
+          median_views_30d: number | null
+          platform: Database["public"]["Enums"]["platform"]
+          raw: Json | null
+          url: string | null
+          verified: boolean
+          videos_30d: number | null
+        }
+        Insert: {
+          created_at?: string
+          creator_id: string
+          followers?: number | null
+          handle: string
+          id?: string
+          link_code?: string | null
+          link_requested_at?: string | null
+          link_status?: string
+          linked_at?: string | null
+          mean_views_30d?: number | null
+          measured_at?: string | null
+          median_views_30d?: number | null
+          platform: Database["public"]["Enums"]["platform"]
+          raw?: Json | null
+          url?: string | null
+          verified?: boolean
+          videos_30d?: number | null
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string
+          followers?: number | null
+          handle?: string
+          id?: string
+          link_code?: string | null
+          link_requested_at?: string | null
+          link_status?: string
+          linked_at?: string | null
+          mean_views_30d?: number | null
+          measured_at?: string | null
+          median_views_30d?: number | null
+          platform?: Database["public"]["Enums"]["platform"]
+          raw?: Json | null
+          url?: string | null
+          verified?: boolean
+          videos_30d?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_accounts_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      creator_metrics_history: {
+        Row: {
+          account_id: string
+          followers: number | null
+          id: string
+          mean_views_30d: number | null
+          measured_at: string
+          median_views_30d: number | null
+          raw: Json | null
+          suggested_price_cents: number | null
+          videos_30d: number | null
+        }
+        Insert: {
+          account_id: string
+          followers?: number | null
+          id?: string
+          mean_views_30d?: number | null
+          measured_at?: string
+          median_views_30d?: number | null
+          raw?: Json | null
+          suggested_price_cents?: number | null
+          videos_30d?: number | null
+        }
+        Update: {
+          account_id?: string
+          followers?: number | null
+          id?: string
+          mean_views_30d?: number | null
+          measured_at?: string
+          median_views_30d?: number | null
+          raw?: Json | null
+          suggested_price_cents?: number | null
+          videos_30d?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_metrics_history_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "creator_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      creator_private: {
+        Row: {
+          internal_note: string | null
+          internal_rating: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          internal_note?: string | null
+          internal_rating?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          internal_note?: string | null
+          internal_rating?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_private_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      creator_strikes: {
+        Row: {
+          amount_cents: number | null
+          campaign_id: string | null
+          created_at: string
+          creator_id: string
+          earning_id: string | null
+          id: string
+          issued_by: string | null
+          issued_by_role: string
+          kind: string
+          reason: string
+        }
+        Insert: {
+          amount_cents?: number | null
+          campaign_id?: string | null
+          created_at?: string
+          creator_id: string
+          earning_id?: string | null
+          id?: string
+          issued_by?: string | null
+          issued_by_role?: string
+          kind: string
+          reason: string
+        }
+        Update: {
+          amount_cents?: number | null
+          campaign_id?: string | null
+          created_at?: string
+          creator_id?: string
+          earning_id?: string | null
+          id?: string
+          issued_by?: string | null
+          issued_by_role?: string
+          kind?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_strikes_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "creator_strikes_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "creator_strikes_earning_id_fkey"
+            columns: ["earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "creator_strikes_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      creators: {
+        Row: {
+          accepts_ugc: boolean
+          audience_country: string
+          audience_factor: number
+          avatar_url: string | null
+          content_language: string | null
+          created_at: string
+          display_name: string | null
+          fiscal: Json | null
+          metrics_verified: boolean
+          niches: string[]
+          onboarding_step: number
+          portfolio_urls: string[]
+          price_cents: number | null
+          referral_code: string | null
+          referred_at: string | null
+          referred_by: string | null
+          review_note: string | null
+          review_status: Database["public"]["Enums"]["review_status"]
+          suggested_price_cents: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          accepts_ugc?: boolean
+          audience_country?: string
+          audience_factor?: number
+          avatar_url?: string | null
+          content_language?: string | null
+          created_at?: string
+          display_name?: string | null
+          fiscal?: Json | null
+          metrics_verified?: boolean
+          niches?: string[]
+          onboarding_step?: number
+          portfolio_urls?: string[]
+          price_cents?: number | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by?: string | null
+          review_note?: string | null
+          review_status?: Database["public"]["Enums"]["review_status"]
+          suggested_price_cents?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          accepts_ugc?: boolean
+          audience_country?: string
+          audience_factor?: number
+          avatar_url?: string | null
+          content_language?: string | null
+          created_at?: string
+          display_name?: string | null
+          fiscal?: Json | null
+          metrics_verified?: boolean
+          niches?: string[]
+          onboarding_step?: number
+          portfolio_urls?: string[]
+          price_cents?: number | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by?: string | null
+          review_note?: string | null
+          review_status?: Database["public"]["Enums"]["review_status"]
+          suggested_price_cents?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creators_referred_by_fkey"
+            columns: ["referred_by"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "creators_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      earnings: {
+        Row: {
+          amount_cents: number
+          available_at: string | null
+          campaign_id: string | null
+          campaign_name: string | null
+          cost_bearer: string | null
+          created_at: string
+          created_by: string | null
+          creator_id: string
+          description: string | null
+          id: string
+          kind: string
+          payout_id: string | null
+          sound: string | null
+          source_creator_id: string | null
+          source_earning_id: string | null
+          status: string
+          updated_at: string
+          video_id: string | null
+        }
+        Insert: {
+          amount_cents: number
+          available_at?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          cost_bearer?: string | null
+          created_at?: string
+          created_by?: string | null
+          creator_id: string
+          description?: string | null
+          id?: string
+          kind: string
+          payout_id?: string | null
+          sound?: string | null
+          source_creator_id?: string | null
+          source_earning_id?: string | null
+          status?: string
+          updated_at?: string
+          video_id?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          available_at?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          cost_bearer?: string | null
+          created_at?: string
+          created_by?: string | null
+          creator_id?: string
+          description?: string | null
+          id?: string
+          kind?: string
+          payout_id?: string | null
+          sound?: string | null
+          source_creator_id?: string | null
+          source_earning_id?: string | null
+          status?: string
+          updated_at?: string
+          video_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "earnings_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "earnings_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "earnings_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "earnings_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: false
+            referencedRelation: "payouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "earnings_source_creator_id_fkey"
+            columns: ["source_creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "earnings_source_earning_id_fkey"
+            columns: ["source_earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "earnings_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      org_invoices: {
+        Row: {
+          amount_cents: number
+          concept: string | null
+          created_at: string
+          created_by: string | null
+          deposit_id: string | null
+          file_path: string
+          id: string
+          issued_at: string
+          number: string
+          org_id: string
+          status: string
+          void_reason: string | null
+          voided_at: string | null
+        }
+        Insert: {
+          amount_cents: number
+          concept?: string | null
+          created_at?: string
+          created_by?: string | null
+          deposit_id?: string | null
+          file_path: string
+          id?: string
+          issued_at?: string
+          number: string
+          org_id: string
+          status?: string
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          concept?: string | null
+          created_at?: string
+          created_by?: string | null
+          deposit_id?: string | null
+          file_path?: string
+          id?: string
+          issued_at?: string
+          number?: string
+          org_id?: string
+          status?: string
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_invoices_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_invoices_deposit_id_fkey"
+            columns: ["deposit_id"]
+            isOneToOne: false
+            referencedRelation: "org_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_invoices_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      org_transactions: {
+        Row: {
+          amount_cents: number
+          budget_used_cents: number | null
+          campaign_id: string | null
+          created_at: string
+          created_by: string | null
+          earning_id: string | null
+          id: string
+          kind: string
+          org_id: string
+          parent_id: string | null
+          reason: string | null
+          request_id: string | null
+          reversal_of: string | null
+          service_pct: number | null
+          video_id: string | null
+        }
+        Insert: {
+          amount_cents: number
+          budget_used_cents?: number | null
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          earning_id?: string | null
+          id?: string
+          kind: string
+          org_id: string
+          parent_id?: string | null
+          reason?: string | null
+          request_id?: string | null
+          reversal_of?: string | null
+          service_pct?: number | null
+          video_id?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          budget_used_cents?: number | null
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          earning_id?: string | null
+          id?: string
+          kind?: string
+          org_id?: string
+          parent_id?: string | null
+          reason?: string | null
+          request_id?: string | null
+          reversal_of?: string | null
+          service_pct?: number | null
+          video_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_transactions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_earning_id_fkey"
+            columns: ["earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "org_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_reversal_of_fkey"
+            columns: ["reversal_of"]
+            isOneToOne: false
+            referencedRelation: "org_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_members: {
+        Row: {
+          email: string
+          full_name: string | null
+          id: string
+          invited_at: string
+          invited_by: string | null
+          joined_at: string | null
+          org_id: string
+          role: string
+          status: string
+          user_id: string | null
+        }
+        Insert: {
+          email: string
+          full_name?: string | null
+          id?: string
+          invited_at?: string
+          invited_by?: string | null
+          joined_at?: string | null
+          org_id: string
+          role?: string
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          email?: string
+          full_name?: string | null
+          id?: string
+          invited_at?: string
+          invited_by?: string | null
+          joined_at?: string | null
+          org_id?: string
+          role?: string
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_members_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_private: {
+        Row: {
+          internal_note: string | null
+          org_id: string
+          updated_at: string
+        }
+        Insert: {
+          internal_note?: string | null
+          org_id: string
+          updated_at?: string
+        }
+        Update: {
+          internal_note?: string | null
+          org_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_private_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          created_by: string | null
+          credit_limit_cents: number
+          fiscal_address: string | null
+          fiscal_id: string | null
+          fiscal_name: string | null
+          id: string
+          instagram_url: string | null
+          name: string
+          service_pct: number
+          spotify_url: string | null
+          status: string
+          tiktok_url: string | null
+          type: string
+          updated_at: string
+          website: string | null
+        }
+        Insert: {
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          credit_limit_cents?: number
+          fiscal_address?: string | null
+          fiscal_id?: string | null
+          fiscal_name?: string | null
+          id?: string
+          instagram_url?: string | null
+          name: string
+          service_pct?: number
+          spotify_url?: string | null
+          status?: string
+          tiktok_url?: string | null
+          type?: string
+          updated_at?: string
+          website?: string | null
+        }
+        Update: {
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          credit_limit_cents?: number
+          fiscal_address?: string | null
+          fiscal_id?: string | null
+          fiscal_name?: string | null
+          id?: string
+          instagram_url?: string | null
+          name?: string
+          service_pct?: number
+          spotify_url?: string | null
+          status?: string
+          tiktok_url?: string | null
+          type?: string
+          updated_at?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organizations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payouts: {
+        Row: {
+          admin_note: string | null
+          amount_cents: number
+          creator_id: string
+          fee_cents: number
+          fee_pct: number
+          id: string
+          invoice_number: string | null
+          invoice_path: string | null
+          net_cents: number | null
+          paid_at: string | null
+          paid_by: string | null
+          requested_at: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          admin_note?: string | null
+          amount_cents: number
+          creator_id: string
+          fee_cents?: number
+          fee_pct?: number
+          id?: string
+          invoice_number?: string | null
+          invoice_path?: string | null
+          net_cents?: number | null
+          paid_at?: string | null
+          paid_by?: string | null
+          requested_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          admin_note?: string | null
+          amount_cents?: number
+          creator_id?: string
+          fee_cents?: number
+          fee_pct?: number
+          id?: string
+          invoice_number?: string | null
+          invoice_path?: string | null
+          net_cents?: number | null
+          paid_at?: string | null
+          paid_by?: string | null
+          requested_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payouts_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "payouts_paid_by_fkey"
+            columns: ["paid_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          country: string | null
+          created_at: string
+          full_name: string | null
+          id: string
+          locale: string | null
+          role: Database["public"]["Enums"]["user_role"]
+          status: Database["public"]["Enums"]["account_status"]
+          suspended_reason: string | null
+          terms_accepted_at: string | null
+          terms_version: string | null
+          updated_at: string
+        }
+        Insert: {
+          country?: string | null
+          created_at?: string
+          full_name?: string | null
+          id: string
+          locale?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+          status?: Database["public"]["Enums"]["account_status"]
+          suspended_reason?: string | null
+          terms_accepted_at?: string | null
+          terms_version?: string | null
+          updated_at?: string
+        }
+        Update: {
+          country?: string | null
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          locale?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+          status?: Database["public"]["Enums"]["account_status"]
+          suspended_reason?: string | null
+          terms_accepted_at?: string | null
+          terms_version?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stats_uploads: {
+        Row: {
+          admin_note: string | null
+          audience: Json | null
+          created_at: string
+          creator_id: string
+          id: string
+          note: string | null
+          period_end: string | null
+          period_start: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          video_path: string
+        }
+        Insert: {
+          admin_note?: string | null
+          audience?: Json | null
+          created_at?: string
+          creator_id: string
+          id?: string
+          note?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          video_path: string
+        }
+        Update: {
+          admin_note?: string | null
+          audience?: Json | null
+          created_at?: string
+          creator_id?: string
+          id?: string
+          note?: string | null
+          period_end?: string | null
+          period_start?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          video_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stats_uploads_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "stats_uploads_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      accept_application: {
+        Args: { p_actor: string; p_app: string; p_by: string }
+        Returns: Json
+      }
+      add_earning: {
+        Args: {
+          p_actor: string
+          p_campaign: string
+          p_cents: number
+          p_cost_bearer: string
+          p_creator: string
+          p_description: string
+          p_kind: string
+          p_sound: string
+          p_status: string
+        }
+        Returns: Json
+      }
+      admin_money_totals: { Args: never; Returns: Json }
+      apply_to_campaign: {
+        Args: {
+          p_campaign: string
+          p_cents: number
+          p_creator: string
+          p_message: string
+        }
+        Returns: string
+      }
+      approve_video: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_comment?: string
+          p_video: string
+        }
+        Returns: Json
+      }
+      attach_payout_invoice: {
+        Args: {
+          p_creator: string
+          p_number: string
+          p_path: string
+          p_payout: string
+        }
+        Returns: Json
+      }
+      auth_rate_limit_clear: { Args: { p_key: string }; Returns: undefined }
+      auth_rate_limit_hit: {
+        Args: {
+          p_count?: boolean
+          p_key: string
+          p_max: number
+          p_window_seconds: number
+        }
+        Returns: boolean
+      }
+      auth_users_by_ids: {
+        Args: { p_ids: string[] }
+        Returns: {
+          email: string
+          email_confirmed_at: string
+          has_password: boolean
+          id: string
+          last_sign_in_at: string
+          provider: string
+        }[]
+      }
+      campaign_budget: { Args: { p_campaign: string }; Returns: Json }
+      campaign_spent: { Args: { p_campaign: string }; Returns: number }
+      commission_pct: {
+        Args: { p_default: number; p_key: string }
+        Returns: number
+      }
+      create_referral_commission: {
+        Args: { p_actor: string; p_earning: string }
+        Returns: Json
+      }
+      creator_campaigns: {
+        Args: never
+        Returns: {
+          artist_name: string | null
+          brief: string | null
+          budget_cents: number | null
+          cover_url: string | null
+          cover_video_url: string | null
+          created_at: string
+          created_by: string | null
+          creator_pct: number
+          delivery_days: number
+          end_date: string | null
+          id: string
+          material_url: string | null
+          max_creators: number | null
+          max_videos_per_creator: number | null
+          name: string
+          org_decided_at: string | null
+          org_decided_by: string | null
+          org_id: string
+          org_note: string | null
+          platform_pct: number
+          price_per_video_cents: number | null
+          rules: string | null
+          song_title: string | null
+          sound_url: string | null
+          start_date: string | null
+          status: string
+          suggested_max_cents: number | null
+          suggested_min_cents: number | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "campaigns"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      decide_video: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_comment: string
+          p_status: string
+          p_video: string
+        }
+        Returns: Json
+      }
+      find_user_by_email: {
+        Args: { p_email: string }
+        Returns: {
+          created_at: string
+          email: string
+          email_confirmed_at: string
+          has_password: boolean
+          id: string
+          role: Database["public"]["Enums"]["user_role"]
+        }[]
+      }
+      fmt_eur: { Args: { p_cents: number }; Returns: string }
+      is_active: { Args: never; Returns: boolean }
+      is_admin: { Args: never; Returns: boolean }
+      is_org_member: { Args: { p_org: string }; Returns: boolean }
+      is_service: { Args: never; Returns: boolean }
+      issue_strike: {
+        Args: {
+          p_actor: string
+          p_by: string
+          p_campaign: string
+          p_cents: number
+          p_creator: string
+          p_kind: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      log_activity: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_details: Json
+          p_id: string
+          p_type: string
+        }
+        Returns: undefined
+      }
+      my_campaign_ids: { Args: never; Returns: string[] }
+      my_org_ids: { Args: never; Returns: string[] }
+      my_role: {
+        Args: never
+        Returns: Database["public"]["Enums"]["user_role"]
+      }
+      org_balance: { Args: { p_org: string }; Returns: number }
+      org_balances: {
+        Args: never
+        Returns: {
+          balance_cents: number
+          org_id: string
+        }[]
+      }
+      org_money_summary: { Args: { p_org: string }; Returns: Json }
+      org_transaction: {
+        Args: {
+          p_actor: string
+          p_cents: number
+          p_kind: string
+          p_org: string
+          p_reason: string
+          p_request_id: string
+          p_service_pct: number
+        }
+        Returns: Json
+      }
+      request_payout: {
+        Args: { p_creator: string; p_fee_pct: number; p_min_cents: number }
+        Returns: Json
+      }
+      reverse_earning_charges: {
+        Args: { p_actor: string; p_earning: string; p_reason: string }
+        Returns: number
+      }
+      reverse_org_transaction: {
+        Args: { p_actor: string; p_reason: string; p_tx: string }
+        Returns: Json
+      }
+      set_earning_status: {
+        Args: {
+          p_actor: string
+          p_earning: string
+          p_reason: string
+          p_status: string
+        }
+        Returns: Json
+      }
+      set_payout_status: {
+        Args: {
+          p_actor: string
+          p_note: string
+          p_payout: string
+          p_status: string
+          p_without_invoice?: boolean
+        }
+        Returns: Json
+      }
+      submit_video: {
+        Args: {
+          p_campaign: string
+          p_caption: string
+          p_creator: string
+          p_file_path: string
+          p_resubmit_of: string
+          p_video_url: string
+        }
+        Returns: string
+      }
+      withdraw_application: {
+        Args: { p_campaign: string; p_creator: string; p_reason: string }
+        Returns: Json
+      }
+    }
+    Enums: {
+      account_status: "active" | "suspended"
+      artist_type: "independent" | "manager" | "label" | "brand"
+      platform: "tiktok" | "instagram" | "youtube" | "facebook"
+      review_status:
+        | "incomplete"
+        | "pending"
+        | "approved"
+        | "rejected"
+        | "suspended"
+      user_role: "creator" | "artist" | "admin"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      account_status: ["active", "suspended"],
+      artist_type: ["independent", "manager", "label", "brand"],
+      platform: ["tiktok", "instagram", "youtube", "facebook"],
+      review_status: [
+        "incomplete",
+        "pending",
+        "approved",
+        "rejected",
+        "suspended",
+      ],
+      user_role: ["creator", "artist", "admin"],
+    },
+  },
+} as const
+

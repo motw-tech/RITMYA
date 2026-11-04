@@ -4,32 +4,38 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, formatMoney } from "@/lib/pricing";
 import { DeleteOrgButton, EditOrgForm, InviteMemberForm, MemberRow } from "../OrgForms";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm } from "../OrgMoneyForms";
+import { OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { ORG_TX_LABEL } from "@/lib/economics";
+import { orgMoneySummary } from "@/lib/campaign-flow";
 
 export default async function AdminOrganizationDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole("admin");
   const { id } = await params;
   const admin = createAdminClient();
-  const [{ data: org }, { data: members }, { data: campaigns }, { data: txs }, { data: invoices }] = await Promise.all([
+  const [{ data: org }, { data: priv }, { data: members }, { data: campaigns }, { data: txs }, { data: invoices }, money] = await Promise.all([
     admin.from("organizations").select("*").eq("id", id).maybeSingle(),
+    admin.from("organization_private").select("internal_note").eq("org_id", id).maybeSingle(),
     admin.from("organization_members").select("*").eq("org_id", id).neq("status", "removed").order("invited_at"),
     admin.from("campaigns").select("*").eq("org_id", id).order("created_at", { ascending: false }),
     admin.from("org_transactions").select("*").eq("org_id", id).order("created_at", { ascending: false }).limit(100),
     admin.from("org_invoices").select("*").eq("org_id", id).order("issued_at", { ascending: false }),
+    orgMoneySummary(id),
   ]);
   if (!org) notFound();
-  const balance = (txs ?? []).reduce((a, t) => a + t.amount_cents, 0);
+  // Saldo = suma de TODOS los movimientos, en SQL (la lista de abajo solo enseña los 100 últimos) (#17, #52).
+  const balance = money.balance_cents;
+  const reversed = new Set((txs ?? []).map((t) => t.reversal_of).filter(Boolean));
+  const deposits = (txs ?? []).filter((t) => t.kind === "deposit" && !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${new Date(t.created_at).toLocaleDateString("es-ES")} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
 
   return (
     <>
       <PageTitle
         title={org.name}
-        intro={`${orgTypeLabel(org.type)} · alta el ${new Date(org.created_at).toLocaleDateString("es-ES")} · saldo ${formatEur(balance)}`}
+        intro={`${orgTypeLabel(org.type)} · alta el ${new Date(org.created_at).toLocaleDateString("es-ES")} · saldo ${formatMoney(balance)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>
@@ -73,34 +79,42 @@ export default async function AdminOrganizationDetail({ params }: { params: Prom
         </div>
 
         <div className="space-y-6">
-          <Card title={`Saldo: ${formatEur(balance)}`}>
-            <p className="mb-3 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
+          <Card title={`Saldo: ${formatMoney(balance)}`}>
+            <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
+            <p className="mb-3 text-xs text-muted">
+              Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)}
+              {money.refunds_cents ? ` − devoluciones ${formatMoney(money.refunds_cents)}` : ""}
+              {money.adjustments_cents ? ` ${money.adjustments_cents > 0 ? "+" : "−"} ajustes ${formatMoney(Math.abs(money.adjustments_cents))}` : ""} = {formatMoney(balance)}
+              {money.credit_limit_cents ? ` · crédito permitido ${formatMoney(money.credit_limit_cents)}` : ""}
+            </p>
             <OrgTransactionForm orgId={org.id} servicePct={Number(org.service_pct ?? 20)} />
             {txs?.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {txs.map((t) => (
-                  <li key={t.id} className="flex items-center gap-2 py-1.5">
+                  <li key={t.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="flex-1">
                       <span className="font-medium">{ORG_TX_LABEL[t.kind]}</span>
-                      <span className="text-muted"> · {new Date(t.created_at).toLocaleDateString("es-ES")}{t.reason ? ` · ${t.reason}` : ""}</span>
+                      <span className="text-muted"> · {new Date(t.created_at).toLocaleDateString("es-ES")}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
                     </span>
-                    <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{t.amount_cents > 0 ? "+" : ""}{formatEur(t.amount_cents)}</span>
+                    <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"} ${reversed.has(t.id) ? "line-through opacity-60" : ""}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
+                    {["deposit", "refund", "adjustment"].includes(t.kind) && !t.reversal_of && !reversed.has(t.id) && <OrgTxReverse id={t.id} orgId={org.id} />}
                   </li>
                 ))}
               </ul>
             ) : null}
+            {money.movements > (txs?.length ?? 0) && <p className="mt-2 text-[11px] text-muted">Se muestran los {txs?.length} últimos de {money.movements} movimientos; el saldo incluye todos.</p>}
           </Card>
 
           <Card title="Facturas a la organización">
             <p className="mb-3 text-xs text-muted">Sube el PDF de cada factura que les emitas; la ven y descargan desde su panel y reciben un aviso por email.</p>
-            <OrgInvoiceUpload orgId={org.id} />
+            <OrgInvoiceUpload orgId={org.id} deposits={deposits} />
             {invoices?.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {invoices.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                    <span className="flex-1"><span className="font-medium">{i.number}</span> · {formatEur(i.amount_cents)} · {new Date(i.issued_at).toLocaleDateString("es-ES")}{i.concept ? ` · ${i.concept}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
-                    <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : "Pendiente"}</span>
-                    <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} />
+                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {new Date(i.issued_at).toLocaleDateString("es-ES")}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
+                    <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
+                    <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} deposits={deposits} />
                   </li>
                 ))}
               </ul>
@@ -108,7 +122,7 @@ export default async function AdminOrganizationDetail({ params }: { params: Prom
           </Card>
 
           <Card title="Datos de la organización">
-            <EditOrgForm org={org} />
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} />
           </Card>
           <Card title="Zona peligrosa">
             <DeleteOrgButton id={org.id} name={org.name} />

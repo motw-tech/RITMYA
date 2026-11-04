@@ -9,6 +9,7 @@ import { getPricingParams } from "@/lib/config";
 import { creatorPriceBounds } from "@/lib/pricing";
 import type { CreatorAccount, Platform } from "@/lib/database.types";
 import { adminEmails, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
+import { checked, dbErrorMessage } from "@/lib/db";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -25,8 +26,17 @@ export async function saveBasics(input: { display_name: string; country: string 
   const supabase = await createClient();
   const { error } = await supabase.from("creators").update({ display_name: parsed.data.display_name, onboarding_step: 2 }).eq("user_id", s.userId);
   if (error) return { ok: false, error: error.message };
-  await supabase.from("profiles").update({ full_name: parsed.data.display_name, country: parsed.data.country.toUpperCase() }).eq("id", s.userId);
+  checked("onboarding: perfil", await supabase.from("profiles").update({ full_name: parsed.data.display_name, country: parsed.data.country.toUpperCase() }).eq("id", s.userId));
   return { ok: true };
+}
+
+/** Precio sugerido del propio creador (lectura con su sesión: la RLS le deja leer su fila). */
+async function mySuggested(): Promise<number | null> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: c } = await supabase.from("creators").select("suggested_price_cents").eq("user_id", user.id).maybeSingle();
+  return c?.suggested_price_cents ?? null;
 }
 
 export async function measureAccount(input: { platform: Platform; handle: string }): Promise<ActionResult<{ account: CreatorAccount; suggested: number | null }>> {
@@ -35,9 +45,7 @@ export async function measureAccount(input: { platform: Platform; handle: string
   if (!parsed.success) return { ok: false, error: "Indica la plataforma y tu usuario." };
   try {
     const { account } = await measureAndStoreAccount(s.userId, parsed.data.platform, parsed.data.handle);
-    const admin = createAdminClient();
-    const { data: c } = await admin.from("creators").select("suggested_price_cents").eq("user_id", s.userId).single();
-    return { ok: true, data: { account, suggested: c?.suggested_price_cents ?? null } };
+    return { ok: true, data: { account, suggested: await mySuggested() } };
   } catch (e) {
     return { ok: false, error: scrapeErrorMessage(e) };
   }
@@ -56,9 +64,7 @@ export async function saveManualAccount(input: { platform: Platform; handle: str
   if (!parsed.success) return { ok: false, error: "Revisa el usuario y las cifras." };
   try {
     const account = await storeManualAccount(s.userId, parsed.data.platform, parsed.data.handle, parsed.data.followers, parsed.data.median_views);
-    const admin = createAdminClient();
-    const { data: c } = await admin.from("creators").select("suggested_price_cents").eq("user_id", s.userId).single();
-    return { ok: true, data: { account, suggested: c?.suggested_price_cents ?? null } };
+    return { ok: true, data: { account, suggested: await mySuggested() } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error al guardar" };
   }
@@ -66,9 +72,9 @@ export async function saveManualAccount(input: { platform: Platform; handle: str
 
 export async function removeAccount(accountId: string): Promise<ActionResult> {
   const s = await requireRole("creator");
-  const supabase = await createClient();
-  const { error } = await supabase.from("creator_accounts").delete().eq("id", accountId).eq("creator_id", s.userId);
-  if (error) return { ok: false, error: error.message };
+  // Las cuentas solo las escribe el servidor (RLS): borrado con la service role, limitado a las del creador.
+  const { error } = await createAdminClient().from("creator_accounts").delete().eq("id", accountId).eq("creator_id", s.userId);
+  if (error) return { ok: false, error: dbErrorMessage(error) };
   const { recomputeCreatorPrice } = await import("@/lib/metrics");
   await recomputeCreatorPrice(s.userId);
   return { ok: true };
@@ -79,7 +85,7 @@ export async function finishAccountsStep(): Promise<ActionResult> {
   const supabase = await createClient();
   const { count } = await supabase.from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId);
   if (!count) return { ok: false, error: "Añade al menos una cuenta." };
-  await supabase.from("creators").update({ onboarding_step: 3 }).eq("user_id", s.userId);
+  checked("onboarding: paso 3", await supabase.from("creators").update({ onboarding_step: 3 }).eq("user_id", s.userId));
   return { ok: true };
 }
 
@@ -106,7 +112,7 @@ export async function savePrice(input: { price_eur: number; audience_country?: s
   const params = await getPricingParams();
   if (parsed.data.audience_country) {
     if (!(parsed.data.audience_country in params.audience_factors)) return { ok: false, error: "Elige un país de la lista." };
-    await supabase.from("creators").update({ audience_country: parsed.data.audience_country }).eq("user_id", s.userId);
+    checked("savePrice: audiencia", await supabase.from("creators").update({ audience_country: parsed.data.audience_country }).eq("user_id", s.userId));
     const { recomputeCreatorPrice } = await import("@/lib/metrics");
     await recomputeCreatorPrice(s.userId); // el sugerido depende de la audiencia
   }
@@ -118,9 +124,11 @@ export async function savePrice(input: { price_eur: number; audience_country?: s
       return { ok: false, error: `Tu precio debe estar entre ${minCents / 100} € y ${maxCents / 100} € (del ${params.creator_min_pct} % al ${params.creator_max_pct} % del sugerido).` };
     }
   }
+  if (c?.review_status === "suspended") return { ok: false, error: "Tu perfil está suspendido. Escríbenos desde Ayuda." };
   const nextStatus = c?.review_status === "approved" ? "approved" : "pending";
-  const { error } = await supabase.from("creators").update({ price_cents: cents, onboarding_step: 5, review_status: nextStatus }).eq("user_id", s.userId);
-  if (error) return { ok: false, error: error.message };
+  // Precio y estado de revisión solo los escribe el servidor (RLS), después de validar contra el sugerido.
+  const { error } = await createAdminClient().from("creators").update({ price_cents: cents, onboarding_step: 5, review_status: nextStatus }).eq("user_id", s.userId);
+  if (error) return { ok: false, error: dbErrorMessage(error) };
   if (nextStatus === "pending" && c?.review_status !== "pending") {
     // Primera vez que envía el perfil (o lo reenvía tras cambios): confirmación al creador y aviso al equipo.
     const name = s.profile.full_name ?? "creador";

@@ -4,8 +4,8 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
 import { sendEmail, simpleMail } from "@/lib/email";
 import type { UserRole } from "@/lib/database.types";
+import { siteUrl } from "@/lib/env";
 
-const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 
 export interface AccountByEmail {
   id: string;

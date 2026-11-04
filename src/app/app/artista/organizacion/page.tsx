@@ -22,7 +22,7 @@ export default async function ArtistOrganization() {
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="user">Datos de la organización</SectionTitle>
-          <OrgDataForm org={org} />
+          <OrgDataForm org={{ id: org.id, name: org.name, spotify_url: org.spotify_url, instagram_url: org.instagram_url, tiktok_url: org.tiktok_url, website: org.website, contact_email: org.contact_email, contact_phone: org.contact_phone, fiscal_name: org.fiscal_name, fiscal_id: org.fiscal_id, fiscal_address: org.fiscal_address }} />
         </Panel>
         <Panel>
           <SectionTitle icon="referrals">Equipo</SectionTitle>

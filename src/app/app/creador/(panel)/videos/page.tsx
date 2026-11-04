@@ -15,7 +15,7 @@ export default async function CreatorVideos() {
     supabase.from("campaign_videos").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
   ]);
   const ids = (apps ?? []).map((a) => a.campaign_id);
-  const { data: campaigns } = ids.length ? await supabase.from("campaigns").select("*").in("id", ids) : { data: [] as never[] };
+  const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as never[] };
   const active = (campaigns ?? []).filter((c) => c.status === "active" || c.status === "approved");
   const approvedCount = (videos ?? []).filter((v) => v.status === "approved").length;
   const earned = (videos ?? []).filter((v) => v.status === "approved").reduce((a, v) => a + (v.price_cents ?? 0), 0);

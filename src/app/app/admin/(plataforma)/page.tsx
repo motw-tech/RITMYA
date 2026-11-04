@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemHealth } from "@/lib/health";
 import { primaryAccount } from "@/lib/creators";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { payoutBreakdown } from "@/lib/money";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
 import { QuickReview } from "./InboxActions";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
@@ -116,7 +117,7 @@ export default async function AdminInbox() {
             <ul className="divide-y divide-border text-sm">
               {payouts!.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · {formatEur(p.amount_cents)} · {p.invoice_path ? <PrivateFileLink path={p.invoice_path} label="factura recibida" /> : "esperando factura"}</span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <PrivateFileLink path={p.invoice_path} label="factura recibida" /> : "esperando factura"}</span>
                   <Link href="/app/admin/dinero" className="btn-secondary text-xs">Gestionar</Link>
                 </li>
               ))}

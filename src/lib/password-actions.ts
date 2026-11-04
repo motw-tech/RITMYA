@@ -7,6 +7,7 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { reauthenticate } from "@/lib/reauth";
 import { sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
 
 export interface PwResult {
   ok: boolean;
@@ -14,7 +15,6 @@ export interface PwResult {
   info?: string;
 }
 
-const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 const VIEW_ONLY = "Estás en modo vista (solo lectura).";
 
 /**

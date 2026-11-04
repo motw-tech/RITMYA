@@ -1,16 +1,57 @@
 import type { NextConfig } from "next";
 
-function supabaseImagePattern() {
+// Host exacto del proyecto de Supabase (Storage, API y Realtime): ni comodines ni proyectos ajenos.
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const supabaseHost = (() => {
   try {
-    const u = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
-    if (u.hostname.endsWith(".supabase.co")) return [];
-    return [{ protocol: u.protocol.replace(":", "") as "http" | "https", hostname: u.hostname, port: u.port, pathname: "/storage/v1/object/public/**" }];
+    return new URL(supabaseUrl).host;
   } catch {
-    return [];
+    return "";
   }
-}
+})();
+const supabaseParsed = (() => {
+  try {
+    return new URL(supabaseUrl);
+  } catch {
+    return null;
+  }
+})();
+const supabaseProtocol = supabaseParsed?.protocol === "http:" ? ("http" as const) : ("https" as const);
+const supabaseHostname = supabaseParsed?.hostname ?? "";
+const supabasePort = supabaseParsed?.port ?? "";
+const supabaseOrigin = supabaseHost ? `${supabaseUrl.startsWith("http://") ? "http" : "https"}://${supabaseHost}` : "";
+const dev = process.env.NODE_ENV !== "production";
+
+/**
+ * Content-Security-Policy en modo Report-Only: no bloquea nada todavía; sirve para ver en la consola qué
+ * habría que permitir antes de hacerla obligatoria. Las imágenes y vídeos de campañas pueden venir de URLs
+ * externas que pega el admin, por eso img-src/media-src admiten https:.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  `media-src 'self' blob: https:${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
+  "font-src 'self' data:",
+  `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin} ${supabaseOrigin.replace(/^http/, "ws")}` : ""}${dev ? " ws: http://127.0.0.1:*" : ""}`,
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "Content-Security-Policy-Report-Only", value: csp },
+];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   async redirects() {
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [
@@ -28,6 +69,7 @@ const nextConfig: NextConfig = {
   async headers() {
     const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
     return [
+      { source: "/(.*)", headers: securityHeaders },
       { source: "/app/:path*", headers: noindex },
       { source: "/app", headers: noindex },
       { source: "/entrar", headers: noindex },
@@ -44,14 +86,11 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "**.tiktokcdn.com" },
-      { protocol: "https", hostname: "**.tiktokcdn-us.com" },
-      { protocol: "https", hostname: "**.cdninstagram.com" },
-      { protocol: "https", hostname: "**.supabase.co" },
-      // Supabase propio o local (desarrollo con `supabase start`): las imágenes del bucket media pasan por next/image.
-      ...supabaseImagePattern(),
-    ],
+    // Solo el Storage de nuestro proyecto (también el local de `supabase start`, por http y con puerto):
+    // /_next/image no sirve de optimizador para terceros.
+    remotePatterns: supabaseHost
+      ? [{ protocol: supabaseProtocol, hostname: supabaseHostname, port: supabasePort, pathname: "/storage/v1/object/public/**" }]
+      : [],
   },
 };
 
