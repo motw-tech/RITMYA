@@ -1,0 +1,61 @@
+import { BONUS_STATUS, bonusProgress, daysToBonus, type BonusStatus } from "@/lib/bonus";
+import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
+import { formatMoney, formatNumber } from "@/lib/pricing";
+import { PublicationStep } from "./PublicationStep";
+import type { CampaignVideo } from "@/lib/database.types";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+
+/**
+ * Después de aprobar el borrador (#291): plazo y enlace de la publicación, verificación, views (#146) y bonus en
+ * juego (#289). Para «Mis vídeos» del creador.
+ */
+export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: number }) {
+  if (v.status !== "approved") return null;
+  const ps = (v.publication_status ?? "pending") as PublicationStatus;
+  const st = PUBLICATION_STATUS[ps];
+  const late = !!v.publish_deadline_at && new Date(v.publish_deadline_at) < new Date();
+  const bonus = v.bonus_status as BonusStatus | null;
+  const days = daysToBonus(v.published_at, bonusDay);
+  return (
+    <div className="w-full rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/60">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
+        {(ps === "pending" || ps === "failed") && v.publish_deadline_at && (
+          <span className={late ? "font-semibold text-danger" : ""}>{late ? "⚠ El plazo para publicar terminó el " : "Publícalo antes del "}{formatDateTimeEs(v.publish_deadline_at)}</span>
+        )}
+        {ps === "submitted" && <span>Estamos comprobando que es público, de tu cuenta vinculada y con el sound y los hashtags de la campaña.</span>}
+        {v.published_url && ps !== "pending" && <a href={v.published_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver publicación</a>}
+        {v.views != null && (ps === "verified" || ps === "removed") && (
+          <span className="ml-auto font-semibold text-white">{formatNumber(v.views)} views{v.views_measured_at ? <span className="font-normal text-white/45"> · medido {formatDateEs(v.views_measured_at)}</span> : null}</span>
+        )}
+      </div>
+      {ps === "failed" && v.verification_note && <p className="mt-1 text-danger">{v.verification_note}</p>}
+      {(ps === "pending" || ps === "failed") && (
+        <>
+          {ps === "pending" && <p className="mt-1">Tu borrador está aprobado: publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}
+          <PublicationStep videoId={v.id} retry={ps === "failed"} />
+        </>
+      )}
+      {bonus && v.bonus_target_views ? (
+        <div className="mt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={BONUS_STATUS[bonus].tone}>
+              {BONUS_STATUS[bonus].label}
+              {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(v.bonus_reserved_cents)}` : ""}
+            </span>
+            <span>
+              Objetivo: {formatNumber(v.bonus_target_views)} views a los {bonusDay} días
+              {(bonus === "reserved" || bonus === "pending") && days != null ? ` · faltan ${days} día${days !== 1 ? "s" : ""}` : ""}
+            </span>
+          </div>
+          {(bonus === "reserved" || bonus === "pending") && (
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-brand" style={{ width: `${Math.round(bonusProgress(v.views, v.bonus_target_views) * 100)}%` }} />
+            </div>
+          )}
+          {v.bonus_note && (bonus === "missed" || bonus === "void") && <p className="mt-1 text-white/45">{v.bonus_note}</p>}
+        </div>
+      ) : null}
+    </div>
+  );
+}

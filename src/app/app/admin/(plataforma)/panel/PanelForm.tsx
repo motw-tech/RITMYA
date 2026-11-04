@@ -1,7 +1,15 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { PanelContent } from "@/lib/panel-content";
+import type { ActionState } from "@/lib/action-state";
+import { FormMsg } from "@/components/app/FormMsg";
 import { savePanel } from "./actions";
+
+/** Error de una fila o campo («help_faq.2.q») junto a ella (#267). */
+function RowError({ errors, prefix }: { errors?: Record<string, string>; prefix: string }) {
+  const msgs = Object.entries(errors ?? {}).filter(([k]) => k === prefix || k.startsWith(`${prefix}.`)).map(([, m]) => m);
+  return msgs.length ? <p role="alert" className="text-xs text-danger">{[...new Set(msgs)].join(" ")}</p> : null;
+}
 
 function Field({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
   return (
@@ -13,12 +21,12 @@ function Field({ label, help, children }: { label: string; help?: string; childr
   );
 }
 
-function RowTools({ i, n, onMove, onRemove }: { i: number; n: number; onMove: (d: -1 | 1) => void; onRemove: () => void }) {
+function RowTools({ i, n, what, onMove, onRemove }: { i: number; n: number; what: string; onMove: (d: -1 | 1) => void; onRemove: () => void }) {
   return (
     <div className="flex items-center gap-1">
-      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onMove(-1)} disabled={i === 0}>↑</button>
-      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onMove(1)} disabled={i === n - 1}>↓</button>
-      <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={onRemove}>Quitar</button>
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onMove(-1)} disabled={i === 0} aria-label={`Subir ${what} ${i + 1}`}>↑</button>
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onMove(1)} disabled={i === n - 1} aria-label={`Bajar ${what} ${i + 1}`}>↓</button>
+      <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={onRemove} aria-label={`Quitar ${what} ${i + 1}`}>Quitar</button>
     </div>
   );
 }
@@ -42,22 +50,25 @@ function useList<T>(initial: T[]) {
 export function PanelForm({ initial, defaults }: { initial: PanelContent; defaults: PanelContent }) {
   const [v, setV] = useState(initial);
   const set = (p: Partial<PanelContent>) => setV((x) => ({ ...x, ...p }));
+  // El mínimo se edita como texto y se convierte al guardar: vaciarlo no es 0 € (#167).
+  const [payoutMin, setPayoutMin] = useState(String(initial.payout_min_eur ?? ""));
   const rules = useList<{ t: string }>(initial.help_rules.map((t) => ({ t })));
   const faq = useList(initial.help_faq);
   const guides = useList(initial.help_guides);
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [state, setState] = useState<ActionState>({});
+  const errors = state.fieldErrors;
 
   const save = () =>
     start(async () => {
-      const r = await savePanel({ ...v, help_rules: rules.items.map((r) => r.t), help_faq: faq.items, help_guides: guides.items });
-      setMsg(r.ok ? { ok: true, text: "Guardado. Los creadores ya lo ven en su panel." } : { ok: false, text: r.error ?? "Error" });
+      const min = payoutMin.trim() === "" ? null : Number(payoutMin.replace(",", "."));
+      setState(await savePanel({ ...v, payout_min_eur: min, help_rules: rules.items.map((r) => r.t), help_faq: faq.items, help_guides: guides.items }));
     });
 
   const saveBar = (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button type="button" className="btn-primary" onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar todo"}</button>
-      {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+      <FormMsg state={state} okText="Guardado. Los creadores ya lo ven en su panel." />
     </div>
   );
 
@@ -68,12 +79,12 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Etiqueta pequeña" help="Ej.: Comunidad"><input className="input" value={v.community_kicker} onChange={(e) => set({ community_kicker: e.target.value })} /></Field>
           <Field label="Texto del bloque" help="Ej.: Grupo de WhatsApp"><input className="input" value={v.community_label} onChange={(e) => set({ community_label: e.target.value })} /></Field>
-          <Field label="Enlace" help="Vacío = no se muestra."><input className="input" value={v.community_url} onChange={(e) => set({ community_url: e.target.value })} placeholder="https://chat.whatsapp.com/…" /></Field>
+          <Field label="Enlace" help="Vacío = no se muestra."><input className="input" type="url" value={v.community_url} onChange={(e) => set({ community_url: e.target.value })} placeholder="https://chat.whatsapp.com/…" aria-invalid={errors?.community_url ? true : undefined} /><RowError errors={errors} prefix="community_url" /></Field>
           <Field label="Etiqueta del 2º bloque"><input className="input" value={v.extra_kicker} onChange={(e) => set({ extra_kicker: e.target.value })} /></Field>
           <Field label="Texto del 2º bloque" help="Ej.: Curso gratis, Formación…"><input className="input" value={v.extra_label} onChange={(e) => set({ extra_label: e.target.value })} /></Field>
-          <Field label="Enlace del 2º bloque"><input className="input" value={v.extra_url} onChange={(e) => set({ extra_url: e.target.value })} /></Field>
-          <Field label="Email de soporte"><input className="input" value={v.support_email} onChange={(e) => set({ support_email: e.target.value })} /></Field>
-          <Field label="WhatsApp de soporte" help="Con prefijo, solo números. Vacío = sin botón."><input className="input" value={v.support_whatsapp} onChange={(e) => set({ support_whatsapp: e.target.value })} placeholder="34600000000" /></Field>
+          <Field label="Enlace del 2º bloque"><input className="input" type="url" value={v.extra_url} onChange={(e) => set({ extra_url: e.target.value })} aria-invalid={errors?.extra_url ? true : undefined} /><RowError errors={errors} prefix="extra_url" /></Field>
+          <Field label="Email de soporte"><input className="input" type="email" value={v.support_email} onChange={(e) => set({ support_email: e.target.value })} aria-invalid={errors?.support_email ? true : undefined} /><RowError errors={errors} prefix="support_email" /></Field>
+          <Field label="WhatsApp de soporte" help="Con prefijo, solo números. Vacío = sin botón."><input className="input" inputMode="numeric" value={v.support_whatsapp} onChange={(e) => set({ support_whatsapp: e.target.value })} placeholder="34600000000" aria-invalid={errors?.support_whatsapp ? true : undefined} /><RowError errors={errors} prefix="support_whatsapp" /></Field>
         </div>
         {saveBar}
       </section>
@@ -81,7 +92,7 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
       <section className="card">
         <h2 className="mb-3 text-base font-semibold">Mi dinero y Estadísticas</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Mínimo para pedir cobro (€)"><input type="number" className="input" value={v.payout_min_eur} onChange={(e) => set({ payout_min_eur: Number(e.target.value) })} /></Field>
+          <Field label="Mínimo para pedir cobro (€)" help="Mayor que 0."><input type="number" min="1" step="1" className="input" value={payoutMin} onChange={(e) => setPayoutMin(e.target.value)} aria-invalid={errors?.payout_min_eur ? true : undefined} /><RowError errors={errors} prefix="payout_min_eur" /></Field>
           <Field label="Cuándo se piden cobros" help="Se inserta en frases: «Pedimos cobros …»"><input className="input" value={v.payout_days} onChange={(e) => set({ payout_days: e.target.value })} /></Field>
           <Field label="Texto junto al botón de pedir cobro"><textarea className="input min-h-20" value={v.payout_note} onChange={(e) => set({ payout_note: e.target.value })} /></Field>
           <Field label="Texto sobre la factura"><textarea className="input min-h-20" value={v.invoice_note} onChange={(e) => set({ invoice_note: e.target.value })} /></Field>
@@ -100,9 +111,12 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
         <p className="mb-3 text-xs text-muted">Una por línea. Se muestran en el centro de ayuda.</p>
         <div className="space-y-2">
           {rules.items.map((r, i) => (
-            <div key={i} className="flex gap-2">
-              <input className="input" value={r.t} onChange={(e) => rules.update(i, { t: e.target.value })} />
-              <RowTools i={i} n={rules.items.length} onMove={(d) => rules.move(i, d)} onRemove={() => rules.remove(i)} />
+            <div key={i}>
+              <div className="flex gap-2">
+                <input className="input" aria-label={`Norma ${i + 1}`} value={r.t} onChange={(e) => rules.update(i, { t: e.target.value })} />
+                <RowTools i={i} n={rules.items.length} what="la norma" onMove={(d) => rules.move(i, d)} onRemove={() => rules.remove(i)} />
+              </div>
+              <RowError errors={errors} prefix={`help_rules.${i}`} />
             </div>
           ))}
         </div>
@@ -119,10 +133,10 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
         <div className="space-y-3">
           {faq.items.map((f, i) => (
             <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_1fr]">
-              <input className="input" value={f.category} onChange={(e) => faq.update(i, { category: e.target.value })} placeholder="Categoría" />
-              <input className="input" value={f.q} onChange={(e) => faq.update(i, { q: e.target.value })} placeholder="Pregunta" />
-              <textarea className="input min-h-16 sm:col-span-2" value={f.a} onChange={(e) => faq.update(i, { a: e.target.value })} placeholder="Respuesta" />
-              <div className="sm:col-span-2"><RowTools i={i} n={faq.items.length} onMove={(d) => faq.move(i, d)} onRemove={() => faq.remove(i)} /></div>
+              <input className="input" aria-label={`Categoría de la pregunta ${i + 1}`} value={f.category} onChange={(e) => faq.update(i, { category: e.target.value })} placeholder="Categoría" />
+              <input className="input" aria-label={`Pregunta ${i + 1}`} value={f.q} onChange={(e) => faq.update(i, { q: e.target.value })} placeholder="Pregunta" />
+              <textarea className="input min-h-16 sm:col-span-2" aria-label={`Respuesta ${i + 1}`} value={f.a} onChange={(e) => faq.update(i, { a: e.target.value })} placeholder="Respuesta" />
+              <div className="sm:col-span-2"><RowError errors={errors} prefix={`help_faq.${i}`} /><RowTools i={i} n={faq.items.length} what="la pregunta" onMove={(d) => faq.move(i, d)} onRemove={() => faq.remove(i)} /></div>
             </div>
           ))}
         </div>
@@ -139,11 +153,11 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
         <div className="space-y-3">
           {guides.items.map((g, i) => (
             <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_1fr_1fr]">
-              <input className="input" value={g.section} onChange={(e) => guides.update(i, { section: e.target.value })} placeholder="Sección" />
-              <input className="input" value={g.title} onChange={(e) => guides.update(i, { title: e.target.value })} placeholder="Título" />
-              <input className="input" value={g.href ?? ""} onChange={(e) => guides.update(i, { href: e.target.value })} placeholder="Enlace (opcional)" />
-              <textarea className="input min-h-16 sm:col-span-3" value={g.text} onChange={(e) => guides.update(i, { text: e.target.value })} placeholder="Texto de la guía" />
-              <div className="sm:col-span-3"><RowTools i={i} n={guides.items.length} onMove={(d) => guides.move(i, d)} onRemove={() => guides.remove(i)} /></div>
+              <input className="input" aria-label={`Sección de la guía ${i + 1}`} value={g.section} onChange={(e) => guides.update(i, { section: e.target.value })} placeholder="Sección" />
+              <input className="input" aria-label={`Título de la guía ${i + 1}`} value={g.title} onChange={(e) => guides.update(i, { title: e.target.value })} placeholder="Título" />
+              <input className="input" type="url" aria-label={`Enlace de la guía ${i + 1} (opcional)`} value={g.href ?? ""} onChange={(e) => guides.update(i, { href: e.target.value })} placeholder="Enlace (opcional)" />
+              <textarea className="input min-h-16 sm:col-span-3" aria-label={`Texto de la guía ${i + 1}`} value={g.text} onChange={(e) => guides.update(i, { text: e.target.value })} placeholder="Texto de la guía" />
+              <div className="sm:col-span-3"><RowError errors={errors} prefix={`help_guides.${i}`} /><RowTools i={i} n={guides.items.length} what="la guía" onMove={(d) => guides.move(i, d)} onRemove={() => guides.remove(i)} /></div>
             </div>
           ))}
         </div>

@@ -1,17 +1,24 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
-import { requireRole } from "@/lib/auth";
+import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getCommissions, getPanelContent } from "@/lib/config";
 import { withdrawFee } from "@/lib/economics";
 import { getMyCreator } from "@/lib/creators";
-import { earningKindLabel, earningStatusLabel, getMyEarnings, payoutStatusLabel } from "@/lib/money";
-import { formatEur } from "@/lib/pricing";
+import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
+import { fillPanelText } from "@/lib/panel-content";
+import { formatMoney } from "@/lib/pricing";
+import { invoiceData } from "@/lib/creator/invoice";
+import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
-import type { FiscalInput } from "../actions";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { formatDateEs } from "@/lib/dates";
+
+export const metadata = { title: "Mi dinero" };
+
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  const [bundle, panel, com, { earnings, payouts, summary }] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId)]);
+  const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
   const feePct = com.creator_withdraw_pct;
   const quote = withdrawFee(summary.available_cents, feePct);
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
@@ -19,17 +26,33 @@ export default async function CreatorMoney() {
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
   const minCents = panel.payout_min_eur * 100;
   const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
+  // Sin {payout_days}: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: "cuando quieras" });
   const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${panel.payout_min_eur} € disponibles.` : undefined;
+  const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pedimos cobros ${panel.payout_days}.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pide el cobro cuando tengas ${panel.payout_min_eur} € o más; te pagamos en un máximo de 15 días desde tu factura.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="sparkles" label="Lo que has generado" value={formatEur(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
-        <Tile icon="check" label="Disponible para cobrar" value={formatEur(summary.available_cents)} hint={`Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
-        <Tile icon="clock" label="Pendiente" value={formatEur(summary.pending_cents)} hint="Vídeos sin aprobar y bonus a 30 días" />
-        <Tile icon="invoice" label="Ya pagado" value={formatEur(summary.paid_cents)} hint={summary.requested_cents ? `${formatEur(summary.requested_cents)} en proceso` : "Transferido a tu cuenta"} />
+        <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
+        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
+        <Tile
+          icon="clock"
+          label="Pendiente"
+          value={formatMoney(summary.pending_cents + summary.awaiting_publication_cents)}
+          hint={
+            [
+              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a 30 días` : "",
+              summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
+              summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
+              summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
+              summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
+            ].filter(Boolean).join(" · ") || "Bonus a 30 días y retenidos"
+          }
+        />
+        <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
@@ -38,31 +61,33 @@ export default async function CreatorMoney() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <SectionTitle icon="money">Pedir un cobro</SectionTitle>
-                <p className="text-sm text-white/60">{panel.payout_note}</p>
+                <p className="text-sm text-subtle">{fill(panel.payout_note)}</p>
               </div>
               <RequestPayoutButton disabled={!canRequest} reason={reason} />
             </div>
             <div className="mt-4 grid gap-2 rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm sm:grid-cols-3">
-              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Disponible</p><p className="font-semibold">{formatEur(summary.available_cents)}</p></div>
-              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/70">−{formatEur(quote.fee_cents)}</p></div>
-              <div><p className="text-[11px] uppercase tracking-wide text-white/45">Recibes</p><p className="font-display text-lg font-extrabold text-ok">{formatEur(quote.net_cents)}</p></div>
-              <p className="text-xs text-white/45 sm:col-span-3">El {feePct} % cubre la gestión del cobro, la factura y la transferencia. Es lo único que se descuenta: dentro de las campañas cobras exactamente el precio que acordaste.</p>
+              <div><p className="text-[11px] uppercase tracking-wide text-dim">Disponible</p><p className="font-semibold">{formatMoney(summary.available_cents)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-dim">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/75">−{formatMoney(quote.fee_cents)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-dim">Recibes</p><p className="font-display text-lg font-extrabold text-ok">{formatMoney(quote.net_cents)}</p></div>
+              <p className="text-xs text-dim sm:col-span-3">El {feePct} % cubre la gestión del cobro, la factura y la transferencia. Es lo único que se descuenta: dentro de las campañas cobras exactamente el precio que acordaste.</p>
             </div>
-            {openPayout && (
-              <div className="mt-4">
-                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro de ${formatEur(openPayout.net_cents ?? openPayout.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
-                  {openPayout.status === "requested" ? panel.invoice_note : "Tenemos tu factura. Te avisamos por email cuando hagamos la transferencia."}
+            {openPayout && invoice && (
+              <div className="mt-4 space-y-3">
+                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
+                  {openPayout.status === "requested"
+                    ? fill(panel.invoice_note)
+                    : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
-                {openPayout.status === "requested" && <InvoiceUpload payoutId={openPayout.id} userId={s.userId} />}
-                {openPayout.status === "invoice_received" && openPayout.invoice_number && <p className="mt-2 text-xs text-white/50">Factura nº {openPayout.invoice_number}</p>}
+                <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />
+                <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
               </div>
             )}
           </Panel>
 
           <Panel>
             <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
-            {!hasFiscal && <p className="mb-4 text-sm text-white/60">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
-            <FiscalForm initial={fiscal} />
+            {!hasFiscal && <p className="mb-4 text-sm text-subtle">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
+            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout} />
           </Panel>
 
           <Panel>
@@ -73,10 +98,10 @@ export default async function CreatorMoney() {
                   <li key={e.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
-                      <p className="text-xs text-white/50">{new Date(e.created_at).toLocaleDateString("es-ES")}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
+                      <p className="text-xs text-subtle">{formatDateEs(e.created_at)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
                     </div>
-                    <span className={`text-xs ${e.status === "available" ? "text-ok" : e.status === "paid" ? "text-white/50" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusLabel[e.status]}</span>
-                    <span className={`w-20 text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatEur(e.amount_cents)}</span>
+                    <span className={`text-xs ${e.status === "available" && !e.payout_id ? "text-ok" : e.status === "paid" || e.payout_id ? "text-subtle" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusText(e)}</span>
+                    <span className={`w-20 text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
                   </li>
                 ))}
               </ul>
@@ -94,15 +119,15 @@ export default async function CreatorMoney() {
                 {payouts.map((p) => (
                   <li key={p.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{formatEur(p.net_cents ?? p.amount_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-white/45">({formatEur(p.amount_cents)} − {Number(p.fee_pct)} % gestión)</span> : null}</p>
-                      <p className="text-xs text-white/50">Pedido el {new Date(p.requested_at).toLocaleDateString("es-ES")}{p.paid_at ? ` · pagado el ${new Date(p.paid_at).toLocaleDateString("es-ES")}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
+                      <p className="font-medium">{formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-dim">({payoutBreakdown(p).text})</span> : null}</p>
+                      <p className="text-xs text-subtle">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-white/50">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {panel.payout_min_eur} € disponibles.</p>
+              <p className="text-sm text-subtle">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {panel.payout_min_eur} € disponibles.</p>
             )}
           </Panel>
 
@@ -111,18 +136,55 @@ export default async function CreatorMoney() {
             <StepCards
               cols={2}
               steps={[
-                { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. El bonus, a los 30 días." },
-                { n: "2", title: "Pide el cobro", text: `Cuando tengas ${panel.payout_min_eur} € o más, ${panel.payout_days}. Se descuenta el ${feePct} % de gestión.` },
-                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Te damos los datos." },
+                flow.pay_on === "publication"
+                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` }
+                  : { n: "1", title: "Vídeo aprobado", text: `Su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` },
+                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${panel.payout_min_eur} € o más. Se descuenta el ${feePct} % de gestión.` },
+                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
               ]}
             />
-            <p className="mt-3 text-xs text-white/50">
-              ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> tienes los datos que debe llevar.
+            <p className="mt-3 text-xs text-subtle">
+              ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
             </p>
           </Panel>
         </div>
       </div>
     </>
+  );
+}
+
+/** Datos para la factura del cobro abierto (#38): a quién, importe exacto, concepto y nota de IVA/IRPF. */
+function InvoiceDataBlock({ data, fiscal, payoutId }: { data: Awaited<ReturnType<typeof invoiceData>>; fiscal: Partial<FiscalInput> | null; payoutId: string }) {
+  const row = (k: string, v: React.ReactNode) => (
+    <div className="flex flex-wrap justify-between gap-x-4 py-1.5"><dt className="text-subtle">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
+  );
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[.03] p-4 text-sm">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide">Datos para tu factura</p>
+      {data.incomplete ? (
+        <p className="text-subtle">Estamos completando nuestros datos fiscales. Escríbenos desde Ayuda y te los enviamos por email para que puedas emitir la factura.</p>
+      ) : (
+        <dl className="divide-y divide-white/10">
+          {row("A nombre de", data.to.name)}
+          {row("NIF", data.to.nif)}
+          {row("Domicilio", data.to.address)}
+          {row("Importe", <span className="text-ok">{(data.amount_cents / 100).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>)}
+          {row("Concepto", data.concept)}
+          {row("Referencia", data.reference)}
+        </dl>
+      )}
+      <p className="mt-3 text-xs text-subtle">
+        {fiscal?.is_company
+          ? "Como empresa, emite la factura con tu razón social y CIF. "
+          : "Emite la factura con tu nombre, NIF y dirección. "}
+        {fiscal?.vat_registered
+          ? "Si tu factura debe llevar IVA o retención de IRPF, escríbenos antes de emitirla y te confirmamos cómo hacerla."
+          : "Si no estás dado de alta como autónomo y no sabes si puedes facturar, consúltanos antes desde Ayuda."}
+      </p>
+      {!data.incomplete && (
+        <Link href={`/app/creador/factura/${payoutId}`} target="_blank" className="btn-secondary mt-3 text-xs">Abrir la plantilla de factura</Link>
+      )}
+    </div>
   );
 }

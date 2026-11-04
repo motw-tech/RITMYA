@@ -71,7 +71,8 @@ export interface MetricsSummary {
   videosUsed: number;
   medianViews: number;
   meanViews: number;
-  verified: boolean; // false si no hay vídeos suficientes
+  /** Medida con vídeos suficientes (false si no los hay). No significa "vinculada" (#32). */
+  verified: boolean;
 }
 
 export function median(values: number[]): number {
@@ -114,14 +115,84 @@ export function creatorPriceBounds(suggestedCents: number, params: PricingParams
   };
 }
 
+/** Importe redondeado al euro: solo para precios orientativos y textos de marketing. */
 export function formatEur(cents: number | null | undefined): string {
   if (cents == null) return "—";
   return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
 }
 
+/**
+ * Importe exacto con céntimos (184,50 €): saldos, cobros, movimientos, cargos y facturas.
+ * Las cantidades redondas se muestran sin decimales (200 €) para no recargar las tablas.
+ */
+export function formatMoney(cents: number | null | undefined): string {
+  if (cents == null) return "—";
+  const exact = cents % 100 !== 0;
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, useGrouping: true }).format(cents / 100);
+}
+
 export function formatNumber(n: number | null | undefined): string {
   if (n == null) return "—";
   return new Intl.NumberFormat("es-ES").format(n);
+}
+
+/* ---------- Precio del creador: una sola implementación para el asistente, Mi cuenta y el servidor (#112) ---------- */
+
+/** Lo que hace falta de una cuenta para el precio (fila de creator_accounts o lo que devuelve el asistente). */
+export interface PricedAccount {
+  platform: string;
+  median_views_30d: number | null;
+  /** Medida automáticamente con vídeos suficientes (no "vinculada"). Las cifras escritas a mano no cuentan (#100). */
+  verified: boolean;
+  link_status?: string | null;
+}
+
+const PRODUCT_PLATFORMS = ["tiktok", "instagram", "youtube"];
+/** Puede dar precio: red del producto, medida automáticamente y con views. */
+const measurable = (a: PricedAccount) => PRODUCT_PLATFORMS.includes(a.platform) && a.verified && (a.median_views_30d ?? 0) > 0;
+
+/**
+ * Cuenta principal para el precio: la medida con más views. Con `linkedOnly`, solo las vinculadas (código en la bio):
+ * el sugerido que limita las propuestas solo se fía de cuentas demostradas (#32). A igualdad, TikTok primero.
+ */
+export function pickPrimaryAccount<T extends PricedAccount>(accounts: T[], opts: { linkedOnly?: boolean; platform?: string } = {}): T | null {
+  const pool = accounts.filter((a) => measurable(a) && (!opts.linkedOnly || a.link_status === "linked") && (!opts.platform || a.platform === opts.platform));
+  if (!pool.length) return null;
+  return [...pool].sort((a, b) => (b.median_views_30d ?? 0) - (a.median_views_30d ?? 0) || (a.platform === "tiktok" ? -1 : b.platform === "tiktok" ? 1 : 0))[0];
+}
+
+/** Rango por defecto de las propuestas sin cifras confirmadas: 10–50 €. */
+export const DEFAULT_PROPOSAL = { minCents: 1000, maxCents: 5000, suggestedCents: 2500 };
+
+/** Límites del precio por vídeo del perfil, en euros enteros (redondeo hacia dentro, mínimo 1 €) (#115). */
+export function priceBoundsEur(suggestedCents: number | null, params: PricingParams = DEFAULT_PRICING): { min: number; max: number } {
+  if (!suggestedCents) return { min: DEFAULT_PROPOSAL.minCents / 100, max: DEFAULT_PROPOSAL.maxCents / 100 };
+  const b = creatorPriceBounds(suggestedCents, params);
+  const min = Math.max(1, Math.ceil(b.minCents / 100));
+  return { min, max: Math.max(min, Math.floor(b.maxCents / 100)) };
+}
+
+export interface CreatorPricing {
+  factor: number;
+  /** Sugerido orientativo con cuentas medidas aunque no estén vinculadas (solo para enseñar en el asistente). */
+  estimated: { platform: string; views: number; cents: number } | null;
+  /** Sugerido confirmado: solo cuentas vinculadas. Es el que se guarda y el que limita las propuestas. */
+  confirmed: { platform: string; views: number; cents: number } | null;
+  /** Límites del precio del perfil (euros enteros), según el confirmado o, si no hay, el orientativo. */
+  bounds: { min: number; max: number };
+}
+
+/** Precio sugerido del creador a partir de sus cuentas y su audiencia. Misma función en cliente y servidor. */
+export function creatorPricing(accounts: PricedAccount[], audienceCountry: string | null | undefined, params: PricingParams = DEFAULT_PRICING): CreatorPricing {
+  const factor = audienceFactor(audienceCountry, params);
+  const calc = (a: PricedAccount | null) => {
+    if (!a) return null;
+    const cents = suggestedPriceCents(a.median_views_30d ?? 0, true, params, factor);
+    return cents ? { platform: a.platform, views: a.median_views_30d ?? 0, cents } : null;
+  };
+  const confirmed = calc(pickPrimaryAccount(accounts, { linkedOnly: true }));
+  const estimated = calc(pickPrimaryAccount(accounts));
+  return { factor, estimated, confirmed, bounds: priceBoundsEur(confirmed?.cents ?? estimated?.cents ?? null, params) };
 }
 
 /**
@@ -130,9 +201,9 @@ export function formatNumber(n: number | null | undefined): string {
  * Sin cifras verificadas: entre 10 y 50 € (o la orientación de la campaña).
  */
 export function proposalRange(suggestedCents: number | null, campaignMin: number | null, campaignMax: number | null, params: PricingParams = DEFAULT_PRICING) {
-  let min = 1000;
-  let max = 5000;
-  let suggested = 2500;
+  let min = DEFAULT_PROPOSAL.minCents;
+  let max = DEFAULT_PROPOSAL.maxCents;
+  let suggested = DEFAULT_PROPOSAL.suggestedCents;
   if (suggestedCents && suggestedCents > 0) {
     const b = creatorPriceBounds(suggestedCents, params);
     min = Math.max(500, b.minCents);
@@ -146,4 +217,24 @@ export function proposalRange(suggestedCents: number | null, campaignMin: number
   // Redondeo a 1 €
   const r = (c: number) => Math.round(c / 100) * 100;
   return { minCents: r(min), maxCents: r(max), suggestedCents: r(suggested) };
+}
+
+/**
+ * Rango de propuesta del creador en una campaña para la red con la que participa (#30, #32, #123): el sugerido sale
+ * solo de su cuenta VINCULADA en esa red; sin ella, el rango por defecto. El precio de partida es el precio del
+ * perfil (dentro del rango) y, si no tiene, el sugerido.
+ */
+export function proposalRangeFor(
+  accounts: PricedAccount[],
+  audienceCountry: string | null | undefined,
+  platform: string,
+  campaign: { suggested_min_cents: number | null; suggested_max_cents: number | null },
+  profilePriceCents: number | null,
+  params: PricingParams = DEFAULT_PRICING,
+) {
+  const acc = pickPrimaryAccount(accounts, { linkedOnly: true, platform });
+  const suggested = acc ? suggestedPriceCents(acc.median_views_30d ?? 0, true, params, audienceFactor(audienceCountry, params)) : null;
+  const r = proposalRange(suggested, campaign.suggested_min_cents, campaign.suggested_max_cents, params);
+  const start = profilePriceCents ? Math.min(r.maxCents, Math.max(r.minCents, Math.round(profilePriceCents / 100) * 100)) : r.suggestedCents;
+  return { ...r, startCents: start, confirmed: suggested != null };
 }

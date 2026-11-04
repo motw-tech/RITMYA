@@ -1,122 +1,122 @@
 "use client";
-import { useState, useTransition } from "react";
-import type { NavContent, NavLink } from "@/lib/config";
-import { saveNav } from "../_shared/portada-actions";
+import { useRef } from "react";
+import type { NavContent, NavLink } from "@/lib/site-content";
+import { Field, moveItem, SaveBar, useSectionEditor } from "../_shared/editor";
 
-const SECTIONS = [
+const DESTINATIONS = [
+  { href: "/", label: "Home (arriba)" },
   { href: "/#creadores", label: "Home · Presentación (creadores y marcas)" },
   { href: "/#como-funciona", label: "Home · Pasos" },
   { href: "/#historias", label: "Home · Historias" },
   { href: "/#faq", label: "Home · Preguntas frecuentes" },
-  { href: "/", label: "Home (arriba)" },
-  { href: "/casos", label: "Página Casos" },
-  { href: "/precios", label: "Página Precios" },
-  { href: "/creadores", label: "Página Creadores" },
-  { href: "/artistas", label: "Página Artistas y sellos" },
+  { href: "/creadores", label: "Página Para creadores" },
+  { href: "/artistas", label: "Página Para artistas y sellos" },
   { href: "/como-funciona", label: "Página Cómo funciona" },
+  { href: "/precios", label: "Página Precios" },
+  { href: "/casos", label: "Página Casos" },
   { href: "/contacto", label: "Página Contacto" },
 ];
 
-function Links({ title, help, items, onChange, max }: { title: string; help: string; items: NavLink[]; onChange: (v: NavLink[]) => void; max: number }) {
+function Links({ title, help, items, onChange, max, unavailable }: { title: string; help: string; items: NavLink[]; onChange: (v: NavLink[]) => void; max: number; unavailable: string[] }) {
+  const urlInputs = useRef<(HTMLInputElement | null)[]>([]);
   const set = (i: number, p: Partial<NavLink>) => onChange(items.map((l, k) => (k === i ? { ...l, ...p } : l)));
-  const move = (i: number, d: -1 | 1) => {
-    const j = i + d;
-    if (j < 0 || j >= items.length) return;
-    const c = [...items];
-    [c[i], c[j]] = [c[j], c[i]];
-    onChange(c);
-  };
+  const off = new Set(unavailable);
   return (
-    <div>
-      <p className="label">{title}</p>
+    <fieldset>
+      <legend className="label">{title}</legend>
       <p className="help mb-3">{help}</p>
       <div className="space-y-2">
-        {items.map((l, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
-            <input className="input" value={l.label} onChange={(e) => set(i, { label: e.target.value })} placeholder="Texto" />
-            <div className="flex gap-2">
-              <select className="input" value={SECTIONS.some((s) => s.href === l.href) ? l.href : "custom"} onChange={(e) => e.target.value !== "custom" && set(i, { href: e.target.value })}>
-                {SECTIONS.map((s) => (
-                  <option key={s.href} value={s.href}>{s.label}</option>
-                ))}
-                <option value="custom">Otro enlace…</option>
-              </select>
-              <input className="input font-mono text-xs" value={l.href} onChange={(e) => set(i, { href: e.target.value })} placeholder="/ruta o https://" />
+        {items.map((l, i) => {
+          const known = DESTINATIONS.some((s) => s.href === l.href);
+          return (
+            <div key={i}>
+              <div className="grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
+                <input className="input" value={l.label} maxLength={40} onChange={(e) => set(i, { label: e.target.value })} placeholder="Texto" aria-label={`${title}: texto del enlace ${i + 1}`} />
+                <div className="flex gap-2">
+                  <select
+                    className="input"
+                    value={known ? l.href : "custom"}
+                    aria-label={`${title}: destino del enlace ${i + 1}`}
+                    onChange={(e) => {
+                      if (e.target.value === "custom") {
+                        // "Otro enlace…": vacía el destino y lleva el foco al campo para escribirlo.
+                        set(i, { href: "" });
+                        setTimeout(() => urlInputs.current[i]?.focus(), 0);
+                      } else set(i, { href: e.target.value });
+                    }}
+                  >
+                    {DESTINATIONS.map((s) => (
+                      <option key={s.href} value={s.href}>
+                        {s.label}
+                        {off.has(s.href) ? " (ahora no visible)" : ""}
+                      </option>
+                    ))}
+                    <option value="custom">Otro enlace…</option>
+                  </select>
+                  <input
+                    ref={(el) => {
+                      urlInputs.current[i] = el;
+                    }}
+                    className="input font-mono text-xs"
+                    value={l.href}
+                    maxLength={300}
+                    onChange={(e) => set(i, { href: e.target.value })}
+                    placeholder="/ruta o https://"
+                    aria-label={`${title}: dirección del enlace ${i + 1}`}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onChange(moveItem(items, i, -1))} disabled={i === 0} aria-label={`Subir enlace ${i + 1}`}>↑</button>
+                  <button type="button" className="btn-ghost px-2 text-xs" onClick={() => onChange(moveItem(items, i, 1))} disabled={i === items.length - 1} aria-label={`Bajar enlace ${i + 1}`}>↓</button>
+                  <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => onChange(items.filter((_, k) => k !== i))} aria-label={`Quitar enlace ${i + 1}`}>Quitar</button>
+                </div>
+              </div>
+              {off.has(l.href) && <p className="help text-warn">Esta sección está oculta o vacía: el enlace no se muestra en la web hasta que tenga contenido.</p>}
             </div>
-            <div className="flex items-center gap-1">
-              <button type="button" className="btn-ghost px-2 text-xs" onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
-              <button type="button" className="btn-ghost px-2 text-xs" onClick={() => move(i, 1)} disabled={i === items.length - 1}>↓</button>
-              <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => onChange(items.filter((_, k) => k !== i))}>Quitar</button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-      <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => onChange([...items, { label: "", href: "/#creadores" }])} disabled={items.length >= max}>
+      <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => onChange([...items, { label: "", href: "/" }])} disabled={items.length >= max}>
         + Añadir enlace
       </button>
-    </div>
+    </fieldset>
   );
 }
 
-export function NavForm({ initial }: { initial: NavContent }) {
-  const [c, setC] = useState(initial);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
-  const f = (k: keyof NavContent) => ({ value: String(c[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setC({ ...c, [k]: e.target.value }) });
+export function NavForm({ initial, hasDraft, version, unavailable }: { initial: NavContent; hasDraft: boolean; version: string; unavailable: string[] }) {
+  const ed = useSectionEditor("public.nav", initial, { hasDraft, version });
+  const c = ed.value;
+  const f = (k: keyof NavContent) => ({ value: String(c[k] ?? ""), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });
   return (
     <div className="space-y-8">
       <div className="card space-y-5">
         <p className="font-semibold">Header</p>
-        <Links title="Enlaces del menú" help="Cada uno lleva a una sección de la home o a una página. Máximo 7." items={c.header} onChange={(header) => setC({ ...c, header })} max={7} />
+        <Links title="Enlaces del menú" help="Cada uno lleva a una sección de la home o a una página. Máximo 7." items={c.header} onChange={(header) => ed.set((x) => ({ ...x, header }))} max={7} unavailable={unavailable} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">Botón de entrar</label>
-            <input className="input" {...f("login_label")} />
-          </div>
-          <div>
-            <label className="label">Botón de registro</label>
-            <input className="input" {...f("signup_label")} />
-          </div>
+          <Field label="Botón de entrar">{(p) => <input {...p} className="input" maxLength={30} {...f("login_label")} />}</Field>
+          <Field label="Botón de registro" help="El registro público es para creadores; los artistas llegan por Contacto.">{(p) => <input {...p} className="input" maxLength={30} {...f("signup_label")} />}</Field>
         </div>
       </div>
       <div className="card space-y-5">
-        <p className="font-semibold">Footer</p>
+        <p className="font-semibold">Footer y contacto</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="label">Texto bajo el logo</label>
-            <input className="input" {...f("footer_text")} />
-          </div>
-          <div>
-            <label className="label">Email de contacto</label>
-            <input className="input" {...f("footer_email")} />
-          </div>
-          <div>
-            <label className="label">Título de la columna de enlaces</label>
-            <input className="input" {...f("footer_title")} />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="label">Frase de la línea final</label>
-            <input className="input" {...f("footer_claim")} />
-          </div>
+          <Field className="sm:col-span-2" label="Texto bajo el logo">{(p) => <input {...p} className="input" maxLength={200} {...f("footer_text")} />}</Field>
+          <Field label="Email de contacto" help="Se usa en el footer, en /contacto, en los mensajes de error y en los textos legales.">{(p) => <input {...p} type="email" className="input" maxLength={80} {...f("footer_email")} />}</Field>
+          <Field label="Título de la columna de enlaces">{(p) => <input {...p} className="input" maxLength={40} {...f("footer_title")} />}</Field>
+          <Field label="Teléfono (opcional)" help="Se muestra en /contacto.">{(p) => <input {...p} type="tel" className="input" maxLength={20} {...f("contact_phone")} placeholder="+34 600 000 000" />}</Field>
+          <Field label="Enlace para reservar una llamada (opcional)" help="Calendly, Google Calendar… (https://). Se muestra en /contacto.">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("booking_url")} placeholder="https://" />}</Field>
+          <Field className="sm:col-span-2" label="Frase de la línea final">{(p) => <input {...p} className="input" maxLength={120} {...f("footer_claim")} />}</Field>
         </div>
-        <Links title="Enlaces del footer" help="La columna de enlaces. La columna Legal es fija. Máximo 10." items={c.footer} onChange={(footer) => setC({ ...c, footer })} max={10} />
+        <Links
+          title="Enlaces del footer"
+          help="La columna de enlaces (máximo 10). La columna Legal es fija. Si no enlazas Para creadores, Para artistas, Cómo funciona o Precios, aparecen solos en una columna “Plataforma”."
+          items={c.footer}
+          onChange={(footer) => ed.set((x) => ({ ...x, footer }))}
+          max={10}
+          unavailable={unavailable}
+        />
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await saveNav(c);
-              setMsg(r.ok ? { ok: true, text: "Guardado. Ya se ve en la web." } : { ok: false, text: r.error ?? "Error" });
-            })
-          }
-        >
-          {pending ? "Guardando…" : "Guardar menú"}
-        </button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
-      </div>
+      <SaveBar ed={ed} previewPath="/" />
     </div>
   );
 }

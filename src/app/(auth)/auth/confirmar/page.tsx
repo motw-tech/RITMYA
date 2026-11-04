@@ -1,12 +1,71 @@
-export default async function ConfirmarPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
-  const { email } = await searchParams;
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CARD } from "../../card";
+import { ConfirmLinkForm, ResendForm } from "./forms";
+import { safeNext } from "@/lib/safe-next";
+
+export const metadata: Metadata = { title: "Confirmar", robots: { index: false, follow: false } };
+
+const TYPES = ["signup", "invite", "magiclink", "recovery", "email_change", "email"] as const;
+type LinkType = (typeof TYPES)[number];
+
+const TITLES: Record<LinkType, { title: string; text: string; button: string }> = {
+  signup: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Viralizamos.", button: "Confirmar y entrar" },
+  email: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Viralizamos.", button: "Confirmar y entrar" },
+  invite: { title: "Tu acceso a Viralizamos", text: "Te han dado acceso a Viralizamos. Pulsa el botón para entrar.", button: "Entrar" },
+  magiclink: { title: "Entrar en Viralizamos", text: "Pulsa el botón para entrar en tu cuenta.", button: "Entrar" },
+  recovery: { title: "Recupera tu contraseña", text: "Pulsa el botón para continuar y crear una contraseña nueva.", button: "Continuar" },
+  email_change: { title: "Confirma tu nuevo email", text: "Pulsa el botón para confirmar el cambio de email.", button: "Confirmar el cambio" },
+};
+
+/**
+ * Dos usos:
+ * - Con `token_hash` (enlaces de acceso del admin, invitaciones y plantillas de email de Supabase): página intermedia.
+ *   El enlace solo se gasta al pulsar el botón, así que los robots que previsualizan enlaces no lo consumen.
+ * - Sin él: "Revisa tu correo" tras registrarse, con reenvío del email.
+ */
+export default async function ConfirmarPage({ searchParams }: { searchParams: Promise<{ email?: string; token_hash?: string; type?: string; next?: string; cuenta?: string }> }) {
+  const sp = await searchParams;
+  const type = TYPES.find((t) => t === sp.type);
+  if (sp.token_hash && type) {
+    const t = TITLES[type];
+    // Solo la versión enmascarada que pone el propio enlace ("m***@dominio.com").
+    const account = sp.cuenta && /^[^\s<>"]{1,4}\*\*\*@[a-z0-9.-]{3,200}$/i.test(sp.cuenta) ? sp.cuenta : undefined;
+    return (
+      <div className={CARD}>
+        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{t.title}</h1>
+        <p className="mt-2 text-sm text-white/75">{t.text}</p>
+        {account && (
+          <p className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+            Vas a entrar como <strong className="text-white">{account}</strong>
+          </p>
+        )}
+        <ConfirmLinkForm tokenHash={sp.token_hash.slice(0, 200)} type={type} next={safeNext(sp.next)} button={t.button} />
+        <p className="mt-4 text-xs text-white/65">Si no has pedido este enlace, cierra esta página: no pasa nada.</p>
+      </div>
+    );
+  }
+
+  const email = sp.email && sp.email.length <= 254 ? sp.email : undefined;
   return (
-    <div className="vz-auth-card w-full max-w-sm rounded-2xl border border-white/10 bg-[#141416]/95 p-6 text-white shadow-[0_30px_80px_rgba(0,0,0,.6)] backdrop-blur sm:p-7">
+    <div className={CARD}>
       <h1 className="text-2xl font-bold">Revisa tu correo</h1>
-      <p className="mt-2 text-sm text-white/70">
-        Te hemos enviado un enlace de confirmación{email ? ` a ${email}` : ""}. Ábrelo para activar tu cuenta y continuar.
+      <p className="mt-2 text-sm text-white/75">
+        Si el email no tenía cuenta, te hemos enviado un enlace de confirmación{email ? ` a ${email}` : ""}. Ábrelo para activar tu cuenta y continuar.
       </p>
-      <p className="mt-4 text-xs text-white/50">Si no lo ves, mira en spam o promociones.</p>
+      <p className="mt-3 text-xs text-white/65">Si no lo ves en unos minutos, mira en spam o promociones, o pide que te lo reenviemos.</p>
+      <ResendForm email={email} />
+      <p className="mt-5 text-sm text-white/75">
+        ¿Ya tenías cuenta?{" "}
+        <Link href="/entrar" className="font-semibold text-brand hover:underline">
+          Entra
+        </Link>{" "}
+        o{" "}
+        <Link href="/recuperar" className="font-semibold text-brand hover:underline">
+          recupera tu contraseña
+        </Link>
+        .
+      </p>
     </div>
   );
 }

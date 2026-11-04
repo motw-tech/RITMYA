@@ -1,19 +1,24 @@
 import "server-only";
 import type { Platform } from "@/lib/database.types";
-import { summarizeVideos, type MetricsSummary, type VideoStat } from "@/lib/pricing";
+import { DEFAULT_PRICING, summarizeVideos, type MetricsSummary, type PricingParams, type VideoStat } from "@/lib/pricing";
+import { isProductPlatform } from "@/lib/platforms";
+import { HandleError, normalizeHandle as normalize, profileUrl as urlFor } from "@/lib/scraping/urls";
 
 /**
- * Lectura de métricas públicas de un perfil a través de Apify.
- * Un actor por plataforma; los nombres se pueden cambiar por variables de entorno.
- * Si no hay APIFY_TOKEN, lanza un error controlado y la app ofrece la entrada manual.
+ * Lectura de métricas públicas y de la bio de un perfil de TikTok, Instagram o YouTube a través de Apify (#290).
+ * Un actor público por red; se pueden cambiar por variables de entorno (APIFY_TIKTOK_ACTOR, APIFY_INSTAGRAM_ACTOR,
+ * APIFY_YOUTUBE_ACTOR). Sin APIFY_TOKEN lanza un error controlado: la app ofrece las cifras a mano y la revisión
+ * manual de la vinculación.
  */
 
-const ACTORS: Record<Platform, string> = {
+const ACTORS = {
   tiktok: process.env.APIFY_TIKTOK_ACTOR || "clockworks~tiktok-profile-scraper",
-  instagram: process.env.APIFY_INSTAGRAM_ACTOR || "apify~instagram-scraper",
+  instagram: process.env.APIFY_INSTAGRAM_ACTOR || "apify~instagram-profile-scraper",
   youtube: process.env.APIFY_YOUTUBE_ACTOR || "streamers~youtube-scraper",
-  facebook: process.env.APIFY_FACEBOOK_ACTOR || "apify~facebook-pages-scraper",
-};
+} as const;
+
+/** Tiempo máximo de un run (la acción que lo lanza declara maxDuration = 90 s). */
+const RUN_TIMEOUT_SECS = 70;
 
 export interface ProfileMetrics extends MetricsSummary {
   platform: Platform;
@@ -24,52 +29,45 @@ export interface ProfileMetrics extends MetricsSummary {
 }
 
 export class ScrapeError extends Error {
-  constructor(message: string, public readonly code: "no_token" | "actor_failed" | "no_data" | "bad_handle") {
+  constructor(message: string, public readonly code: "no_token" | "actor_failed" | "no_data" | "bad_handle" | "unsupported") {
     super(message);
   }
 }
 
+export const scrapingEnabled = () => !!process.env.APIFY_TOKEN;
+
+/** Usuario normalizado; los errores de formato salen como ScrapeError("bad_handle") con el mensaje para el creador. */
 export function normalizeHandle(platform: Platform, input: string): string {
-  let h = input.trim();
+  if (!isProductPlatform(platform)) throw new ScrapeError("Elige TikTok, Instagram o YouTube.", "unsupported");
   try {
-    if (h.startsWith("http")) {
-      const u = new URL(h);
-      const parts = u.pathname.split("/").filter(Boolean);
-      h = parts[0] || "";
-    }
-  } catch {
-    /* no era URL */
-  }
-  h = h.replace(/^@/, "");
-  if (!/^[A-Za-z0-9._-]{2,60}$/.test(h)) {
-    throw new ScrapeError("Nombre de usuario no válido", "bad_handle");
-  }
-  return h;
-}
-
-export function profileUrl(platform: Platform, handle: string): string {
-  switch (platform) {
-    case "tiktok":
-      return `https://www.tiktok.com/@${handle}`;
-    case "instagram":
-      return `https://www.instagram.com/${handle}/`;
-    case "youtube":
-      return `https://www.youtube.com/@${handle}`;
-    case "facebook":
-      return `https://www.facebook.com/${handle}`;
+    return normalize(platform, input);
+  } catch (e) {
+    throw new ScrapeError(e instanceof HandleError ? e.message : "Ese usuario no parece válido.", "bad_handle");
   }
 }
 
-async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs = 120): Promise<unknown[]> {
+export const profileUrl = (platform: Platform, handle: string) => urlFor(platform, handle);
+
+/**
+ * Única llamada a Apify de la app (perfiles y vídeos publicados, #337). El token va siempre en la cabecera
+ * Authorization, nunca en la URL (que puede acabar en registros de proxies o en trazas de error).
+ * `graceSecs`: margen sobre el timeout del run antes de cortar la petición.
+ */
+export async function runActor(actor: string, input: Record<string, unknown>, timeoutSecs = RUN_TIMEOUT_SECS, graceSecs = 10): Promise<unknown[]> {
   const token = process.env.APIFY_TOKEN;
   if (!token) throw new ScrapeError("APIFY_TOKEN no configurado", "no_token");
-  const url = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=${timeoutSecs}&clean=true`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout((timeoutSecs + 15) * 1000),
-  });
+  const url = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=${timeoutSecs}&clean=true`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout((timeoutSecs + graceSecs) * 1000),
+    });
+  } catch (e) {
+    throw new ScrapeError(`Apify sin respuesta: ${e instanceof Error ? e.message : String(e)}`, "actor_failed");
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new ScrapeError(`Apify ${res.status}: ${text.slice(0, 200)}`, "actor_failed");
@@ -81,6 +79,13 @@ async function runActor(actor: string, input: Record<string, unknown>, timeoutSe
 type AnyRecord = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknown>((acc, k) => (acc && typeof acc === "object" ? (acc as AnyRecord)[k] : undefined), o);
+const first = (o: unknown, paths: string[]): unknown => {
+  for (const p of paths) {
+    const v = get(o, p);
+    if (v != null && v !== "") return v;
+  }
+  return undefined;
+};
 
 function toDate(v: unknown): Date | null {
   if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v);
@@ -91,80 +96,101 @@ function toDate(v: unknown): Date | null {
   return null;
 }
 
-/** Convierte la salida del actor en una lista homogénea de vídeos y seguidores. */
-function parseItems(platform: Platform, items: unknown[]): { videos: VideoStat[]; followers: number | null } {
+/** ¿Es un vídeo (reel) de Instagram? Las fotos y carruseles no cuentan: sus likes no son views (#113). */
+const isInstagramVideo = (p: unknown) => {
+  const type = String(get(p, "type") ?? "").toLowerCase();
+  const product = String(get(p, "productType") ?? "").toLowerCase();
+  return type === "video" || product === "clips" || product === "igtv" || get(p, "isVideo") === true;
+};
+
+/** Convierte la salida del actor en una lista homogénea de vídeos y seguidores. Solo views reales. */
+export function parseItems(platform: Platform, items: unknown[]): { videos: VideoStat[]; followers: number | null } {
   const videos: VideoStat[] = [];
   let followers: number | null = null;
-
   const push = (viewsRaw: unknown, dateRaw: unknown) => {
     const views = num(viewsRaw);
     const date = toDate(dateRaw);
     if (views != null && date) videos.push({ views, publishedAt: date });
   };
-
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
     switch (platform) {
       case "tiktok":
         followers ??= num(get(item, "authorMeta.fans")) ?? num(get(item, "authorMeta.followers"));
-        push(get(item, "playCount") ?? get(item, "stats.playCount"), get(item, "createTimeISO") ?? get(item, "createTime"));
+        push(first(item, ["playCount", "stats.playCount"]), first(item, ["createTimeISO", "createTime"]));
         break;
       case "instagram": {
         followers ??= num(get(item, "followersCount")) ?? num(get(item, "ownerFollowersCount"));
         const posts = get(item, "latestPosts");
-        if (Array.isArray(posts)) {
-          for (const p of posts) push(get(p, "videoViewCount") ?? get(p, "videoPlayCount") ?? get(p, "likesCount"), get(p, "timestamp"));
-        } else {
-          push(get(item, "videoViewCount") ?? get(item, "videoPlayCount") ?? get(item, "likesCount"), get(item, "timestamp"));
+        for (const p of Array.isArray(posts) ? posts : [item]) {
+          if (isInstagramVideo(p)) push(first(p, ["videoPlayCount", "videoViewCount"]), get(p, "timestamp"));
         }
         break;
       }
-      case "facebook":
-        break;
       case "youtube":
-        followers ??= num(get(item, "numberOfSubscribers")) ?? num(get(item, "channelSubscribers"));
-        push(get(item, "viewCount"), get(item, "date") ?? get(item, "publishedAt"));
+        followers ??= num(first(item, ["numberOfSubscribers", "channelSubscribers", "aboutChannelInfo.numberOfSubscribers"]));
+        push(get(item, "viewCount"), first(item, ["date", "publishedAt", "uploadDate"]));
+        break;
+      default:
         break;
     }
   }
   return { videos, followers };
 }
 
-export async function measureProfile(platform: Platform, rawHandle: string): Promise<ProfileMetrics> {
+function actorInput(platform: "tiktok" | "instagram" | "youtube", handle: string, url: string, results: number): Record<string, unknown> {
+  switch (platform) {
+    case "tiktok":
+      return { profiles: [handle], resultsPerPage: results, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, profileScrapeSections: ["videos"], profileSorting: "latest" };
+    case "instagram":
+      // Sirve para instagram-profile-scraper (usernames) y para los actores de publicaciones (directUrls).
+      return { usernames: [handle], directUrls: [url], resultsType: "details", resultsLimit: results, addParentData: true };
+    case "youtube":
+      // Shorts y vídeos del canal; la ficha del canal trae suscriptores y descripción.
+      return { startUrls: [{ url }], maxResults: results, maxResultsShorts: results, maxResultStreams: 0 };
+  }
+}
+
+/** Mide un perfil: mediana de views de los últimos 30 días (con el mínimo de vídeos configurado, #113). */
+export async function measureProfile(platform: Platform, rawHandle: string, params: PricingParams = DEFAULT_PRICING): Promise<ProfileMetrics> {
+  if (!isProductPlatform(platform)) throw new ScrapeError("Esa red no se mide", "unsupported");
   const handle = normalizeHandle(platform, rawHandle);
   const url = profileUrl(platform, handle);
-  let input: Record<string, unknown>;
-  switch (platform) {
-    case "facebook":
-      throw new ScrapeError("Facebook todavía no se mide automáticamente", "actor_failed");
-    case "tiktok":
-      input = { profiles: [handle], resultsPerPage: 40, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, profileScrapeSections: ["videos"], profileSorting: "latest" };
-      break;
-    case "instagram":
-      input = { directUrls: [url], resultsType: "posts", resultsLimit: 40, addParentData: true };
-      break;
-    case "youtube":
-      input = { startUrls: [{ url: `${url}/videos` }], maxResults: 40, maxResultsShorts: 40 };
-      break;
-  }
-  const items = await runActor(ACTORS[platform], input);
+  const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 40));
   const { videos, followers } = parseItems(platform, items);
   if (videos.length === 0) throw new ScrapeError("No se han encontrado vídeos públicos en ese perfil", "no_data");
-  const summary = summarizeVideos(videos);
+  const summary = summarizeVideos(videos, params);
   return { platform, handle, url, followers, raw: items.slice(0, 40), ...summary };
 }
 
-/** Lee la bio pública de un perfil de TikTok (para comprobar el código de vinculación). Devuelve null si no se puede. */
-export async function fetchTikTokBio(rawHandle: string): Promise<string | null> {
-  const handle = normalizeHandle("tiktok", rawHandle);
-  try {
-    const items = await runActor(ACTORS.tiktok, { profiles: [handle], resultsPerPage: 1, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, profileScrapeSections: ["videos"], profileSorting: "latest" }, 90);
-    for (const it of items) {
-      const sig = get(it, "authorMeta.signature") ?? get(it, "signature") ?? get(it, "bio");
-      if (typeof sig === "string") return sig;
-    }
-  } catch {
-    /* sin token o actor caído: se verifica a mano */
+/** Texto de la bio en la salida de cada actor. */
+export function bioFrom(platform: Platform, items: unknown[]): string | null {
+  const paths: Record<string, string[]> = {
+    tiktok: ["authorMeta.signature", "signature", "bio"],
+    instagram: ["biography", "bio"],
+    youtube: ["aboutChannelInfo.channelDescription", "channelDescription", "aboutChannelInfo.description"],
+  };
+  for (const it of items) {
+    const v = first(it, paths[platform] ?? []);
+    if (typeof v === "string") return v;
   }
   return null;
 }
+
+/**
+ * Lee la bio pública de un perfil para comprobar el código de vinculación. Devuelve null si no se puede
+ * (sin token, actor caído o perfil sin datos): entonces lo revisa el equipo a mano.
+ */
+export async function fetchBio(platform: Platform, rawHandle: string): Promise<string | null> {
+  if (!isProductPlatform(platform) || !scrapingEnabled()) return null;
+  try {
+    const handle = normalizeHandle(platform, rawHandle);
+    const items = await runActor(ACTORS[platform], actorInput(platform, handle, profileUrl(platform, handle), 1), 60);
+    return bioFrom(platform, items);
+  } catch {
+    return null;
+  }
+}
+
+/** Compatibilidad: lectura de la bio de TikTok. */
+export const fetchTikTokBio = (rawHandle: string) => fetchBio("tiktok", rawHandle);

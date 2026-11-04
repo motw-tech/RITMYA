@@ -29,6 +29,8 @@ export default async function WebAdminLayout({ children }: { children: React.Rea
         {
           title: "Resto de la web",
           items: [
+            { href: "/app/admin/web/paginas", label: "Páginas: cabeceras y SEO" },
+            { href: "/app/admin/web/legal", label: "Legal" },
             { href: "/app/admin/web/menu", label: "Menú: header y footer" },
             { href: "/app/admin/web/casos", label: "Casos de éxito (/casos)" },
             { href: "/app/admin/web/diseno", label: "Diseño: colores y logo" },

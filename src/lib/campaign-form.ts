@@ -1,0 +1,135 @@
+/**
+ * Campos de contenido de una campaña (brief, sound, material, fechas, bolsa y límites), comunes al formulario
+ * del admin y al de la organización. Sin porcentajes, estado ni organización: eso solo lo toca Viralizamos.
+ * Se usa en cliente (límites de los campos) y en servidor (validación con zod).
+ */
+import { z } from "zod";
+
+export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
+
+export const DELIVERY_OPTIONS: [number, string][] = [[1, "24 horas"], [2, "48 horas"], [3, "3 días"], [5, "5 días"], [7, "1 semana"], [10, "10 días"], [14, "2 semanas"], [30, "1 mes"]];
+
+/** "drive.google.com/x" → "https://drive.google.com/x" (#254). Vacío se queda vacío. */
+export function normalizeUrl(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (!t) return "";
+  return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+}
+
+const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
+const eur = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(0, `${label}: no puede ser negativo`).max(1_000_000, `${label}: demasiado alto`).optional());
+const count = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(0, `${label}: no puede ser negativo`).max(10_000, `${label}: demasiado alto`).optional());
+const date = (label: string) => z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${label}: fecha no válida`).optional());
+const url = (label: string) => z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).or(z.literal("")).optional());
+const text = (label: string, max: number) => z.string().trim().max(max, `${label}: máximo ${max} caracteres`).optional();
+
+/** Redes de la campaña (#290): TikTok, Instagram y YouTube (Facebook fuera). En el formulario, «tiktok,instagram». */
+export const CAMPAIGN_PLATFORMS = ["tiktok", "instagram", "youtube"] as const;
+export type CampaignPlatform = (typeof CAMPAIGN_PLATFORMS)[number];
+export const platformsField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.trim().toLowerCase()).filter(Boolean))] : ["tiktok"]),
+  z.array(z.enum(CAMPAIGN_PLATFORMS, { error: "Red no válida: TikTok, Instagram o YouTube." })).min(1, "Elige al menos una red para la campaña."),
+);
+
+/** Hashtags obligatorios de la publicación (#291): «#uno #dos» → ["uno", "dos"]. Se comprueban al verificar el enlace. */
+export const hashtagsField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean))] : []),
+  z.array(z.string().regex(/^[\p{L}\p{N}_]{1,60}$/u, "Hashtag no válido: solo letras, números y _")).max(10, "Como mucho 10 hashtags"),
+);
+
+export const campaignContentSchema = z
+  .object({
+    name: z.string().trim().min(2, "La campaña necesita un nombre").max(CAMPAIGN_LIMITS.name, `Nombre: máximo ${CAMPAIGN_LIMITS.name} caracteres`),
+    artist_name: text("Artista", CAMPAIGN_LIMITS.artist_name),
+    song_title: text("Canción", CAMPAIGN_LIMITS.song_title),
+    sound_url: url("Sound"),
+    cover_url: url("Portada"),
+    cover_video_url: url("Vídeo de portada"),
+    material_url: url("Material"),
+    platforms: platformsField,
+    hashtags: hashtagsField,
+    brief: text("Brief", CAMPAIGN_LIMITS.brief),
+    rules: text("Reglas", CAMPAIGN_LIMITS.rules),
+    delivery_days: z.coerce.number().int().min(1).max(90).default(7),
+    max_videos_per_creator: count("Máx. vídeos por creador"),
+    budget_eur: eur("Bolsa"),
+    suggested_min_eur: eur("Orientación mínima"),
+    suggested_max_eur: eur("Orientación máxima"),
+    max_creators: count("Máx. creadores"),
+    start_date: date("Inicio"),
+    end_date: date("Fin"),
+  })
+  .refine((d) => !d.start_date || !d.end_date || d.start_date <= d.end_date, { message: "La fecha de fin no puede ser anterior a la de inicio.", path: ["end_date"] })
+  .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
+
+export type CampaignContentInput = z.infer<typeof campaignContentSchema>;
+
+/** Columnas de la tabla campaigns que salen del formulario de contenido. */
+export function campaignContentRow(d: CampaignContentInput) {
+  return {
+    name: d.name,
+    artist_name: d.artist_name || null,
+    song_title: d.song_title || null,
+    sound_url: d.sound_url || null,
+    cover_url: d.cover_url || null,
+    cover_video_url: d.cover_video_url || null,
+    material_url: d.material_url || null,
+    platforms: d.platforms,
+    hashtags: d.hashtags,
+    brief: d.brief || null,
+    rules: d.rules || null,
+    delivery_days: d.delivery_days,
+    max_videos_per_creator: d.max_videos_per_creator ?? null,
+    budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
+    suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
+    suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
+    max_creators: d.max_creators ?? null,
+    start_date: d.start_date ?? null,
+    end_date: d.end_date ?? null,
+  };
+}
+export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
+
+/** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Viralizamos). La bolsa va aparte (Ampliar bolsa). */
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date"] as const;
+export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
+
+export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
+  name: "Nombre",
+  artist_name: "Artista",
+  song_title: "Canción",
+  sound_url: "Sound",
+  cover_url: "Portada",
+  cover_video_url: "Vídeo de portada",
+  material_url: "Material",
+  platforms: "Redes",
+  hashtags: "Hashtags",
+  brief: "Brief",
+  rules: "Reglas",
+  delivery_days: "Plazo del primer vídeo",
+  max_videos_per_creator: "Máx. vídeos por creador",
+  suggested_min_cents: "Orientación mínima",
+  suggested_max_cents: "Orientación máxima",
+  max_creators: "Máx. creadores",
+  start_date: "Inicio",
+  end_date: "Fin",
+  budget_cents: "Bolsa",
+};
+
+/** Diferencias (antes → después) entre la campaña guardada y lo pedido, solo en los campos indicados. */
+export function campaignDiff<K extends string>(before: Record<string, unknown>, after: Record<string, unknown>, fields: readonly K[]): Partial<Record<K, { from: unknown; to: unknown }>> {
+  const out: Partial<Record<K, { from: unknown; to: unknown }>> = {};
+  for (const k of fields) {
+    const a = before[k] ?? null;
+    const b = after[k] ?? null;
+    // Listas (redes, hashtags): se comparan como texto ("tiktok,instagram").
+    if (String(a ?? "") !== String(b ?? "")) out[k] = { from: a, to: b };
+  }
+  return out;
+}
+
+/** Primer error de zod como texto para el usuario, con el campo (#254). */
+export function firstIssue(error: z.ZodError, fallback = "Revisa los campos."): string {
+  return error.issues[0]?.message ?? fallback;
+}

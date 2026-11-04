@@ -1,0 +1,138 @@
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { audit } from "@/lib/audit";
+import { adminEarningKindLabel, adminPayoutStatusLabel } from "@/lib/admin-labels";
+import { ORG_TX_LABEL } from "@/lib/economics";
+import { earningStatusText } from "@/lib/money";
+import { formatDateEs, madridDayEndIso, madridDayStartIso, madridYmd } from "@/lib/dates";
+import { z } from "@/lib/validation";
+import type { Earning, OrgTxKind } from "@/lib/database.types";
+
+/**
+ * Exportación contable en CSV (#182): cobros, movimientos de creadores, movimientos de organizaciones y facturas,
+ * por rango de fechas, con los totales por concepto al final. Solo admins; cada descarga queda registrada.
+ * Formato pensado para Excel en español: separador «;», importes con coma decimal y BOM UTF-8.
+ */
+export const dynamic = "force-dynamic";
+
+const params = z.object({
+  tipo: z.enum(["cobros", "movimientos", "organizaciones", "facturas"]),
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+type Cell = string | number | null | undefined;
+const eur = (cents: number | null | undefined) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
+const date = (iso: string | null | undefined) => (iso ? formatDateEs(iso) : "");
+function csvCell(v: Cell): string {
+  const s = v == null ? "" : String(v);
+  // Evita que Excel interprete fórmulas (=, +, -, @) en textos escritos por usuarios.
+  const safe = /^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-?\d+(,\d+)?$/.test(s)) ? `'${s}` : s;
+  return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+const toCsv = (rows: Cell[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n") + "\r\n";
+
+/** Lee todas las filas en páginas de 1.000 (sin el tope de PostgREST). */
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < 200_000; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(`No se pudo exportar: ${error.message}`);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export async function GET(req: Request) {
+  const s = await requireRole("admin");
+  const url = new URL(req.url);
+  const p = params.safeParse(Object.fromEntries(url.searchParams));
+  if (!p.success) return new Response("Parámetros no válidos: tipo, desde y hasta (AAAA-MM-DD).", { status: 400 });
+  const { tipo, desde, hasta } = p.data;
+  // Límites del rango en hora de Madrid con el desfase real de cada fecha (+01:00 o +02:00) (#322): desde las 00:00
+  // del primer día hasta antes de las 00:00 del día siguiente al último.
+  const fromTs = madridDayStartIso(desde);
+  const toTs = madridDayEndIso(hasta);
+  const admin = createAdminClient();
+  let rows: Cell[][] = [];
+
+  const creatorInfo = async (ids: string[]) => {
+    const unique = [...new Set(ids)];
+    const map = new Map<string, { name: string; email: string; fiscal_name: string; tax_id: string }>();
+    for (let i = 0; i < unique.length; i += 500) {
+      const chunk = unique.slice(i, i + 500);
+      const [{ data: cs }, { data: us }] = await Promise.all([admin.from("creators").select("user_id, display_name, fiscal").in("user_id", chunk), admin.rpc("auth_users_by_ids", { p_ids: chunk })]);
+      const emails = new Map((us ?? []).map((u) => [u.id, u.email ?? ""]));
+      for (const c of cs ?? []) {
+        const f = (c.fiscal ?? {}) as { fiscal_name?: string; tax_id?: string };
+        map.set(c.user_id, { name: c.display_name ?? "", email: emails.get(c.user_id) ?? "", fiscal_name: f.fiscal_name ?? "", tax_id: f.tax_id ?? "" });
+      }
+    }
+    return map;
+  };
+  const orgInfo = async () => new Map(((await admin.from("organizations").select("id, name, fiscal_name, fiscal_id")).data ?? []).map((o) => [o.id, o]));
+
+  if (tipo === "cobros") {
+    const list = await all((a, b) =>
+      admin.from("payouts").select("*").or(`and(requested_at.gte.${fromTs},requested_at.lt.${toTs}),and(paid_at.gte.${fromTs},paid_at.lt.${toTs})`).order("requested_at").range(a, b),
+    );
+    const info = await creatorInfo(list.map((x) => x.creator_id));
+    rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Viralizamos (€)", "Neto transferido (€)"]);
+    for (const x of list) {
+      const c = info.get(x.creator_id);
+      rows.push([x.id, c?.name, c?.email, c?.fiscal_name, c?.tax_id, adminPayoutStatusLabel[x.status], date(x.requested_at), date(x.paid_at), x.invoice_number, eur(x.amount_cents), String(x.fee_pct).replace(".", ","), eur(x.fee_cents), eur(x.net_cents ?? x.amount_cents - x.fee_cents)]);
+    }
+    const paid = list.filter((x) => x.status === "paid" && !!x.paid_at && madridYmd(x.paid_at) >= desde && madridYmd(x.paid_at) <= hasta);
+    rows.push([], ["TOTALES (cobros pagados)", "", "", "", "", `${paid.length} cobros`, "", "", "", eur(paid.reduce((a, x) => a + x.amount_cents, 0)), "", eur(paid.reduce((a, x) => a + x.fee_cents, 0)), eur(paid.reduce((a, x) => a + (x.net_cents ?? x.amount_cents - x.fee_cents), 0))]);
+  } else if (tipo === "movimientos") {
+    const list = await all((a, b) => admin.from("earnings").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").range(a, b));
+    const info = await creatorInfo(list.map((x) => x.creator_id));
+    rows.push(["Id", "Fecha", "Creador", "Email", "Tipo", "Estado", "Campaña", "Sound", "Descripción", "Lo paga", "Importe (€)", "Id del cobro"]);
+    for (const x of list) {
+      const c = info.get(x.creator_id);
+      rows.push([x.id, date(x.created_at), c?.name, c?.email, adminEarningKindLabel(x), earningStatusText(x), x.campaign_name, x.sound, x.description, x.cost_bearer === "org" ? "Organización" : x.cost_bearer === "viralizamos" ? "Viralizamos" : "", eur(x.amount_cents), x.payout_id]);
+    }
+    rows.push([]);
+    const live = list.filter((x) => x.status !== "cancelled");
+    for (const k of ["video", "bonus", "referral", "adjustment"] as Earning["kind"][]) {
+      const xs = live.filter((x) => x.kind === k);
+      if (xs.length) rows.push([`TOTAL ${adminEarningKindLabel({ kind: k, amount_cents: 1 }).replace(/:.*/, "")}`, "", "", "", "", `${xs.length}`, "", "", "", "", eur(xs.reduce((a, x) => a + x.amount_cents, 0))]);
+    }
+    rows.push(["TOTAL (sin cancelados)", "", "", "", "", `${live.length}`, "", "", "", "", eur(live.reduce((a, x) => a + x.amount_cents, 0))]);
+  } else if (tipo === "organizaciones") {
+    const list = await all((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").range(a, b));
+    const orgs = await orgInfo();
+    rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
+    for (const x of list) {
+      const o = orgs.get(x.org_id);
+      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, ORG_TX_LABEL[x.kind], x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id, x.reversal_of]);
+    }
+    rows.push([]);
+    for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
+      const xs = list.filter((x) => x.kind === k);
+      if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
+    }
+  } else {
+    const list = await all((a, b) => admin.from("org_invoices").select("*").gte("issued_at", desde).lte("issued_at", hasta).order("issued_at").range(a, b));
+    const orgs = await orgInfo();
+    rows.push(["Número", "Fecha", "Organización", "Razón social", "CIF", "Concepto", "Importe (€)", "Estado", "Anulada el", "Motivo de anulación"]);
+    for (const x of list) {
+      const o = orgs.get(x.org_id);
+      rows.push([x.number, date(x.issued_at), o?.name, o?.fiscal_name, o?.fiscal_id, x.concept, eur(x.amount_cents), x.status === "paid" ? "Pagada" : x.status === "void" ? "Anulada" : "Pendiente", date(x.voided_at), x.void_reason]);
+    }
+    const valid = list.filter((x) => x.status !== "void");
+    rows.push([], ["TOTAL emitido (sin anuladas)", "", "", "", "", `${valid.length} facturas`, eur(valid.reduce((a, x) => a + x.amount_cents, 0))], ["TOTAL pendiente de cobro", "", "", "", "", "", eur(valid.filter((x) => x.status === "pending").reduce((a, x) => a + x.amount_cents, 0))]);
+  }
+
+  await audit(s.userId, "admin.export", "export", tipo, { tipo, desde, hasta, rows: rows.length });
+  const body = toCsv(rows);
+  rows = [];
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="viralizamos-${tipo}-${desde}_${hasta}.csv"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}

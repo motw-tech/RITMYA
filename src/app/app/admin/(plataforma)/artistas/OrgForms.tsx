@@ -1,25 +1,28 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
-import type { Organization } from "@/lib/database.types";
+import { useActionState, useId, useState, useTransition } from "react";
+import type { MemberStatus, Organization } from "@/lib/database.types";
 import { ORG_TYPES } from "@/lib/org-types";
-import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, updateOrganization, type OrgState } from "./actions";
+import type { ActionState } from "@/lib/action-state";
+import { memberStatusLabel } from "@/lib/admin-labels";
+import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
+import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, updateOrganization } from "./actions";
 
-function Msg({ state }: { state: OrgState }) {
-  if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
-  if (state.ok && !state.link) return <p className="text-sm text-ok">Guardado.{state.info ? ` ${state.info}` : ""}</p>;
-  return null;
+function Msg({ state }: { state: ActionState }) {
+  return <FormMsg state={state.link ? {} : state} okText="Guardado." />;
 }
 
 /** Enlace de acceso listo para copiar o mandar por WhatsApp. */
 export function LinkResult({ link, name, email, info, orgId }: { link: string; name: string; email: string; info?: string; orgId?: string }) {
   const [copied, setCopied] = useState(false);
-  const text = `Hola ${name}, aquí tienes tu acceso al panel de Viralizamos: ${link}`;
+  const text = `Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`;
   return (
-    <div className="space-y-3 rounded-lg border border-ok/30 bg-ok/5 p-4">
+    <div className="space-y-3 rounded-lg border border-ok/30 bg-ok/5 p-4" role="status">
       <p className="text-sm font-semibold">{name} ({email}) ya puede entrar</p>
       <p className="text-xs text-muted">Enlace de un solo uso: al abrirlo entra sin contraseña y puede crear una desde su cuenta. Si caduca, genera otro desde el equipo. {info}</p>
-      <textarea readOnly className="input h-20 font-mono text-xs" value={link} onFocus={(e) => e.currentTarget.select()} />
+      <label className="sr-only" htmlFor="access-link">Enlace de acceso</label>
+      <textarea id="access-link" readOnly className="input h-20 font-mono text-xs" value={link} onFocus={(e) => e.currentTarget.select()} />
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
         <a className="btn-secondary text-xs" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
@@ -29,98 +32,122 @@ export function LinkResult({ link, name, email, info, orgId }: { link: string; n
   );
 }
 
-function OrgFields({ v }: { v?: Partial<Organization> }) {
+function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<Organization>; internalNote?: string; state: ActionState; defaultServicePct: number }) {
+  const field = (name: string) => ({ id: name, name, ...fieldA11y(state, name) });
+  const example = Math.round(3000 * (1 - defaultServicePct / 100));
   return (
     <>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="name">Nombre (artista, sello, distribuidora…)</label>
-        <input className="input" id="name" name="name" defaultValue={v?.name ?? ""} required />
+        <input className="input" {...field("name")} defaultValue={v?.name ?? ""} required />
+        <FieldError state={state} name="name" />
       </div>
       <div>
         <label className="label" htmlFor="type">Tipo</label>
-        <select className="input" id="type" name="type" defaultValue={v?.type ?? "artist"}>
+        <select className="input" {...field("type")} defaultValue={v?.type ?? "artist"}>
           {ORG_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
         </select>
       </div>
       <div>
         <label className="label" htmlFor="contact_email">Email de contacto (comercial)</label>
-        <input className="input" id="contact_email" name="contact_email" type="email" defaultValue={v?.contact_email ?? ""} />
+        <input className="input" {...field("contact_email")} type="email" defaultValue={v?.contact_email ?? ""} />
+        <FieldError state={state} name="contact_email" />
       </div>
       <div>
         <label className="label" htmlFor="contact_phone">Teléfono</label>
-        <input className="input" id="contact_phone" name="contact_phone" defaultValue={v?.contact_phone ?? ""} />
+        <input className="input" {...field("contact_phone")} defaultValue={v?.contact_phone ?? ""} />
       </div>
       <div>
         <label className="label" htmlFor="website">Web</label>
-        <input className="input" id="website" name="website" defaultValue={v?.website ?? ""} placeholder="https://" />
+        <input className="input" {...field("website")} defaultValue={v?.website ?? ""} placeholder="https://" />
+        <FieldError state={state} name="website" />
       </div>
       <div>
         <label className="label" htmlFor="spotify_url">Spotify</label>
-        <input className="input" id="spotify_url" name="spotify_url" defaultValue={v?.spotify_url ?? ""} placeholder="https://open.spotify.com/…" />
+        <input className="input" {...field("spotify_url")} defaultValue={v?.spotify_url ?? ""} placeholder="https://open.spotify.com/…" />
+        <FieldError state={state} name="spotify_url" />
       </div>
       <div>
         <label className="label" htmlFor="instagram_url">Instagram</label>
-        <input className="input" id="instagram_url" name="instagram_url" defaultValue={v?.instagram_url ?? ""} placeholder="https://instagram.com/…" />
+        <input className="input" {...field("instagram_url")} defaultValue={v?.instagram_url ?? ""} placeholder="https://instagram.com/…" />
+        <FieldError state={state} name="instagram_url" />
       </div>
       <div>
         <label className="label" htmlFor="tiktok_url">TikTok</label>
-        <input className="input" id="tiktok_url" name="tiktok_url" defaultValue={v?.tiktok_url ?? ""} placeholder="https://tiktok.com/@…" />
+        <input className="input" {...field("tiktok_url")} defaultValue={v?.tiktok_url ?? ""} placeholder="https://tiktok.com/@…" />
+        <FieldError state={state} name="tiktok_url" />
       </div>
       <div>
         <label className="label" htmlFor="fiscal_name">Razón social (facturación)</label>
-        <input className="input" id="fiscal_name" name="fiscal_name" defaultValue={v?.fiscal_name ?? ""} />
+        <input className="input" {...field("fiscal_name")} defaultValue={v?.fiscal_name ?? ""} />
       </div>
       <div>
         <label className="label" htmlFor="fiscal_id">CIF / NIF</label>
-        <input className="input" id="fiscal_id" name="fiscal_id" defaultValue={v?.fiscal_id ?? ""} />
+        <input className="input" {...field("fiscal_id")} defaultValue={v?.fiscal_id ?? ""} />
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="fiscal_address">Dirección de facturación</label>
-        <input className="input" id="fiscal_address" name="fiscal_address" defaultValue={v?.fiscal_address ?? ""} />
+        <input className="input" {...field("fiscal_address")} defaultValue={v?.fiscal_address ?? ""} />
       </div>
       <div>
         <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
-        <input className="input" id="service_pct" name="service_pct" type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? 20} />
-        <p className="help">Se descuenta de cada ingreso. Con 20 %, un ingreso de 3.000 € deja 2.400 € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
+        <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} />
+        <FieldError state={state} name="service_pct" />
+        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {example.toLocaleString("es-ES")} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>
-        <textarea className="input min-h-16" id="internal_note" name="internal_note" defaultValue={v?.internal_note ?? ""} placeholder="Cómo llegó, quién lleva la cuenta, condiciones acordadas…" />
+        <textarea className="input min-h-16" {...field("internal_note")} defaultValue={internalNote ?? ""} placeholder="Cómo llegó, quién lleva la cuenta, condiciones acordadas…" />
       </div>
     </>
   );
 }
 
-export function NewOrgForm() {
-  const [state, action, pending] = useActionState(createOrganization, {} as OrgState);
-  if (state.link) return <LinkResult link={state.link} name={state.name ?? ""} email={state.email ?? ""} orgId={state.info} />;
+/** Alta: el % de servicio por defecto es el de Parámetros (#175); si la invitación falla, se va a la ficha (#169). */
+export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number }) {
+  const [state, action, pending] = useActionState(createOrganization, {} as ActionState);
+  if (state.link) return <LinkResult link={state.link} name={state.name ?? ""} email={state.email ?? ""} orgId={state.id} />;
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
-      <OrgFields />
-      <div className="sm:col-span-2 mt-2 rounded-lg border border-dashed border-border p-4">
-        <p className="mb-2 text-sm font-semibold">Primera persona del equipo (opcional)</p>
+    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
+      <OrgFields state={state} defaultServicePct={defaultServicePct} />
+      <fieldset className="mt-2 rounded-lg border border-dashed border-border p-4 sm:col-span-2">
+        <legend className="px-1 text-sm font-semibold">Primera persona del equipo (opcional)</legend>
         <p className="mb-3 text-xs text-muted">Se crea su cuenta y te damos un enlace de acceso para mandárselo. Luego puedes invitar a más gente desde la organización.</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <input className="input" name="member_name" placeholder="Nombre y apellidos" />
-          <input className="input" name="member_email" type="email" placeholder="email@ejemplo.com" />
+          <div>
+            <label className="label" htmlFor="member_name">Nombre y apellidos</label>
+            <input className="input" id="member_name" name="member_name" {...fieldA11y(state, "member_name")} />
+          </div>
+          <div>
+            <label className="label" htmlFor="member_email">Email</label>
+            <input className="input" id="member_email" name="member_email" type="email" placeholder="email@ejemplo.com" {...fieldA11y(state, "member_email")} />
+            <FieldError state={state} name="member_email" />
+          </div>
         </div>
-      </div>
-      <div className="flex items-center gap-3 sm:col-span-2">
+      </fieldset>
+      {state.confirm && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-sm sm:col-span-2">
+          <span className="text-warn">{state.confirm}</span>
+          <input type="hidden" name="confirm_duplicate" value="1" />
+          <button className="btn-primary text-xs" disabled={pending}>Sí, crearla</button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear organización"}</button>
         <Link href="/app/admin/artistas" className="btn-ghost">Cancelar</Link>
-        <Msg state={state} />
+        {!state.confirm && <Msg state={state} />}
       </div>
     </form>
   );
 }
 
-export function EditOrgForm({ org }: { org: Organization }) {
-  const [state, action, pending] = useActionState(updateOrganization, {} as OrgState);
+export function EditOrgForm({ org, internalNote }: { org: Organization; internalNote: string }) {
+  const [state, action, pending] = useActionState(updateOrganization, {} as ActionState);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form action={action} className="grid gap-4 sm:grid-cols-2" noValidate>
       <input type="hidden" name="id" value={org.id} />
-      <OrgFields v={org} />
-      <div className="flex items-center gap-3 sm:col-span-2">
+      <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
         <Msg state={state} />
       </div>
@@ -129,14 +156,18 @@ export function EditOrgForm({ org }: { org: Organization }) {
 }
 
 export function InviteMemberForm({ orgId }: { orgId: string }) {
-  const [state, action, pending] = useActionState(inviteMember, {} as OrgState);
+  const [state, action, pending] = useActionState(inviteMember, {} as ActionState);
+  const uid = useId();
   return (
     <div className="space-y-3">
       <form action={action} className="grid gap-2 sm:grid-cols-[1fr_1fr_130px_auto]">
         <input type="hidden" name="org_id" value={orgId} />
-        <input className="input" name="full_name" placeholder="Nombre y apellidos" required />
-        <input className="input" name="email" type="email" placeholder="email@ejemplo.com" required />
-        <select className="input" name="role" defaultValue="member">
+        <label className="sr-only" htmlFor={`${uid}-name`}>Nombre y apellidos</label>
+        <input id={`${uid}-name`} className="input" name="full_name" placeholder="Nombre y apellidos" required {...fieldA11y(state, "full_name")} />
+        <label className="sr-only" htmlFor={`${uid}-email`}>Email</label>
+        <input id={`${uid}-email`} className="input" name="email" type="email" placeholder="email@ejemplo.com" required {...fieldA11y(state, "email")} />
+        <label className="sr-only" htmlFor={`${uid}-role`}>Rol</label>
+        <select id={`${uid}-role`} className="input" name="role" defaultValue="member">
           <option value="member">Miembro</option>
           <option value="owner">Responsable</option>
         </select>
@@ -151,50 +182,47 @@ export function InviteMemberForm({ orgId }: { orgId: string }) {
   );
 }
 
-export function MemberRow({ id, orgId, name, email, role, status, extra }: { id: string; orgId: string; name: string; email: string; role: string; status: string; extra?: React.ReactNode }) {
+export function MemberRow({ id, orgId, name, email, role, status, extra }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode }) {
   const [link, setLink] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
-  const [rState, rAction, rPending] = useActionState(removeMember, {} as OrgState);
+  const [rState, rAction, rPending] = useActionState(removeMember, {} as ActionState);
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{status}</span>}</p>
+        <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{memberStatusLabel[status]}</span>}</p>
         <p className="text-xs text-muted">{email}</p>
       </div>
       {extra}
       {link ? (
         <>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos: ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         </>
       ) : (
-        <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
+        <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
           {pending ? "Generando…" : "Enlace de acceso"}
         </button>
       )}
       <form action={rAction}>
         <input type="hidden" name="member_id" value={id} />
         <input type="hidden" name="org_id" value={orgId} />
-        <button className="btn-ghost px-2 text-xs text-danger" disabled={rPending}>Quitar</button>
+        <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
       </form>
-      {(err || rState.error) && <p className="w-full text-xs text-danger">{err ?? rState.error}</p>}
+      {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
+      {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
     </li>
   );
 }
 
 export function DeleteOrgButton({ id, name }: { id: string; name: string }) {
-  const [arm, setArm] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  if (!arm) return <button type="button" className="btn-ghost text-xs text-danger" onClick={() => setArm(true)}>Borrar organización</button>;
   return (
-    <span className="flex items-center gap-2 text-xs">
-      <span className="text-muted">¿Borrar “{name}” con su equipo y campañas?</span>
-      <button type="button" className="btn-secondary text-xs text-danger" disabled={pending} onClick={() => start(async () => { const r = await deleteOrganization(id); if (r?.error) setErr(r.error); })}>{pending ? "Borrando…" : "Sí, borrar"}</button>
-      <button type="button" className="btn-ghost text-xs" onClick={() => setArm(false)}>No</button>
-      {err && <span className="text-danger">{err}</span>}
+    <span className="flex flex-wrap items-center gap-2 text-xs">
+      <ConfirmButton label="Borrar organización" danger className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}» y su equipo? Solo se puede si no tiene campañas, movimientos ni facturas.</>} onConfirm={() => start(async () => { const r = await deleteOrganization(id); if (r?.error) setErr(r.error); })} />
+      {err && <span role="alert" className="text-danger">{err}</span>}
     </span>
   );
 }

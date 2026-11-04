@@ -1,41 +1,98 @@
-import { Empty, PageTitle } from "@/components/app/ui";
+import { Card, Empty, PageTitle } from "@/components/app/ui";
+import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { markHandled } from "./actions";
+import { must, mustCount } from "@/lib/must";
+import { z } from "@/lib/validation";
+import type { ContactReply } from "@/lib/database.types";
+import { HandledButton, InviteFromMessage, ReplyForm } from "./MessageForms";
+import { formatDateTimeEs } from "@/lib/dates";
 
-export default async function AdminMessages() {
+const KINDS: [string, string][] = [["", "Todos los tipos"], ["creador", "Creador"], ["artista", "Artista"], ["sello", "Sello"], ["marca", "Marca"], ["otro", "Otro"], ["invitar al equipo", "Invitar al equipo"], ["panel", "Desde el panel"]];
+
+const filters = z.object({
+  estado: z.enum(["pendientes", "gestionados", "todos"]).catch("pendientes"),
+  tipo: z.string().max(40).optional().catch(undefined),
+  q: z.string().trim().max(80).catch(""),
+  pagina: z.string().optional(),
+});
+
+/** Mensajes de contacto: filtros, búsqueda, respuesta desde el admin, quién lo gestionó y reabrir (#177, #184, #188). */
+export default async function AdminMessages({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireRole("admin");
+  const f = filters.parse({ q: "", ...(await searchParams) });
+  const { page, from, to, size } = pageRange(f.pagina, 30);
   const admin = createAdminClient();
-  const { data: msgs } = await admin.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(200);
+  let q = admin.from("contact_messages").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
+  if (f.estado === "pendientes") q = q.eq("handled", false);
+  else if (f.estado === "gestionados") q = q.eq("handled", true);
+  if (f.tipo === "panel") q = q.like("kind", "panel:%");
+  else if (f.tipo) q = q.eq("kind", f.tipo);
+  if (f.q) {
+    const t = f.q.replace(/[%_,()]/g, " ");
+    q = q.or(`name.ilike.%${t}%,email.ilike.%${t}%,message.ilike.%${t}%`);
+  }
+  const { rows: msgs, count } = mustCount(await q, "mensajes");
+  const ids = msgs.map((m) => m.id);
+  const replies = ids.length ? must(await admin.from("contact_replies").select("*").in("message_id", ids).order("created_at"), "respuestas") ?? [] : [];
+  const byMessage = new Map<string, ContactReply[]>();
+  for (const r of replies) byMessage.set(r.message_id, [...(byMessage.get(r.message_id) ?? []), r]);
+  const people = [...new Set([...msgs.map((m) => m.handled_by), ...replies.map((r) => r.author_id)].filter((x): x is string => !!x))];
+  const names = new Map(people.length ? (must(await admin.from("profiles").select("id, full_name").in("id", people), "admins") ?? []).map((p) => [p.id, p.full_name || "admin"]) : []);
+  const params = { estado: f.estado, tipo: f.tipo, q: f.q || undefined };
+
   return (
     <>
-      <PageTitle title="Mensajes de contacto" />
-      {!msgs?.length ? (
-        <Empty title="Sin mensajes" />
+      <PageTitle title="Mensajes de contacto" intro="Responde desde aquí: la respuesta se guarda y el mensaje queda gestionado, con quién y cuándo." />
+      <div className="mb-4 space-y-2">
+        <FilterPills base="/app/admin/mensajes" params={params} name="estado" value={f.estado} options={[["pendientes", "Pendientes"], ["gestionados", "Gestionados"], ["todos", "Todos"]]} label="Estado de los mensajes" />
+        <form className="flex flex-wrap gap-2" role="search">
+          <input type="hidden" name="estado" value={f.estado} />
+          <label className="sr-only" htmlFor="m-tipo">Tipo</label>
+          <select id="m-tipo" name="tipo" className="input max-w-52" defaultValue={f.tipo ?? ""}>
+            {KINDS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+          </select>
+          <label className="sr-only" htmlFor="m-q">Buscar en los mensajes</label>
+          <input id="m-q" name="q" className="input max-w-64" defaultValue={f.q} placeholder="Nombre, email o texto" />
+          <button className="btn-secondary">Filtrar</button>
+        </form>
+      </div>
+      {!msgs.length ? (
+        <Empty title={f.estado === "pendientes" && !f.q && !f.tipo ? "No hay mensajes pendientes" : "Ningún mensaje con estos filtros"} />
       ) : (
         <ul className="space-y-3">
-          {msgs.map((m) => (
-            <li key={m.id} className={`card ${m.handled ? "opacity-60" : ""}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-medium">
-                  {m.name} <span className="text-muted">· {m.email} · {m.kind}</span>
-                </p>
-                <span className="text-xs text-muted">{new Date(m.created_at).toLocaleString("es-ES")}</span>
-              </div>
-              <p className="mt-2 whitespace-pre-wrap text-sm">{m.message}</p>
-              <div className="mt-3 flex gap-2">
-                <a className="btn-secondary" href={`mailto:${m.email}?subject=Re: tu mensaje a Viralizamos`}>Responder</a>
-                {!m.handled && (
-                  <form action={markHandled}>
-                    <input type="hidden" name="id" value={m.id} />
-                    <button className="btn-ghost">Marcar gestionado</button>
-                  </form>
-                )}
-              </div>
-            </li>
-          ))}
+          {msgs.map((m) => {
+            const team = m.kind === "invitar al equipo" ? /dar acceso a (.+?) \(/.exec(m.message)?.[1] : null;
+            return (
+              <li key={m.id}>
+                <Card className={m.handled ? "opacity-80" : ""}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="font-medium">
+                      {m.name} <span className="text-muted">· {m.email} · {m.kind}</span>
+                    </p>
+                    <span className="text-xs text-muted">{formatDateTimeEs(m.created_at)}</span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.message}</p>
+                  {(byMessage.get(m.id) ?? []).map((r) => (
+                    <div key={r.id} className="mt-3 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                      <p className="text-xs text-muted">Respuesta de {r.author_id ? names.get(r.author_id) ?? "admin" : "admin"} · {formatDateTimeEs(r.created_at)}{r.email_status !== "sent" ? ` · correo NO enviado${r.email_error ? ` (${r.email_error})` : ""}` : ""}</p>
+                      <p className="mt-1 whitespace-pre-wrap">{r.body}</p>
+                    </div>
+                  ))}
+                  {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {team && !m.handled && <InviteFromMessage id={m.id} who={team} />}
+                    <ReplyForm id={m.id} name={m.name} />
+                    <a className="btn-ghost text-xs" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: tu mensaje a Viralizamos")}`}>Abrir en mi correo</a>
+                    <HandledButton id={m.id} handled={m.handled} />
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
+      <Pagination base="/app/admin/mensajes" params={params} page={page} size={size} total={count} shown={msgs.length} label="mensajes" />
     </>
   );
 }

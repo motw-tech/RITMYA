@@ -2,7 +2,8 @@
  * Reparto de dinero de un vídeo.
  * Modelo actual: el creador pide X y la bolsa de la campaña paga exactamente X (creatorPct = platformPct = 0).
  * Viralizamos cobra aparte: % de servicio al artista en cada ingreso y % de gestión al creador al retirar.
- * Se mantienen los porcentajes por vídeo solo para leer vídeos aprobados con el modelo antiguo.
+ * `split` con porcentajes solo sirve para leer vídeos aprobados con el modelo antiguo (histórico); las campañas
+ * nuevas no pasan por ningún cálculo de porcentaje por vídeo (#261).
  */
 export interface Split {
   price_cents: number; // lo que pide y recibe el creador
@@ -24,10 +25,26 @@ export function split(priceCents: number, creatorPct: number, platformPct: numbe
   return { price_cents: priceCents, creator_pct: creatorPct, platform_pct: platformPct, creator_fee_cents, creator_net_cents: priceCents, artist_fee_cents, artist_total_cents, viralizamos_cents: artist_fee_cents, pool_cost_cents };
 }
 
-/** Cuántos vídeos caben en la bolsa a un precio dado. */
-export function videosInBudget(budgetCents: number | null, priceCents: number, creatorPct: number, platformPct: number): number | null {
+/**
+ * Importe de un vídeo, con la misma regla que la aprobación (función approve_video):
+ * - pendiente: el precio acordado de la propuesta aceptada del mismo creador en la misma campaña (null si no la hay:
+ *   ese vídeo no se puede aprobar);
+ * - aprobado/anulado: el importe congelado al aprobar (lo que recibió el creador).
+ * Nunca se usa el precio que el vídeo traía al subirse.
+ */
+export function videoPrice(
+  video: { status: string; price_cents: number | null; application_id: string | null; campaign_id: string; creator_id: string },
+  app: { id: string; status: string; agreed_cents: number | null; campaign_id: string; creator_id: string } | null | undefined,
+): number | null {
+  if (video.status === "approved" || video.status === "cancelled") return video.price_cents;
+  if (!app || app.id !== video.application_id || app.campaign_id !== video.campaign_id || app.creator_id !== video.creator_id || app.status !== "accepted") return null;
+  return app.agreed_cents;
+}
+
+/** Cuántos vídeos caben en la bolsa a un precio dado (cada vídeo descuenta exactamente su precio) (#261). */
+export function videosInBudget(budgetCents: number | null, priceCents: number): number | null {
   if (!budgetCents || !priceCents) return null;
-  return Math.floor(budgetCents / split(priceCents, creatorPct, platformPct).artist_total_cents);
+  return Math.floor(budgetCents / priceCents);
 }
 
 export const APPLICATION_STATUS: Record<string, { label: string; tone: string; light: string }> = {
@@ -35,18 +52,59 @@ export const APPLICATION_STATUS: Record<string, { label: string; tone: string; l
   countered: { label: "Contraoferta", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   accepted: { label: "Dentro", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
-  withdrawn: { label: "Dejó la campaña", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  withdrawn: { label: "Propuesta retirada", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  left: { label: "Dejó la campaña", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
   removed: { label: "Dado de baja", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
 };
+
+/**
+ * Estado visible de una propuesta (#236): "withdrawn" es "Propuesta retirada" si nunca llegó a estar dentro (sin
+ * precio acordado) y "Dejó la campaña" si estaba dentro.
+ */
+/** Prefijo de counter_note que pone el cierre de una campaña (trigger campaigns_on_status). */
+const CANCELLED_PREFIX = "Campaña cancelada";
+
+/** Motivo de la cancelación a partir de counter_note («Campaña cancelada: motivo») o null si no lo hay (#349). */
+export function cancellationReason(note: string | null | undefined): string | null {
+  if (!note) return null;
+  const rest = note.startsWith(CANCELLED_PREFIX) ? note.slice(CANCELLED_PREFIX.length).replace(/^\s*:\s*/, "") : note;
+  return rest.trim() || null;
+}
+
+/**
+ * Estado de la propuesta para el creador. Si la campaña se canceló, los que estaban dentro o negociando quedan fuera
+ * con «Campaña cancelada», no como una baja o un rechazo por algo que hicieran (#349).
+ */
+export function applicationStatusOf(app: { status: string; agreed_cents: number | null; counter_note?: string | null }, campaignStatus?: string) {
+  if (campaignStatus === "cancelled" && (app.status === "removed" || app.status === "rejected") && (app.counter_note ?? "").startsWith(CANCELLED_PREFIX)) {
+    return { label: "Campaña cancelada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
+  }
+  const key = app.status === "withdrawn" && app.agreed_cents != null ? "left" : app.status;
+  return APPLICATION_STATUS[key] ?? { label: app.status, tone: "bg-white/10 text-white/60", light: "bg-border text-muted" };
+}
 
 export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: string }> = {
   submitted: { label: "En revisión", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn" },
   approved: { label: "Aprobado", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok" },
   changes_requested: { label: "Cambios pedidos", tone: "bg-brand/15 text-brand", light: "bg-brand-soft text-brand" },
   rejected: { label: "Rechazado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger" },
+  cancelled: { label: "Anulado", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
+  replaced: { label: "Sustituido por otra versión", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
 export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Viralizamos", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };
+
+/**
+ * Etiqueta de un movimiento de la organización en la lista y en el CSV (#352): la anulación de un cargo (la haga la
+ * organización con «Anular aprobación» o Viralizamos) no es un ajuste de Viralizamos, y un cargo de bonus no es un
+ * vídeo aprobado. `earningKind` = tipo del movimiento del creador al que va ligado (earnings.kind).
+ */
+export function orgTxLabel(t: { kind: string; amount_cents: number; reversal_of?: string | null }, earningKind?: string | null): string {
+  if (t.reversal_of) return earningKind === "bonus" ? "Anulación de bonus" : "Anulación de cargo";
+  if (t.kind === "charge" && earningKind === "bonus") return "Bonus por views";
+  if (t.kind === "adjustment") return t.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos";
+  return ORG_TX_LABEL[t.kind] ?? t.kind;
+}
 
 /** Bolsa que ven los creadores. Hoy la bolsa ya es neta (va íntegra a creadores); platformPct solo cuenta para campañas antiguas. */
 export function creatorFacingBudget(budgetCents: number | null, platformPct = 0): number | null {

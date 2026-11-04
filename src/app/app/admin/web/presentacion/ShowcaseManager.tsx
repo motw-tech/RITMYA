@@ -1,201 +1,71 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
-import { createClient } from "@/lib/supabase/client";
-import type { ShowcaseCard, ShowcaseContent } from "@/lib/config";
-import { deleteMediaFile } from "../_shared/media-actions";
-import { saveShowcase } from "../_shared/portada-actions";
+import { useState } from "react";
+import type { ShowcaseContent } from "@/lib/site-content";
+import { Field, MediaPicker, moveItem, NavLinksWarning, RowTools, SaveBar, useSectionEditor } from "../_shared/editor";
 
-type Row = ShowcaseCard & { _id: string; _busy?: boolean };
-
-const BUCKET = "media";
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-function mediaPath(name: string) {
-  const stamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
-  const rand = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())).slice(0, 8);
-  return `showcase/${stamp}-${rand}-${slug(name)}`;
-}
-const pathFromUrl = (url?: string) => {
-  if (!url) return undefined;
-  const m = url.match(/\/object\/public\/media\/(.+)$/);
-  return m ? decodeURIComponent(m[1]) : undefined;
-};
-
-export function ShowcaseManager({ initial }: { initial: ShowcaseContent }) {
-  const [enabled, setEnabled] = useState(initial.enabled);
-  const [title, setTitle] = useState(initial.title);
-  const [highlight, setHighlight] = useState(initial.highlight);
-  const [subtitle, setSubtitle] = useState(initial.subtitle);
-  const [extra, setExtra] = useState({
-    rating: initial.rating ?? "",
-    tagline: initial.tagline ?? "",
-    primary_label: initial.primary_label ?? "",
-    primary_href: initial.primary_href ?? "",
-    secondary_label: initial.secondary_label ?? "",
-    secondary_href: initial.secondary_href ?? "",
-  });
-  const ex = (k: keyof typeof extra) => ({ value: extra[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setExtra((x) => ({ ...x, [k]: e.target.value })) });
-  const [rows, setRows] = useState<Row[]>(initial.cards.map((c, i) => ({ ...c, _id: `c${i}` })));
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
-  const counter = useRef(initial.cards.length);
-
-  const update = (id: string, patch: Partial<Row>) => setRows((xs) => xs.map((r) => (r._id === id ? { ...r, ...patch } : r)));
-  const move = (id: string, dir: -1 | 1) =>
-    setRows((xs) => {
-      const i = xs.findIndex((r) => r._id === id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= xs.length) return xs;
-      const copy = [...xs];
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-      return copy;
-    });
-  const add = () => setRows((xs) => [...xs, { _id: `c${++counter.current}`, name: "", role: "" }]);
-  const remove = async (row: Row) => {
-    for (const p of [pathFromUrl(row.image), pathFromUrl(row.avatar)]) if (p) await deleteMediaFile(p);
-    setRows((xs) => xs.filter((r) => r._id !== row._id));
-  };
-
-  const upload = async (row: Row, file: File, kind: "image" | "avatar") => {
-    if (!/^image\//.test(file.type)) return setMsg({ ok: false, text: "Sube una imagen (jpg, png, webp)." });
-    if (file.size > 10 * 1024 * 1024) return setMsg({ ok: false, text: "Máximo 10 MB por imagen." });
-    const supabase = createClient();
-    const path = mediaPath(file.name || kind);
-    update(row._id, { _busy: true });
-    setMsg(null);
-    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false, cacheControl: "31536000" });
-    if (error) {
-      update(row._id, { _busy: false });
-      return setMsg({ ok: false, text: `No se pudo subir: ${error.message}` });
-    }
-    const old = pathFromUrl(row[kind]);
-    if (old) await deleteMediaFile(old);
-    const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-    update(row._id, { [kind]: data.publicUrl, _busy: false });
-  };
-
-  const save = () =>
-    start(async () => {
-      const r = await saveShowcase({
-        enabled,
-        title,
-        highlight,
-        subtitle,
-        ...extra,
-        cards: rows.map((c) => ({ name: c.name, role: c.role, image: c.image ?? "", avatar: c.avatar ?? "" })),
-      });
-      setMsg(r.ok ? { ok: true, text: "Guardado. Ya se ve en la home." } : { ok: false, text: r.error ?? "Error" });
-    });
+export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { initial: ShowcaseContent; hasDraft: boolean; version: string; navLinks: number }) {
+  const ed = useSectionEditor("public.showcase", initial, { hasDraft, version });
+  const [busy, setBusy] = useState(0);
+  const c = ed.value;
+  const f = (k: keyof ShowcaseContent) => ({ value: String(c[k] ?? ""), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });
+  const card = (i: number, p: Partial<ShowcaseContent["cards"][number]>) => ed.set((x) => ({ ...x, cards: x.cards.map((r, k) => (k === i ? { ...r, ...p } : r)) }));
+  const err = (text: string) => ed.setMsg({ ok: false, text });
+  const track = (on: boolean) => setBusy((n) => n + (on ? 1 : -1));
 
   return (
     <div className="space-y-5">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <input type="checkbox" checked={c.enabled} onChange={(e) => ed.set((x) => ({ ...x, enabled: e.target.checked }))} />
         Mostrar esta sección en la home
       </label>
+      <NavLinksWarning count={navLinks} hidden={!c.enabled || c.cards.length === 0} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="label">Titular, primera línea</label>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Viralizamos con los mejores" />
-        </div>
-        <div>
-          <label className="label">Titular, segunda línea (en color)</label>
-          <input className="input" value={highlight} onChange={(e) => setHighlight(e.target.value)} placeholder="artistas y creadores." />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label">Frase pequeña</label>
-          <input className="input" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Únete y empieza a ganar" />
-        </div>
+        <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={120} {...f("title")} placeholder="Viralizamos con los mejores" />}</Field>
+        <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={120} {...f("highlight")} placeholder="artistas y creadores." />}</Field>
+        <Field className="sm:col-span-2" label="Frase pequeña">{(p) => <input {...p} className="input" maxLength={200} {...f("subtitle")} placeholder="Únete y empieza a ganar" />}</Field>
       </div>
 
       <div>
         <p className="label">Tarjetas del carrusel</p>
-        <p className="help mb-3">Artistas, creadores, sellos o marcas con los que trabajas. Sin tarjetas, la home muestra cinco de ejemplo.</p>
+        <p className="help mb-3">Artistas, creadores, sellos o marcas reales con los que trabajas. Sin tarjetas, la sección no aparece en la web (abajo ves cómo quedaría).</p>
         <div className="space-y-3">
-          {rows.map((row, i) => (
-            <div key={row._id} className="card grid gap-4 p-4 md:grid-cols-[180px_1fr]">
-              <div>
-                <div className="relative aspect-[360/260] w-full overflow-hidden rounded-xl bg-foreground">
-                  {row.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={row.image} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-xs text-white/70">Sin imagen</div>
-                  )}
-                  {row.avatar && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={row.avatar} alt="" className="absolute left-2 top-2 h-9 w-9 rounded-full border-2 border-white object-cover" />
-                  )}
-                  {row._busy && <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-white">Subiendo…</div>}
-                </div>
-                <label className="btn-secondary mt-2 w-full cursor-pointer text-xs">
-                  {row.image ? "Cambiar imagen" : "Subir imagen"}
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload(row, e.target.files[0], "image")} />
-                </label>
-                <label className="btn-ghost mt-1 w-full cursor-pointer text-xs">
-                  {row.avatar ? "Cambiar avatar" : "Avatar (opcional)"}
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && upload(row, e.target.files[0], "avatar")} />
-                </label>
+          {c.cards.map((row, i) => (
+            <fieldset key={i} className="card grid gap-4 p-4 md:grid-cols-[200px_1fr]">
+              <legend className="sr-only">Tarjeta {i + 1}</legend>
+              <div className="space-y-3">
+                <MediaPicker label="Imagen" folder="showcase" value={row.image} previewClass="aspect-[360/260] w-full rounded-xl object-cover" onChange={(url) => card(i, { image: url })} onError={err} onBusy={track} help="Horizontal, aprox. 720×520 px." />
+                <MediaPicker label="Avatar (opcional)" folder="showcase" value={row.avatar} previewClass="h-9 w-9 rounded-full object-cover" onChange={(url) => card(i, { avatar: url })} onError={err} onBusy={track} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="label">Nombre</label>
-                  <input className="input" value={row.name} onChange={(e) => update(row._id, { name: e.target.value })} placeholder="Nombre del artista o creador" />
-                </div>
-                <div>
-                  <label className="label">Tipo</label>
-                  <input className="input" value={row.role} onChange={(e) => update(row._id, { role: e.target.value })} placeholder="Artista · Creador · Sello · Marca" />
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                  <button type="button" className="btn-ghost text-xs" onClick={() => move(row._id, -1)} disabled={i === 0}>↑ Subir</button>
-                  <button type="button" className="btn-ghost text-xs" onClick={() => move(row._id, 1)} disabled={i === rows.length - 1}>↓ Bajar</button>
-                  <button type="button" className="btn-ghost text-xs text-danger" onClick={() => remove(row)}>Quitar</button>
-                  <span className="ml-auto text-xs text-muted">Posición {i + 1}</span>
-                </div>
+                <Field label="Nombre">{(p) => <input {...p} className="input" maxLength={60} value={row.name} onChange={(e) => card(i, { name: e.target.value })} placeholder="Nombre del artista o creador" />}</Field>
+                <Field label="Tipo">{(p) => <input {...p} className="input" maxLength={40} value={row.role} onChange={(e) => card(i, { role: e.target.value })} placeholder="Artista · Creador · Sello · Marca" />}</Field>
+                <Field className="sm:col-span-2" label="Texto alternativo de la imagen" help="Qué se ve (p. ej. “Foto de Laura cantando en directo”). Vacío = imagen decorativa.">
+                  {(p) => <input {...p} className="input" maxLength={140} value={row.image_alt ?? ""} onChange={(e) => card(i, { image_alt: e.target.value })} />}
+                </Field>
+                <RowTools i={i} n={c.cards.length} onMove={(d) => ed.set((x) => ({ ...x, cards: moveItem(x.cards, i, d) }))} onRemove={() => ed.set((x) => ({ ...x, cards: x.cards.filter((_, k) => k !== i) }))} />
               </div>
-            </div>
+            </fieldset>
           ))}
         </div>
+        <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => ed.set((x) => ({ ...x, cards: [...x.cards, { name: "", role: "" }] }))} disabled={c.cards.length >= 24}>
+          + Añadir tarjeta
+        </button>
       </div>
 
       <div>
         <p className="label">Debajo del carrusel</p>
-        <p className="help mb-3">Valoración (vacía = no se muestra), frase y botones. Con 4 o más tarjetas el carrusel va en dos filas en sentidos opuestos.</p>
+        <p className="help mb-3">Con 4 o más tarjetas el carrusel va en dos filas en sentidos opuestos. La valoración solo se muestra si enlazas su fuente (p. ej. tus reseñas de Google o Trustpilot).</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">Valoración</label>
-            <input className="input" {...ex("rating")} placeholder="4,7 · basado en 125 opiniones" />
-          </div>
-          <div>
-            <label className="label">Frase</label>
-            <input className="input" {...ex("tagline")} />
-          </div>
-          <div>
-            <label className="label">Botón principal, texto</label>
-            <input className="input" {...ex("primary_label")} />
-          </div>
-          <div>
-            <label className="label">Botón principal, enlace</label>
-            <input className="input" {...ex("primary_href")} />
-          </div>
-          <div>
-            <label className="label">Botón secundario, texto (vacío = sin botón)</label>
-            <input className="input" {...ex("secondary_label")} />
-          </div>
-          <div>
-            <label className="label">Botón secundario, enlace</label>
-            <input className="input" {...ex("secondary_href")} />
-          </div>
+          <Field label="Valoración (opcional)">{(p) => <input {...p} className="input" maxLength={80} {...f("rating")} placeholder="4,7 · 125 opiniones en Google" />}</Field>
+          <Field label="Enlace a la fuente de la valoración">{(p) => <input {...p} type="url" className="input font-mono text-xs" maxLength={300} {...f("rating_url")} placeholder="https://" />}</Field>
+          <Field className="sm:col-span-2" label="Frase">{(p) => <input {...p} className="input" maxLength={200} {...f("tagline")} />}</Field>
+          <Field label="Botón principal, texto">{(p) => <input {...p} className="input" maxLength={60} {...f("primary_label")} />}</Field>
+          <Field label="Botón principal, enlace">{(p) => <input {...p} className="input font-mono text-xs" maxLength={300} {...f("primary_href")} />}</Field>
+          <Field label="Botón secundario, texto" help="Vacío = sin botón.">{(p) => <input {...p} className="input" maxLength={60} {...f("secondary_label")} />}</Field>
+          <Field label="Botón secundario, enlace">{(p) => <input {...p} className="input font-mono text-xs" maxLength={300} {...f("secondary_href")} />}</Field>
         </div>
       </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-secondary" onClick={add} disabled={rows.length >= 24}>+ Añadir tarjeta</button>
-        <button type="button" className="btn-primary" onClick={save} disabled={pending || rows.some((r) => r._busy)}>
-          {pending ? "Guardando…" : "Guardar presentación"}
-        </button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
-      </div>
-      <p className="help">Imágenes en horizontal (aprox. 720×520 px) para que se vean bien en las tarjetas.</p>
+      <SaveBar ed={ed} previewPath="/#creadores" busy={busy > 0} />
     </div>
   );
 }

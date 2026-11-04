@@ -1,126 +1,215 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
-import { formatEur } from "@/lib/pricing";
-import { decideProposal, orgFileUrl, removeCreatorOrg, reviewVideoOrg, warnCreatorOrg } from "../../actions";
+import { formatMoney } from "@/lib/pricing";
+import { counterOfferProblem, MIN_REVIEW_COMMENT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { decideProposal, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
+import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
-export function ProposalDecision({ applicationId, status, proposedCents }: { applicationId: string; status: string; proposedCents: number | null }) {
+type Msg = { ok: boolean; text: string } | null;
+
+/** Lanza una acción, muestra el resultado a nivel de página (sobrevive al refresh) y refresca. */
+function useRun() {
   const router = useRouter();
-  const [mode, setMode] = useState<"idle" | "counter" | "reject">("idle");
-  const [counter, setCounter] = useState<number>(Math.round((proposedCents ?? 0) / 100));
-  const [note, setNote] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const { flash } = usePanel();
   const [pending, start] = useTransition();
-  if (status !== "requested" && status !== "countered") return null;
-  const run = (action: "accept" | "counter" | "reject") =>
+  const [msg, setMsg] = useState<Msg>(null);
+  const run = (fn: () => Promise<Result>, okText?: string, after?: () => void) =>
     start(async () => {
-      const r = await decideProposal({ application_id: applicationId, action, counter_eur: counter, note });
+      const r = await fn();
       if (r.ok) {
-        setMode("idle");
+        setMsg(null);
+        flash({ ok: true, text: r.info ?? okText ?? "Hecho." });
+        after?.();
         router.refresh();
-      } else setMsg(r.error ?? "Error");
+      } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
-  if (status === "countered") return <p className="text-xs text-white/50">Esperando respuesta del creador a tu contraoferta.</p>;
+  return { pending, msg, setMsg, run };
+}
+
+/** Confirmación en dos pasos accesible (#51): el foco va al botón de confirmar y Escape cancela. */
+function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: React.ReactNode; yes: string; onYes: () => void; onNo: () => void; pending: boolean; danger?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <div role="group" aria-label="Confirmación" className="flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-white/[.04] px-3 py-2" onKeyDown={(e) => e.key === "Escape" && onNo()}>
+      <span className="text-white/80">{question}</span>
+      <button ref={ref} type="button" className={`btn-primary min-h-11 text-xs ${danger ? "bg-danger" : ""}`} disabled={pending} aria-busy={pending} onClick={onYes}>{pending ? "Guardando…" : yes}</button>
+      <button type="button" className="btn-ghost min-h-11 text-xs" onClick={onNo}>No</button>
+    </div>
+  );
+}
+
+/* ---------- Propuestas ---------- */
+
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; suggestedCents: number | null }) {
+  const { readOnly } = usePanel();
+  const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
+  // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
+  const [counterEur, setCounterEur] = useState(suggestedCents && suggestedCents !== proposedCents ? String(Math.round(suggestedCents / 100)) : "");
+  const [counterNote, setCounterNote] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const { pending, msg, run } = useRun();
+  const ids = useId();
+  if (status !== "requested") return null;
+  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
+  const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
+  const fitAccept = videosThatFit(freeCents, proposedCents ?? 0);
+  const fitCounter = videosThatFit(freeCents, counterCents);
+  const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
-          <button className="btn-primary text-xs" disabled={pending} onClick={() => run("accept")}><Icon name="check" size={12} /> Aceptar {formatEur(proposedCents)}</button>
-          <button className="btn-secondary text-xs" onClick={() => setMode("counter")}>Contraoferta</button>
-          <button className="btn-ghost text-xs text-danger" onClick={() => setMode("reject")}>Rechazar</button>
+          <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>
+          <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>Rechazar</button>
         </div>
+      )}
+      {mode === "accept" && (
+        <Confirm
+          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` Con lo libre caben ${fitAccept} vídeo${fitAccept === 1 ? "" : "s"}.` : ""}{fitAccept === 0 ? " Ojo: ahora no cabe ninguno." : ""}</>}
+          yes="Sí, aceptar"
+          pending={pending}
+          onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"))}
+          onNo={() => setMode("idle")}
+        />
       )}
       {mode === "counter" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="number" min={1} className="input max-w-24" value={counter} onChange={(e) => setCounter(Number(e.target.value))} />
-          <span className="text-white/50">€ por vídeo</span>
-          <input className="input max-w-56" placeholder="Nota para el creador (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn-primary text-xs" disabled={pending || counter < 1} onClick={() => run("counter")}>Enviar contraoferta</button>
-          <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-        </div>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: Math.round(counterCents / 100), note: counterNote }), undefined, () => setMode("idle")); }}>
+          <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
+          <input id={`${ids}-c`} type="number" min={1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
+          <span className="text-white/60">€ por vídeo</span>
+          <label htmlFor={`${ids}-n`} className="sr-only">Nota para el creador (opcional)</label>
+          <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
+          <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `Con lo libre caben ${fitCounter} vídeo${fitCounter === 1 ? "" : "s"} a este precio.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
+        </form>
       )}
       {mode === "reject" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <input className="input max-w-64" placeholder="Motivo (opcional, lo ve el creador)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn-secondary text-xs text-danger" disabled={pending} onClick={() => run("reject")}>Confirmar rechazo</button>
-          <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-        </div>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle")); }}>
+          <label htmlFor={`${ids}-r`} className="sr-only">Motivo del rechazo (opcional, lo verá el creador)</label>
+          <input id={`${ids}-r`} className="input max-w-72" placeholder="Motivo (opcional, lo verá el creador)" value={rejectReason} maxLength={500} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
+          <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : "Confirmar rechazo"}</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+        </form>
       )}
-      {msg && <p className="text-danger">{msg}</p>}
+      <ResultMsg msg={msg} />
     </div>
   );
 }
 
-export function VideoDecision({ videoId, status }: { videoId: string; status: string }) {
-  const router = useRouter();
+/* ---------- Vídeos ---------- */
+
+/** `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede aprobar. */
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string }) {
+  const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
-  if (status === "approved") return msg ? <p className="text-xs text-ok">{msg.text}</p> : null;
-  const run = (st: "approved" | "changes_requested" | "rejected") =>
-    start(async () => {
-      const r = await reviewVideoOrg({ video_id: videoId, status: st, comment });
-      setMsg(r.ok ? { ok: true, text: st === "approved" ? `Aprobado. ${r.info ?? ""}` : "Enviado al creador." } : { ok: false, text: r.error ?? "Error" });
-      if (r.ok) router.refresh();
-    });
+  const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
+  const { pending, msg, setMsg, run } = useRun();
+  const id = useId();
+  if (status !== "submitted" && status !== "changes_requested") return null;
+  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  const needsComment = (st: "changes_requested" | "rejected") => {
+    if (comment.trim().length >= MIN_REVIEW_COMMENT) return false;
+    setMsg({ ok: false, text: st === "changes_requested" ? "Escribe qué tiene que cambiar (mínimo 5 caracteres)." : "Explica por qué no lo apruebas (mínimo 5 caracteres)." });
+    return true;
+  };
+  const send = (st: "approved" | "changes_requested" | "rejected") => run(() => reviewVideoOrg({ video_id: videoId, status: st, comment }), undefined, () => setArm(null));
+  const leftAfter = freeCents != null && priceCents != null ? freeCents - priceCents : null;
   return (
     <div className="space-y-2 text-xs">
-      <input className="input" placeholder="Comentario para el creador (qué cambiar, qué te ha gustado…)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} />
-      <div className="flex flex-wrap gap-1.5">
-        <button className="btn-primary text-xs" disabled={pending} onClick={() => run("approved")}><Icon name="check" size={12} /> Aprobar vídeo</button>
-        <button className="btn-secondary text-xs" disabled={pending} onClick={() => run("changes_requested")}>Pedir cambios</button>
-        <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => run("rejected")}>Rechazar</button>
-      </div>
-      {msg && <p className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</p>}
+      <label htmlFor={id} className="sr-only">Comentario para el creador</label>
+      <textarea id={id} className="input min-h-16" placeholder="Comentario para el creador: qué cambiar, por qué no, qué te ha gustado… (obligatorio para pedir cambios o rechazar)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} />
+      {arm === "approved" ? (
+        <Confirm
+          question={
+            payOn === "publication" ? (
+              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Puedes anularlo en 48 h mientras el creador no lo publique.</>
+            ) : (
+              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} No se puede deshacer desde aquí pasadas 48 h ni cuando el creador lo publique.</>
+            )
+          }
+          yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}
+          pending={pending}
+          onYes={() => send("approved")}
+          onNo={() => setArm(null)}
+        />
+      ) : arm === "rejected" ? (
+        <Confirm question="¿Rechazar este vídeo? Es definitivo: el creador tendría que subir otro distinto." yes="Sí, rechazar" danger pending={pending} onYes={() => send("rejected")} onNo={() => setArm(null)} />
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Aprobar borrador" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
+          {status === "submitted" && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
+          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
+        </div>
+      )}
+      {blocked && <p id={`${id}-b`} className="text-white/60">{blocked}</p>}
+      <ResultMsg msg={msg} />
     </div>
   );
 }
 
-export function OrgFileLink({ path, label }: { path: string; label: string }) {
-  const [pending, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
+/** Anular una aprobación hecha por error (#142), solo el responsable, en 48 h y antes de que se publique (#296). */
+export function ReverseApproval({ videoId, amountCents, paid = true }: { videoId: string; amountCents: number | null; paid?: boolean }) {
+  const { readOnly } = usePanel();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const { pending, msg, run } = useRun();
+  const id = useId();
+  if (readOnly) return null;
+  if (!open) return <button type="button" className="btn-ghost min-h-11 text-xs text-white/70" onClick={() => setOpen(true)}>Anular aprobación</button>;
   return (
-    <span>
-      <button className="text-brand hover:underline disabled:opacity-50" disabled={pending} onClick={() => start(async () => { const r = await orgFileUrl(path); if (r.ok && r.url) window.open(r.url, "_blank", "noopener"); else setErr(r.error ?? "Error"); })}>
-        {pending ? "Abriendo…" : label}
-      </button>
-      {err && <span className="ml-1 text-xs text-danger">{err}</span>}
-    </span>
+    <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); run(() => reverseVideoOrg({ video_id: videoId, reason }), undefined, () => setOpen(false)); }}>
+      <label htmlFor={id} className="sr-only">Motivo de la anulación (lo verá el creador)</label>
+      <input id={id} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (lo verá el creador)" autoFocus />
+      <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Anulando…" : paid ? `Anular y recuperar ${formatMoney(amountCents)}` : "Anular la aprobación"}</button>
+      <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      <ResultMsg msg={msg} className="w-full" />
+    </form>
   );
 }
 
+/* ---------- Creadores dentro ---------- */
+
 export function CreatorTools({ applicationId, overdue }: { applicationId: string; overdue: boolean }) {
-  const router = useRouter();
+  const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "remove" | "warn">("idle");
-  const [reason, setReason] = useState(overdue ? "No ha subido el vídeo en el plazo acordado" : "");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
-  const run = () =>
-    start(async () => {
-      const r = mode === "remove" ? await removeCreatorOrg({ application_id: applicationId, reason }) : await warnCreatorOrg({ application_id: applicationId, reason });
-      if (r.ok) {
-        setMsg({ ok: true, text: mode === "remove" ? "Creador dado de baja." : `Aviso enviado${"count" in r && r.count ? ` (lleva ${r.count})` : ""}.` });
-        setMode("idle");
-        router.refresh();
-      } else setMsg({ ok: false, text: r.error ?? "Error" });
-    });
+  const [category, setCategory] = useState<WarningCategory>(overdue ? "plazo" : "brief");
+  const [reason, setReason] = useState("");
+  const { pending, msg, run } = useRun();
+  const id = useId();
+  if (readOnly) return null;
+  const submit = () => run(() => (mode === "remove" ? removeCreatorOrg({ application_id: applicationId, reason }) : warnCreatorOrg({ application_id: applicationId, category, reason })), undefined, () => setMode("idle"));
   return (
     <div className="text-xs">
       {mode === "idle" ? (
         <div className="flex flex-wrap gap-1.5">
-          <button className="btn-ghost text-xs text-warn" onClick={() => setMode("warn")}>⚠ Dar un aviso</button>
-          <button className="btn-ghost text-xs text-danger" onClick={() => setMode("remove")}>Dar de baja</button>
-          {msg && <span className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>}
+          <button type="button" className="btn-ghost min-h-11 text-xs text-warn" onClick={() => setMode("warn")}><span aria-hidden="true">⚠</span> Dar un aviso</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("remove")}>Dar de baja</button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <input className="input max-w-72" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (lo verá el creador)" />
-          <button className={`btn-secondary text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 3} onClick={run}>{pending ? "…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
-          <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          {msg && !msg.ok && <span className="text-danger">{msg.text}</span>}
-        </div>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          {mode === "warn" && (
+            <>
+              <label htmlFor={`${id}-k`} className="sr-only">Tipo de aviso</label>
+              <select id={`${id}-k`} className="input max-w-56" value={category} onChange={(e) => setCategory(e.target.value as WarningCategory)}>
+                {Object.entries(WARNING_REASONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </>
+          )}
+          <label htmlFor={`${id}-r`} className="sr-only">{mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explicación del aviso (lo verá el creador)"}</label>
+          <input id={`${id}-r`} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder={mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explica el aviso (lo verá el creador)"} autoFocus />
+          <button className={`btn-secondary min-h-11 text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Enviando…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Viralizamos revisa su cuenta."}</p>
+        </form>
       )}
+      <ResultMsg msg={msg} />
     </div>
   );
 }

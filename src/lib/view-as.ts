@@ -2,22 +2,20 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { adminMfaStatus, getAuthUser, homeFor } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { homeFor } from "@/lib/auth";
+import { readViewAs, signViewAs, VIEW_AS_COOKIE, viewAsCookieOptions } from "@/lib/view-as-cookie";
+import { logActivity } from "@/lib/db";
 
-const VIEW_AS_COOKIE = "vz_view_as";
-
-/** Comprueba que quien llama es admin de verdad (ignora el modo vista). */
+/** Comprueba que quien llama es admin de verdad (ignora el modo vista) y con la verificación en dos pasos al día. */
 async function realAdminId(): Promise<string | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return null;
   const admin = createAdminClient();
   const { data: p } = await admin.from("profiles").select("role, status").eq("id", user.id).maybeSingle();
-  return p?.role === "admin" && p.status === "active" ? user.id : null;
+  if (p?.role !== "admin" || p.status !== "active") return null;
+  if (!(await adminMfaStatus()).ok) return null;
+  return user.id;
 }
 
 /** Admin → "Ver como": entra en el panel del creador o de la organización en modo solo lectura. */
@@ -28,16 +26,34 @@ export async function startViewAs(formData: FormData) {
   if (!p.success) redirect("/app/admin");
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("id, role").eq("id", p.data.user_id).maybeSingle();
-  if (!target || target.role === "admin") redirect("/app/admin");
-  await admin.from("activity_log").insert({ actor_id: me, action: "admin.view_as", object_type: "profile", object_id: target.id, details: null });
+  if (!target || target.role === "admin" || target.id === me) redirect("/app/admin");
+  // Sin rastro no se entra en «ver como» (#345).
+  if (!(await logActivity(me, "admin.view_as", "profile", target.id))) throw new Error("No se ha podido registrar el acceso «ver como» en la actividad. Inténtalo de nuevo.");
   const store = await cookies();
-  store.set(VIEW_AS_COOKIE, target.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 4 });
+  store.set(VIEW_AS_COOKIE, signViewAs(me, target.id), viewAsCookieOptions);
   redirect(homeFor(target.role));
+}
+
+/**
+ * Borra la cookie del modo vista (si la hay) y registra el fin. Devuelve true si el admin estaba en modo vista.
+ * La usa también "Cerrar sesión": en modo vista, cerrar sesión solo sale del modo vista.
+ */
+export async function endViewAs(): Promise<boolean> {
+  const store = await cookies();
+  const raw = store.get(VIEW_AS_COOKIE)?.value;
+  if (!raw) return false;
+  store.delete(VIEW_AS_COOKIE);
+  const user = await getAuthUser();
+  const target = user ? readViewAs(raw, user.id) : null;
+  if (user && target) {
+    await logActivity(user.id, "admin.view_as_stop", "profile", target);
+    return true;
+  }
+  return false;
 }
 
 /** Sale del modo vista y vuelve al admin. */
 export async function stopViewAs() {
-  const store = await cookies();
-  store.delete(VIEW_AS_COOKIE);
+  await endViewAs();
   redirect("/app/admin");
 }

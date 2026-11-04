@@ -1,90 +1,252 @@
 "use server";
 import { redirect } from "next/navigation";
+import { draftMode } from "next/headers";
 import { z } from "zod";
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { homeFor } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getAuthUser, getSession, homeFor } from "@/lib/auth";
+import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
 import { applyReferral } from "@/lib/referrals";
-import { passwordOk } from "@/lib/password";
+import { passwordMessage, passwordOk } from "@/lib/password";
+import { authErrorEs } from "@/lib/auth-errors";
+import { safeNext } from "@/lib/safe-next";
+import { emailChangeDone, emailChangeNext } from "@/lib/auth-flow";
+import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_LIMITED, underLimit } from "@/lib/rate-limit";
+import { endViewAs } from "@/lib/view-as";
+import { getTermsVersion } from "@/lib/terms";
+import { sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
+import { logActivity } from "@/lib/db";
 
 export interface AuthState {
   error?: string;
   info?: string;
+  /** Código del error para que el formulario ofrezca algo más (p. ej. reenviar la confirmación). */
+  code?: string;
+  /** Valores enviados, para no vaciar el formulario si falla. Nunca incluye contraseñas. */
+  values?: Record<string, string>;
 }
 
-const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const callbackUrl = (next: string) => `${siteUrl()}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
 
+const email = z.string().trim().toLowerCase().email("Email no válido").max(254, "Email no válido");
+
+/* ---------- Registro ---------- */
 const signUpSchema = z.object({
-  full_name: z.string().trim().min(2, "Dinos tu nombre").max(120),
-  email: z.string().trim().email("Email no válido"),
-  password: z.string().min(8, "Mínimo 8 caracteres").refine(passwordOk, { message: "La contraseña necesita mínimo 8 caracteres, una mayúscula, un número y un símbolo." }),
+  full_name: z.string().trim().min(2, "Dinos tu nombre").max(120, "El nombre es demasiado largo"),
+  email,
+  password: z.string().refine(passwordOk, { message: "La contraseña necesita mínimo 8 caracteres (máximo 72), una mayúscula, una minúscula, un número y un símbolo." }),
   consent: z.string().optional(),
   ref: z.string().trim().max(20).optional(),
 });
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  const parsed = signUpSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
+  const raw = Object.fromEntries(formData) as Record<string, string>;
+  const values = { full_name: raw.full_name ?? "", email: raw.email ?? "", consent: raw.consent ? "on" : "" };
+  const parsed = signUpSchema.safeParse(raw);
+  if (!parsed.success) {
+    const pw = typeof raw.password === "string" && !passwordOk(raw.password) && parsed.error.issues.some((i) => i.path[0] === "password");
+    return { error: pw ? passwordMessage(raw.password) : (parsed.error.issues[0]?.message ?? "Revisa los campos"), values };
+  }
   const d = parsed.data;
-  if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad." };
+  if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad.", values };
+  if (!(await hitLimit(ipKey("signup", await clientIp()), LIMITS.signupIp))) return { error: RATE_LIMITED, values };
 
-  // El registro público es solo para creadores; artistas y sellos entran por invitación del admin.
+  // El registro público es solo para creadores (el trigger los crea así); artistas y sellos entran por invitación del admin.
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: d.email,
     password: d.password,
-    options: {
-      data: { full_name: d.full_name, role: "creator", ref: d.ref || undefined, has_password: true },
-      emailRedirectTo: `${siteUrl()}/auth/callback`,
-    },
+    options: { data: { full_name: d.full_name }, emailRedirectTo: callbackUrl("/app") },
   });
-  if (error) return { error: translate(error.message) };
-  if (data.user && d.ref) await applyReferral(data.user.id, d.ref);
+  if (error) {
+    // Mismo resultado exista o no la cuenta: no revelamos qué emails están registrados.
+    if (error.code === "user_already_exists" || error.code === "email_exists") redirect(`/auth/confirmar?email=${encodeURIComponent(d.email)}`);
+    return { error: authErrorEs(error), values };
+  }
+  // Cuenta nueva de verdad (una ya registrada vuelve sin identidades): constancia del consentimiento y referido.
+  if (data.user && (data.user.identities?.length ?? 0) > 0) {
+    const admin = createAdminClient();
+    const version = await getTermsVersion();
+    await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);
+    await logActivity(data.user.id, "auth.terms_accepted", "profile", data.user.id, { version, source: "signup" });
+    if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
+  }
 
   // Si la confirmación por email está desactivada en Supabase, ya hay sesión.
-  if (data.session) redirect(homeFor("creator"));
+  if (data.session) redirect("/app");
   redirect(`/auth/confirmar?email=${encodeURIComponent(d.email)}`);
 }
 
+/* ---------- Entrar con contraseña ---------- */
 const signInSchema = z.object({
-  email: z.string().trim().email("Email no válido"),
-  password: z.string().min(1, "Escribe tu contraseña"),
-  next: z.string().optional(),
+  email,
+  password: z.string().min(1, "Escribe tu contraseña").max(200),
+  next: z.string().max(512).optional(),
 });
 
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const parsed = signInSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const d = parsed.data;
+  // Por IP (todos los intentos) y por cuenta (solo los fallos; se borra al acertar).
+  const accountKey = emailKey("login", d.email);
+  const [ipOk, accountOk] = await Promise.all([hitLimit(ipKey("login", await clientIp()), LIMITS.loginIp), underLimit(accountKey, LIMITS.loginEmail)]);
+  if (!ipOk || !accountOk) return { error: RATE_LIMITED };
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email: d.email, password: d.password });
-  if (error) return { error: translate(error.message) };
-  redirect(d.next && d.next.startsWith("/app") ? d.next : "/app");
+  if (error) {
+    if (error.code === "invalid_credentials") await hitLimit(accountKey, LIMITS.loginEmail);
+    return { error: authErrorEs(error), code: error.code ?? undefined };
+  }
+  await clearLimit(accountKey);
+  redirect(safeNext(d.next));
 }
+
+/* ---------- Correos: enlace para entrar, recuperar contraseña, reenviar confirmación ---------- */
+async function mailAllowed(scope: string, mail: string) {
+  return hitAll([
+    [ipKey(scope, await clientIp()), LIMITS.mailIp],
+    [emailKey(scope, mail), LIMITS.mailEmail],
+  ]);
+}
+
+/** Errores que no se enseñan para no revelar si la cuenta existe (se registran en los logs). */
+const isRateLimit = (code?: string, status?: number) => status === 429 || code === "over_email_send_rate_limit" || code === "over_request_rate_limit";
 
 export async function sendMagicLink(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  const email = z.string().trim().email().safeParse(formData.get("email"));
-  if (!email.success) return { error: "Email no válido" };
+  const e = email.safeParse(formData.get("email"));
+  if (!e.success) return { error: "Email no válido" };
+  if (!(await mailAllowed("magic", e.data))) return { error: RATE_LIMITED };
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
-    email: email.data,
-    options: { emailRedirectTo: `${siteUrl()}/auth/callback`, shouldCreateUser: false },
+    email: e.data,
+    options: { emailRedirectTo: callbackUrl(String(formData.get("next") ?? "/app")), shouldCreateUser: false },
   });
-  if (error) return { error: translate(error.message) };
-  return { info: "Te hemos enviado un enlace para entrar. Revisa tu correo." };
+  if (error) {
+    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error) };
+    console.warn("[auth] enlace no enviado:", error.code, error.message);
+  }
+  return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para entrar. Revisa tu correo (y la carpeta de spam)." };
 }
 
-export async function signOut() {
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const e = email.safeParse(formData.get("email"));
+  if (!e.success) return { error: "Email no válido", values: { email: String(formData.get("email") ?? "") } };
+  if (!(await mailAllowed("recovery", e.data))) return { error: RATE_LIMITED, values: { email: e.data } };
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.resetPasswordForEmail(e.data, { redirectTo: callbackUrl("/auth/nueva-contrasena") });
+  if (error) {
+    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error), values: { email: e.data } };
+    console.warn("[auth] recuperación no enviada:", error.code, error.message);
+  }
+  return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Revisa tu correo (y la carpeta de spam).", values: { email: e.data } };
+}
+
+export async function resendConfirmation(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const e = email.safeParse(formData.get("email"));
+  if (!e.success) return { error: "Email no válido" };
+  if (!(await mailAllowed("resend", e.data))) return { error: RATE_LIMITED };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({ type: "signup", email: e.data, options: { emailRedirectTo: callbackUrl("/app") } });
+  if (error) {
+    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error) };
+    console.warn("[auth] confirmación no reenviada:", error.code, error.message);
+  }
+  return { info: "Si tu cuenta está pendiente de confirmar, te hemos reenviado el email. Puede tardar un par de minutos." };
+}
+
+/* ---------- Página intermedia de los enlaces (/auth/confirmar con token_hash) ---------- */
+const OTP_TYPES = ["signup", "invite", "magiclink", "recovery", "email_change", "email"] as const;
+
+/** Gasta el token del enlace solo cuando la persona pulsa "Entrar" (POST), no al abrirlo ni al previsualizarlo. */
+export async function verifyEmailLink(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const p = z.object({ token_hash: z.string().min(10).max(200), type: z.enum(OTP_TYPES), next: z.string().max(512).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return { error: "El enlace no es válido. Pide uno nuevo." };
+  if (!(await hitLimit(ipKey("verify", await clientIp()), LIMITS.loginIp))) return { error: RATE_LIMITED };
+  const supabase = await createClient();
+  // Si en este navegador había otra sesión abierta, la sustituye la de la cuenta del enlace.
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: p.data.token_hash, type: p.data.type as EmailOtpType });
+  if (error) return { error: authErrorEs(error, "El enlace no es válido o ha caducado. Pide uno nuevo."), code: error.code ?? undefined };
+  await endViewAs();
+  if (p.data.type === "recovery") {
+    // Supabase registra el enlace de recuperación como «otp», igual que un enlace mágico: la marca firmada es lo
+    // que permite fijar la contraseña nueva sin escribir la actual (#306).
+    if (data.user) await markRecovery(data.user.id);
+    redirect("/auth/nueva-contrasena");
+  }
+  // Cambio de email con doble confirmación: tras el primero de los dos enlaces aún falta el otro (#333).
+  if (p.data.type === "email_change") redirect(emailChangeNext(safeNext(p.data.next), emailChangeDone(data)));
+  redirect(safeNext(p.data.next));
+}
+
+/* ---------- Contraseña nueva (tras el enlace de recuperación) ---------- */
+/**
+ * Solo con una sesión abierta por un enlace de recuperación de hace menos de 30 minutos (#306): quien ha entrado con
+ * su contraseña (o con una red social) cambia la contraseña en «Mi cuenta», escribiendo la actual.
+ */
+export async function setNewPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const user = await getAuthUser();
+  if (!user) return { error: "Tu enlace ha caducado. Pide otro desde «¿Has olvidado tu contraseña?»." };
+  if (!(await hasRecovery(user.id))) return { error: "Para cambiar la contraseña sin escribir la actual hace falta un enlace de recuperación reciente. Pide otro desde «¿Has olvidado tu contraseña?» o cámbiala desde tu cuenta." };
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (password !== confirm) return { error: "Las dos contraseñas no coinciden." };
+  if (!passwordOk(password)) return { error: passwordMessage(password) };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === "insufficient_aal") redirect("/auth/mfa?next=/auth/nueva-contrasena");
+    return { error: authErrorEs(error) };
+  }
+  // La marca de recuperación es de un solo uso. El resto de dispositivos tienen que volver a entrar.
+  await clearRecovery();
+  await supabase.auth.signOut({ scope: "others" });
+  await logActivity(user.id, "auth.password_reset", "profile", user.id);
+  if (user.email) await sendEmail(simpleMail(user.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Viralizamos y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
+  redirect("/app");
+}
+
+/* ---------- Términos (consentimiento) ---------- */
+export async function acceptTerms(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const s = await getSession();
+  if (!s) redirect("/entrar");
+  if (s.viewingAs) return { error: "Estás en modo vista (solo lectura)." };
+  if (formData.get("consent") !== "on") return { error: "Tienes que aceptar los términos y la política de privacidad para continuar." };
+  const version = await getTermsVersion();
+  if (!version) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
+  const admin = createAdminClient();
+  const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
+  if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
+  await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version, source: "app" });
+  redirect(safeNext(formData.get("next")));
+}
+
+/* ---------- Cerrar sesión ---------- */
+/**
+ * En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de ESTE navegador
+ * (#357: no la de los demás dispositivos) y la vista previa de borradores, que no debe sobrevivir a la sesión (#359).
+ */
+export async function signOut() {
+  if (await endViewAs()) redirect("/app/admin");
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
   redirect("/");
 }
 
-function translate(msg: string): string {
-  const m = msg.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Email o contraseña incorrectos.";
-  if (m.includes("already registered")) return "Ya existe una cuenta con ese email. Entra con tu contraseña.";
-  if (m.includes("email not confirmed")) return "Confirma tu email antes de entrar. Revisa tu correo.";
-  if (m.includes("rate limit")) return "Demasiados intentos. Espera un minuto.";
-  if (m.includes("signups not allowed")) return "No se puede entrar con ese email.";
-  return msg;
+/** «Cerrar sesión en todos los dispositivos» (Mi cuenta): revoca todas las sesiones de la cuenta y lo registra (#357). */
+export async function signOutEverywhere() {
+  const s = await getSession();
+  if (!s) redirect("/entrar");
+  if (s.viewingAs) redirect(`${homeFor(s.profile.role)}/cuenta?solo-lectura=1`);
+  await logActivity(s.userId, "auth.signed_out_everywhere", "profile", s.userId);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  // Si Auth no responde, al menos se cierra la de este navegador.
+  if (error) await supabase.auth.signOut({ scope: "local" });
+  (await draftMode()).disable();
+  redirect("/");
 }

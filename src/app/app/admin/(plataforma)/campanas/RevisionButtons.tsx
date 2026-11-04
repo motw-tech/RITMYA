@@ -1,0 +1,85 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { approveCampaignReview, decideBudgetRequest, decideChangeRequest, returnCampaignReview } from "./revision-actions";
+
+type R = { ok: boolean; error?: string; info?: string; confirm?: string };
+
+function useRun() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = (fn: () => Promise<R>) =>
+    start(async () => {
+      const r = await fn();
+      setMsg({ ok: r.ok, text: r.ok ? r.info ?? "Hecho." : r.error ?? "Error" });
+      if (r.ok) router.refresh();
+    });
+  const out = msg ? <span role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</span> : null;
+  return { pending, run, out };
+}
+
+export function CampaignReviewButtons({ id }: { id: string }) {
+  const { pending, run, out } = useRun();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => run(() => approveCampaignReview({ id }))}>Publicar</button>
+      {!open ? (
+        <button type="button" className="btn-secondary px-3 text-xs" onClick={() => setOpen(true)}>Pedir cambios</button>
+      ) : (
+        <>
+          <label className="sr-only" htmlFor={`rv-${id}`}>Qué tienen que cambiar</label>
+          <input id={`rv-${id}`} className="input max-w-64 text-xs" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Qué tienen que cambiar" maxLength={1000} />
+          <button type="button" className="btn-secondary px-3 text-xs" disabled={pending || note.trim().length < 5} onClick={() => run(() => returnCampaignReview({ id, note }))}>Enviar</button>
+        </>
+      )}
+      {out}
+    </div>
+  );
+}
+
+export function ChangeRequestButtons({ id }: { id: string }) {
+  const { pending, run, out } = useRun();
+  const [note, setNote] = useState("");
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <label className="sr-only" htmlFor={`cr-${id}`}>Nota para la organización</label>
+      <input id={`cr-${id}`} className="input max-w-56 text-xs" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota (opcional)" maxLength={1000} />
+      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => run(() => decideChangeRequest({ id, approve: true, note }))}>Aplicar</button>
+      <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideChangeRequest({ id, approve: false, note }))}>Rechazar</button>
+      {out}
+    </div>
+  );
+}
+
+export function BudgetRequestButtons({ id }: { id: string }) {
+  const { pending, run, out } = useRun();
+  // Aviso si, aun con el crédito permitido, no habrá saldo para pagar los vídeos (#316): se aplica solo si se confirma.
+  const [warning, setWarning] = useState<string | null>(null);
+  const apply = (confirmed: boolean) =>
+    run(async () => {
+      const r = await decideBudgetRequest({ id, apply: true, confirmed });
+      if (r.confirm) {
+        setWarning(r.confirm);
+        return { ok: false, error: "Confirma para aplicarla." };
+      }
+      setWarning(null);
+      return r;
+    });
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(false)} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
+      <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false }))}>Anular</button>
+      {warning ? (
+        <span className="flex w-full flex-wrap items-center gap-2 text-xs">
+          <span className="text-warn">{warning}</span>
+          <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(true)}>Aplicar igualmente</button>
+        </span>
+      ) : (
+        out
+      )}
+    </div>
+  );
+}

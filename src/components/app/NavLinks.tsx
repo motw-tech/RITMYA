@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 export interface NavItem {
   href: string;
   label: string;
-  badge?: number;
+  /** Pendientes del apartado; "error" = no se pudo contar (se enseña «!», nunca un 0 engañoso). */
+  badge?: number | "error";
   /** Coincidencia exacta (para "Inicio"/"Resumen"), si no, por prefijo. */
   exact?: boolean;
 }
@@ -28,10 +29,20 @@ export function NavLinks({ items, groups }: { items?: NavItem[]; groups?: NavGro
         <Link
           key={it.href}
           href={it.href}
+          aria-current={active ? "page" : undefined}
           className={`flex shrink-0 items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${active ? "bg-brand-soft text-brand" : "text-foreground/80 hover:bg-foreground/5"}`}
         >
           {it.label}
-          {it.badge ? <span className="ml-2 rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">{it.badge}</span> : null}
+          {it.badge === "error" ? (
+            <span className="ml-2 rounded-full bg-danger px-1.5 text-[10px] font-semibold text-white" title="No se ha podido contar">
+              !<span className="sr-only"> (no se ha podido contar lo pendiente)</span>
+            </span>
+          ) : it.badge ? (
+            <span className="ml-2 rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+              {it.badge}
+              <span className="sr-only"> pendientes</span>
+            </span>
+          ) : null}
         </Link>
       );
     });

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { creatorFacingBudget, deliveryLabel, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+
+describe("split", () => {
+  it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
+    const s = split(10000, 0, 0);
+    expect(s.creator_net_cents).toBe(10000);
+    expect(s.artist_total_cents).toBe(10000);
+    expect(s.viralizamos_cents).toBe(0);
+  });
+  it("modelo antiguo (10 % / 20 %): el artista pagaba precio × 1,10 / 0,80", () => {
+    expect(split(10000, 10, 20).artist_total_cents).toBe(13750);
+  });
+});
+
+describe("comisiones", () => {
+  it("servicio al artista: 3.000 € al 20 % → 600 € de servicio y 2.400 € de saldo", () => {
+    expect(serviceFee(300000, 20)).toEqual({ fee_cents: 60000, net_cents: 240000 });
+  });
+  it("gestión al retirar: 205 € al 10 % → 20,50 € y 184,50 €", () => {
+    expect(withdrawFee(20500, 10)).toEqual({ fee_cents: 2050, net_cents: 18450 });
+  });
+});
+
+describe("videoPrice (#42)", () => {
+  const app = { id: "a", status: "accepted", agreed_cents: 15000, campaign_id: "c", creator_id: "u" };
+  const video = { status: "submitted", price_cents: 10000, application_id: "a", campaign_id: "c", creator_id: "u" };
+  it("un vídeo pendiente cobra el precio acordado, no el que trae el vídeo", () => {
+    expect(videoPrice(video, app)).toBe(15000);
+  });
+  it("sin propuesta aceptada del mismo creador y campaña no hay precio", () => {
+    expect(videoPrice(video, { ...app, status: "countered" })).toBeNull();
+    expect(videoPrice(video, { ...app, campaign_id: "otra" })).toBeNull();
+    expect(videoPrice(video, { ...app, creator_id: "otro" })).toBeNull();
+    expect(videoPrice(video, null)).toBeNull();
+  });
+  it("un vídeo aprobado muestra el importe congelado al aprobar", () => {
+    expect(videoPrice({ ...video, status: "approved", price_cents: 12000 }, app)).toBe(12000);
+  });
+});
+
+describe("bolsa y plazos", () => {
+  it("cuántos vídeos caben", () => {
+    expect(videosInBudget(100000, 15000)).toBe(6);
+    expect(videosInBudget(null, 15000)).toBeNull();
+  });
+  it("bolsa para creadores", () => {
+    expect(creatorFacingBudget(250000, 20)).toBe(200000);
+    expect(creatorFacingBudget(250000)).toBe(250000);
+  });
+  it("etiquetas de plazo", () => {
+    expect(deliveryLabel(1)).toBe("24 horas");
+    expect(deliveryLabel(7)).toBe("1 semana");
+    expect(deliveryLabel(10)).toBe("10 días");
+  });
+});

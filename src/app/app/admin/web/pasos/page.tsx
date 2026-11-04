@@ -1,15 +1,20 @@
 import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
-import { DEFAULT_STEPS, getSteps } from "@/lib/config";
+import { getDraftKeys, getPricingParams, getSteps } from "@/lib/config";
+import { formatEur } from "@/lib/format";
 import { StepsManager } from "./StepsManager";
+import { History } from "../_shared/History";
+import { navLinksTo } from "../_shared/page-data";
 
 export default async function Page() {
   await requireRole("admin");
-  const steps = await getSteps();
+  const [steps, drafts, links, pricing] = await Promise.all([getSteps("editor"), getDraftKeys(), navLinksTo("#como-funciona"), getPricingParams()]);
+  const note = `mediana × ${formatEur(pricing.cpm_eur, pricing.cpm_eur % 1 ? 2 : 0)} por 1.000 views, redondeado a ${formatEur(pricing.round_to_eur)}, entre ${formatEur(pricing.min_eur)} y ${formatEur(pricing.max_eur)}`;
   return (
     <>
-      <PageTitle title="4 · Pasos" intro="“Empieza a ganar en solo 3 pasos”: las tarjetas con el reloj, el slider de precio y el móvil con notificaciones de pago." />
-      <StepsManager initial={{ ...steps, earnings: { ...DEFAULT_STEPS.earnings, ...steps.earnings }, payment: { ...DEFAULT_STEPS.payment, ...steps.payment } }} />
+      <PageTitle title="4 · Pasos" intro="«Empieza a ganar en 3 pasos»: tarjetas con reloj, slider de ganancias y notificación de vídeo aprobado." />
+      <StepsManager initial={steps} hasDraft={drafts.has("public.steps")} version={drafts.version("public.steps")} navLinks={links} pricingNote={note} />
+      <History sectionKey="public.steps" />
     </>
   );
 }

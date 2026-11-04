@@ -1,56 +1,94 @@
 "use server";
-import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { saveConfig } from "@/lib/config-write";
+import { permissionError } from "@/lib/admin-permissions";
+import { planRecompute, runRecompute, type RecomputePlan } from "@/lib/price-recompute";
+import { reportError } from "@/lib/db";
+import { invalid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
 
-export interface SaveResult {
-  ok: boolean;
-  error?: string;
+/** Resultado del guardado: con la nueva versión, para el siguiente guardado (bloqueo optimista, #174). */
+export interface SaveResult extends ActionState {
+  version?: string | null;
 }
 
-async function upsert(key: string, value: unknown): Promise<SaveResult> {
-  const s = await requireRole("admin");
-  const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key, value: value as never, updated_at: new Date().toISOString() });
-  if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: key, details: value as never });
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
+// Números obligatorios: un campo vacío no se convierte en 0 (#167); el formulario envía null si está vacío.
+const num = (label: string) => z.number(`${label}: escribe un número.`);
 
 const pricingSchema = z
   .object({
-    cpm_eur: z.coerce.number().min(0.1).max(1000),
-    min_eur: z.coerce.number().min(0).max(100_000),
-    max_eur: z.coerce.number().min(1).max(1_000_000),
-    round_to_eur: z.coerce.number().min(1).max(1000),
-    min_videos: z.coerce.number().int().min(1).max(100),
-    creator_min_pct: z.coerce.number().int().min(1).max(100),
-    creator_max_pct: z.coerce.number().int().min(100).max(1000),
-    audience_factors: z.record(z.string().min(2).max(10), z.coerce.number().min(0.05).max(5)),
+    cpm_eur: num("CPM").min(0.1).max(1000),
+    min_eur: num("Precio mínimo").min(0).max(100_000),
+    max_eur: num("Precio máximo").min(1).max(1_000_000),
+    round_to_eur: num("Redondeo").min(1).max(1000),
+    min_videos: num("Vídeos mínimos").int().min(1).max(100),
+    creator_min_pct: num("Bajar hasta").int().min(1).max(100),
+    creator_max_pct: num("Subir hasta").int().min(100).max(1000),
+    audience_factors: z.record(z.string().min(2).max(10), z.number("Factor por país: escribe un número.").min(0.05).max(5)),
   })
-  .refine((v) => v.max_eur >= v.min_eur, { message: "El máximo debe ser mayor o igual que el mínimo" });
-
-export async function savePricing(input: unknown): Promise<SaveResult> {
-  const p = pricingSchema.safeParse(input);
-  return p.success ? upsert("pricing", p.data) : { ok: false, error: p.error.issues[0]?.message ?? "Revisa los campos" };
-}
+  .refine((v) => v.max_eur >= v.min_eur, { message: "El máximo debe ser mayor o igual que el mínimo.", path: ["max_eur"] });
 
 const commissionsSchema = z
   .object({
-    artist_pct: z.coerce.number().min(0).max(90),
-    creator_withdraw_pct: z.coerce.number().min(0).max(90),
-    fixed_pool_pct: z.coerce.number().min(0).max(100),
-    bonus_pool_pct: z.coerce.number().min(0).max(100),
-    bonus_multiplier: z.coerce.number().min(1).max(20),
-    bonus_pct_of_price: z.coerce.number().min(0).max(200),
-    referral_first_pct: z.coerce.number().min(0).max(50),
-    referral_lifetime_pct: z.coerce.number().min(0).max(50),
+    artist_pct: num("Servicio al artista").min(0).max(90),
+    creator_withdraw_pct: num("Gestión al creador").min(0).max(90),
+    fixed_pool_pct: num("Bolsa fija").min(0).max(100),
+    bonus_pool_pct: num("Bolsa bonus").min(0).max(100),
+    bonus_multiplier: num("Objetivo del bonus").min(1).max(20),
+    bonus_pct_of_price: num("Bonus").min(0).max(200),
+    referral_first_pct: num("Referidos primera campaña").min(0).max(50),
+    referral_lifetime_pct: num("Referidos de por vida").min(0).max(50),
   })
-  .refine((v) => Math.abs(v.fixed_pool_pct + v.bonus_pool_pct - 100) < 0.01, { message: "Bolsa fija + bolsa bonus deben sumar 100 %" });
+  .refine((v) => Math.abs(v.fixed_pool_pct + v.bonus_pool_pct - 100) < 0.01, { message: "Bolsa fija + bolsa bonus deben sumar 100 %.", path: ["bonus_pool_pct"] });
 
-export async function saveCommissions(input: unknown): Promise<SaveResult> {
+/** Rutas que usan precios o comisiones (no todo el sitio) (#189). */
+const PUBLIC_PATHS: [string, "page" | "layout"][] = [["/", "page"], ["/precios", "page"], ["/creadores", "page"], ["/artistas", "page"], ["/como-funciona", "page"], ["/legal", "page"]];
+
+// requireRole va antes que cualquier validación (#157).
+export async function savePricing(input: unknown, version: string | null): Promise<SaveResult> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { error: denied };
+  const p = pricingSchema.safeParse(input);
+  if (!p.success) return invalid(p.error);
+  const r = await saveConfig("pricing", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/admin/parametros", "page"]] });
+  return r.ok ? { ok: true, version: r.updatedAt, info: "Los creadores existentes conservan su sugerido hasta que los recalcules (abajo)." } : { error: r.error };
+}
+
+export async function saveCommissions(input: unknown, version: string | null): Promise<SaveResult> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { error: denied };
   const p = commissionsSchema.safeParse(input);
-  return p.success ? upsert("commissions", p.data) : { ok: false, error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error);
+  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]] });
+  return r.ok ? { ok: true, version: r.updatedAt } : { error: r.error };
+}
+
+/** Vista previa del recálculo de todos los sugeridos con los parámetros guardados (#179). */
+export async function previewRecompute(): Promise<{ ok: boolean; plan?: RecomputePlan; error?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { ok: false, error: denied };
+  try {
+    return { ok: true, plan: await planRecompute() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo calcular" };
+  }
+}
+
+/** Lanza el recálculo en segundo plano (por lotes); el resultado queda en Actividad (#179). */
+export async function startRecompute(): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "config.edit");
+  if (denied) return { error: denied };
+  after(async () => {
+    try {
+      await runRecompute(s.userId);
+    } catch (e) {
+      reportError("recálculo de sugeridos", e);
+    }
+  });
+  return { ok: true, info: "Recalculando en segundo plano. Tarda unos segundos por cada 500 creadores; el resultado queda en Actividad." };
 }

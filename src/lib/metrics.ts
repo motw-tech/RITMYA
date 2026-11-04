@@ -1,10 +1,45 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPricingParams } from "@/lib/config";
-import { measureProfile, ScrapeError } from "@/lib/scraping/apify";
-import { audienceFactor, suggestedPriceCents } from "@/lib/pricing";
-import { primaryAccount } from "@/lib/creators";
-import type { Platform } from "@/lib/database.types";
+import { getPricingParams, getPricingVersion } from "@/lib/config";
+import { measureProfile, normalizeHandle, profileUrl, ScrapeError } from "@/lib/scraping/apify";
+import { HandleError } from "@/lib/scraping/urls";
+import { audienceFactor, creatorPricing, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
+import { reportError } from "@/lib/db";
+import type { CreatorAccount, Platform, TablesInsert } from "@/lib/database.types";
+
+/** Error con un mensaje listo para el creador (sin detalles internos, #125). */
+export class AccountError extends Error {}
+
+/**
+ * Comprueba que el usuario no está ya vinculado a otro creador (sin distinguir mayúsculas, #32 #33) y guarda la
+ * cuenta del creador en esa red. Si cambia el usuario, la vinculación, el código y las cifras del anterior se
+ * reinician: el nuevo usuario no hereda nada (#110). Una cuenta desvinculada que se vuelve a añadir queda pendiente.
+ */
+async function saveAccount(creatorId: string, platform: Platform, handle: string, fields: Partial<TablesInsert<"creator_accounts">>): Promise<CreatorAccount> {
+  const admin = createAdminClient();
+  const { data: taken, error: e1 } = await admin
+    .from("creator_accounts")
+    .select("id")
+    .eq("platform", platform)
+    .ilike("handle", handle.replace(/[\\%_]/g, (m) => `\\${m}`))
+    .eq("link_status", "linked")
+    .neq("creator_id", creatorId)
+    .limit(1);
+  if (e1) reportError("saveAccount: comprobar vinculadas", e1);
+  if (taken?.length) throw new AccountError("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.");
+
+  const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
+  const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
+  const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
+  if (!existing || !sameHandle) Object.assign(patch, { link_status: "pending", link_code: null, link_note: null, link_requested_at: null, linked_at: null });
+  else if (existing.link_status === "unlinked") Object.assign(patch, { link_status: "pending", link_code: null, link_note: null });
+  const { data: account, error } = await admin.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" }).select().single();
+  if (error || !account) {
+    reportError("saveAccount", error, { creatorId, platform });
+    throw new AccountError(error?.code === "23505" ? "Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda." : "No se pudo guardar la cuenta. Inténtalo de nuevo.");
+  }
+  return account;
+}
 
 /**
  * Mide una cuenta con Apify, la guarda y recalcula el precio sugerido del creador.
@@ -13,32 +48,21 @@ import type { Platform } from "@/lib/database.types";
 export async function measureAndStoreAccount(creatorId: string, platform: Platform, handle: string) {
   const admin = createAdminClient();
   const params = await getPricingParams();
-  const m = await measureProfile(platform, handle);
+  const m = await measureProfile(platform, handle, params);
+  const account = await saveAccount(creatorId, platform, m.handle, {
+    followers: m.followers,
+    videos_30d: m.videos30d,
+    median_views_30d: m.medianViews,
+    mean_views_30d: m.meanViews,
+    measured_at: new Date().toISOString(),
+    verified: m.verified,
+    raw: JSON.parse(JSON.stringify(m.raw)),
+  });
 
-  const { data: account, error } = await admin
-    .from("creator_accounts")
-    .upsert(
-      {
-        creator_id: creatorId,
-        platform,
-        handle: m.handle,
-        url: m.url,
-        followers: m.followers,
-        videos_30d: m.videos30d,
-        median_views_30d: m.medianViews,
-        mean_views_30d: m.meanViews,
-        measured_at: new Date().toISOString(),
-        verified: m.verified,
-        raw: JSON.parse(JSON.stringify(m.raw)),
-      },
-      { onConflict: "creator_id,platform" },
-    )
-    .select()
-    .single();
-  if (error || !account) throw new Error(error?.message || "No se pudo guardar la cuenta");
-
-  const suggested = suggestedPriceCents(m.medianViews, m.verified, params);
-  await admin.from("creator_metrics_history").insert({
+  // El historial guarda el sugerido con el factor de audiencia del creador, como el que se le enseña (#112).
+  const { data: creator } = await admin.from("creators").select("audience_country").eq("user_id", creatorId).maybeSingle();
+  const suggested = suggestedPriceCents(m.medianViews, m.verified, params, audienceFactor(creator?.audience_country, params));
+  const { error } = await admin.from("creator_metrics_history").insert({
     account_id: account.id,
     followers: m.followers,
     videos_30d: m.videos30d,
@@ -46,73 +70,76 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
     mean_views_30d: m.meanViews,
     suggested_price_cents: suggested,
   });
+  if (error) reportError("measureAndStoreAccount: historial", error, { account: account.id });
 
   await recomputeCreatorPrice(creatorId);
   return { account, summary: m };
 }
 
-/** Guarda una cuenta con cifras introducidas a mano (sin verificar). */
+/** Guarda una cuenta con cifras escritas a mano: quedan como «declaradas» y no dan precio sugerido (#100). */
 export async function storeManualAccount(creatorId: string, platform: Platform, handle: string, followers: number | null, medianViews: number | null) {
-  const admin = createAdminClient();
-  const { normalizeHandle, profileUrl } = await import("@/lib/scraping/apify");
   const h = normalizeHandle(platform, handle);
-  const { data: account, error } = await admin
-    .from("creator_accounts")
-    .upsert(
-      {
-        creator_id: creatorId,
-        platform,
-        handle: h,
-        url: profileUrl(platform, h),
-        followers,
-        median_views_30d: medianViews,
-        mean_views_30d: null,
-        videos_30d: null,
-        measured_at: new Date().toISOString(),
-        verified: false,
-        raw: null,
-      },
-      { onConflict: "creator_id,platform" },
-    )
-    .select()
-    .single();
-  if (error || !account) throw new Error(error?.message || "No se pudo guardar la cuenta");
+  const account = await saveAccount(creatorId, platform, h, {
+    followers,
+    median_views_30d: medianViews,
+    mean_views_30d: null,
+    videos_30d: null,
+    measured_at: new Date().toISOString(),
+    verified: false,
+    raw: null,
+  });
   await recomputeCreatorPrice(creatorId);
   return account;
 }
 
-/** Recalcula el precio sugerido a partir de la cuenta principal. No toca el precio fijado por el creador. */
+/**
+ * Precio sugerido que da la fórmula (sin el valor manual del admin): solo con cuentas vinculadas y medidas
+ * automáticamente (creatorPricing, la misma función que usan el asistente y Mi cuenta, #32 #100 #112).
+ */
+export function computeSuggested(accounts: CreatorAccount[], audienceCountry: string | null | undefined, params: PricingParams): { computed: number | null; factor: number; verified: boolean } {
+  const p = creatorPricing(accounts.filter((a) => a.link_status !== "unlinked"), audienceCountry, params);
+  return { computed: p.confirmed?.cents ?? null, factor: p.factor, verified: !!p.confirmed };
+}
+
+/**
+ * Recalcula el precio sugerido. No toca el precio fijado por el creador. Si el admin fijó un sugerido a mano
+ * (suggested_override_cents), ese es el que se usa; el calculado se guarda aparte, con la versión de los
+ * parámetros con que se calculó (#166, #179).
+ */
 export async function recomputeCreatorPrice(creatorId: string) {
   const admin = createAdminClient();
-  const params = await getPricingParams();
-  const [{ data: accounts }, { data: creator }] = await Promise.all([
+  const [params, version] = await Promise.all([getPricingParams(), getPricingVersion()]);
+  const [{ data: accounts, error: e1 }, { data: creator, error: e2 }] = await Promise.all([
     admin.from("creator_accounts").select("*").eq("creator_id", creatorId),
-    admin.from("creators").select("audience_country").eq("user_id", creatorId).maybeSingle(),
+    admin.from("creators").select("audience_country, suggested_override_cents").eq("user_id", creatorId).maybeSingle(),
   ]);
-  const main = primaryAccount(accounts ?? []);
-  const factor = audienceFactor(creator?.audience_country, params);
-  const suggested = main ? suggestedPriceCents(main.median_views_30d ?? 0, main.verified, params, factor) : null;
-  // Si no hay verificado pero sí manual, sugerimos igualmente pero el perfil queda "sin verificar".
-  const fallback = !suggested && main?.median_views_30d ? suggestedPriceCents(main.median_views_30d, true, params, factor) : null;
-  await admin
+  if (e1 || e2) throw new Error(`No se pudo recalcular el precio sugerido: ${(e1 ?? e2)?.message}`);
+  const { computed, factor, verified } = computeSuggested(accounts ?? [], creator?.audience_country, params);
+  const effective = creator?.suggested_override_cents ?? computed;
+  const { error } = await admin
     .from("creators")
-    .update({ suggested_price_cents: suggested ?? fallback, metrics_verified: !!main?.verified, audience_factor: factor })
+    .update({ suggested_price_cents: effective, suggested_computed_cents: computed, suggested_pricing_at: version, metrics_verified: verified, audience_factor: factor })
     .eq("user_id", creatorId);
-  return suggested ?? fallback;
+  if (error) throw new Error(`No se pudo guardar el precio sugerido: ${error.message}`);
+  return effective;
 }
 
 export function scrapeErrorMessage(e: unknown): string {
+  if (e instanceof AccountError || e instanceof HandleError) return e.message;
   if (e instanceof ScrapeError) {
     switch (e.code) {
       case "no_token":
         return "La lectura automática no está configurada todavía. Introduce tus cifras a mano.";
       case "bad_handle":
-        return "Ese nombre de usuario no parece válido.";
+      case "unsupported":
+        return e.message;
       case "no_data":
         return "No hemos encontrado vídeos públicos en ese perfil. Comprueba el usuario o introduce tus cifras a mano.";
       default:
-        return "No hemos podido leer el perfil ahora mismo. Inténtalo de nuevo o introduce tus cifras a mano.";
+        reportError("scraping", e);
+        return "No hemos podido leer el perfil ahora mismo. Inténtalo de nuevo más tarde o introduce tus cifras a mano.";
     }
   }
-  return "Error inesperado al leer el perfil.";
+  reportError("scraping: error inesperado", e);
+  return "No hemos podido leer el perfil ahora mismo. Inténtalo de nuevo más tarde o introduce tus cifras a mano.";
 }

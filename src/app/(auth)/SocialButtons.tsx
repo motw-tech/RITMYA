@@ -1,13 +1,17 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PROVIDER_LABEL, providerIcon, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
+import { safeNext } from "@/lib/safe-next";
+import { ProviderIcon } from "./ProviderIcon";
 
 /**
- * Botones "Continuar con …". El rol elegido viaja en la URL de vuelta para asignarlo a las cuentas nuevas.
- * Los proveedores activos y sus logos se eligen en Admin → Registro y acceso; cada uno debe estar habilitado también en Supabase.
+ * Botones "Continuar con …". Las cuentas nuevas se crean siempre como creador (lo hace el trigger); aquí solo viajan
+ * el destino (`next`, validado) y el código de referido. Los proveedores activos y sus logos se eligen en
+ * Admin → Registro y acceso; cada uno debe estar habilitado también en Supabase.
  */
-export function SocialButtons({ auth, role, next = "/app", refCode }: { auth: AuthContent; role?: "creator" | "artist"; next?: string; refCode?: string }) {
+export function SocialButtons({ auth, next = "/app", refCode, legalNote = false }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (auth.providers.length === 0) return null;
@@ -16,8 +20,7 @@ export function SocialButtons({ auth, role, next = "/app", refCode }: { auth: Au
     setBusy(provider);
     setError(null);
     const supabase = createClient();
-    const params = new URLSearchParams({ next });
-    if (role) params.set("rol", role);
+    const params = new URLSearchParams({ next: safeNext(next) });
     if (refCode) params.set("ref", refCode);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -34,14 +37,30 @@ export function SocialButtons({ auth, role, next = "/app", refCode }: { auth: Au
       <div className="grid gap-2">
         {auth.providers.map((p) => (
           <button key={p} type="button" onClick={() => go(p)} disabled={busy !== null} className="vz-auth-btn">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={providerIcon(auth, p)} alt="" width={18} height={18} className="h-[18px] w-[18px] object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />
+            <ProviderIcon provider={p} src={providerIcon(auth, p)} />
             {busy === p ? "Conectando…" : `Continuar con ${PROVIDER_LABEL[p]}`}
           </button>
         ))}
       </div>
-      {error && <p className="text-sm text-[#ff8a73]">{error}</p>}
-      <div className="flex items-center gap-3 text-xs text-white/40">
+      {error && (
+        <p role="alert" className="text-sm text-[#ff9a86]">
+          {error}
+        </p>
+      )}
+      {legalNote && (
+        <p className="text-center text-[11px] leading-snug text-white/65">
+          Si aún no tienes cuenta, al continuar con una red social creas una y aceptas los{" "}
+          <Link href="/legal#terminos" className="underline hover:text-white" target="_blank">
+            términos
+          </Link>{" "}
+          y la{" "}
+          <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
+            política de privacidad
+          </Link>
+          .
+        </p>
+      )}
+      <div className="flex items-center gap-3 text-xs text-white/65" aria-hidden>
         <span className="h-px flex-1 bg-white/15" />
         o
         <span className="h-px flex-1 bg-white/15" />

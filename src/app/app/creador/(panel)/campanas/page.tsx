@@ -1,76 +1,106 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
+import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { APPLICATION_STATUS, creatorFacingBudget, split } from "@/lib/economics";
+import { applicationStatusOf, creatorFacingBudget } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
+import { platformInfo } from "@/lib/platforms";
+import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
+import { availabilityOf } from "@/lib/creator/campaign";
+import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import type { Campaign, CampaignApplication } from "@/lib/database.types";
 
+export const metadata = { title: "Campañas" };
+
+/**
+ * Campañas: las suyas (propuesta viva o dentro), las abiertas que admiten creadores y, aparte, las pausadas o
+ * terminadas en las que participa (#107). Una campaña llena, sin bolsa o terminada no sale como abierta (#120).
+ */
 export default async function CreatorCampaigns() {
   const s = await requireRole("creator");
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
-  const approved = bundle?.creator.review_status === "approved";
-  const [{ data: campaigns }, { data: apps }] = await Promise.all([
-    supabase.from("campaigns").select("*").in("status", ["approved", "active"]).order("created_at", { ascending: false }),
+  const review = bundle?.creator.review_status;
+  const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
+    // creator_campaigns(): abiertas + en las que tiene o tuvo propuesta, sin las notas internas de la organización.
+    supabase.rpc("creator_campaigns").order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
+    supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
   ]);
   const list = campaigns ?? [];
-  // Gasto por campaña (en neto para creadores): vídeos aprobados × precio.
-  const admin = createAdminClient();
-  const { data: approvedVideos } = list.length ? await admin.from("campaign_videos").select("campaign_id, price_cents, creator_pct").in("campaign_id", list.map((c) => c.id)).eq("status", "approved") : { data: [] as { campaign_id: string; price_cents: number | null; creator_pct: number | null }[] };
-  const spentNet = (id: string) => (approvedVideos ?? []).filter((v) => v.campaign_id === id).reduce((a, v) => a + split(v.price_cents ?? 0, Number(v.creator_pct ?? 0), 0).pool_cost_cents, 0);
-  const mine = list.filter((c) => apps?.some((a) => a.campaign_id === c.id && ["accepted", "requested", "countered"].includes(a.status)));
-  const others = list.filter((c) => !mine.includes(c));
+  const avail = await availabilityOf(list);
+  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  const running = (c: Campaign) => c.status === "approved" || c.status === "active";
+  const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
+  const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));
+  const open = list.filter((c) => !mine.includes(c) && a(c) === "abierta" && !["accepted", "rejected", "removed"].includes(appOf(c.id)?.status ?? ""));
+  const past = list.filter((c) => !mine.includes(c) && !open.includes(c) && (appOf(c.id)?.status === "accepted" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
 
-  const card = (c: (typeof list)[number]) => {
-    const app = apps?.find((a) => a.campaign_id === c.id) ?? null;
+  const card = (c: Campaign) => {
+    const app = appOf(c.id);
     const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-    const st = app ? APPLICATION_STATUS[app.status] : null;
-    return (
-      <Link key={c.id} href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" />
-        <div className="flex flex-1 flex-col gap-2 p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
-              <p className="truncate text-xs text-white/50">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
-            </div>
-            {st && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>}
-          </div>
-          <BudgetBar total={net} spent={spentNet(c.id)} />
-          <div className="mt-auto flex items-center justify-between pt-1 text-xs text-white/50">
-            <span>{app?.agreed_cents ? `Cobras ${formatEur(app.agreed_cents)} por vídeo` : "Tú propones tu precio"}</span>
-            <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
-          </div>
-        </div>
-      </Link>
-    );
+    const st = app ? applicationStatusOf(app, c.status) : null;
+    const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
+    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} status={st} state={state} />;
   };
 
   return (
     <>
       <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Tú propones tu precio por vídeo; el artista lo acepta o te hace una contraoferta." />
-      {!approved && (
+      {review === "suspended" ? (
+        <div className="mb-6"><Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice></div>
+      ) : review !== "approved" ? (
         <div className="mb-6"><Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice></div>
-      )}
+      ) : null}
       {mine.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-bold uppercase tracking-wide">Tus campañas</h2>
+        <section className="mb-8" aria-labelledby="tus-campanas">
+          <h2 id="tus-campanas" className="mb-3 text-sm font-bold uppercase tracking-wide">Tus campañas</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{mine.map(card)}</div>
         </section>
       )}
-      <section>
-        {mine.length > 0 && <h2 className="mb-3 text-sm font-bold uppercase tracking-wide">Abiertas</h2>}
-        {others.length ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{others.map(card)}</div>
-        ) : mine.length ? (
-          <p className="text-sm text-white/50">No hay más campañas abiertas ahora mismo.</p>
+      <section aria-labelledby="abiertas">
+        <h2 id="abiertas" className={mine.length || past.length ? "mb-3 text-sm font-bold uppercase tracking-wide" : "sr-only"}>Abiertas</h2>
+        {open.length ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{open.map(card)}</div>
+        ) : mine.length || past.length ? (
+          <p className="text-sm text-subtle">No hay más campañas abiertas ahora mismo.</p>
         ) : (
-          <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las primeras con artistas y sellos. Te avisamos por email y aquí en cuanto haya una que encaje con tu contenido." />
+          <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las próximas con artistas y sellos. Vuelve a mirar pronto: las nuevas aparecen aquí en cuanto se abren." />
         )}
       </section>
+      {past.length > 0 && (
+        <section className="mt-8" aria-labelledby="anteriores">
+          <h2 id="anteriores" className="mb-3 text-sm font-bold uppercase tracking-wide">Pausadas o terminadas</h2>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{past.map(card)}</div>
+        </section>
+      )}
     </>
+  );
+}
+
+function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app: CampaignApplication | null; net: number | null; spent: number; status: { label: string; tone: string } | null; state: string | null }) {
+  return (
+    <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
+      <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" />
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
+            <p className="truncate text-xs text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
+          </div>
+          {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
+        </div>
+        <BudgetBar total={net} spent={spent} />
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
+          <span className="flex items-center gap-1.5">
+            {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}
+            <span>{app?.agreed_cents ? `Cobras ${formatEur(app.agreed_cents)} por vídeo` : state ?? "Tú propones tu precio"}</span>
+          </span>
+          <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
+        </div>
+      </div>
+    </Link>
   );
 }

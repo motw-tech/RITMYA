@@ -1,33 +1,78 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { Earning, Payout } from "@/lib/database.types";
+import { formatMoney } from "@/lib/pricing";
+import { reportError } from "@/lib/db";
+import type { CreatorMoneySummary, CreatorVideoTotals, Earning, Payout } from "@/lib/database.types";
 
+/**
+ * Resumen de dinero del creador. Los totales salen de la función SQL creator_money_summary (sin tope de filas);
+ * "disponible" = movimientos sin cobro asignado; "reservado" = en un cobro abierto. "Pagado" es el NETO
+ * transferido (bruto − gestión), que es lo que llega a la cuenta.
+ */
 export interface MoneySummary {
-  generated_cents: number; // todo lo generado (sin cancelados)
-  available_cents: number; // listo para pedir cobro
-  pending_cents: number; // aún no disponible (bonus a 30 días, vídeos sin aprobar…)
-  paid_cents: number;
-  requested_cents: number; // en cobros solicitados y no pagados
+  generated_cents: number; // todo lo generado (sin cancelados), bruto
+  available_cents: number; // listo para pedir cobro (bruto, antes de la gestión)
+  reserved_cents: number; // en un cobro abierto
+  pending_cents: number; // aún no disponible (bonus a 30 días…)
+  paid_cents: number; // neto transferido
+  paid_gross_cents: number;
+  requested_cents: number; // neto de los cobros abiertos
+  pending_bonus_cents: number; // bonus con el objetivo alcanzado, a la espera del día 30
+  bonus_possible_cents: number; // bonus reservados de vídeos que aún pueden llegar al objetivo
+  in_review_cents: number; // borradores en revisión, al precio acordado
+  awaiting_publication_cents: number; // aprobados que se pagan al verificar la publicación (pay_on = publication)
 }
+
+const EMPTY: CreatorMoneySummary = { generated_cents: 0, available_cents: 0, reserved_cents: 0, pending_cents: 0, paid_gross_cents: 0, paid_net_cents: 0, requested_net_cents: 0, requested_gross_cents: 0, open_payouts: 0 };
 
 export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
   const supabase = await createClient();
-  const [{ data: earnings }, { data: payouts }] = await Promise.all([
-    supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }),
+  const [{ data: earnings }, { data: payouts }, { data: totals, error }] = await Promise.all([
+    supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
     supabase.from("payouts").select("*").eq("creator_id", userId).order("requested_at", { ascending: false }),
+    supabase.rpc("creator_money_summary", { p_creator: userId }),
   ]);
-  const es = earnings ?? [];
-  const ps = payouts ?? [];
-  const sum = (xs: Earning[]) => xs.reduce((a, e) => a + e.amount_cents, 0);
-  const live = es.filter((e) => e.status !== "cancelled");
+  if (error) reportError("creator_money_summary", error, { userId });
+  const t = (totals as unknown as CreatorMoneySummary | null) ?? EMPTY;
   const summary: MoneySummary = {
-    generated_cents: sum(live),
-    available_cents: sum(live.filter((e) => e.status === "available" && !e.payout_id)),
-    pending_cents: sum(live.filter((e) => e.status === "pending")),
-    paid_cents: sum(live.filter((e) => e.status === "paid")),
-    requested_cents: ps.filter((p) => p.status === "requested" || p.status === "invoice_received").reduce((a, p) => a + (p.net_cents ?? p.amount_cents), 0),
+    generated_cents: t.generated_cents,
+    available_cents: t.available_cents,
+    reserved_cents: t.reserved_cents,
+    pending_cents: t.pending_cents,
+    paid_cents: t.paid_net_cents,
+    paid_gross_cents: t.paid_gross_cents,
+    requested_cents: t.requested_net_cents,
+    pending_bonus_cents: t.pending_bonus_cents ?? 0,
+    bonus_possible_cents: t.bonus_possible_cents ?? 0,
+    in_review_cents: t.in_review_cents ?? 0,
+    awaiting_publication_cents: t.awaiting_publication_cents ?? 0,
   };
-  return { earnings: es, payouts: ps, summary };
+  return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
+}
+
+/**
+ * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). Son los
+ * movimientos de vídeo no cancelados (los mismos que suman al saldo), contados en SQL.
+ */
+export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("creator_video_totals", { p_creator: userId });
+  if (error) reportError("creator_video_totals", error, { userId });
+  const t = (data as unknown as CreatorVideoTotals | null) ?? { videos: 0, cents: 0 };
+  return { videos: Number(t.videos ?? 0), cents: Number(t.cents ?? 0) };
+}
+
+/** Desglose de un cobro: bruto − gestión = neto (lo que se transfiere). Una sola definición para pantallas y correos (#53). */
+export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "fee_pct" | "net_cents">) {
+  const net = p.net_cents ?? p.amount_cents - (p.fee_cents ?? 0);
+  const fee = p.fee_cents ?? 0;
+  return {
+    gross_cents: p.amount_cents,
+    fee_cents: fee,
+    net_cents: net,
+    fee_pct: Number(p.fee_pct ?? 0),
+    text: fee ? `${formatMoney(p.amount_cents)} − ${Number(p.fee_pct ?? 0)} % de gestión (${formatMoney(fee)}) = ${formatMoney(net)}` : formatMoney(net),
+  };
 }
 
 export interface SoundRow {
@@ -38,12 +83,15 @@ export interface SoundRow {
   bonus_cents: number;
 }
 
-/** Ganancias agrupadas por sound: precio fijo de los vídeos + bonus. */
+/**
+ * Ganancias agrupadas por sound y campaña (#108): dos campañas con el mismo sound salen en filas distintas.
+ * Mismos movimientos que getVideoTotals (vídeo y bonus no cancelados).
+ */
 export function bySound(earnings: Earning[]): SoundRow[] {
   const map = new Map<string, SoundRow>();
   for (const e of earnings) {
     if (e.status === "cancelled" || (e.kind !== "video" && e.kind !== "bonus")) continue;
-    const key = e.sound || e.campaign_name || "Sin sound";
+    const key = `${e.sound || "—"}|${e.campaign_id ?? e.campaign_name ?? "—"}`;
     const row = map.get(key) ?? { sound: e.sound || "—", campaign: e.campaign_name || "—", videos: 0, fixed_cents: 0, bonus_cents: 0 };
     if (e.kind === "video") {
       row.videos += 1;
@@ -56,4 +104,9 @@ export function bySound(earnings: Earning[]): SoundRow[] {
 
 export const earningKindLabel: Record<Earning["kind"], string> = { video: "Vídeo aprobado", bonus: "Bonus por views", referral: "Referido", adjustment: "Ajuste" };
 export const earningStatusLabel: Record<Earning["status"], string> = { pending: "Pendiente", available: "Disponible", paid: "Pagado", cancelled: "Cancelado" };
+/** Estado visible de un movimiento: los disponibles que ya están en un cobro abierto se ven como "Reservado en cobro" (#105). */
+export function earningStatusText(e: Pick<Earning, "status" | "payout_id">): string {
+  if (e.status === "available" && e.payout_id) return "Reservado en cobro";
+  return earningStatusLabel[e.status];
+}
 export const payoutStatusLabel: Record<Payout["status"], string> = { requested: "Esperando tu factura", invoice_received: "Factura recibida · en proceso", paid: "Pagado", rejected: "Rechazado" };

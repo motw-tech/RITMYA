@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
+import { cleanIban, ibanError, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { fiscalSchema, nichesSchema } from "@/lib/creator/validation";
+import { campaignAvailability } from "@/lib/creator/rules";
+import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
+import { POINTS, scoreRow } from "@/lib/ranking-rules";
+
+describe("usuarios de redes (#113, #33)", () => {
+  it("TikTok: @, enlace y minúsculas", () => {
+    expect(normalizeHandle("tiktok", "@Pepe.Baila")).toBe("pepe.baila");
+    expect(normalizeHandle("tiktok", "https://www.tiktok.com/@Pepe/video/7234567890123456789")).toBe("pepe");
+    expect(normalizeHandle("tiktok", "tiktok.com/@pepe")).toBe("pepe");
+  });
+  it("TikTok: los enlaces cortos se rechazan con un mensaje claro", () => {
+    expect(() => normalizeHandle("tiktok", "https://vm.tiktok.com/ZMabc123/")).toThrow(HandleError);
+  });
+  it("Instagram: perfil sí, publicación no", () => {
+    expect(normalizeHandle("instagram", "https://www.instagram.com/Laura_Canta/")).toBe("laura_canta");
+    expect(() => normalizeHandle("instagram", "https://www.instagram.com/reel/Cx12345/")).toThrow(HandleError);
+  });
+  it("YouTube: @handle y /channel/ID (que distingue mayúsculas); /user y /c se rechazan", () => {
+    expect(normalizeHandle("youtube", "https://www.youtube.com/@MiCanal")).toBe("micanal");
+    expect(normalizeHandle("youtube", "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuV")).toBe("UCabcdefghijklmnopqrstuV");
+    expect(profileUrl("youtube", "UCabcdefghijklmnopqrstuV")).toBe("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuV");
+    expect(() => normalizeHandle("youtube", "https://www.youtube.com/user/viejo")).toThrow(HandleError);
+    expect(() => normalizeHandle("youtube", "https://www.youtube.com/c/viejo")).toThrow(HandleError);
+  });
+  it("Facebook no es una red del producto", () => {
+    expect(() => normalizeHandle("facebook", "pagina")).toThrow(HandleError);
+  });
+});
+
+describe("enlaces de vídeo (#37, #290)", () => {
+  it("TikTok con usuario e id; clave única", () => {
+    const v = parseVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?is_from_webapp=1");
+    expect(v).toMatchObject({ ok: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", url: "https://www.tiktok.com/@pepe/video/7234567890123456789" });
+  });
+  it("Instagram reel y YouTube shorts / watch / youtu.be", () => {
+    expect(parseVideoUrl("https://www.instagram.com/reel/Cx_123-ab/")).toMatchObject({ ok: true, platform: "instagram", key: "instagram:Cx_123-ab", handle: null });
+    expect(parseVideoUrl("https://www.instagram.com/laura/reel/Cx_123-ab/")).toMatchObject({ ok: true, handle: "laura" });
+    expect(parseVideoUrl("https://youtube.com/shorts/dQw4w9WgXcQ")).toMatchObject({ ok: true, key: "youtube:dQw4w9WgXcQ" });
+    expect(parseVideoUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3")).toMatchObject({ ok: true, key: "youtube:dQw4w9WgXcQ" });
+    expect(parseVideoUrl("https://youtu.be/dQw4w9WgXcQ")).toMatchObject({ ok: true, key: "youtube:dQw4w9WgXcQ" });
+  });
+  it("rechaza otros dominios, esquemas peligrosos, perfiles y enlaces cortos", () => {
+    for (const bad of ["javascript:alert(1)", "data:text/html,hola", "http://evil.example/x", "https://www.tiktok.com/@pepe", "https://vm.tiktok.com/ZMabc/", "https://www.youtube.com/@canal", "https://www.instagram.com/laura/"]) {
+      expect(parseVideoUrl(bad).ok).toBe(false);
+    }
+  });
+});
+
+describe("datos fiscales (#233)", () => {
+  it("IBAN con dígitos de control", () => {
+    expect(ibanError("ES91 2100 0418 4502 0005 1332")).toBeNull();
+    expect(ibanError("ES92 2100 0418 4502 0005 1332")).toMatch(/control/);
+    expect(ibanError("ES91 2100 0418 4502 0005 133")).toMatch(/24 caracteres/);
+    expect(cleanIban("es91 2100-0418")).toBe("ES9121000418");
+    expect(maskIban("ES9121000418450200051332")).toBe("ES91 ···· 1332");
+  });
+  it("NIF, NIE y CIF españoles", () => {
+    expect(spanishTaxIdError("12345678Z")).toBeNull();
+    expect(spanishTaxIdError("12345678A")).toMatch(/letra/);
+    expect(spanishTaxIdError("X1234567L")).toBeNull();
+    expect(spanishTaxIdError("B12345674")).toBeNull();
+  });
+  it("el esquema no admite «OT» como país fiscal ni un NIF español erróneo", () => {
+    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332" };
+    expect(fiscalSchema.safeParse(base).success).toBe(true);
+    expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
+    expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
+  });
+  it("nichos solo de la lista y como mucho 3", () => {
+    expect(nichesSchema.safeParse(["humor", "baile"]).success).toBe(true);
+    expect(nichesSchema.safeParse(["futbol"]).success).toBe(false);
+    expect(nichesSchema.safeParse(["humor", "baile", "lipsync", "trends"]).success).toBe(false);
+  });
+});
+
+describe("disponibilidad de una campaña (#120)", () => {
+  const c = { status: "active", end_date: "2026-12-31", budget_cents: 100000, max_creators: 3 };
+  it("abierta, llena, sin bolsa, terminada y cerrada", () => {
+    expect(campaignAvailability(c, 1, 100000, "2026-11-04")).toBe("abierta");
+    expect(campaignAvailability(c, 3, 100000, "2026-11-04")).toBe("llena");
+    expect(campaignAvailability(c, 1, 0, "2026-11-04")).toBe("sin_bolsa");
+    // #354: lo libre descuenta borradores en revisión y reservas; si no queda nada, bolsa agotada aunque no esté gastada.
+    expect(campaignAvailability(c, 1, -500, "2026-11-04")).toBe("sin_bolsa");
+    expect(campaignAvailability({ ...c, budget_cents: null }, 1, null, "2026-11-04")).toBe("abierta");
+    expect(campaignAvailability(c, 1, 100000, "2027-01-01")).toBe("terminada");
+    expect(campaignAvailability({ ...c, status: "paused" }, 0, 100000, "2026-11-04")).toBe("cerrada");
+  });
+});
+
+describe("precio del creador: misma función en cliente y servidor (#32, #100, #112)", () => {
+  const tiktok = { platform: "tiktok", median_views_30d: 5_000, verified: true, link_status: "linked" };
+  const insta = { platform: "instagram", median_views_30d: 50_000, verified: true, link_status: "pending" };
+  const manual = { platform: "youtube", median_views_30d: 900_000, verified: false, link_status: "pending" };
+  it("el sugerido confirmado solo usa cuentas vinculadas; el orientativo, las medidas", () => {
+    const p = creatorPricing([tiktok, insta, manual], "ES", DEFAULT_PRICING);
+    expect(p.confirmed?.platform).toBe("tiktok");
+    expect(p.estimated?.platform).toBe("instagram");
+    expect(p.bounds).toEqual(priceBoundsEur(p.confirmed!.cents, DEFAULT_PRICING));
+  });
+  it("las cifras escritas a mano no dan sugerido", () => {
+    const p = creatorPricing([manual], "ES", DEFAULT_PRICING);
+    expect(p.confirmed).toBeNull();
+    expect(p.estimated).toBeNull();
+    expect(p.bounds).toEqual({ min: 10, max: 50 });
+  });
+  it("límites en euros enteros hacia dentro (#115)", () => {
+    const b = priceBoundsEur(1550, { ...DEFAULT_PRICING, creator_min_pct: 50, creator_max_pct: 200 });
+    expect(b).toEqual({ min: 8, max: 31 });
+  });
+  it("la cuenta principal es la de más views", () => {
+    expect(pickPrimaryAccount([tiktok, insta])?.platform).toBe("instagram");
+    expect(pickPrimaryAccount([tiktok, insta], { linkedOnly: true })?.platform).toBe("tiktok");
+  });
+  it("rango de propuesta por red: sin cuenta vinculada, el de por defecto; con ella, según sus views (#30)", () => {
+    const camp = { suggested_min_cents: null, suggested_max_cents: null };
+    const ig = proposalRangeFor([tiktok, insta], "ES", "instagram", camp, null, DEFAULT_PRICING);
+    expect(ig).toMatchObject({ minCents: 1000, maxCents: 5000, confirmed: false });
+    const tt = proposalRangeFor([tiktok, insta], "ES", "tiktok", camp, 99_900, DEFAULT_PRICING);
+    expect(tt.confirmed).toBe(true);
+    expect(tt.startCents).toBe(tt.maxCents); // el precio del perfil se acota al rango
+  });
+  it("la medición usa el mínimo de vídeos configurado (#113)", () => {
+    const now = new Date("2026-11-04T12:00:00Z");
+    const videos = Array.from({ length: 5 }, (_, i) => ({ views: 1000 * (i + 1), publishedAt: new Date(now.getTime() - i * 86400000) }));
+    expect(summarizeVideos(videos, { ...DEFAULT_PRICING, min_videos: 8 }, now).verified).toBe(false);
+    expect(summarizeVideos(videos, { ...DEFAULT_PRICING, min_videos: 5 }, now).verified).toBe(true);
+  });
+});
+
+describe("ranking: cada regla, su cálculo (#124)", () => {
+  const base = { creator_id: "a", name: "A", avatar: null, videos: 3, on_time: 1, views_points: 7, campaigns_done: 1, warnings: 0, penalties: 0, streaks: 1 };
+  it("suma lo que dicen las reglas", () => {
+    const r = scoreRow(base);
+    expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.streak_bonus);
+  });
+  it("con avisos no hay bonus de racha y restan", () => {
+    const r = scoreRow({ ...base, warnings: 1, streaks: 0 });
+    expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.warning);
+    expect(r.strikes).toBe(1);
+  });
+});

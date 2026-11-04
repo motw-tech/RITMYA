@@ -1,97 +1,148 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
+import Link from "next/link";
 import { Icon } from "@/components/app/icons";
+import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
+import { FormMessage } from "@/components/app/creator/FormMessage";
 import { formatEur } from "@/lib/pricing";
-import { acceptCounter, applyToCampaign, withdrawApplication } from "../actions";
+import { platformLabel } from "@/lib/platforms";
+import type { Msg } from "@/lib/creator/result";
+import { acceptCounter, applyToCampaign } from "./actions";
+
+export interface ProposalRange {
+  minCents: number;
+  maxCents: number;
+  startCents: number;
+  /** El rango sale de las views de su cuenta vinculada (si no, es el rango por defecto). */
+  confirmed: boolean;
+}
 
 interface Props {
   campaignId: string;
-  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null } | null;
+  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string } | null;
   canApply: boolean;
   reason?: string;
-  /** Rango permitido para este creador según sus views (y la orientación de la campaña). */
-  minCents: number;
-  maxCents: number;
-  suggestedCents: number;
+  /** Redes de la campaña y si el creador tiene cuenta vinculada en cada una. */
+  platforms: { value: string; linked: boolean }[];
+  /** Rango permitido por red, según las views de su cuenta vinculada y la orientación de la campaña. */
+  ranges: Record<string, ProposalRange>;
 }
 
-export function Proposal({ campaignId, app, canApply, reason, minCents, maxCents, suggestedCents }: Props) {
+/**
+ * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
+ * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
+ */
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges }: Props) {
   const router = useRouter();
+  const id = useId();
+  const linked = platforms.filter((p) => p.linked);
+  const [platform, setPlatform] = useState<string>(app?.platform && ranges[app.platform] ? app.platform : (linked[0]?.value ?? platforms[0]?.value ?? "tiktok"));
+  const range = ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false };
+  const minEur = range.minCents / 100;
+  const maxEur = range.maxCents / 100;
   const [open, setOpen] = useState(false);
-  const step = maxCents - minCents > 20000 ? 500 : 100;
-  const clamp = (c: number) => Math.min(maxCents, Math.max(minCents, Math.round(c / step) * step));
-  const [cents, setCents] = useState<number>(clamp(suggestedCents));
+  const [eur, setEur] = useState<number>(range.startCents / 100);
   const [message, setMessage] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
-  const pct = maxCents > minCents ? ((cents - minCents) / (maxCents - minCents)) * 100 : 100;
+  const price = clampEur(eur, minEur, maxEur);
 
+  const openWith = (cents: number | null) => {
+    setMsg(null);
+    setEur(clampEur((cents ?? range.startCents) / 100, minEur, maxEur));
+    setOpen(true);
+  };
   const submit = () =>
     start(async () => {
-      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: cents / 100, message });
+      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, message, platform });
       if (r.ok) {
         setOpen(false);
+        setMsg({ ok: true, text: "Propuesta enviada. Te avisamos por email cuando el artista responda." });
         router.refresh();
-      } else setMsg(r.error ?? "Error");
+      } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro · cobras {formatEur(app.agreed_cents)} por vídeo aprobado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatEur(app.agreed_cents)} por vídeo aprobado</p>
       </div>
     );
-  if (app?.status === "rejected") return <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/60">Esta vez no</span>;
+  // El motivo, si el artista o Viralizamos lo escribieron, se enseña junto al estado (#149).
+  if (app?.status === "rejected")
+    return (
+      <div className="flex flex-col items-start gap-1 text-xs">
+        <span className="rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/70">Esta vez no</span>
+        {app.counter_note ? <p className="max-w-xs text-subtle">Motivo: {app.counter_note}</p> : null}
+      </div>
+    );
   if (app?.status === "removed") return null;
   if (app?.status === "countered" && !open)
     return (
       <div className="space-y-2 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
         <p className="font-semibold text-brand">Contraoferta: {formatEur(app.counter_cents)} por vídeo</p>
-        <p className="text-white/60">Tú pediste {formatEur(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
+        <p className="text-subtle">Tú pediste {formatEur(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
         <div className="flex flex-wrap gap-1.5">
-          <button className="btn-primary text-xs" disabled={pending} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId }); if (r.ok) router.refresh(); else setMsg(r.error ?? "Error"); })}>Aceptar {formatEur(app.counter_cents)}</button>
-          <button className="btn-secondary text-xs" onClick={() => { setCents(clamp(app.counter_cents ?? suggestedCents)); setOpen(true); }}>Otra propuesta</button>
-          <button className="text-white/40 hover:text-danger" disabled={pending} onClick={() => start(async () => { const r = await withdrawApplication({ campaign_id: campaignId }); if (r.ok) router.refresh(); })}>Retirarme</button>
+          <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (r.ok) router.refresh(); else { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
+            {pending ? "Aceptando…" : `Aceptar ${formatEur(app.counter_cents)}`}
+          </button>
+          <button type="button" className="btn-secondary text-xs" disabled={!canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
-        {msg && <p className="text-danger">{msg}</p>}
+        <FormMessage msg={msg} className="text-xs" />
       </div>
     );
   if (app?.status === "requested" && !open)
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatEur(app.proposed_cents)}</span>
-        <button className="text-white/40 hover:text-white" onClick={() => { setCents(clamp(app.proposed_cents ?? suggestedCents)); setOpen(true); }}>Cambiar</button>
-        <button className="text-white/40 hover:text-danger" disabled={pending} onClick={() => start(async () => { const r = await withdrawApplication({ campaign_id: campaignId }); if (r.ok) router.refresh(); else setMsg(r.error ?? "Error"); })}>Retirarme</button>
-        {msg && <span className="text-danger">{msg}</span>}
+        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatEur(app.proposed_cents)} ({platformLabel(app.platform)})</span>
+        {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
+        <FormMessage msg={msg} className="text-xs" />
       </div>
     );
   if (!open)
     return (
-      <div className="flex flex-col items-end gap-1">
-        <button className="btn-primary text-xs" disabled={!canApply} title={reason} onClick={() => setOpen(true)}>Proponer mi precio</button>
-        {!canApply && reason && <span className="text-[11px] text-white/45">{reason}</span>}
+      <div className="flex flex-col items-start gap-1">
+        <button type="button" className="btn-primary text-xs" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>Proponer mi precio</button>
+        {!canApply && reason ? (
+          <span className="text-[11px] text-dim">{reason}</span>
+        ) : !linked.length ? (
+          <span className="text-[11px] text-dim">Necesitas una cuenta vinculada de {platforms.map((p) => platformLabel(p.value)).join(" o ")}. <Link href="/app/creador/cuentas-vinculadas" className="text-brand hover:underline">Vincular</Link></span>
+        ) : null}
+        <FormMessage msg={msg} className="text-xs" />
       </div>
     );
   return (
     <div className="w-full space-y-3 rounded-xl border border-white/15 bg-black/30 p-4 text-xs">
+      {platforms.length > 1 && (
+        <fieldset>
+          <legend className="mb-1.5 font-semibold">¿Con qué cuenta participas?</legend>
+          <div className="flex flex-wrap gap-2">
+            {platforms.map((p) => (
+              <button key={p.value} type="button" className="vz-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} title={p.linked ? undefined : "Sin cuenta vinculada"} onClick={() => { setPlatform(p.value); const r = ranges[p.value]; if (r) setEur(clampEur(r.startCents / 100, r.minCents / 100, r.maxCents / 100)); }}>
+                {platformLabel(p.value)}{p.linked ? "" : " (sin vincular)"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="flex items-baseline justify-between">
-        <p className="font-semibold">Tu precio por vídeo</p>
-        <p className="font-display text-2xl font-extrabold text-brand">{formatEur(cents)}</p>
+        <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
+        <p className="font-display text-2xl font-extrabold text-brand" aria-hidden>{formatEur(price * 100)}</p>
       </div>
-      <input type="range" className="vz-range w-full" min={minCents} max={maxCents} step={step} value={cents} onChange={(e) => setCents(Number(e.target.value))} style={{ "--pct": `${pct}%` } as React.CSSProperties} />
-      <div className="flex justify-between text-[11px] text-white/45">
-        <span>{formatEur(minCents)}</span>
-        <span>Según tus views</span>
-        <span>{formatEur(maxCents)}</span>
+      <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
+      <p className="text-subtle">
+        {range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.
+      </p>
+      <div>
+        <label className="label" htmlFor={`${id}-msg`}>Mensaje para el artista (opcional)</label>
+        <textarea id={`${id}-msg`} className="input text-xs" rows={2} placeholder="Por qué encajas, qué idea tienes…" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} />
       </div>
-      <p className="text-white/50">Más bajo, más fácil que te acepten; más alto, mejor pagado. El artista puede aceptar o hacerte una contraoferta.</p>
-      <input className="input text-xs" placeholder="Mensaje (opcional): por qué encajas, qué idea tienes…" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} />
       <div className="flex gap-2">
-        <button className="btn-primary text-xs" disabled={pending} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(cents)}`}</button>
-        <button className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+        <button type="button" className="btn-primary text-xs" disabled={pending} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
+        <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       </div>
-      {msg && <p className="text-danger">{msg}</p>}
+      <FormMessage msg={msg} className="text-xs" />
     </div>
   );
 }

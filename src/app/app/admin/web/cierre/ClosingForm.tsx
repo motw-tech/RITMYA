@@ -1,61 +1,26 @@
 "use client";
-import { useState, useTransition } from "react";
-import type { ClosingContent } from "@/lib/config";
-import { saveClosing } from "../_shared/portada-actions";
+import type { ClosingContent } from "@/lib/site-content";
+import { Field, SaveBar, useSectionEditor } from "../_shared/editor";
 
-export function ClosingForm({ initial }: { initial: ClosingContent }) {
-  const [c, setC] = useState(initial);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
-  const f = (k: keyof ClosingContent) => ({ value: String(c[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setC({ ...c, [k]: e.target.value }) });
+export function ClosingForm({ initial, hasDraft, version }: { initial: ClosingContent; hasDraft: boolean; version: string }) {
+  const ed = useSectionEditor("public.closing", initial, { hasDraft, version });
+  const c = ed.value;
+  const f = (k: keyof ClosingContent) => ({ value: String(c[k]), onChange: (e: React.ChangeEvent<HTMLInputElement>) => ed.set((x) => ({ ...x, [k]: e.target.value })) });
   return (
     <div className="space-y-4">
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={c.enabled} onChange={(e) => setC({ ...c, enabled: e.target.checked })} />
+        <input type="checkbox" checked={c.enabled} onChange={(e) => ed.set((x) => ({ ...x, enabled: e.target.checked }))} />
         Mostrar la banda de cierre
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label className="label">Titular</label>
-          <input className="input" {...f("title")} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label">Texto</label>
-          <input className="input" {...f("text")} />
-        </div>
-        <div>
-          <label className="label">Botón principal, texto</label>
-          <input className="input" {...f("primary_label")} />
-        </div>
-        <div>
-          <label className="label">Botón principal, enlace</label>
-          <input className="input" {...f("primary_href")} />
-        </div>
-        <div>
-          <label className="label">Botón secundario, texto (vacío = sin botón)</label>
-          <input className="input" {...f("secondary_label")} />
-        </div>
-        <div>
-          <label className="label">Botón secundario, enlace</label>
-          <input className="input" {...f("secondary_href")} />
-        </div>
+        <Field className="sm:col-span-2" label="Titular">{(p) => <input {...p} className="input" maxLength={100} {...f("title")} />}</Field>
+        <Field className="sm:col-span-2" label="Texto">{(p) => <input {...p} className="input" maxLength={200} {...f("text")} />}</Field>
+        <Field label="Botón principal, texto">{(p) => <input {...p} className="input" maxLength={60} {...f("primary_label")} />}</Field>
+        <Field label="Botón principal, enlace" help="Ruta interna (/registro), https://, mailto: o tel:.">{(p) => <input {...p} className="input font-mono text-xs" maxLength={300} {...f("primary_href")} />}</Field>
+        <Field label="Botón secundario, texto" help="Vacío = sin botón.">{(p) => <input {...p} className="input" maxLength={60} {...f("secondary_label")} />}</Field>
+        <Field label="Botón secundario, enlace">{(p) => <input {...p} className="input font-mono text-xs" maxLength={300} {...f("secondary_href")} />}</Field>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await saveClosing(c);
-              setMsg(r.ok ? { ok: true, text: "Guardado. Ya se ve en la home." } : { ok: false, text: r.error ?? "Error" });
-            })
-          }
-        >
-          {pending ? "Guardando…" : "Guardar cierre"}
-        </button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
-      </div>
+      <SaveBar ed={ed} previewPath="/" />
     </div>
   );
 }

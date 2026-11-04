@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { Card } from "@/components/app/ui";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { formatMoney } from "@/lib/pricing";
+import { PROVIDER_LABEL, type ProviderId } from "@/lib/payments/types";
+import { waitingFor } from "@/lib/admin-labels";
+import { ResolveIncident } from "./IncidenciasPagoForm";
+
+const KIND: Record<string, string> = {
+  amount_mismatch: "Importe distinto del pedido",
+  not_found: "Pedido desconocido",
+  bad_provider: "Pedido de otra pasarela",
+  refund: "Devolución",
+  chargeback: "Contracargo",
+  cancellation: "Cancelación",
+  other: "Otra",
+};
+
+/**
+ * Admin → Cobros: incidencias de la pasarela sin resolver (#309). El dinero ya se ha movido en el banco y el saldo
+ * de la organización no se ha cambiado: hay que revisarlo (ajuste o devolución) y marcarlo como resuelto.
+ */
+export async function IncidenciasPago() {
+  const { data } = await createAdminClient().from("payment_incidents").select("*").is("resolved_at", null).order("created_at", { ascending: false }).limit(50);
+  const rows = data ?? [];
+  if (!rows.length) return null;
+  const orgIds = [...new Set(rows.map((r) => r.org_id).filter((x): x is string => !!x))];
+  const { data: orgs } = orgIds.length ? await createAdminClient().from("organizations").select("id, name").in("id", orgIds) : { data: [] as { id: string; name: string }[] };
+  const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name]));
+  return (
+    <Card title={`Incidencias de la pasarela (${rows.length})`} className="mb-6">
+      <p className="mb-3 text-xs text-muted">Pagos que el banco ha cobrado pero no se han podido abonar, devoluciones y contracargos. El saldo de la organización no se cambia solo: revisa cada una, haz el ajuste o la devolución que toque y márcala como resuelta.</p>
+      <ul className="divide-y divide-border text-sm">
+        {rows.map((r) => (
+          <li key={r.id} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="min-w-0">
+              <p className="font-semibold">
+                {KIND[r.kind] ?? r.kind}
+                {r.amount_cents != null ? ` · ${formatMoney(r.amount_cents)}` : ""}
+                <span className="badge ml-2 bg-danger/15 text-danger">{PROVIDER_LABEL[r.provider as ProviderId] ?? r.provider}</span>
+              </p>
+              <p className="text-xs text-muted">
+                Pedido {r.order_ref ?? "desconocido"}
+                {r.org_id ? <> · <Link href={`/app/admin/artistas/${r.org_id}`} className="text-brand hover:underline">{orgName.get(r.org_id) ?? "organización"}</Link></> : ""}
+                {r.provider_ref ? ` · ref. ${r.provider_ref}` : ""}
+                {` · ${waitingFor(r.created_at)}`}
+              </p>
+              {r.detail && <p className="mt-0.5 text-xs text-muted">{r.detail}</p>}
+            </div>
+            <ResolveIncident id={r.id} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

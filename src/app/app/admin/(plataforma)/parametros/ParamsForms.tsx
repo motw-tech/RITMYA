@@ -1,106 +1,153 @@
 "use client";
-import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useId, useState, useTransition } from "react";
 import type { Commissions } from "@/lib/config";
-import { AUDIENCE_COUNTRIES, DEFAULT_AUDIENCE_FACTORS, type PricingParams } from "@/lib/pricing";
-import { saveCommissions, savePricing, type SaveResult } from "./actions";
+import { AUDIENCE_COUNTRIES, DEFAULT_AUDIENCE_FACTORS, formatEur, type PricingParams } from "@/lib/pricing";
+import type { ActionState } from "@/lib/action-state";
+import type { RecomputePlan } from "@/lib/price-recompute";
+import { FormMsg } from "@/components/app/FormMsg";
+import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { previewRecompute, saveCommissions, savePricing, startRecompute, type SaveResult } from "./actions";
 
-type Msg = { ok: boolean; text: string } | null;
+/** Los campos se editan como texto y se convierten al guardar: vaciar uno no envía 0 (#167). */
+type Draft<T> = { [K in keyof T]: T[K] extends number ? string : T[K] };
+const toDraft = <T extends object>(v: T) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "number" ? String(x) : x])) as Draft<T>;
+const toNumber = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
+const fromDraft = <T extends object>(d: Draft<T>) => Object.fromEntries(Object.entries(d).map(([k, x]) => [k, typeof x === "string" ? toNumber(x) : x]));
 
-function useSave<T>(fn: (v: T) => Promise<SaveResult>) {
+/** Guardado con la versión leída: si otra persona guardó antes, se rechaza (#174). */
+function useSave(fn: (v: unknown, version: string | null) => Promise<SaveResult>, initialVersion: string | null) {
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<Msg>(null);
-  const save = (v: T) =>
+  const [state, setState] = useState<ActionState>({});
+  const [version, setVersion] = useState(initialVersion);
+  const save = (v: unknown) =>
     start(async () => {
-      const r = await fn(v);
-      setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });
+      const r = await fn(v, version);
+      if (r.ok && r.version !== undefined) setVersion(r.version);
+      setState(r);
     });
-  return { pending, msg, save };
+  return { pending, state, save };
 }
 
-function NumberField<T extends object>({ v, k, label, help, step, set }: { v: T; k: keyof T & string; label: string; help: string; step?: string; set: (p: Partial<T>) => void }) {
+function NumberField<T extends object>({ v, k, label, help, step, set, error }: { v: Draft<T>; k: keyof T & string; label: string; help: string; step?: string; set: (p: Partial<Draft<T>>) => void; error?: string }) {
+  const id = useId();
   return (
     <div>
-      <label className="label">{label}</label>
-      <input type="number" step={step ?? "1"} className="input" value={Number(v[k])} onChange={(e) => set({ [k]: Number(e.target.value) } as unknown as Partial<T>)} />
+      <label className="label" htmlFor={id}>{label}</label>
+      <input id={id} type="number" step={step ?? "1"} className="input" value={String(v[k] ?? "")} onChange={(e) => set({ [k]: e.target.value } as Partial<Draft<T>>)} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} />
+      {error && <p id={`${id}-err`} className="mt-1 text-xs text-danger">{error}</p>}
       <p className="help">{help}</p>
     </div>
   );
 }
 
-export function PricingForm({ initial }: { initial: PricingParams }) {
-  const [v, setV] = useState(initial);
-  const set = (p: Partial<PricingParams>) => setV((x) => ({ ...x, ...p }));
-  const { pending, msg, save } = useSave(savePricing);
-  const example = Math.min(v.max_eur, Math.max(v.min_eur, Math.round(((100000 / 1000) * v.cpm_eur) / v.round_to_eur) * v.round_to_eur));
+export function PricingForm({ initial, version }: { initial: PricingParams; version: string | null }) {
+  const [v, setV] = useState(() => toDraft({ ...initial, audience_factors: undefined as never }) as Draft<PricingParams>);
+  const [factors, setFactors] = useState<Record<string, string>>(() => Object.fromEntries(AUDIENCE_COUNTRIES.map(([c]) => [c, String(initial.audience_factors?.[c] ?? DEFAULT_AUDIENCE_FACTORS[c] ?? 1)])));
+  const set = (p: Partial<Draft<PricingParams>>) => setV((x) => ({ ...x, ...p }));
+  const { pending, state, save } = useSave(savePricing, version);
+  const e = state.fieldErrors ?? {};
+  const n = (k: keyof PricingParams) => Number(v[k]) || 0;
+  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur")) / n("round_to_eur")) * n("round_to_eur"))) : 0;
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Views medias / 1.000 × este valor = precio sugerido." step="0.5" set={set} />
-        <NumberField v={v} k="round_to_eur" label="Redondear el precio a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} />
-        <NumberField v={v} k="min_eur" label="Precio mínimo por vídeo (€)" help="Nunca se sugiere menos." set={set} />
-        <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} />
-        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} />
+        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Views medias / 1.000 × este valor = precio sugerido." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="round_to_eur" label="Redondear el precio a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
+        <NumberField v={v} k="min_eur" label="Precio mínimo por vídeo (€)" help="Nunca se sugiere menos." set={set} error={e.min_eur} />
+        <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} error={e.max_eur} />
+        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
-          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="50 = la mitad del sugerido." set={set} />
-          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="200 = el doble." set={set} />
+          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="50 = la mitad del sugerido." set={set} error={e.creator_min_pct} />
+          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="200 = el doble." set={set} error={e.creator_max_pct} />
         </div>
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
         Ejemplo con estos valores: un creador con <strong>100.000 views</strong> de media y audiencia en España tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
       </p>
-      <div className="mt-5">
-        <p className="label">Factor por país de la audiencia</p>
+      <p className="help">Cambiar los límites del creador afecta a quienes ya tienen un precio fijado: la vista previa de abajo dice cuántos quedarían fuera.</p>
+      <fieldset className="mt-5">
+        <legend className="label">Factor por país de la audiencia</legend>
         <p className="help mb-3">Multiplica el precio sugerido según de dónde es la mayoría de la audiencia del creador. España = 1. Por ejemplo 0,5 = la mitad.</p>
         <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
           {AUDIENCE_COUNTRIES.map(([code, label]) => (
             <label key={code} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
               <span>{label}</span>
-              <input
-                type="number"
-                step="0.05"
-                min={0.05}
-                max={5}
-                className="input w-20 text-right"
-                value={v.audience_factors?.[code] ?? DEFAULT_AUDIENCE_FACTORS[code] ?? 1}
-                onChange={(e) => set({ audience_factors: { ...v.audience_factors, [code]: Number(e.target.value) } })}
-              />
+              <input type="number" step="0.05" min={0.05} max={5} className="input w-20 text-right" value={factors[code]} onChange={(ev) => setFactors((f) => ({ ...f, [code]: ev.target.value }))} aria-invalid={e[`audience_factors.${code}`] ? true : undefined} />
             </label>
           ))}
         </div>
-      </div>
+        {Object.keys(e).some((k) => k.startsWith("audience_factors")) && <p className="mt-1 text-xs text-danger">Revisa los factores por país: entre 0,05 y 5.</p>}
+      </fieldset>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+        <button type="button" className="btn-primary" onClick={() => save({ ...fromDraft(v), audience_factors: Object.fromEntries(Object.entries(factors).map(([k, x]) => [k, toNumber(x)])) })} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
+        <FormMsg state={state} okText="Guardado." />
       </div>
     </div>
   );
 }
 
-export function CommissionsForm({ initial }: { initial: Commissions }) {
-  const [v, setV] = useState(initial);
-  const set = (p: Partial<Commissions>) => setV((x) => ({ ...x, ...p }));
-  const { pending, msg, save } = useSave(saveCommissions);
+export function CommissionsForm({ initial, version }: { initial: Commissions; version: string | null }) {
+  const [v, setV] = useState(() => toDraft(initial));
+  const set = (p: Partial<Draft<Commissions>>) => setV((x) => ({ ...x, ...p }));
+  const { pending, state, save } = useSave(saveCommissions, version);
+  const e = state.fieldErrors ?? {};
   const budget = 1000;
-  const net = budget * (1 - v.artist_pct / 100);
+  const net = budget * (1 - (Number(v.artist_pct) || 0) / 100);
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="artist_pct" label="Servicio al artista (%)" help="Se descuenta de cada ingreso. Es el valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="0.5" set={set} />
-        <NumberField v={v} k="creator_withdraw_pct" label="Gestión al creador al retirar (%)" help="Se descuenta cuando el creador pide su cobro, no por vídeo. Lo ve en Mi dinero antes de pedirlo." step="0.5" set={set} />
-        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Parte del neto que paga los precios fijos por vídeo." set={set} />
-        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Parte reservada para bonus. Fija + bonus = 100." set={set} />
-        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="2 = el vídeo debe doblar la media del creador a los 30 días." step="0.5" set={set} />
-        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra." set={set} />
-        <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} />
-        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} />
+        <NumberField v={v} k="artist_pct" label="Servicio al artista (%)" help="Se descuenta de cada ingreso. Es el valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="0.5" set={set} error={e.artist_pct} />
+        <NumberField v={v} k="creator_withdraw_pct" label="Gestión al creador al retirar (%)" help="Se descuenta cuando el creador pide su cobro, no por vídeo. Lo ve en Mi dinero antes de pedirlo." step="0.5" set={set} error={e.creator_withdraw_pct} />
+        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Lo que queda de la bolsa para precios fijos (100 − bolsa bonus). Informativo: los vídeos pueden usar toda la bolsa que no esté reservada para bonus." set={set} error={e.fixed_pool_pct} />
+        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Tope de la bolsa de cada campaña que se puede reservar para bonus. Al aprobar cada vídeo se reserva su bonus posible hasta este tope; 0 = sin bonus. Fija + bonus = 100." set={set} error={e.bonus_pool_pct} />
+        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="Se fija al aceptar al creador: 2 = cada vídeo debe doblar la mediana de views de su cuenta vinculada a los 30 días." step="0.5" set={set} error={e.bonus_multiplier} />
+        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="Se fija al aceptar al creador: 30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra, cargados a la organización desde la bolsa. 0 = sin bonus." set={set} error={e.bonus_pct_of_price} />
+        <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} error={e.referral_first_pct} />
+        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} error={e.referral_lifetime_pct} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo: un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que pide retirar 200 € recibe <strong>{Math.round(200 * (1 - v.creator_withdraw_pct / 100))} €</strong>. Dentro de las campañas no hay más comisiones: cada vídeo descuenta su precio.
+        Ejemplo: un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que pide retirar 200 € recibe <strong>{Math.round(200 * (1 - (Number(v.creator_withdraw_pct) || 0) / 100))} €</strong>. Dentro de las campañas no hay más comisiones: cada vídeo descuenta su precio.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary" onClick={() => save(v)} disabled={pending}>{pending ? "Guardando…" : "Guardar comisiones"}</button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+        <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Cambia las comisiones de todos los cobros e ingresos a partir de ahora. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />
+        <FormMsg state={state} okText="Guardado." />
       </div>
+    </div>
+  );
+}
+
+/** Recalcular los sugeridos de todos los creadores, con vista previa (#179). */
+export function RecomputePanel() {
+  const [plan, setPlan] = useState<RecomputePlan | null>(null);
+  const [state, setState] = useState<ActionState>({});
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted">Al guardar los precios, los creadores que ya existen conservan su sugerido. Mira primero cuántos cambiarían y luego recalcula todos (los sugeridos fijados a mano se respetan).</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-secondary text-xs" disabled={pending} onClick={() => start(async () => { const r = await previewRecompute(); if (r.ok && r.plan) { setPlan(r.plan); setState({}); } else setState({ error: r.error }); })}>
+          {pending && !plan ? "Calculando…" : "Ver cuántos cambiarían"}
+        </button>
+        {plan && (
+          <ConfirmButton label="Recalcular todos" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, recalcular" effect={`Se actualiza el sugerido calculado de ${plan.changed} creador(es)${plan.changedButManual ? ` (${plan.changedButManual} con sugerido manual: no cambia lo que ven)` : ""}.`} onConfirm={() => start(async () => setState(await startRecompute()))} />
+        )}
+      </div>
+      {plan && (
+        <div className="rounded-lg border border-border p-3 text-xs" role="status">
+          <p>
+            <strong>{plan.changed}</strong> de {plan.total} creadores cambiarían de sugerido · {plan.outdated} calculados con parámetros anteriores · <strong className={plan.outOfBounds ? "text-warn" : ""}>{plan.outOfBounds}</strong> con un precio fijado fuera de los límites actuales (bajar/subir hasta).
+          </p>
+          {plan.sample.length > 0 && (
+            <ul className="mt-2 space-y-0.5">
+              {plan.sample.map((x) => (
+                <li key={x.id}><Link href={`/app/admin/creadores/${x.id}`} className="text-brand hover:underline">{x.name}</Link>: {formatEur(x.from)} → {formatEur(x.to)}{x.manual ? " (tiene sugerido manual)" : ""}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <FormMsg state={state} okText="" />
     </div>
   );
 }

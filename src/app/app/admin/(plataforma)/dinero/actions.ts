@@ -1,223 +1,316 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCommissions } from "@/lib/config";
-import { sendEmail, simpleMail } from "@/lib/email";
-import type { Json } from "@/lib/database.types";
+import { accountLinkMail, mailInfo, sendEmail, simpleMail } from "@/lib/email";
+import { formatMoney } from "@/lib/pricing";
+import { dbErrorMessage, reportError } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { madridYmd } from "@/lib/dates";
+import { userContact } from "@/lib/notify";
+import { permissionError } from "@/lib/admin-permissions";
+import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, maybeRequireApproval } from "@/lib/money-ops";
+import { parseCountryShares } from "@/lib/countries";
+import { invalid, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
 
-export interface AdminState {
-  ok?: boolean;
-  error?: string;
-  info?: string;
-}
-
-async function log(actorId: string, action: string, objectType: string, objectId: string, details?: Record<string, unknown>) {
-  const admin = createAdminClient();
-  await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: objectType, object_id: objectId, details: (details ?? null) as Json });
-}
-
-async function creatorEmail(id: string) {
-  const admin = createAdminClient();
-  const [{ data: u }, { data: p }] = await Promise.all([admin.auth.admin.getUserById(id), admin.from("profiles").select("full_name").eq("id", id).maybeSingle()]);
-  return { email: u?.user?.email ?? null, name: p?.full_name ?? "creador" };
-}
+/** Por encima de este importe, un movimiento manual pide confirmación explícita (#161). */
+const CONFIRM_ABOVE_CENTS = 100_000;
 
 /* ---------- Movimientos (ganancias) ---------- */
 const earningSchema = z.object({
-  creator_id: z.string().uuid(),
-  kind: z.enum(["video", "bonus", "adjustment"]),
-  amount_eur: z.coerce.number().min(-10000).max(10000),
-  campaign_name: z.string().trim().max(120).optional(),
+  creator_id: uuid(),
+  // Solo bonus y ajustes: un "vídeo aprobado" solo nace al aprobar un vídeo real de una campaña (#161).
+  kind: z.enum(["bonus", "adjustment"]),
+  amount_eur: requiredNumber(z.number().min(-10000).max(10000)),
+  campaign_id: z.union([z.literal(""), uuid()]).optional(),
+  cost_bearer: z.enum(["org", "viralizamos"]).optional(),
   sound: z.string().trim().max(120).optional(),
   description: z.string().trim().max(300).optional(),
   status: z.enum(["pending", "available"]).default("available"),
+  confirmed: z.string().optional(),
+  // Clave de idempotencia generada en el formulario (#342).
+  request_id: uuid().optional(),
 });
+const EARNING_LABELS = { creator_id: "Creador", amount_eur: "Importe", campaign_id: "Campaña", description: "Motivo" };
 
-/** Añade un movimiento y, si el creador tiene padrino, genera su comisión de referido (un solo nivel). */
-export async function addEarning(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/**
+ * Añade un bonus o un ajuste. Pide confirmación con importes altos o si deja el disponible en negativo, y por
+ * encima del umbral de doble aprobación queda pendiente de otra persona (#264).
+ */
+export async function addEarning(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
   const p = earningSchema.safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error, EARNING_LABELS);
   const d = p.data;
   const cents = Math.round(d.amount_eur * 100);
-  if (!cents) return { error: "El importe no puede ser 0." };
-  if (d.kind === "adjustment" && !d.description) return { error: "Escribe el motivo del ajuste: el creador lo verá en sus movimientos." };
+  if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
+  if (d.kind === "adjustment" && (d.description ?? "").length < 3) return { error: "En un ajuste el motivo es obligatorio: el creador lo ve en sus movimientos.", fieldErrors: { description: "Obligatorio en ajustes." } };
+  if (d.kind === "bonus" && d.campaign_id && !d.cost_bearer) return { error: "Indica quién paga el bonus: la organización (se le carga) o Viralizamos." };
   const admin = createAdminClient();
-  const { data: row, error } = await admin
-    .from("earnings")
-    .insert({ creator_id: d.creator_id, kind: d.kind, amount_cents: cents, campaign_name: d.campaign_name || null, sound: d.sound || null, description: d.description || null, status: d.status, available_at: d.status === "available" ? new Date().toISOString() : null, created_by: s.userId })
-    .select("id")
-    .single();
-  if (error || !row) return { error: error?.message ?? "No se pudo guardar" };
-  await log(s.userId, "earning.add", "earning", row.id, { creator_id: d.creator_id, kind: d.kind, cents });
-
-  let info = "";
-  if ((d.kind === "video" || d.kind === "bonus") && cents > 0) {
-    const { data: creator } = await admin.from("creators").select("referred_by, display_name").eq("user_id", d.creator_id).maybeSingle();
-    if (creator?.referred_by) {
-      const c = await getCommissions();
-      // ¿Es su primera campaña? Primera = aún no tenía ningún movimiento de vídeo/bonus de otra campaña.
-      const { data: previous } = await admin.from("earnings").select("campaign_name").eq("creator_id", d.creator_id).in("kind", ["video", "bonus"]).neq("id", row.id).neq("status", "cancelled");
-      const otherCampaigns = new Set((previous ?? []).map((e) => e.campaign_name ?? "").filter((n) => n && n !== (d.campaign_name ?? "")));
-      const isFirst = otherCampaigns.size === 0;
-      const pct = isFirst ? c.referral_first_pct : c.referral_lifetime_pct;
-      const refCents = Math.round((cents * pct) / 100);
-      if (refCents > 0) {
-        await admin.from("earnings").insert({
-          creator_id: creator.referred_by,
-          kind: "referral",
-          amount_cents: refCents,
-          campaign_name: d.campaign_name || null,
-          description: `${pct} % de ${creator.display_name ?? "tu invitado"} (${isFirst ? "primera campaña" : "de por vida"})`,
-          status: d.status,
-          available_at: d.status === "available" ? new Date().toISOString() : null,
-          source_creator_id: d.creator_id,
-          created_by: s.userId,
-        });
-        info = `Comisión de referido generada: ${(refCents / 100).toFixed(2)} € (${pct} %).`;
-      }
-    }
+  const { name } = await userContact(d.creator_id);
+  if (!d.confirmed) {
+    // Confirmaciones: importe alto o un ajuste negativo que deja el disponible del creador por debajo de 0.
+    const { data: summary, error } = await admin.rpc("creator_money_summary", { p_creator: d.creator_id });
+    if (error) return { error: dbErrorMessage(error) };
+    const available = (summary as { available_cents?: number } | null)?.available_cents ?? 0;
+    if (Math.abs(cents) >= CONFIRM_ABOVE_CENTS) return { confirm: `Vas a ${cents > 0 ? "añadir" : "quitar"} ${formatMoney(Math.abs(cents))} a ${name}. ¿Seguro?` };
+    if (cents < 0 && available + cents < 0) return { confirm: `El disponible de ${name} quedará en ${formatMoney(available + cents)} (ahora ${formatMoney(available)}). ¿Seguro?` };
   }
-  revalidatePath(`/app/admin/creadores/${d.creator_id}`);
-  revalidatePath("/app/admin/dinero");
-  revalidatePath("/app/creador", "layout");
-  return { ok: true, info: `Movimiento guardado. ${info}` };
+  const input = { creator_id: d.creator_id, kind: d.kind, cents, campaign_id: d.campaign_id || null, cost_bearer: d.cost_bearer ?? null, sound: d.sound || null, description: d.description || null, status: d.status, request_id: d.request_id ?? null };
+  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Bonus" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`, d.request_id);
+  if (pending) return pending;
+  return execAddEarning(s.userId, input);
 }
 
-export async function setEarningStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/**
+ * Cambia el estado de un movimiento (función set_earning_status): no si está en un cobro o pagado; cancelar un
+ * vídeo aprobado devuelve el cargo a la organización; el referido sigue al origen. Avisa al creador (#160).
+ * El dueño sale del propio movimiento (lo devuelve la función), no del formulario (#157).
+ */
+export async function setEarningStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), status: z.enum(["pending", "available", "cancelled"]), creator_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
-  const admin = createAdminClient();
-  const { error } = await admin.from("earnings").update({ status: p.data.status, available_at: p.data.status === "available" ? new Date().toISOString() : null }).eq("id", p.data.id).is("payout_id", null);
-  if (error) return { error: error.message };
-  await log(s.userId, `earning.${p.data.status}`, "earning", p.data.id);
-  revalidatePath(`/app/admin/creadores/${p.data.creator_id}`);
-  revalidatePath("/app/admin/dinero");
-  return { ok: true };
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid(), status: z.enum(["pending", "available", "cancelled"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { reason: "Motivo" });
+  if (p.data.status === "cancelled" && (p.data.reason ?? "").length < 3) return { error: "Escribe el motivo de la cancelación: lo recibe el creador.", fieldErrors: { reason: "Obligatorio." } };
+  // Cambiar el estado mueve el mismo dinero que el movimiento (cancelar un ajuste negativo lo devuelve al
+  // disponible): por encima del umbral, doble aprobación como al crearlo (#318).
+  const { data: e, error: readError } = await createAdminClient().from("earnings").select("creator_id, amount_cents, kind, status").eq("id", p.data.id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!e) return { error: "Movimiento no encontrado." };
+  const input = { id: p.data.id, status: p.data.status, reason: p.data.reason || null };
+  const { name } = await userContact(e.creator_id);
+  const verb = p.data.status === "cancelled" ? "Cancelar" : p.data.status === "pending" ? "Dejar en pendiente" : "Dejar disponible";
+  const pending = await maybeRequireApproval(s.userId, "earning_status", e.amount_cents, input, `${verb} un movimiento de ${formatMoney(e.amount_cents)} de ${name}${p.data.reason ? ` (${p.data.reason})` : ""}`);
+  if (pending) return pending;
+  return execEarningStatus(s.userId, input);
 }
 
 /* ---------- Cobros ---------- */
-export async function setPayoutStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/**
+ * Cambia el estado de un cobro (máquina de estados de set_payout_status). Pagar exige el permiso «Pagar cobros» y,
+ * por encima del umbral, la aprobación de otra persona (#264).
+ */
+export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
-  const admin = createAdminClient();
-  const { data: payout } = await admin.from("payouts").select("*").eq("id", p.data.id).maybeSingle();
-  if (!payout) return { error: "Cobro no encontrado" };
-  const { error } = await admin.from("payouts").update({ status: p.data.status, admin_note: p.data.note || null, paid_at: p.data.status === "paid" ? new Date().toISOString() : null }).eq("id", payout.id);
-  if (error) return { error: error.message };
-  if (p.data.status === "paid") {
-    await admin.from("earnings").update({ status: "paid" }).eq("payout_id", payout.id);
-  } else if (p.data.status === "rejected") {
-    // Libera los movimientos para que pueda volver a pedir el cobro.
-    await admin.from("earnings").update({ payout_id: null }).eq("payout_id", payout.id);
-  }
-  await log(s.userId, `payout.${p.data.status}`, "payout", payout.id, { note: p.data.note });
-  let info: string | undefined;
+  const p = z.object({ id: uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional(), without_invoice: z.string().optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { note: "Nota" });
   if (p.data.status === "paid" || p.data.status === "rejected") {
-    const { email, name } = await creatorEmail(payout.creator_id);
-    if (email) {
-      const amount = (payout.amount_cents / 100).toFixed(2).replace(".", ",") + " €";
-      const mail = p.data.status === "paid"
-        ? simpleMail(email, `Pago enviado: ${amount}`, `Hola ${name}, hemos hecho la transferencia de ${amount} a tu cuenta. Suele llegar en 1–2 días laborables.`)
-        : simpleMail(email, `Tu cobro de ${amount} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${amount}.${p.data.note ? ` Motivo: ${p.data.note}` : ""} Revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`);
-      const r = await sendEmail(mail);
-      info = r.ok ? `Correo enviado a ${email}.` : r.skipped ? "Correo no enviado: falta RESEND_API_KEY." : `Correo no enviado (${r.error}).`;
-    }
+    const denied = permissionError(s.profile, "money.pay");
+    if (denied) return { error: denied };
   }
-  revalidatePath("/app/admin/dinero");
-  revalidatePath(`/app/admin/creadores/${payout.creator_id}`);
-  return { ok: true, info };
+  if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
+  const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
+  if (p.data.status === "paid") {
+    const { data: payout, error } = await createAdminClient().from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path").eq("id", p.data.id).maybeSingle();
+    if (error) return { error: dbErrorMessage(error) };
+    if (!payout) return { error: "Cobro no encontrado." };
+    if (!payout.invoice_path && !input.without_invoice) return { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
+    const net = payout.net_cents ?? payout.amount_cents;
+    const { name } = await userContact(payout.creator_id);
+    const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${input.without_invoice ? " (sin factura)" : ""}`);
+    if (pending) return pending;
+  }
+  return execPayoutStatus(s.userId, input);
 }
 
-/** URL firmada (1 h) de un archivo del bucket privado: factura o grabación de estadísticas. */
+/** Aprueba o rechaza una operación pendiente de doble aprobación (#264). */
+export async function decideMoneyApproval(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: uuid(), decision: z.enum(["approve", "reject", "cancel"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  // «Retirar»: solo quien la pidió (#319).
+  const r = p.data.decision === "cancel" ? await cancelApproval(s.userId, p.data.id) : await decideApproval(s, p.data.id, p.data.decision, p.data.note);
+  revalidatePath("/app/admin");
+  revalidatePath("/app/admin/dinero", "layout");
+  return r;
+}
+
+/**
+ * URL firmada (5 min) de un archivo del bucket privado. Solo facturas (de cobros y de organizaciones), grabaciones
+ * de estadísticas y vídeos de campaña; cada consulta queda en el registro (#157, #158).
+ */
+const PRIVATE_PREFIXES = [/^[0-9a-f-]{36}\/(facturas|stats|videos)\/[^/]+$/i, /^orgs\/[0-9a-f-]{36}\/facturas\/[^/]+$/i];
+
 export async function signedPrivateUrl(path: string): Promise<string | null> {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const p = z.string().max(400).refine((x) => !x.includes("..") && PRIVATE_PREFIXES.some((re) => re.test(x))).safeParse(path);
+  if (!p.success) {
+    reportError("signedPrivateUrl: ruta no permitida", new Error(String(path).slice(0, 200)));
+    return null;
+  }
   const admin = createAdminClient();
-  const { data } = await admin.storage.from("privado").createSignedUrl(path, 3600);
+  const { data, error } = await admin.storage.from("privado").createSignedUrl(p.data, 300);
+  if (error) reportError("signedPrivateUrl", error, { path: p.data });
+  await audit(s.userId, "admin.private_file", "storage", p.data, { path: p.data, ok: !!data?.signedUrl });
   return data?.signedUrl ?? null;
 }
 
 /* ---------- Estadísticas ---------- */
-const pctField = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(100).optional());
-const statsSchema = z.object({
-  id: z.string().uuid(),
-  status: z.enum(["pending", "reviewed", "rejected"]),
-  admin_note: z.string().trim().max(300).optional(),
-  views_30d: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().min(0).optional()),
-  female_pct: pctField,
-  male_pct: pctField,
-  age_13_17: pctField,
-  age_18_24: pctField,
-  age_25_34: pctField,
-  age_35_44: pctField,
-  age_45: pctField,
-  countries: z.string().trim().max(300).optional(), // "ES 62, MX 12, AR 8"
-  audience_country: z.string().trim().max(10).optional(),
-});
+const pct = optionalNumber(z.number().min(0).max(100));
+const statsSchema = z
+  .object({
+    id: uuid(),
+    status: z.enum(["pending", "reviewed", "rejected"]),
+    admin_note: z.string().trim().max(300).optional(),
+    views_30d: optionalInt(0, 10_000_000_000),
+    female_pct: pct,
+    male_pct: pct,
+    age_13_17: pct,
+    age_18_24: pct,
+    age_25_34: pct,
+    age_35_44: pct,
+    age_45: pct,
+    countries: z.string().trim().max(300).optional(), // "ES 62, MX 12, AR 8"
+    audience_country: z.string().trim().max(10).optional(),
+    // Views medias por vídeo para actualizar la cuenta de TikTok y el sugerido (#176).
+    account_median: optionalInt(0, 1_000_000_000),
+    apply_to_account: z.literal("1").optional(),
+    // Periodo de las estadísticas: lo fija el equipo al revisar (el creador ya no lo escribe, #116).
+    period_start: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional()),
+    period_end: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional()),
+  })
+  .refine((d) => !d.period_start || !d.period_end || d.period_start <= d.period_end, { message: "El periodo termina antes de empezar.", path: ["period_end"] })
+  // Margen de ±1 punto por redondeos (#164).
+  .refine((d) => (d.female_pct ?? 0) + (d.male_pct ?? 0) <= 101, { message: "Mujeres + hombres no puede pasar de 100 %.", path: ["male_pct"] })
+  .refine((d) => [d.age_13_17, d.age_18_24, d.age_25_34, d.age_35_44, d.age_45].reduce<number>((a, b) => a + (b ?? 0), 0) <= 101, { message: "Los tramos de edad suman más de 100 %.", path: ["age_45"] });
 
-export async function reviewStats(_prev: AdminState, formData: FormData): Promise<AdminState> {
+const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "Views 30 días", female_pct: "Mujeres", male_pct: "Hombres", age_45: "Edades", countries: "Países", account_median: "Views medias por vídeo" };
+
+export async function reviewStats(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const p = statsSchema.safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error, STATS_LABELS);
   const d = p.data;
+  const admin = createAdminClient();
+  const { data: row, error: readError } = await admin.from("stats_uploads").select("creator_id, status, audience, created_at, period_start, period_end").eq("id", d.id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!row) return { error: "No encontrado" };
+
+  // Rechazar exige el motivo: el creador lo recibe para saber qué volver a grabar (#343).
+  if (d.status === "rejected" && (d.admin_note ?? "").length < 3) return { error: "Escribe el motivo del rechazo: se lo enviamos al creador.", fieldErrors: { admin_note: "Obligatorio para rechazar (mínimo 3 caracteres)." } };
+  // Rechazar o volver a pendiente no toca la audiencia guardada (#164).
+  if (d.status !== "reviewed") {
+    const { error } = await admin.from("stats_uploads").update({ status: d.status, admin_note: d.admin_note || null }).eq("id", d.id);
+    if (error) return { error: dbErrorMessage(error) };
+    await audit(s.userId, `stats.${d.status}`, "stats_upload", d.id, { creator_id: row.creator_id, before: { status: row.status }, after: { status: d.status }, note: d.admin_note || null });
+    let info: string | undefined;
+    if (d.status === "rejected") {
+      const { email, name } = await userContact(row.creator_id);
+      if (email) info = mailInfo(await sendEmail(simpleMail(email, "Necesitamos otra grabación de tus estadísticas", `Hola ${name}, no hemos podido validar la grabación que subiste.${d.admin_note ? ` Motivo: ${d.admin_note}` : ""} Vuelve a grabarla desde Análisis de TikTok (últimos 30 días, Visión general y Espectadores) y súbela en Estadísticas.`, undefined, "stats.rejected"), { creator_id: row.creator_id }), email);
+    }
+    revalidatePath("/app/admin/estadisticas");
+    revalidatePath(`/app/admin/creadores/${row.creator_id}`);
+    return { ok: true, info };
+  }
+
+  const countries = parseCountryShares(d.countries ?? "");
+  if (!countries.ok) return { error: `Países: ${countries.errors.join(" ")}`, fieldErrors: { countries: countries.errors.join(" ") } };
+  const total = Object.values(countries.shares).reduce((a, b) => a + b, 0);
+  if (total > 101) return { error: `Los países suman ${total.toLocaleString("es-ES")} %: no puede pasar de 100 %.`, fieldErrors: { countries: "La suma pasa de 100 %." } };
   const ages: Record<string, number> = {};
   if (d.age_13_17 != null) ages["13-17"] = d.age_13_17;
   if (d.age_18_24 != null) ages["18-24"] = d.age_18_24;
   if (d.age_25_34 != null) ages["25-34"] = d.age_25_34;
   if (d.age_35_44 != null) ages["35-44"] = d.age_35_44;
   if (d.age_45 != null) ages["45+"] = d.age_45;
-  const countries: Record<string, number> = {};
-  for (const part of (d.countries ?? "").split(",")) {
-    const m = part.trim().match(/^([A-Za-z]{2,12})\s+(\d+(?:[.,]\d+)?)/);
-    if (m) countries[m[1].toUpperCase()] = Number(m[2].replace(",", "."));
+  const audience = { views_30d: d.views_30d, female_pct: d.female_pct, male_pct: d.male_pct, ages: Object.keys(ages).length ? ages : undefined, countries: Object.keys(countries.shares).length ? countries.shares : undefined };
+  // Sin fechas, los 30 días anteriores a la subida (lo que pide grabar el panel del creador).
+  const periodEnd = d.period_end ?? row.period_end ?? madridYmd(row.created_at);
+  const periodStart = d.period_start ?? row.period_start ?? new Date(new Date(`${periodEnd}T00:00:00Z`).getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
+  if (periodStart > periodEnd) return { error: "El periodo termina antes de empezar.", fieldErrors: { period_end: "Anterior al inicio." } };
+  const { error } = await admin
+    .from("stats_uploads")
+    .update({ status: "reviewed", admin_note: d.admin_note || null, audience: JSON.parse(JSON.stringify(audience)), period_start: periodStart, period_end: periodEnd, reviewed_by: s.userId, reviewed_at: new Date().toISOString() })
+    .eq("id", d.id);
+  if (error) return { error: dbErrorMessage(error) };
+
+  const info: string[] = [];
+  const { data: creator } = await admin.from("creators").select("audience_country").eq("user_id", row.creator_id).maybeSingle();
+  let recompute = false;
+  // Solo si de verdad cambia el país (el selector viene en «no cambiar») (#166).
+  if (d.audience_country && d.audience_country !== creator?.audience_country) {
+    const { error: e } = await admin.from("creators").update({ audience_country: d.audience_country }).eq("user_id", row.creator_id);
+    if (e) return { error: dbErrorMessage(e) };
+    recompute = true;
+    info.push(`Audiencia principal: ${creator?.audience_country ?? "—"} → ${d.audience_country}.`);
   }
-  const audience = { views_30d: d.views_30d, female_pct: d.female_pct, male_pct: d.male_pct, ages: Object.keys(ages).length ? ages : undefined, countries: Object.keys(countries).length ? countries : undefined };
-  const admin = createAdminClient();
-  const { data: row } = await admin.from("stats_uploads").select("creator_id").eq("id", d.id).maybeSingle();
-  if (!row) return { error: "No encontrado" };
-  const { error } = await admin.from("stats_uploads").update({ status: d.status, admin_note: d.admin_note || null, audience: JSON.parse(JSON.stringify(audience)), reviewed_by: s.userId, reviewed_at: new Date().toISOString() }).eq("id", d.id);
-  if (error) return { error: error.message };
-  let info = "";
-  if (d.audience_country) {
-    await admin.from("creators").update({ audience_country: d.audience_country }).eq("user_id", row.creator_id);
-    const { recomputeCreatorPrice } = await import("@/lib/metrics");
-    await recomputeCreatorPrice(row.creator_id);
-    info = "Audiencia principal actualizada y precio sugerido recalculado.";
-  }
-  await log(s.userId, `stats.${d.status}`, "stats_upload", d.id, { creator_id: row.creator_id });
-  if (d.status !== "pending") {
-    const { email, name } = await creatorEmail(row.creator_id);
-    if (email) {
-      await sendEmail(d.status === "reviewed" ? simpleMail(email, "Estadísticas revisadas", `Hola ${name}, hemos revisado tus estadísticas. Ya puedes ver tu audiencia en el panel, en Estadísticas.${d.admin_note ? ` Nota: ${d.admin_note}` : ""}`) : simpleMail(email, "Necesitamos otra grabación de tus estadísticas", `Hola ${name}, no hemos podido validar la grabación que subiste.${d.admin_note ? ` Motivo: ${d.admin_note}` : ""} Vuelve a grabarla desde Análisis de TikTok (últimos 30 días, Visión general y Espectadores) y súbela en Estadísticas.`));
+  // «Aplicar views a la cuenta»: las views validadas actualizan la métrica de TikTok (#176).
+  if (d.apply_to_account && d.account_median != null) {
+    const { data: acc, error: e } = await admin.from("creator_accounts").select("id, median_views_30d").eq("creator_id", row.creator_id).eq("platform", "tiktok").maybeSingle();
+    if (e) return { error: dbErrorMessage(e) };
+    if (!acc) info.push("No tiene cuenta de TikTok: no se ha actualizado ninguna cuenta.");
+    else {
+      const { error: ue } = await admin.from("creator_accounts").update({ median_views_30d: d.account_median, measured_at: new Date().toISOString() }).eq("id", acc.id);
+      if (ue) return { error: dbErrorMessage(ue) };
+      await audit(s.userId, "creator.account_update", "creator", row.creator_id, { account_id: acc.id, source: "stats_upload", stats_upload: d.id, before: { median_views_30d: acc.median_views_30d }, after: { median_views_30d: d.account_median } });
+      recompute = true;
+      info.push(`Views medias de TikTok: ${acc.median_views_30d ?? "—"} → ${d.account_median}.`);
     }
   }
+  if (recompute) {
+    const { recomputeCreatorPrice } = await import("@/lib/metrics");
+    try {
+      const sug = await recomputeCreatorPrice(row.creator_id);
+      info.push(`Sugerido: ${formatMoney(sug)}.`);
+    } catch (e) {
+      info.push(`No se pudo recalcular el sugerido (${e instanceof Error ? e.message : "error"}).`);
+    }
+  }
+  await audit(s.userId, "stats.reviewed", "stats_upload", d.id, { creator_id: row.creator_id, before: (row.audience as Record<string, unknown> | null) ?? null, after: audience as Record<string, unknown> });
+  const { email, name } = await userContact(row.creator_id);
+  if (email) info.push(mailInfo(await sendEmail(simpleMail(email, "Estadísticas revisadas", `Hola ${name}, hemos revisado tus estadísticas. Ya puedes ver tu audiencia en el panel, en Estadísticas.${d.admin_note ? ` Nota: ${d.admin_note}` : ""}`, undefined, "stats.reviewed"), { creator_id: row.creator_id }), email));
   revalidatePath("/app/admin/estadisticas");
   revalidatePath(`/app/admin/creadores/${row.creator_id}`);
-  return { ok: true, info };
+  return { ok: true, info: info.join(" ") };
 }
 
 /* ---------- Cuentas vinculadas ---------- */
-export async function setLinkStatus(_prev: AdminState, formData: FormData): Promise<AdminState> {
+/** Vincula, rechaza o retira la vinculación. El creador sale de la cuenta (no del formulario) y siempre se le avisa (#157, #266). */
+export async function setLinkStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ account_id: z.string().uuid(), creator_id: z.string().uuid(), status: z.enum(["pending", "linked", "rejected"]) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+  const p = z.object({ account_id: uuid(), status: z.enum(["pending", "linked", "rejected"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
-  const { error } = await admin.from("creator_accounts").update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null }).eq("id", p.data.account_id);
-  if (error) return { error: error.message };
-  await log(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id);
+  const { data: acc, error: readError } = await admin.from("creator_accounts").select("creator_id, handle, platform, link_status").eq("id", p.data.account_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!acc) return { error: "Cuenta no encontrada." };
+  // Al rechazar, el motivo queda en la cuenta (link_note): el creador lo ve en Cuentas vinculadas y le llega por email.
+  if (p.data.status === "rejected" && !p.data.note) return { error: "Escribe el motivo del rechazo: lo verá el creador.", fieldErrors: { note: "Obligatorio al rechazar." } };
+  const { error } = await admin
+    .from("creator_accounts")
+    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null })
+    .eq("id", p.data.account_id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });
   let info: string | undefined;
-  if (p.data.status === "linked") {
-    const { email, name } = await creatorEmail(p.data.creator_id);
-    if (email) {
-      const r = await sendEmail(simpleMail(email, "Cuenta vinculada", `Hola ${name}, hemos verificado tu cuenta. Ya puedes quitar el código de tu bio. ¡A por las campañas!`));
-      info = r.ok ? `Correo enviado a ${email}.` : undefined;
-    }
+  if (acc.link_status !== p.data.status) {
+    const { email, name } = await userContact(acc.creator_id);
+    const kind = p.data.status === "pending" ? "unlinked" : p.data.status;
+    if (email) info = mailInfo(await sendEmail(accountLinkMail(email, name, acc.handle, kind, p.data.note), { creator_id: acc.creator_id }), email);
   }
-  revalidatePath(`/app/admin/creadores/${p.data.creator_id}`);
+  revalidatePath(`/app/admin/creadores/${acc.creator_id}`);
   revalidatePath("/app/admin/creadores");
+  revalidatePath("/app/admin");
   return { ok: true, info };
+}
+
+/* ---------- Búsqueda de creadores (selector con búsqueda, #184) ---------- */
+export async function searchCreators(q: string): Promise<{ id: string; name: string; email: string; status: string }[]> {
+  await requireRole("admin");
+  const term = z.string().trim().max(80).catch("").parse(q);
+  const admin = createAdminClient();
+  const { data: hits, error } = await admin.rpc("admin_creator_search", { p_q: term, p_status: "all", p_limit: 20, p_offset: 0 });
+  if (error) throw new Error(dbErrorMessage(error, "No se pudo buscar."));
+  const ids = (hits ?? []).map((h) => h.user_id);
+  if (!ids.length) return [];
+  const [{ data: cs }, { data: users }] = await Promise.all([admin.from("creators").select("user_id, display_name, review_status").in("user_id", ids), admin.rpc("auth_users_by_ids", { p_ids: ids })]);
+  const emails = new Map((users ?? []).map((u) => [u.id, u.email ?? ""]));
+  return (cs ?? [])
+    .map((c) => ({ id: c.user_id, name: c.display_name || "(sin nombre)", email: emails.get(c.user_id) ?? "", status: c.review_status as string }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 }

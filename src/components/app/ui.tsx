@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ReviewStatus } from "@/lib/database.types";
+import { reviewStatusLabel } from "@/lib/admin-labels";
 
 export function PageTitle({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
   return (
@@ -39,13 +40,8 @@ const statusStyles: Record<ReviewStatus, string> = {
   rejected: "bg-danger/15 text-danger",
   suspended: "bg-danger/15 text-danger",
 };
-export const statusLabel: Record<ReviewStatus, string> = {
-  incomplete: "Perfil incompleto",
-  pending: "Pendiente de revisión",
-  approved: "Aprobado",
-  rejected: "Rechazado",
-  suspended: "Suspendido",
-};
+/** Estado de revisión de un creador: las mismas etiquetas en todo el admin (#268). */
+export const statusLabel: Record<ReviewStatus, string> = reviewStatusLabel;
 
 export function StatusBadge({ status }: { status: ReviewStatus }) {
   return <span className={`badge ${statusStyles[status]}`}>{statusLabel[status]}</span>;

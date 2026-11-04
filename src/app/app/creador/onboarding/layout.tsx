@@ -2,6 +2,8 @@ import { AuthShell } from "@/app/(auth)/AuthShell";
 import { getAuthContent, getAuthVideos, getHeroVideos, getTheme } from "@/lib/config";
 import { getSession } from "@/lib/auth";
 import { stopViewAs } from "@/lib/view-as";
+import { Suspense } from "react";
+import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 
 /** El onboarding va a pantalla completa, con el mismo fondo oscuro que el registro. */
 export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
@@ -15,9 +17,15 @@ export default async function OnboardingLayout({ children }: { children: React.R
           <form action={stopViewAs}><button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button></form>
         </div>
       )}
-      <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note}>
+      {/* En el asistente no se reproducen vídeos de fondo: solo las portadas. */}
+      <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note} motion={false}>
         {children}
       </AuthShell>
+      {session?.viewingAs && (
+        <Suspense>
+          <ReadOnlyNotice />
+        </Suspense>
+      )}
     </>
   );
 }

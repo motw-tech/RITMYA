@@ -1,55 +1,123 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Card, KpiTile, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemHealth } from "@/lib/health";
 import { primaryAccount } from "@/lib/creators";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { payoutBreakdown } from "@/lib/money";
+import { DataError, must } from "@/lib/must";
+import { creatorNames, getAdminCounts, inboxTotal } from "@/lib/admin-data";
+import { isoDaysAgo, olderThanDays, waitingFor } from "@/lib/admin-labels";
+import type { CreatorAccount } from "@/lib/database.types";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
-import { QuickReview } from "./InboxActions";
+import { QuickReview, RecheckHealthButton, RetryEmailButton } from "./InboxActions";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
+import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
+import { CronInbox } from "./CronInbox";
+
+const LIMIT = 20;
+
+/** Tarjeta de la bandeja con el total real (el mismo que el menú) y «20 de 50 · ver todos» (#263). */
+function Section({ title, total, shown, href, children }: { title: string; total: number; shown: number; href?: string; children: ReactNode }) {
+  return (
+    <Card title={`${title} (${total})`}>
+      {children}
+      {total > shown && href && (
+        <Link href={href} className="btn-ghost mt-2 text-xs">
+          Se muestran {shown} de {total} · ver todos →
+        </Link>
+      )}
+    </Card>
+  );
+}
 
 export default async function AdminInbox() {
-  await requireRole("admin");
+  const s = await requireRole("admin");
   const admin = createAdminClient();
-  const [health, { data: pendingCreators }, { data: links }, { data: stats }, { data: payouts }, { data: apps }, { data: messages }, counts] = await Promise.all([
+  const counts = await getAdminCounts();
+  if (!counts) throw new DataError("contadores de la bandeja", "la función admin_counts ha fallado");
+  const [health, pendingCreatorsRes, linksRes, statsRes, payoutsRes, appsRes, messagesRes, videosRes, overdueRes, pendingCampaignsRes, invoicesRes, emailsRes, approvalsRes, kpis, publicationsRes] = await Promise.all([
     systemHealth(),
-    admin.from("creators").select("*").eq("review_status", "pending").order("updated_at", { ascending: true }).limit(20),
-    admin.from("creator_accounts").select("*").eq("link_status", "pending").not("link_code", "is", null).order("link_requested_at", { ascending: true }).limit(20),
-    admin.from("stats_uploads").select("id, creator_id, created_at, video_path").eq("status", "pending").order("created_at").limit(20),
-    admin.from("payouts").select("*").in("status", ["requested", "invoice_received"]).order("requested_at").limit(20),
-    admin.from("campaign_applications").select("id, campaign_id, creator_id, created_at").eq("status", "requested").order("created_at").limit(20),
+    admin.from("creators").select("*").eq("review_status", "pending").order("updated_at", { ascending: true }).limit(LIMIT),
+    admin.from("creator_accounts").select("*").eq("link_status", "pending").not("link_code", "is", null).order("link_requested_at", { ascending: true }).limit(LIMIT),
+    admin.from("stats_uploads").select("id, creator_id, created_at, video_path").eq("status", "pending").order("created_at").limit(LIMIT),
+    admin.from("payouts").select("*").in("status", ["requested", "invoice_received"]).order("requested_at").limit(LIMIT),
+    admin.from("campaign_applications").select("id, campaign_id, creator_id, created_at").eq("status", "requested").order("created_at").limit(LIMIT),
     admin.from("contact_messages").select("id, name, kind, message, created_at").eq("handled", false).order("created_at", { ascending: false }).limit(5),
+    admin.from("campaign_videos").select("id, campaign_id, creator_id, created_at, updated_at").eq("status", "submitted").order("updated_at").limit(LIMIT),
+    admin.rpc("admin_overdue_applications", { p_limit: LIMIT }),
+    admin.from("campaigns").select("id, name, org_id, updated_at").eq("status", "pending_approval").order("updated_at").limit(LIMIT),
+    admin.from("org_invoices").select("id, org_id, number, amount_cents, issued_at").eq("status", "pending").lt("issued_at", isoDaysAgo(30).slice(0, 10)).order("issued_at").limit(LIMIT),
+    admin.from("email_log").select("id, to_emails, subject, error, created_at, attempts").eq("status", "failed").gt("created_at", isoDaysAgo(7)).order("created_at", { ascending: false }).limit(LIMIT),
+    admin.from("money_approvals").select("id, summary, created_at, requested_by").eq("status", "pending").order("created_at").limit(LIMIT),
     Promise.all([
       admin.from("creators").select("user_id", { count: "exact", head: true }),
       admin.from("creators").select("user_id", { count: "exact", head: true }).eq("review_status", "approved"),
       admin.from("organizations").select("id", { count: "exact", head: true }),
       admin.from("campaigns").select("id", { count: "exact", head: true }).in("status", ["approved", "active"]),
     ]),
+    // Enlaces publicados que la verificación automática no pudo dar por buenos (o sin Apify) (#291): el mismo
+    // filtro que el contador (ya intentada o más de una hora esperando), así número y filas coinciden (#324).
+    admin
+      .from("campaign_videos")
+      .select("id, campaign_id, creator_id, publication_submitted_at, verification_note")
+      .eq("status", "approved")
+      .eq("publication_status", "submitted")
+      .or(`verification.not.is.null,publication_submitted_at.lt.${isoDaysAgo(1 / 24)}`)
+      .order("publication_submitted_at")
+      .limit(LIMIT),
   ]);
+  const pendingCreators = must(pendingCreatorsRes, "creadores pendientes") ?? [];
+  const links = must(linksRes, "cuentas por verificar") ?? [];
+  const stats = must(statsRes, "estadísticas pendientes") ?? [];
+  const payouts = must(payoutsRes, "cobros") ?? [];
+  const apps = must(appsRes, "propuestas") ?? [];
+  const messages = must(messagesRes, "mensajes") ?? [];
+  const videos = must(videosRes, "vídeos en revisión") ?? [];
+  const overdue = must(overdueRes, "plazos vencidos") ?? [];
+  const pendingCampaigns = must(pendingCampaignsRes, "campañas por aprobar") ?? [];
+  const invoices = must(invoicesRes, "facturas pendientes") ?? [];
+  const emails = must(emailsRes, "correos fallidos") ?? [];
+  const approvals = must(approvalsRes, "aprobaciones") ?? [];
+  const publications = must(publicationsRes, "publicaciones por verificar") ?? [];
+  const kpiCounts = kpis.map((k, i) => must({ data: k.count, error: k.error }, `indicador ${i + 1}`));
+
   // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
   const [{ data: sampleCreator }, { data: sampleMember }] = await Promise.all([
     admin.from("creators").select("user_id, display_name, review_status").order("review_status", { ascending: true }).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const sampleOrg = sampleMember ? (await admin.from("organizations").select("name").eq("id", sampleMember.org_id).maybeSingle()).data : null;
-  const ids = [...new Set([...(pendingCreators ?? []).map((c) => c.user_id), ...(links ?? []).map((l) => l.creator_id), ...(stats ?? []).map((s) => s.creator_id), ...(payouts ?? []).map((p) => p.creator_id), ...(apps ?? []).map((a) => a.creator_id)])];
-  const [{ data: accounts }, { data: names }, { data: campaigns }] = await Promise.all([
-    ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as never[] }),
-    ids.length ? admin.from("creators").select("user_id, display_name").in("user_id", ids) : Promise.resolve({ data: [] as never[] }),
-    apps?.length ? admin.from("campaigns").select("id, name").in("id", apps.map((a) => a.campaign_id)) : Promise.resolve({ data: [] as never[] }),
+  const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id)];
+  const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id)])];
+  const orgIds = [...new Set([...pendingCampaigns.map((c) => c.org_id), ...invoices.map((i) => i.org_id), ...(sampleMember ? [sampleMember.org_id] : [])])];
+  const [names, accountsRes, campaignsRes, orgsRes] = await Promise.all([
+    creatorNames(creatorIds),
+    pendingCreators.length ? admin.from("creator_accounts").select("*").in("creator_id", pendingCreators.map((c) => c.user_id)) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
+    campaignIds.length ? admin.from("campaigns").select("id, name").in("id", campaignIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
+    orgIds.length ? admin.from("organizations").select("id, name").in("id", orgIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
   ]);
-  const name = (id: string) => names?.find((n) => n.user_id === id)?.display_name || id.slice(0, 8);
+  const accByCreator = new Map<string, CreatorAccount[]>();
+  for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
+  const campaignName = new Map((must(campaignsRes, "campañas") ?? []).map((c) => [c.id, c.name]));
+  const orgName = new Map((must(orgsRes, "organizaciones") ?? []).map((o) => [o.id, o.name]));
+  const name = (id: string) => names.get(id) || id.slice(0, 8);
   const healthOk = health.every((h) => h.ok);
-  const total = (pendingCreators?.length ?? 0) + (links?.length ?? 0) + (stats?.length ?? 0) + (payouts?.length ?? 0) + (apps?.length ?? 0) + (messages?.length ?? 0);
+  const total = inboxTotal(counts);
 
   return (
     <>
       <PageTitle title="Bandeja" intro={total ? `${total} cosa${total > 1 ? "s" : ""} esperando tu decisión.` : "Nada pendiente. Todo al día."} />
+      {/* Campañas propuestas o editadas por las organizaciones, cambios y ampliaciones de bolsa (#144, #48). */}
+      <CampaignReviewInbox />
 
       {!healthOk && (
-        <div className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">
-          <p className="font-semibold">Configuración pendiente</p>
+        <div className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm" role="status">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Configuración pendiente</p>
+            <RecheckHealthButton />
+          </div>
           <ul className="mt-1 space-y-1">
             {health.filter((h) => !h.ok).map((h) => (
               <li key={h.label}><strong>{h.label}:</strong> <span className="text-muted">{h.detail}</span></li>
@@ -59,20 +127,52 @@ export default async function AdminInbox() {
       )}
 
       <div className="space-y-6">
-        <Card title={`Creadores por aprobar (${pendingCreators?.length ?? 0})`}>
-          {pendingCreators?.length ? (
+        {/* Tareas programadas que fallan o no se ejecutan (#313). */}
+        <CronInbox />
+        {counts.approvals > 0 && (
+          <Section title="Aprobaciones de dinero" total={counts.approvals} shown={approvals.length} href="/app/admin/dinero">
+            <ul className="divide-y divide-border text-sm">
+              {approvals.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1">{a.summary} <span className="text-xs text-muted">· {waitingFor(a.created_at)}{a.requested_by === s.userId ? " · la pediste tú" : ""}</span></span>
+                  <Link href="/app/admin/dinero" className="btn-secondary text-xs">Decidir</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.emails_failed > 0 && (
+          <Section title="Correos que no han llegado (últimos 7 días)" total={counts.emails_failed} shown={emails.length}>
+            <ul className="divide-y divide-border text-sm">
+              {emails.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{m.subject}</span> <span className="text-muted">→ {m.to_emails.join(", ")}</span>
+                    <span className="block text-xs text-danger">{m.error}{m.attempts > 1 ? ` · ${m.attempts} intentos` : ""} · {waitingFor(m.created_at)}</span>
+                  </span>
+                  <RetryEmailButton id={m.id} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        <Section title="Creadores por aprobar" total={counts.pending_creators} shown={pendingCreators.length} href="/app/admin/creadores?estado=pending">
+          {pendingCreators.length ? (
             <ul className="divide-y divide-border">
               {pendingCreators.map((c) => {
-                const main = primaryAccount((accounts ?? []).filter((a) => a.creator_id === c.user_id));
+                const main = primaryAccount(accByCreator.get(c.user_id) ?? []);
                 return (
                   <li key={c.user_id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
-                    <div className="text-sm">
+                    <div className="min-w-0 text-sm">
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-semibold text-brand hover:underline">{c.display_name || "(sin nombre)"}</Link>
+                      <span className="text-xs text-muted"> · {waitingFor(c.updated_at)}</span>
                       <p className="text-xs text-muted">
                         {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views medias · {formatEur(c.price_cents)}/vídeo · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
                       </p>
                     </div>
-                    <QuickReview creatorId={c.user_id} />
+                    <QuickReview creatorId={c.user_id} name={c.display_name || "el creador"} />
                   </li>
                 );
               })}
@@ -80,88 +180,153 @@ export default async function AdminInbox() {
           ) : (
             <p className="text-sm text-muted">Ninguno pendiente.</p>
           )}
-        </Card>
+        </Section>
 
-        {(links?.length ?? 0) > 0 && (
-          <Card title={`Cuentas por verificar (${links?.length})`}>
+        {counts.links > 0 && (
+          <Section title="Cuentas por verificar" total={counts.links} shown={links.length} href="/app/admin/creadores">
             <ul className="divide-y divide-border">
-              {links!.map((a) => (
+              {links.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
                   <div className="min-w-0 flex-1">
                     <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link>
-                    <p className="text-xs text-muted">{a.platform} @{a.handle} · código <code className="font-mono">{a.link_code}</code> · {a.url && <a href={a.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">comprobar bio</a>}</p>
+                    <p className="text-xs text-muted">{a.platform} @{a.handle} · código <code className="font-mono">{a.link_code}</code> · {waitingFor(a.link_requested_at)}{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">comprobar bio</a></>}</p>
                   </div>
-                  <LinkStatusButtons accountId={a.id} creatorId={a.creator_id} status={a.link_status} />
+                  <LinkStatusButtons accountId={a.id} status={a.link_status} handle={a.handle} />
                 </li>
               ))}
             </ul>
-          </Card>
+          </Section>
         )}
 
-        {(apps?.length ?? 0) > 0 && (
-          <Card title={`Creadores que piden entrar en campañas (${apps?.length})`}>
+        {counts.videos_submitted > 0 && (
+          <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas">
+            <p className="mb-2 text-xs text-muted">Los revisa la organización; si tardan, puedes aprobarlos o pedir cambios tú desde la campaña.</p>
             <ul className="divide-y divide-border text-sm">
-              {apps!.map((a) => (
+              {videos.map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· subido {waitingFor(v.updated_at)}</span></span>
+                  <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Revisar</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.publications_review > 0 && (
+          <Section title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas">
+            <p className="mb-2 text-xs text-muted">La comprobación automática no pudo confirmar el enlace (o no hay Apify). Revísalo en la campaña: verificado paga si el abono es al publicar.</p>
+            <ul className="divide-y divide-border text-sm">
+              {publications.map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· enlace pegado {v.publication_submitted_at ? waitingFor(v.publication_submitted_at) : ""}{v.verification_note ? ` · ${v.verification_note}` : ""}</span></span>
+                  <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Verificar</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.overdue > 0 && (
+          <Section title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length}>
+            <ul className="divide-y divide-border text-sm">
+              {overdue.map((o) => (
+                <li key={o.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${o.creator_id}`} className="font-medium text-brand hover:underline">{name(o.creator_id)}</Link> → {campaignName.get(o.campaign_id) ?? "campaña"} <span className="text-xs text-danger">· venció {waitingFor(o.deadline_at)}</span></span>
+                  <Link href={`/app/admin/campanas/${o.campaign_id}`} className="btn-secondary text-xs">Ver campaña</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.campaigns_pending > 0 && (
+          <Section title="Campañas esperando a que la organización las apruebe" total={counts.campaigns_pending} shown={pendingCampaigns.length} href="/app/admin/campanas?estado=pending_approval">
+            <ul className="divide-y divide-border text-sm">
+              {pendingCampaigns.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/campanas/${c.id}`} className="font-medium text-brand hover:underline">{c.name}</Link> · {orgName.get(c.org_id) ?? "organización"} <span className="text-xs text-muted">· {waitingFor(c.updated_at)}</span></span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.applications > 0 && (
+          <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas">
+            <ul className="divide-y divide-border text-sm">
+              {apps.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link> → {campaigns?.find((c) => c.id === a.campaign_id)?.name ?? "campaña"}</span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link> → {campaignName.get(a.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· {waitingFor(a.created_at)}</span></span>
                   <Link href={`/app/admin/campanas/${a.campaign_id}`} className="btn-secondary text-xs">Decidir</Link>
                 </li>
               ))}
             </ul>
-          </Card>
+          </Section>
         )}
 
-        {(payouts?.length ?? 0) > 0 && (
-          <Card title={`Cobros en curso (${payouts?.length})`}>
+        {counts.payouts_open > 0 && (
+          <Section title="Cobros en curso" total={counts.payouts_open} shown={payouts.length} href="/app/admin/dinero">
+            {counts.payouts_stuck > 0 && <p className="mb-2 text-xs font-semibold text-danger">{counts.payouts_stuck} con la factura recibida hace más de 7 días sin pagar.</p>}
             <ul className="divide-y divide-border text-sm">
-              {payouts!.map((p) => (
+              {payouts.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · {formatEur(p.amount_cents)} · {p.invoice_path ? <PrivateFileLink path={p.invoice_path} label="factura recibida" /> : "esperando factura"}</span>
-                  <Link href="/app/admin/dinero" className="btn-secondary text-xs">Gestionar</Link>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <><PrivateFileLink path={p.invoice_path} label="factura recibida" /> <span className={`text-xs ${olderThanDays(p.updated_at, 7) ? "text-danger" : "text-muted"}`}>{waitingFor(p.updated_at)}</span></> : <>esperando factura <span className="text-xs text-muted">{waitingFor(p.requested_at)}</span></>}</span>
+                  <Link href={`/app/admin/dinero?creador=${p.creator_id}`} className="btn-secondary text-xs">Gestionar</Link>
                 </li>
               ))}
             </ul>
-          </Card>
+          </Section>
         )}
 
-        {(stats?.length ?? 0) > 0 && (
-          <Card title={`Grabaciones de estadísticas por revisar (${stats?.length})`}>
+        {counts.invoices_overdue > 0 && (
+          <Section title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length}>
             <ul className="divide-y divide-border text-sm">
-              {stats!.map((u) => (
+              {invoices.map((i) => (
+                <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/artistas/${i.org_id}`} className="font-medium text-brand hover:underline">{orgName.get(i.org_id) ?? "organización"}</Link> · factura {i.number} · {formatMoney(i.amount_cents)} <span className="text-xs text-danger">· emitida {waitingFor(i.issued_at)}</span></span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.stats_pending > 0 && (
+          <Section title="Grabaciones de estadísticas por revisar" total={counts.stats_pending} shown={stats.length} href="/app/admin/estadisticas">
+            <ul className="divide-y divide-border text-sm">
+              {stats.map((u) => (
                 <li key={u.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${u.creator_id}`} className="font-medium text-brand hover:underline">{name(u.creator_id)}</Link> · {new Date(u.created_at).toLocaleDateString("es-ES")} · <PrivateFileLink path={u.video_path} label="▶ ver" /></span>
-                  <Link href="/app/admin/estadisticas" className="btn-secondary text-xs">Revisar</Link>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${u.creator_id}`} className="font-medium text-brand hover:underline">{name(u.creator_id)}</Link> · {waitingFor(u.created_at)} · <PrivateFileLink path={u.video_path} label="▶ ver" /></span>
+                  <Link href={`/app/admin/estadisticas?estado=all&id=${u.id}`} className="btn-secondary text-xs">Revisar</Link>
                 </li>
               ))}
             </ul>
-          </Card>
+          </Section>
         )}
 
-        {(messages?.length ?? 0) > 0 && (
-          <Card title="Últimos mensajes sin atender">
+        {counts.messages > 0 && (
+          <Section title="Mensajes sin atender" total={counts.messages} shown={messages.length} href="/app/admin/mensajes">
             <ul className="divide-y divide-border text-sm">
-              {messages!.map((m) => (
+              {messages.map((m) => (
                 <li key={m.id} className="py-2">
-                  <p className="font-medium">{m.name} <span className="text-muted">· {m.kind} · {new Date(m.created_at).toLocaleDateString("es-ES")}</span></p>
+                  <p className="font-medium">{m.name} <span className="text-muted">· {m.kind} · {waitingFor(m.created_at)}</span></p>
                   <p className="line-clamp-2 text-xs text-muted">{m.message}</p>
                 </li>
               ))}
             </ul>
-            <Link href="/app/admin/mensajes" className="btn-ghost mt-2 text-xs">Ver todos</Link>
-          </Card>
+          </Section>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiTile label="Creadores registrados" value={String(counts[0].count ?? 0)} />
-          <KpiTile label="Creadores aprobados" value={String(counts[1].count ?? 0)} />
-          <KpiTile label="Artistas y sellos" value={String(counts[2].count ?? 0)} />
-          <KpiTile label="Campañas abiertas" value={String(counts[3].count ?? 0)} />
+          <KpiTile label="Creadores registrados" value={String(kpiCounts[0] ?? 0)} />
+          <KpiTile label="Creadores aprobados" value={String(kpiCounts[1] ?? 0)} />
+          <KpiTile label="Artistas y sellos" value={String(kpiCounts[2] ?? 0)} />
+          <KpiTile label="Campañas abiertas" value={String(kpiCounts[3] ?? 0)} />
         </div>
         <Card title="Ver la plataforma como la ven ellos">
           <p className="mb-3 text-sm text-muted">Abre el panel de un creador o de una organización tal y como lo ven ellos, sin poder tocar nada. Para salir, usa la barra naranja de arriba.</p>
           <div className="flex flex-wrap gap-2">
             {sampleCreator ? <ViewAsButton userId={sampleCreator.user_id} label={`Como creador (${sampleCreator.display_name ?? "creador"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay creadores.</span>}
-            {sampleMember?.user_id ? <ViewAsButton userId={sampleMember.user_id} label={`Como artista/sello (${sampleOrg?.name ?? sampleMember.full_name ?? "equipo"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay organizaciones con equipo: créala en Artistas y sellos.</span>}
+            {sampleMember?.user_id ? <ViewAsButton userId={sampleMember.user_id} label={`Como artista/sello (${orgName.get(sampleMember.org_id) ?? sampleMember.full_name ?? "equipo"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay organizaciones con equipo: créala en Artistas y sellos.</span>}
           </div>
           <p className="help">También puedes entrar desde cualquier creador (Creadores → Ver panel) o desde cada persona del equipo de una organización.</p>
         </Card>
@@ -169,7 +334,7 @@ export default async function AdminInbox() {
           <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>
           <Link href="/app/admin/campanas/nueva" className="btn-secondary text-xs">+ Nueva campaña</Link>
           <Link href="/app/admin/creadores/nuevo" className="btn-secondary text-xs">+ Creador a mano</Link>
-          {healthOk && <span className="ml-auto self-center text-xs text-ok">Sistema configurado ✓</span>}
+          {healthOk && <span className="ml-auto flex items-center gap-2 self-center text-xs text-ok">Sistema configurado ✓ <RecheckHealthButton /></span>}
         </div>
       </div>
     </>
