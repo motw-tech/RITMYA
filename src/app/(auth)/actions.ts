@@ -10,6 +10,7 @@ import { applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
+import { emailChangeDone, emailChangeNext } from "@/lib/auth-flow";
 import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_LIMITED, underLimit } from "@/lib/rate-limit";
 import { endViewAs } from "@/lib/view-as";
 import { getTermsVersion } from "@/lib/terms";
@@ -174,6 +175,8 @@ export async function verifyEmailLink(_prev: AuthState, formData: FormData): Pro
     if (data.user) await markRecovery(data.user.id);
     redirect("/auth/nueva-contrasena");
   }
+  // Cambio de email con doble confirmación: tras el primero de los dos enlaces aún falta el otro (#333).
+  if (p.data.type === "email_change") redirect(emailChangeNext(safeNext(p.data.next), emailChangeDone(data)));
   redirect(safeNext(p.data.next));
 }
 

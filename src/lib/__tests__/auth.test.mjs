@@ -9,6 +9,16 @@ import { authCodeEs, authErrorEs } from "../auth-errors.ts";
 import { readViewAsWith, signViewAsWith } from "../view-as-sign.ts";
 import { amrWithin } from "../auth-amr.ts";
 import { readRecoveryWith, signRecoveryWith } from "../recovery-sign.ts";
+import { emailChangeDone, emailChangeNext } from "../auth-flow.ts";
+
+test("cambio de email: el primero de los dos enlaces deja el cambio pendiente (#333)", () => {
+  assert.equal(emailChangeDone({ session: null, user: null }), false);
+  assert.equal(emailChangeDone({ session: { access_token: "x" }, user: { email: "viejo@x.es", new_email: "nuevo@x.es" } }), false);
+  assert.equal(emailChangeDone({ session: { access_token: "x" }, user: { email: "nuevo@x.es", new_email: "" } }), true);
+  assert.equal(emailChangeNext("/app/creador/cuenta?email=confirmado", false), "/app/creador/cuenta?email=pendiente");
+  assert.equal(emailChangeNext("/app/creador/cuenta?email=confirmado", true), "/app/creador/cuenta?email=confirmado");
+  assert.equal(emailChangeNext("/app/artista/cuenta?tab=1", true), "/app/artista/cuenta?tab=1&email=confirmado");
+});
 
 const SECRET = "secreto-de-prueba";
 const signViewAs = (a, t) => signViewAsWith(SECRET, a, t);
