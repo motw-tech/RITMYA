@@ -5,7 +5,7 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { checkPublication, type PostStats } from "@/lib/publication";
+import { checkPublication, measureOutcome, type PostStats } from "@/lib/publication";
 import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
 import { notifyOrg, notifyPublicationCharge } from "@/lib/campaign-flow";
@@ -244,6 +244,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   }
   let measured = 0;
   let notFound = 0;
+  let noViews = 0;
   let removed = 0;
   let errors = 0;
   let deferred = 0;
@@ -271,9 +272,10 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
       }
       for (const x of chunk) {
         const p = res.get(x.link.url) ?? { found: false };
+        // Encontrado sin contador (#307): no es «no encontrado»; la medición se guarda sin views y el vídeo sigue publicado.
         const { data: r, error } = await admin.rpc("record_video_metrics", {
           p_video: x.id,
-          p_found: p.found && p.views != null,
+          p_found: p.found,
           p_views: p.views ?? null,
           p_likes: p.likes ?? null,
           p_comments: p.comments ?? null,
@@ -287,13 +289,15 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
           reportError("record_video_metrics", error, { video: x.id });
           continue;
         }
-        if (p.found) measured++;
-        else notFound++;
+        const outcome = measureOutcome(p);
+        if (outcome === "not_found") notFound++;
+        else if (outcome === "no_views") noViews++;
+        else measured++;
         if ((r as { removed?: boolean } | null)?.removed) removed++;
       }
     }
   }
-  return { due: due.length, measured, not_found: notFound, removed, errors, deferred, ms: Date.now() - started };
+  return { due: due.length, measured, not_found: notFound, found_without_views: noViews, removed, errors, deferred, ms: Date.now() - started };
 }
 
 /**

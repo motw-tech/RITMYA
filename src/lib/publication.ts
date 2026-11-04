@@ -50,6 +50,16 @@ export interface PostStats {
   raw?: unknown;
 }
 
+/**
+ * Lectura diaria de un vídeo publicado (#307): «measured» (con views), «no_views» (la red lo devuelve pero sin
+ * contador: sigue publicado, se deja para revisión manual) o «not_found» (no aparece; dos seguidas = retirado).
+ */
+export type MeasureOutcome = "measured" | "no_views" | "not_found";
+export function measureOutcome(p: Pick<PostStats, "found" | "views">): MeasureOutcome {
+  if (!p.found) return "not_found";
+  return p.views == null ? "no_views" : "measured";
+}
+
 export type CheckState = "ok" | "fail" | "unknown" | "n/a";
 export type CheckKey = "found" | "owner" | "sound" | "hashtags" | "window";
 
