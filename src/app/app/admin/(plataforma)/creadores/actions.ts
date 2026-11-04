@@ -158,7 +158,8 @@ export async function setAccountStatus(_prev: ActionState, formData: FormData): 
   // que no se emitan tokens nuevos ni se renueve la sesión (#73). Reactivar quita el baneo.
   const { error: banError } = await admin.auth.admin.updateUserById(id, { ban_duration: status === "suspended" ? "876000h" : "none" });
   if (banError) reportError("setAccountStatus: ban", banError, { id });
-  await audit(s.userId, `account.${status}`, "creator", id, { before: { status: before.status, suspended_reason: before.suspended_reason }, after, auth_ban: !banError });
+  // El registro va al objeto que corresponde al rol: «creator» o «profile» (artistas) (#321).
+  await audit(s.userId, `account.${status}`, before.role === "creator" ? "creator" : "profile", id, { role: before.role, before: { status: before.status, suspended_reason: before.suspended_reason }, after, auth_ban: !banError });
 
   const info: string[] = [];
   if (banError) info.push(`Estado guardado, pero no se pudo ${status === "suspended" ? "bloquear" : "desbloquear"} el acceso en Auth (${banError.message}).`);
@@ -253,14 +254,22 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   if (!(await saveCreatorPrivate(d.id, { internal_note: d.internal_note || null, internal_rating: d.internal_rating ?? null }))) return { error: "Ficha guardada, pero no la nota interna." };
   // Con la audiencia y el valor manual nuevos: si no hay valor manual, el sugerido se recalcula (#166).
   let suggested: number | null = null;
+  let recomputeError: string | null = null;
   try {
     suggested = await recomputeCreatorPrice(d.id);
   } catch (e) {
-    return { ok: true, info: `Ficha guardada, pero no se pudo recalcular el sugerido: ${e instanceof Error ? e.message : "error"}` };
+    recomputeError = e instanceof Error ? e.message : "error";
   }
-  await audit(s.userId, "creator.update", "creator", d.id, { before: { ...before, ...profileBefore }, after: { ...patch, ...profilePatch, suggested_price_cents: suggested }, internal_note_changed: true });
+  // Los cambios ya están guardados: se registran siempre, también si falla el recálculo (#320).
+  await audit(s.userId, "creator.update", "creator", d.id, {
+    before: { ...before, ...profileBefore },
+    after: { ...patch, ...profilePatch, ...(recomputeError ? {} : { suggested_price_cents: suggested }) },
+    internal_note_changed: true,
+    ...(recomputeError ? { recompute_error: recomputeError } : {}),
+  });
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
+  if (recomputeError) return { ok: true, info: `Ficha guardada, pero no se pudo recalcular el sugerido: ${recomputeError}` };
   const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
   return { ok: true, info: notes.join(" ") || undefined };
 }
@@ -329,14 +338,18 @@ export async function deleteCreator(id: string): Promise<ActionState> {
   if (!uuid().safeParse(id).success) return { ok: false, error: "Identificador no válido." };
   if (id === s.userId) return { ok: false, error: "No puedes borrar tu propia cuenta." };
   const admin = createAdminClient();
-  const [{ data: p }, { data: c }, contact, { data: money }] = await Promise.all([
+  const [{ data: p, error: e1 }, { data: c, error: e2 }, { count: memberships, error: e3 }] = await Promise.all([
     admin.from("profiles").select("role, full_name, country, status").eq("id", id).maybeSingle(),
     admin.from("creators").select("display_name, review_status, price_cents, created_at").eq("user_id", id).maybeSingle(),
-    userContact(id),
-    admin.rpc("creator_money_summary", { p_creator: id }),
+    admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", id).neq("status", "removed"),
   ]);
+  if (e1 || e2 || e3) return { ok: false, error: dbErrorMessage(e1 ?? e2 ?? e3) };
   if (!p) return { ok: false, error: "Usuario no encontrado." };
   if (p.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
+  // Solo creadores (#321): la persona de una organización se quita desde «Equipo» de su ficha, que avisa a la organización.
+  if (p.role !== "creator" || !c) return { ok: false, error: "Esta cuenta no es de un creador. Si es de una organización, quítala desde «Equipo» en la ficha de la organización." };
+  if (memberships) return { ok: false, error: "Esta cuenta también está en el equipo de una organización: quítala antes desde «Equipo» en la ficha de la organización." };
+  const [contact, { data: money }] = await Promise.all([userContact(id), admin.rpc("creator_money_summary", { p_creator: id })]);
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
   const r = await removeCreatorAccount(id, s.userId, "Baja desde el admin");
