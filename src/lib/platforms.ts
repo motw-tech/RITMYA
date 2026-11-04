@@ -37,6 +37,19 @@ export const isProductPlatform = (v: unknown): v is ProductPlatform => typeof v 
 export const platformInfo = (v: string): PlatformInfo | undefined => PLATFORMS.find((p) => p.value === v);
 /** Nombre legible ("TikTok"); si no es una red del producto, el valor tal cual. */
 export const platformLabel = (v: string | null | undefined): string => (v ? (platformInfo(v)?.label ?? v) : "—");
+/** Red de un enlace por su dominio (como url_platform en SQL); null si no es TikTok, Instagram ni YouTube. */
+export function platformFromUrl(url: string | null | undefined): ProductPlatform | null {
+  if (!url) return null;
+  if (/(^|\/\/|\.)tiktok\.com/i.test(url)) return "tiktok";
+  if (/(^|\/\/|\.)instagram\.com/i.test(url)) return "instagram";
+  if (/(^|\/\/|\.)(youtube\.com|youtu\.be)/i.test(url)) return "youtube";
+  return null;
+}
+/** «Ver en Instagram», «Ver en YouTube»… o «Ver publicación» si el enlace es de otra web (#347). */
+export const viewOnLabel = (url: string | null | undefined): string => {
+  const p = platformFromUrl(url);
+  return p ? `Ver en ${platformLabel(p)}` : "Ver publicación";
+};
 /** "TikTok, Instagram o YouTube". */
 export const platformList = (vs: readonly string[], joiner = "o"): string => {
   const ls = vs.map(platformLabel);

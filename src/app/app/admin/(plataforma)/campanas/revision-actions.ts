@@ -5,8 +5,11 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyOrg } from "@/lib/campaign-flow";
 import { CHANGE_REQUEST_FIELDS, FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
-import { dbErrorMessage, logActivity } from "@/lib/db";
+import { dbErrorMessage } from "@/lib/db";
+import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
+import { permissionError } from "@/lib/admin-permissions";
+import { formatMoney } from "@/lib/pricing";
 
 /**
  * Bandeja del admin para lo que proponen las organizaciones (#144, #48): campañas nuevas o editadas en revisión,
@@ -15,6 +18,18 @@ import type { TablesUpdate } from "@/lib/database.types";
 type R = { ok: boolean; error?: string; info?: string };
 const uuid = z.string().uuid();
 const note = z.string().trim().max(1000).optional();
+
+/** Coherencia de una campaña tras aplicar los cambios propuestos (las reglas de updateCampaign) (#341). */
+function changeRequestError(
+  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
+  accepted: number,
+): string | null {
+  if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
+  if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
+  if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
+  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
+  return null;
+}
 
 function refresh(campaignId: string) {
   revalidatePath("/app/admin");
@@ -36,7 +51,7 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
   // La organización la aprobó al enviarla: queda registrada como decisión suya.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
-  await logActivity(s.userId, "campaign.review_approved", "campaign", c.id);
+  await audit(s.userId, "campaign.review_approved", "campaign", c.id);
   await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Viralizamos ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published" });
   refresh(c.id);
   return { ok: true, info: "Publicada. Avisamos a la organización." };
@@ -52,7 +67,7 @@ export async function returnCampaignReview(input: { id: string; note: string }):
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
-  await logActivity(s.userId, "campaign.review_returned", "campaign", c.id, { note: p.data.note });
+  await audit(s.userId, "campaign.review_returned", "campaign", c.id, { note: p.data.note });
   await notifyOrg(c.org_id, `Cambios pedidos en ${c.name}`, `Antes de publicar «${c.name}», Viralizamos te pide: ${p.data.note}`, `/app/artista/campanas/${c.id}/editar`, { kind: "campaign_returned" });
   refresh(c.id);
   return { ok: true, info: "Devuelta a la organización con tus comentarios." };
@@ -64,37 +79,71 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
   const p = z.object({ id: uuid, approve: z.boolean(), note }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
-  const { data: r } = await admin.from("campaign_change_requests").select("*").eq("id", p.data.id).maybeSingle();
+  const { data: r, error: readError } = await admin.from("campaign_change_requests").select("*").eq("id", p.data.id).maybeSingle();
+  if (readError) return { ok: false, error: dbErrorMessage(readError) };
   if (!r || r.status !== "pending") return { ok: false, error: "Esta propuesta ya no está pendiente." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status").eq("id", r.campaign_id).maybeSingle();
+  const { data: c, error: campError } = await admin.from("campaigns").select("*").eq("id", r.campaign_id).maybeSingle();
+  if (campError) return { ok: false, error: dbErrorMessage(campError) };
   if (!c) return { ok: false, error: "Campaña no encontrada." };
   const now = new Date().toISOString();
   const changes = r.changes as Record<string, { from: unknown; to: unknown }>;
+  const patch: Record<string, unknown> = {};
   if (p.data.approve) {
     if (c.status === "finished" || c.status === "cancelled") return { ok: false, error: "La campaña está cerrada." };
-    const patch: Record<string, unknown> = {};
     for (const k of CHANGE_REQUEST_FIELDS) if (k in changes) patch[k] = changes[k].to ?? null;
-    const { error } = await admin.from("campaigns").update(patch as TablesUpdate<"campaigns">).eq("id", c.id);
-    if (error) return { ok: false, error: dbErrorMessage(error) };
+    // Las mismas reglas que al editar la campaña, sobre el resultado combinado (#341).
+    const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted");
+    if (countError) return { ok: false, error: dbErrorMessage(countError) };
+    const invalidChange = changeRequestError({ ...c, ...patch } as typeof c, accepted ?? 0);
+    if (invalidChange) return { ok: false, error: `No se puede aplicar: ${invalidChange} Recházala con una nota para la organización.` };
   }
+  // Primero se reclama la petición: dos admins a la vez no la aplican dos veces (#341).
   const { data: rows, error } = await admin.from("campaign_change_requests").update({ status: p.data.approve ? "approved" : "rejected", decided_by: s.userId, decided_at: now, admin_note: p.data.note || null }).eq("id", r.id).eq("status", "pending").select("id");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!rows?.length) return { ok: false, error: "Esta propuesta acaba de cambiar." };
+  if (p.data.approve) {
+    const { error: upError } = await admin.from("campaigns").update(patch as TablesUpdate<"campaigns">).eq("id", c.id);
+    if (upError) {
+      // No se ha aplicado: la petición vuelve a quedar pendiente.
+      await admin.from("campaign_change_requests").update({ status: "pending", decided_by: null, decided_at: null, admin_note: null }).eq("id", r.id).eq("decided_by", s.userId);
+      return { ok: false, error: dbErrorMessage(upError) };
+    }
+  }
   const fields = Object.keys(changes).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ");
-  await logActivity(s.userId, p.data.approve ? "campaign.changes_approved" : "campaign.changes_rejected", "campaign", c.id, { request: r.id, changes, note: p.data.note });
+  // Antes → después con la campaña leída (no con el «from» que vio la organización, que puede estar desfasado).
+  const before: Record<string, unknown> = {};
+  for (const k of Object.keys(patch)) before[k] = (c as Record<string, unknown>)[k];
+  await audit(s.userId, p.data.approve ? "campaign.changes_approved" : "campaign.changes_rejected", "campaign", c.id, { request: r.id, ...(p.data.approve ? { before, after: patch } : { requested: changes }), note: p.data.note || null });
   await notifyOrg(c.org_id, p.data.approve ? `Cambios aplicados en ${c.name}` : `Cambios no aplicados en ${c.name}`, p.data.approve ? `Viralizamos ha aplicado tus cambios (${fields}) en «${c.name}».` : `Viralizamos no ha aplicado tus cambios (${fields}) en «${c.name}»${p.data.note ? `: ${p.data.note}` : "."}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_changes" });
   refresh(c.id);
   return { ok: true, info: p.data.approve ? "Cambios aplicados." : "Propuesta rechazada." };
 }
 
-/** Aplica una ampliación de bolsa pendiente aunque falte saldo (p. ej. con crédito acordado) o la anula. */
-export async function decideBudgetRequest(input: { id: string; apply: boolean }): Promise<R> {
+/**
+ * Aplica una ampliación de bolsa pendiente aunque falte saldo (p. ej. con crédito acordado) o la anula. Forzarla es
+ * una decisión de dinero: exige «Mover dinero» y, si ni con el crédito permitido hay saldo para pagarla, avisa de
+ * que los vídeos no se podrán aprobar y pide confirmación (#316).
+ */
+export async function decideBudgetRequest(input: { id: string; apply: boolean; confirmed?: boolean }): Promise<R & { confirm?: string }> {
   const s = await requireRole("admin");
-  const p = z.object({ id: uuid, apply: z.boolean() }).safeParse(input);
+  const p = z.object({ id: uuid, apply: z.boolean(), confirmed: z.boolean().optional() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
+  if (p.data.apply) {
+    const denied = permissionError(s.profile, "money.adjust");
+    if (denied) return { ok: false, error: denied };
+  }
   const admin = createAdminClient();
-  const { data: r } = await admin.from("campaign_budget_requests").select("id, org_id, campaign_id, status").eq("id", p.data.id).maybeSingle();
+  const { data: r, error: readError } = await admin.from("campaign_budget_requests").select("id, org_id, campaign_id, status, amount_cents").eq("id", p.data.id).maybeSingle();
+  if (readError) return { ok: false, error: dbErrorMessage(readError) };
   if (!r || r.status !== "pending") return { ok: false, error: "Esta ampliación ya no está pendiente." };
+  if (p.data.apply && !p.data.confirmed) {
+    const [{ data: free, error: e1 }, { data: org, error: e2 }] = await Promise.all([admin.rpc("org_free_balance", { p_org: r.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", r.org_id).maybeSingle()]);
+    if (e1 || e2) return { ok: false, error: dbErrorMessage(e1 ?? e2) };
+    const room = Number(free ?? 0) + (org?.credit_limit_cents ?? 0);
+    if (room < r.amount_cents) {
+      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. La bolsa se amplía, pero los vídeos no se podrán aprobar hasta que llegue el ingreso o subas el crédito en la ficha de la organización.` };
+    }
+  }
   const { data, error } = p.data.apply
     ? await admin.rpc("apply_budget_requests", { p_org: r.org_id, p_actor: s.userId, p_request: r.id, p_force: true })
     : await admin.rpc("cancel_budget_request", { p_request: r.id, p_actor: s.userId }).then((x) => ({ data: x.error ? null : 0, error: x.error }));

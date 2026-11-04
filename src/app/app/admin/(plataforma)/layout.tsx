@@ -33,9 +33,10 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
         {
           title: "Campañas y dinero",
           items: [
-            { href: "/app/admin/campanas", label: "Campañas", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + c.publications_review + c.overdue : undefined) },
+            { href: "/app/admin/campanas", label: "Campañas", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.overdue : undefined) },
             { href: "/app/admin/dinero", label: "Cobros y movimientos", badge: n(c ? c.payouts_open + c.approvals : undefined) },
             { href: "/app/admin/estadisticas", label: "Estadísticas de creadores", badge: n(c?.stats_pending) },
+            { href: "/app/admin/ranking", label: "Ranking" },
           ],
         },
         {

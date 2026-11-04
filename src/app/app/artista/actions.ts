@@ -372,8 +372,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   const { data: prev } = await admin.from("activity_log").select("details").eq("action", "org.access_requested").eq("object_id", p.data.org_id).gte("created_at", since).limit(200);
   if ((prev ?? []).some((x) => (x.details as { email?: string } | null)?.email === p.data.email)) return fail("Ya pediste acceso para ese email esta semana. El responsable lo tiene pendiente.");
   if ((prev?.length ?? 0) >= 5 * 7) return fail("Demasiadas peticiones esta semana.");
-  const { error } = await admin.from("activity_log").insert({ actor_id: g.s.userId, action: "org.access_requested", object_type: "organization", object_id: p.data.org_id, details: { email: p.data.email, name: p.data.name } });
-  if (error) return fail(dbErrorMessage(error));
+  if (!(await logActivity(g.s.userId, "org.access_requested", "organization", p.data.org_id, { email: p.data.email, name: p.data.name }))) return fail("No se ha podido registrar la petición. Inténtalo de nuevo.");
   const owners = await orgOwners(p.data.org_id);
   const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
   const text = `${g.s.profile.full_name ?? g.s.email} pide acceso al panel de ${org?.name ?? "la organización"} para ${p.data.name} (${p.data.email}). Como responsable, puedes invitarle desde Datos y equipo.`;

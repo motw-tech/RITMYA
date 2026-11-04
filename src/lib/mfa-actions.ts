@@ -6,6 +6,7 @@ import { getAuthUser, requireRole } from "@/lib/auth";
 import { authErrorEs } from "@/lib/auth-errors";
 import { hitLimit, LIMITS, RATE_LIMITED } from "@/lib/rate-limit";
 import { safeNext } from "@/lib/safe-next";
+import { logActivity } from "@/lib/db";
 
 /**
  * Verificación en dos pasos (TOTP con Supabase MFA) para administradores.
@@ -57,7 +58,7 @@ export async function mfaVerify(input: { factorId: string; code: string; next?: 
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: p.data.factorId, code: p.data.code });
   if (error) return { ok: false, error: authErrorEs(error) };
   const enrolled = factor.status !== "verified";
-  await createAdminClient().from("activity_log").insert({ actor_id: user.id, action: enrolled ? "auth.mfa_enrolled" : "auth.mfa_verified", object_type: "profile", object_id: user.id, details: { factor: p.data.factorId } });
+  await logActivity(user.id, enrolled ? "auth.mfa_enrolled" : "auth.mfa_verified", "profile", user.id, { factor: p.data.factorId });
   return { ok: true, redirect: safeNext(p.data.next, "/app/admin") };
 }
 
@@ -76,6 +77,6 @@ export async function mfaUnenroll(input: { factorId: string }): Promise<MfaResul
   const supabase = await createClient();
   const { error } = await supabase.auth.mfa.unenroll({ factorId: p.data.factorId });
   if (error) return { ok: false, error: authErrorEs(error) };
-  await createAdminClient().from("activity_log").insert({ actor_id: s.userId, action: "auth.mfa_removed", object_type: "profile", object_id: s.userId, details: { factor: p.data.factorId } });
+  await logActivity(s.userId, "auth.mfa_removed", "profile", s.userId, { factor: p.data.factorId });
   return { ok: true };
 }

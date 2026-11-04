@@ -7,6 +7,7 @@ import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { deleteAccountAdmin, refreshMetrics, setAccountStatus, setReviewStatus, updateAccountAdmin, updateCreatorProfile } from "../actions";
+import { formatDateTimeEs } from "@/lib/dates";
 
 /**
  * Revisión del perfil (#170, #183, #265): lista de requisitos para aprobar; «Pedir cambios» (nota obligatoria) y
@@ -180,7 +181,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled }: { cre
       </form>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {account.url && <a className="text-brand hover:underline" href={account.url} target="_blank" rel="noreferrer">Abrir perfil</a>}
-        {account.measured_at && <span>· medido {new Date(account.measured_at).toLocaleString("es-ES")}</span>}
+        {account.measured_at && <span>· medido {formatDateTimeEs(account.measured_at)}</span>}
         {account.videos_30d != null && <span>· {account.videos_30d} vídeos en 30 días</span>}
         {scrapingEnabled && (
           <form action={rAction} className="inline">

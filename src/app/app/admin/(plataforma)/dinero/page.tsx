@@ -14,6 +14,7 @@ import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
 import { AddEarningForm, ApprovalActions, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 import { ExportCard } from "./ExportCard";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 const STATUS: [string, string][] = [
   ["abiertos", "Abiertos"],
@@ -119,9 +120,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusLabel[p.status]}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      Pedido el {new Date(p.requested_at).toLocaleString("es-ES")}
+                      Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.updated_at)}` : ""}
-                      {p.paid_at ? ` · pagado el ${new Date(p.paid_at).toLocaleDateString("es-ES")}` : ""}
+                      {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
                       {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : " · sin factura todavía"}

@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/pricing";
 import { formatIban, isValidIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
 import { adyenPayoutsConfig } from "@/lib/payments/adyen-payouts";
 import { RemesaActions, RemesaForm, type RemesaRow } from "./RemesaForms";
+import { formatDateEs } from "@/lib/dates";
 
 const BATCH_STATUS: Record<string, { label: string; tone: string }> = {
   generated: { label: "Enviada al banco · sin confirmar", tone: "bg-warn/15 text-warn" },
@@ -45,7 +46,7 @@ export async function Remesas() {
             {batches.map((b) => (
               <li key={b.id} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
                 <div>
-                  <span className="font-semibold">{b.reference}</span> · {b.payouts_count} cobro(s) · {formatMoney(Number(b.total_cents))} · ejecución {new Date(b.execution_date).toLocaleDateString("es-ES")}
+                  <span className="font-semibold">{b.reference}</span> · {b.payouts_count} cobro(s) · {formatMoney(Number(b.total_cents))} · ejecución {formatDateEs(b.execution_date)}
                   <span className={`badge ml-2 ${BATCH_STATUS[b.status]?.tone ?? ""}`}>{BATCH_STATUS[b.status]?.label ?? b.status}</span>
                 </div>
                 <RemesaActions id={b.id} status={b.status} />

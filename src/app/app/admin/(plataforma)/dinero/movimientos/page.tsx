@@ -11,6 +11,7 @@ import { earningStatusText } from "@/lib/money";
 import { z } from "@/lib/validation";
 import type { EarningKind, EarningStatus } from "@/lib/database.types";
 import { EarningStatusButtons } from "../AdminMoneyForms";
+import { formatDateEs, madridDayEndIso, madridDayStartIso } from "@/lib/dates";
 
 const filters = z.object({
   creador: z.string().uuid().optional().catch(undefined),
@@ -31,8 +32,8 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
   if (f.creador) q = q.eq("creator_id", f.creador);
   if (f.tipo) q = q.eq("kind", f.tipo as EarningKind);
   if (f.estado) q = q.eq("status", f.estado as EarningStatus);
-  if (f.desde) q = q.gte("created_at", `${f.desde}T00:00:00`);
-  if (f.hasta) q = q.lte("created_at", `${f.hasta}T23:59:59.999`);
+  if (f.desde) q = q.gte("created_at", madridDayStartIso(f.desde)); // días en hora de Madrid (#323)
+  if (f.hasta) q = q.lt("created_at", madridDayEndIso(f.hasta));
   const { rows: earnings, count } = mustCount(await q, "movimientos");
   const names = await creatorNames([...earnings.flatMap((e) => [e.creator_id, e.source_creator_id ?? ""]), f.creador ?? ""]);
   const params = { creador: f.creador, tipo: f.tipo, estado: f.estado, desde: f.desde, hasta: f.hasta };
@@ -86,7 +87,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
               <tbody className="divide-y divide-border">
                 {earnings.map((e) => (
                   <tr key={e.id}>
-                    <td className="py-1.5">{new Date(e.created_at).toLocaleDateString("es-ES")}</td>
+                    <td className="py-1.5">{formatDateEs(e.created_at)}</td>
                     <td><Link href={`/app/admin/creadores/${e.creator_id}`} className="text-brand hover:underline">{names.get(e.creator_id) ?? e.creator_id.slice(0, 8)}</Link></td>
                     <td>{adminEarningKindLabel(e)}{e.kind === "referral" && e.source_creator_id ? ` (de ${names.get(e.source_creator_id) ?? "—"})` : ""}{e.cost_bearer === "org" ? " · cargado a la organización" : e.cost_bearer === "viralizamos" && e.kind === "bonus" ? " · coste Viralizamos" : ""}</td>
                     <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>

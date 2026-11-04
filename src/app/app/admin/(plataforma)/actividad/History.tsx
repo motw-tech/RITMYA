@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/app/ui";
 import { describeAction, fetchActivity, summarizeDetails } from "@/lib/activity";
+import { formatDateTimeEs } from "@/lib/dates";
 
 /** Bloque «Historial» de una ficha: últimas acciones sobre ese objeto (#180). */
 export async function History({ type, id, creatorId, title = "Historial" }: { type?: string; id?: string; creatorId?: string; title?: string }) {
@@ -14,7 +15,7 @@ export async function History({ type, id, creatorId, title = "Historial" }: { ty
             <li key={r.id} className="py-1.5">
               <p>
                 <span className="font-medium">{describeAction(r.action)}</span>
-                <span className="text-muted"> · {new Date(r.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })} · {r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</span>
+                <span className="text-muted"> · {formatDateTimeEs(r.created_at)} · {r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</span>
               </p>
               {summarizeDetails(r.details) && <p className="break-words text-muted">{summarizeDetails(r.details)}</p>}
             </li>

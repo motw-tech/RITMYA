@@ -1,87 +1,14 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
+import { madridDayEndIso, madridDayStartIso } from "@/lib/dates";
 import type { ActivityLog } from "@/lib/database.types";
 
 /**
  * Lectura del registro de actividad (#180): listado general con filtros y bloque «Historial» de cada ficha.
  */
 
-/** Descripción legible de una acción del registro («creator.approved» → «Creador aprobado»). */
-const LABELS: [RegExp, string][] = [
-  [/^creator\.approved$/, "Creador aprobado"],
-  [/^creator\.changes$/, "Cambios pedidos al creador"],
-  [/^creator\.rejected$/, "Creador rechazado"],
-  [/^creator\.suspended$/, "Perfil oculto a artistas"],
-  [/^creator\.pending$/, "Creador vuelto a pendiente"],
-  [/^creator\.update$/, "Ficha del creador editada"],
-  [/^creator\.email_changed$/, "Email del creador cambiado"],
-  [/^creator\.create_manual$/, "Alta manual de creador"],
-  [/^creator\.(delete|delete_snapshot)$/, "Creador dado de baja"],
-  [/^creator\.anonymized$/, "Creador anonimizado"],
-  [/^creator\.account_update$/, "Cuenta social editada"],
-  [/^creator\.account_delete$/, "Cuenta social quitada"],
-  [/^creator\.refresh_metrics$/, "Cifras releídas con Apify"],
-  [/^creator\.(fiscal|resubmit)$/, "Cambio hecho por el creador"],
-  [/^account\.suspended$/, "Acceso bloqueado"],
-  [/^account\.active$/, "Acceso desbloqueado"],
-  [/^account\.linked$/, "Cuenta vinculada"],
-  [/^account\.rejected$/, "Vinculación rechazada"],
-  [/^account\.pending$/, "Vinculación retirada"],
-  [/^account\.link_requested$/, "Vinculación pedida"],
-  [/^auth\.access_link_generated$/, "Enlace de acceso generado"],
-  [/^admin\.view_as_access$/, "Vista «ver como»"],
-  [/^admin\.private_file$/, "Documento privado consultado"],
-  [/^admin\.permissions$/, "Permisos de admin cambiados"],
-  [/^stats\./, "Estadísticas revisadas"],
-  [/^payout\.requested$/, "Cobro pedido"],
-  [/^payout\.invoice/, "Factura del cobro subida"],
-  [/^payout\.paid$/, "Cobro pagado"],
-  [/^payout\.rejected$/, "Cobro rechazado"],
-  [/^payout\./, "Cobro actualizado"],
-  [/^earning\.add$/, "Movimiento añadido"],
-  [/^earning\.cancelled$/, "Movimiento cancelado"],
-  [/^earning\./, "Movimiento actualizado"],
-  [/^money\.approval/, "Aprobación de dinero"],
-  [/^strike\./, "Aviso o penalización"],
-  [/^org\.create$/, "Organización creada"],
-  [/^org\.update$/, "Organización editada"],
-  [/^org\.delete$/, "Organización borrada"],
-  [/^org\.invite$/, "Persona invitada al equipo"],
-  [/^org\.member_removed$/, "Persona quitada del equipo"],
-  [/^org\.tx_reversed$/, "Movimiento de la organización anulado"],
-  [/^org\.tx_/, "Movimiento de la organización"],
-  [/^org\.invoice/, "Factura a la organización"],
-  [/^campaign\.create$/, "Campaña creada"],
-  [/^campaign\.update$/, "Campaña editada"],
-  [/^campaign\.delete$/, "Campaña borrada"],
-  [/^campaign\.duplicate$/, "Campaña duplicada"],
-  [/^campaign\.status$/, "Estado de la campaña cambiado"],
-  [/^campaign\./, "Campaña"],
-  [/^application\./, "Propuesta de creador"],
-  [/^video\./, "Vídeo de campaña"],
-  [/^config\./, "Configuración cambiada"],
-  [/^contact\./, "Mensaje de contacto"],
-  [/^email\./, "Correo"],
-];
-
-export function describeAction(action: string): string {
-  return LABELS.find(([re]) => re.test(action))?.[1] ?? action;
-}
-
-export const OBJECT_TYPES: [string, string][] = [
-  ["creator", "Creador"],
-  ["organization", "Organización"],
-  ["campaign", "Campaña"],
-  ["payout", "Cobro"],
-  ["earning", "Movimiento"],
-  ["creator_account", "Cuenta social"],
-  ["stats_upload", "Estadísticas"],
-  ["config", "Configuración"],
-  ["contact_message", "Mensaje"],
-  ["profile", "Usuario"],
-  ["money_approval", "Aprobación"],
-];
+export { ACTION_PREFIXES, describeAction, OBJECT_TYPES } from "@/lib/activity-labels";
 
 export interface ActivityFilters {
   actor?: string;
@@ -97,12 +24,14 @@ export async function fetchActivity(f: ActivityFilters & { creatorId?: string },
   const admin = createAdminClient();
   let q = admin.from("activity_log").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(range.from, range.to);
   if (f.actor) q = q.eq("actor_id", f.actor);
-  if (f.action) q = q.like("action", `${f.action.replace(/[%_]/g, "")}%`);
+  // «_» y «%» son comodines de LIKE: se escapan (payout_batch. no debe casar con payoutXbatch.) (#344).
+  if (f.action) q = q.like("action", `${f.action.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
   if (f.type) q = q.eq("object_type", f.type);
   if (f.creatorId) q = q.or(`object_id.eq.${f.creatorId},details->>creator_id.eq.${f.creatorId}`);
   else if (f.object) q = q.eq("object_id", f.object);
-  if (f.from) q = q.gte("created_at", `${f.from}T00:00:00`);
-  if (f.to) q = q.lte("created_at", `${f.to}T23:59:59.999`);
+  // «Desde» y «hasta» son días en hora de Madrid (con su desfase de invierno o verano), no en UTC (#323).
+  if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) q = q.gte("created_at", madridDayStartIso(f.from));
+  if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) q = q.lt("created_at", madridDayEndIso(f.to));
   const res = await q;
   const rows = must(res, "registro de actividad") ?? [];
   const ids = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => !!x))];

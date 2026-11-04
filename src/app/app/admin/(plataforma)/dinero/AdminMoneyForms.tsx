@@ -161,7 +161,16 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
 
 /** Bonus o ajuste manual (#161): un bonus de campaña lo paga la organización (cargo) o Viralizamos. */
 export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorId?: string; creatorName?: string; campaigns: CampaignOption[] }) {
-  const [state, action, pending] = useActionState(addEarning, {} as ActionState);
+  // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento, «Sí, guardar») hasta que se
+  // guarda: un doble envío no crea dos bonus (#342).
+  const requestId = useRef<string | null>(null);
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null;
+    if (requestId.current) fd.set("request_id", requestId.current);
+    const r = await addEarning(prev, fd);
+    if (r.ok) requestId.current = null;
+    return r;
+  }, {} as ActionState);
   const [kind, setKind] = useState("bonus");
   const [campaign, setCampaign] = useState("");
   const [amount, setAmount] = useState("");
@@ -287,11 +296,20 @@ export function LinkStatusButtons({ accountId, status, handle }: { accountId: st
   );
 }
 
-/** Aprobar o rechazar una operación de dinero pendiente de doble aprobación (#264). */
+/** Aprobar o rechazar una operación de dinero pendiente de doble aprobación (#264); quien la pidió, retirarla (#319). */
 export function ApprovalActions({ id, mine, summary }: { id: string; mine: boolean; summary: string }) {
   const [state, action, pending] = useActionState(decideMoneyApproval, {} as ActionState);
   if (state.ok) return <FormMsg state={state} okText="" />;
-  if (mine) return <span className="text-xs text-muted">La pediste tú: tiene que aprobarla otra persona.</span>;
+  if (mine) {
+    return (
+      <form action={action} className="flex flex-wrap items-center gap-1">
+        <input type="hidden" name="id" value={id} />
+        <span className="text-xs text-muted">La pediste tú: tiene que aprobarla otra persona.</span>
+        <ConfirmButton label="Retirar" name="decision" value="cancel" className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, retirar" effect="La petición se anula y no se mueve dinero." />
+        <FormMsg state={state} className="w-full" />
+      </form>
+    );
+  }
   return (
     <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />

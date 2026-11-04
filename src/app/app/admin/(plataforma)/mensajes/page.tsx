@@ -6,6 +6,7 @@ import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
 import type { ContactReply } from "@/lib/database.types";
 import { HandledButton, InviteFromMessage, ReplyForm } from "./MessageForms";
+import { formatDateTimeEs } from "@/lib/dates";
 
 const KINDS: [string, string][] = [["", "Todos los tipos"], ["creador", "Creador"], ["artista", "Artista"], ["sello", "Sello"], ["marca", "Marca"], ["otro", "Otro"], ["invitar al equipo", "Invitar al equipo"], ["panel", "Desde el panel"]];
 
@@ -69,16 +70,16 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                     <p className="font-medium">
                       {m.name} <span className="text-muted">· {m.email} · {m.kind}</span>
                     </p>
-                    <span className="text-xs text-muted">{new Date(m.created_at).toLocaleString("es-ES")}</span>
+                    <span className="text-xs text-muted">{formatDateTimeEs(m.created_at)}</span>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.message}</p>
                   {(byMessage.get(m.id) ?? []).map((r) => (
                     <div key={r.id} className="mt-3 rounded-lg border border-border bg-background px-3 py-2 text-sm">
-                      <p className="text-xs text-muted">Respuesta de {r.author_id ? names.get(r.author_id) ?? "admin" : "admin"} · {new Date(r.created_at).toLocaleString("es-ES")}{r.email_status !== "sent" ? ` · correo NO enviado${r.email_error ? ` (${r.email_error})` : ""}` : ""}</p>
+                      <p className="text-xs text-muted">Respuesta de {r.author_id ? names.get(r.author_id) ?? "admin" : "admin"} · {formatDateTimeEs(r.created_at)}{r.email_status !== "sent" ? ` · correo NO enviado${r.email_error ? ` (${r.email_error})` : ""}` : ""}</p>
                       <p className="mt-1 whitespace-pre-wrap">{r.body}</p>
                     </div>
                   ))}
-                  {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${new Date(m.handled_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}` : ""}.</p>}
+                  {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {team && !m.handled && <InviteFromMessage id={m.id} who={team} />}
                     <ReplyForm id={m.id} name={m.name} />

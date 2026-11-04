@@ -86,11 +86,12 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
       </div>
       <div className="sm:col-span-4">
         <label className="label" htmlFor={`${uid}-admin_note`}>Nota para el creador</label>
-        <input {...f("admin_note")} className="input" defaultValue={adminNote} placeholder="Opcional. Si la rechazas, dile qué grabar." />
+        <input {...f("admin_note")} className="input" defaultValue={adminNote} maxLength={300} placeholder="Al revisar es opcional. Para rechazar es obligatoria: dile qué volver a grabar." />
+        <FieldError state={state} name="admin_note" />
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
         <button name="status" value="reviewed" className="btn-primary text-xs" disabled={pending}>Guardar y marcar revisado</button>
-        <ConfirmButton label="Rechazar (pedir otra)" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="Le pedimos otra grabación por correo (con la nota como motivo). La audiencia guardada no cambia." />
+        <ConfirmButton label="Rechazar (pedir otra)" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="Le pedimos otra grabación por correo con la nota como motivo (obligatoria). La audiencia guardada no cambia." />
         {status !== "pending" && <button name="status" value="pending" className="btn-ghost text-xs" disabled={pending}>Volver a pendiente</button>}
       </div>
       <FormMsg state={state} className="sm:col-span-4" />

@@ -7,7 +7,8 @@ import { userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { hasPermission, type AdminPermission } from "@/lib/admin-permissions";
+import { approvalBlocker, cancelBlocker, needsDualApproval } from "@/lib/admin-rules";
+import { saveConfig } from "@/lib/config-write";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
@@ -30,25 +31,46 @@ export async function dualApprovalThresholdCents(): Promise<number | null> {
   return typeof eur === "number" && Number.isFinite(eur) && eur > 0 ? Math.round(eur * 100) : null;
 }
 
-export const APPROVAL_PERMISSION: Record<MoneyApprovalKind, AdminPermission> = {
-  payout_paid: "money.pay",
-  payout_batch_confirm: "money.pay",
-  payout_adyen: "money.pay",
-  earning: "money.adjust",
-  org_transaction: "money.adjust",
-};
+export { APPROVAL_PERMISSION } from "@/lib/admin-rules";
 
-/** Si el importe supera el umbral, deja la operación pendiente de otra persona y devuelve el estado para el admin. */
-export async function maybeRequireApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string): Promise<ActionState | null> {
-  const threshold = await dualApprovalThresholdCents();
-  if (threshold == null || Math.abs(amountCents) <= threshold) return null;
+/** Crea la petición de aprobación (sin mirar el umbral). Con `requestId`, un doble envío no crea dos (#342). */
+export async function requestApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string, requestId?: string | null): Promise<ActionState> {
   const admin = createAdminClient();
-  const { data, error } = await admin.from("money_approvals").insert({ kind, payload: JSON.parse(JSON.stringify(payload)), amount_cents: Math.abs(amountCents), summary, requested_by: actorId }).select("id").single();
-  if (error) return { error: dbErrorMessage(error) };
+  const { data, error } = await admin.from("money_approvals").insert({ kind, payload: JSON.parse(JSON.stringify(payload)), amount_cents: Math.abs(amountCents), summary, requested_by: actorId, request_id: requestId ?? null }).select("id").single();
+  if (error) {
+    if (error.code === "23505" && requestId) return { ok: true, info: "Esa petición ya estaba registrada (doble envío): no se ha duplicado. Sigue pendiente de aprobación." };
+    return { error: dbErrorMessage(error) };
+  }
   await audit(actorId, "money.approval_requested", "money_approval", data.id, { kind, amount_cents: Math.abs(amountCents), summary });
   revalidatePath("/app/admin");
   revalidatePath("/app/admin/dinero");
-  return { ok: true, info: `Supera ${formatMoney(threshold)}: queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero).` };
+  return { ok: true, info: "Queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero)." };
+}
+
+/** Si el importe supera el umbral, deja la operación pendiente de otra persona y devuelve el estado para el admin. */
+export async function maybeRequireApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string, requestId?: string | null): Promise<ActionState | null> {
+  const threshold = await dualApprovalThresholdCents();
+  if (!needsDualApproval(threshold, amountCents)) return null;
+  const r = await requestApproval(actorId, kind, amountCents, payload, summary, requestId);
+  if (r.error || r.info?.startsWith("Esa petición ya")) return r;
+  return { ok: true, info: `Supera ${formatMoney(threshold!)}: queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero).` };
+}
+
+/** Quien pidió una aprobación la retira mientras siga pendiente (#319). No se mueve dinero. */
+export async function cancelApproval(userId: string, id: string): Promise<ActionState> {
+  const admin = createAdminClient();
+  const { data: row, error } = await admin.from("money_approvals").select("id, status, requested_by, kind, summary").eq("id", id).maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  if (!row) return { error: "Esa petición no existe." };
+  const blocked = cancelBlocker(row, userId);
+  if (blocked) return { error: blocked };
+  const { data: rows, error: upError } = await admin.from("money_approvals").update({ status: "cancelled", decided_at: new Date().toISOString(), decision_note: "Retirada por quien la pidió" }).eq("id", id).eq("status", "pending").eq("requested_by", userId).select("id");
+  if (upError) return { error: dbErrorMessage(upError) };
+  if (!rows?.length) return { error: "Otra persona acaba de decidir esta petición." };
+  await audit(userId, "money.approval_cancelled", "money_approval", id, { kind: row.kind, summary: row.summary });
+  revalidatePath("/app/admin");
+  revalidatePath("/app/admin/dinero");
+  return { ok: true, info: "Petición retirada: no se ha movido dinero." };
 }
 
 /** Aprueba (y ejecuta) o rechaza una petición. Nunca la misma persona que la pidió. */
@@ -56,9 +78,9 @@ export async function decideApproval(approver: { userId: string; profile: Profil
   const admin = createAdminClient();
   const { data: row, error } = await admin.from("money_approvals").select("*").eq("id", id).maybeSingle();
   if (error) return { error: dbErrorMessage(error) };
-  if (!row || row.status !== "pending") return { error: "Esa petición ya no está pendiente." };
-  if (row.requested_by === approver.userId) return { error: "No puedes aprobar tu propia petición: tiene que hacerlo otra persona del equipo." };
-  if (!hasPermission(approver.profile, APPROVAL_PERMISSION[row.kind])) return { error: "No tienes permiso para aprobar este tipo de operación." };
+  if (!row) return { error: "Esa petición ya no está pendiente." };
+  const blocked = approvalBlocker(row, approver);
+  if (blocked) return { error: blocked };
   // Se reclama la petición antes de ejecutarla: dos personas a la vez no la ejecutan dos veces.
   const { data: claimed, error: claimError } = await admin
     .from("money_approvals")
@@ -82,7 +104,15 @@ export async function decideApproval(approver: { userId: string; profile: Profil
           ? await execAdyenPayout(approver.userId, String(p.id))
           : row.kind === "earning"
             ? await execAddEarning(approver.userId, p as unknown as EarningInput)
-            : await execOrgTransaction(approver.userId, p as unknown as OrgTxInput);
+            : row.kind === "org_transaction"
+              ? await execOrgTransaction(approver.userId, p as unknown as OrgTxInput)
+              : row.kind === "org_tx_reverse"
+                ? await execReverseOrgTransaction(approver.userId, p as unknown as OrgTxReverseInput)
+                : row.kind === "earning_status"
+                  ? await execEarningStatus(approver.userId, p as unknown as EarningStatusInput)
+                  : row.kind === "org_credit"
+                    ? await execOrgCreditLimit(approver.userId, p as unknown as OrgCreditInput)
+                    : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -202,12 +232,18 @@ export interface EarningInput {
   sound?: string | null;
   description?: string | null;
   status: "pending" | "available";
+  /** Clave de idempotencia del formulario (#342): el mismo envío repetido no crea otro movimiento. */
+  request_id?: string | null;
 }
 
-/** Bonus o ajuste (función add_earning, en una transacción). Genera la comisión de referido si procede (#159). */
+/**
+ * Bonus o ajuste (función add_earning_once → add_earning, en una transacción). Genera la comisión de referido si
+ * procede (#159). Con request_id, un doble envío devuelve «ya registrado» sin duplicar (#342).
+ */
 export async function execAddEarning(actorId: string, d: EarningInput): Promise<ActionState> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("add_earning", {
+  const { data, error } = await admin.rpc("add_earning_once", {
+    p_request_id: d.request_id ?? null,
     p_creator: d.creator_id,
     p_kind: d.kind,
     p_cents: d.cents,
@@ -219,7 +255,8 @@ export async function execAddEarning(actorId: string, d: EarningInput): Promise<
     p_actor: actorId,
   });
   if (error) return { error: dbErrorMessage(error) };
-  const r = data as { referral: { cents: number; pct: number } | null; charged_org: boolean };
+  const r = data as { referral: { cents: number; pct: number } | null; charged_org: boolean; duplicate?: boolean };
+  if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   revalidatePath(`/app/admin/creadores/${d.creator_id}`);
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/creador", "layout");
@@ -248,4 +285,96 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   revalidatePath("/app/artista", "layout");
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}.` };
+}
+
+/** Anulación de un ingreso, devolución o ajuste con contra-asiento (función reverse_org_transaction). */
+export interface OrgTxReverseInput {
+  id: string;
+  org_id: string;
+  reason: string;
+}
+
+export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverseInput): Promise<ActionState> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("reverse_org_transaction", { p_tx: d.id, p_actor: actorId, p_reason: d.reason });
+  if (error) return { error: dbErrorMessage(error) };
+  const r = data as { delta_cents: number; balance_cents: number };
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}.` };
+}
+
+/** Crédito permitido de una organización (saldo negativo que admite al pagar vídeos y bonus) (#316). */
+export interface OrgCreditInput {
+  org_id: string;
+  cents: number;
+}
+
+export async function execOrgCreditLimit(actorId: string, d: OrgCreditInput): Promise<ActionState> {
+  const admin = createAdminClient();
+  const { data: before, error: readError } = await admin.from("organizations").select("credit_limit_cents").eq("id", d.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!before) return { error: "Organización no encontrada." };
+  const { error } = await admin.from("organizations").update({ credit_limit_cents: d.cents }).eq("id", d.org_id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(actorId, "org.credit_limit", "organization", d.org_id, { before: { credit_limit_cents: before.credit_limit_cents }, after: { credit_limit_cents: d.cents } });
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: d.cents ? `Crédito permitido: ${formatMoney(d.cents)}.` : "Sin crédito: la organización solo puede gastar su saldo." };
+}
+
+/* ---------- Movimientos del creador: cambio de estado ---------- */
+
+export interface EarningStatusInput {
+  id: string;
+  status: "pending" | "available" | "cancelled";
+  reason?: string | null;
+}
+
+/**
+ * Cambia el estado de un movimiento (función set_earning_status): no si está en un cobro o pagado; cancelar un
+ * vídeo aprobado devuelve el cargo a la organización; el referido sigue al origen. Avisa al creador (#160).
+ */
+export async function execEarningStatus(actorId: string, d: EarningStatusInput): Promise<ActionState> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("set_earning_status", { p_earning: d.id, p_status: d.status, p_actor: actorId, p_reason: d.reason || null });
+  if (error) return { error: dbErrorMessage(error) };
+  const r = data as { creator_id: string; amount_cents: number; charge_reversed_cents: number; video_cancelled: boolean; referral: string | null };
+  const notes: string[] = [];
+  if (d.status !== "available") {
+    const { email, name } = await userContact(r.creator_id);
+    if (email) {
+      const what = formatMoney(Math.abs(r.amount_cents));
+      const mail =
+        d.status === "cancelled"
+          ? simpleMail(email, "Movimiento cancelado en tu saldo", `Hola ${name}, hemos cancelado un movimiento de ${what} de tu saldo.${d.reason ? ` Motivo: ${d.reason}.` : ""} Si tienes dudas, escríbenos desde Ayuda.`, undefined, "earning.cancelled")
+          : simpleMail(email, "Movimiento retenido", `Hola ${name}, hemos dejado en pendiente un movimiento de ${what} de tu saldo.${d.reason ? ` Motivo: ${d.reason}.` : ""} Te avisaremos cuando esté disponible.`, undefined, "earning.pending");
+      notes.push(mailInfo(await sendEmail(mail, { creator_id: r.creator_id, earning_id: d.id }), email));
+    }
+  }
+  revalidatePath(`/app/admin/creadores/${r.creator_id}`);
+  revalidatePath("/app/admin/dinero", "layout");
+  revalidatePath("/app/creador", "layout");
+  if (r.charge_reversed_cents) revalidatePath("/app/artista", "layout");
+  notes.unshift(
+    ...[
+      r.charge_reversed_cents ? `Devueltos ${formatMoney(r.charge_reversed_cents)} a la organización.` : "",
+      r.video_cancelled ? "El vídeo queda anulado." : "",
+      r.referral === "updated" ? "Su comisión de referido sigue el mismo estado." : r.referral === "locked" ? "Ojo: la comisión de referido derivada ya está en un cobro o pagada; corrígela con un ajuste." : "",
+    ].filter(Boolean),
+  );
+  return { ok: true, info: notes.join(" ") || undefined };
+}
+
+/* ---------- Configuración de la doble aprobación (#319) ---------- */
+
+export interface DualApprovalInput {
+  /** Importe en euros a partir del cual hace falta otra persona; null = desactivada. */
+  eur: number | null;
+}
+
+export async function execDualApprovalConfig(actorId: string, d: DualApprovalInput): Promise<ActionState> {
+  const r = await saveConfig("admin.security", { dual_approval_above_eur: d.eur }, actorId, { description: "Seguridad del admin: doble aprobación de pagos y ajustes", revalidate: [["/app/admin/equipo", "page"], ["/app/admin/dinero", "page"]] });
+  if (!r.ok) return { error: r.error };
+  return { ok: true, info: d.eur ? `Doble aprobación a partir de ${formatMoney(Math.round(d.eur * 100))}.` : "Doble aprobación desactivada." };
 }

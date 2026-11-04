@@ -2,9 +2,10 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
+import { ACTION_PREFIXES, describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
 import { must } from "@/lib/must";
 import { z } from "@/lib/validation";
+import { formatDateTimeSecondsEs } from "@/lib/dates";
 
 const filtersSchema = z.object({
   actor: z.string().uuid().optional().catch(undefined),
@@ -16,23 +17,6 @@ const filtersSchema = z.object({
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
   pagina: z.string().optional(),
 });
-
-const ACTION_PREFIXES: [string, string][] = [
-  ["", "Todas"],
-  ["creator.", "Creadores"],
-  ["account.", "Cuentas y acceso"],
-  ["payout.", "Cobros"],
-  ["earning.", "Movimientos"],
-  ["money.", "Aprobaciones de dinero"],
-  ["org.", "Organizaciones"],
-  ["campaign.", "Campañas"],
-  ["application.", "Propuestas"],
-  ["video.", "Vídeos"],
-  ["config.", "Configuración"],
-  ["auth.", "Enlaces de acceso"],
-  ["admin.", "Accesos del admin"],
-  ["contact.", "Mensajes"],
-];
 
 /** Registro de actividad con filtros y paginación (#180). */
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -99,7 +83,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             <tbody className="divide-y divide-border">
               {rows.map((r) => (
                 <tr key={r.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{new Date(r.created_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "medium" })}</td>
+                  <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{formatDateTimeSecondsEs(r.created_at)}</td>
                   <td className="px-4 py-2 text-xs">{r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</td>
                   <td className="px-4 py-2"><span className="font-medium">{describeAction(r.action)}</span><div className="font-mono text-[11px] text-muted">{r.action}</div></td>
                   <td className="px-4 py-2 text-xs">

@@ -9,6 +9,7 @@ import { z } from "@/lib/validation";
 import type { StatsStatus } from "@/lib/database.types";
 import { PrivateFileLink } from "../dinero/AdminMoneyForms";
 import { StatsReviewForm, type Audience } from "./StatsReviewForm";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 const cls: Record<StatsStatus, string> = { pending: "bg-warn/15 text-warn", reviewed: "bg-ok/15 text-ok", rejected: "bg-danger/15 text-danger" };
 const filters = z.object({
@@ -59,13 +60,13 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
             const prev = previous.find((p) => p.creator_id === u.creator_id && p.id !== u.id);
             const fromAccount = acc?.mean_views_30d && acc.videos_30d ? Math.round(acc.mean_views_30d * acc.videos_30d) : undefined;
             const prefill: Audience = hasData(own) ? own : { ...((prev?.audience as Audience) ?? {}), ...(fromAccount ? { views_30d: fromAccount } : {}) };
-            const prefillFrom = hasData(own) ? undefined : [prev ? `la revisión del ${new Date(prev.reviewed_at ?? "").toLocaleDateString("es-ES")}` : "", fromAccount ? "las views de su cuenta (Apify)" : ""].filter(Boolean).join(" y ") || undefined;
+            const prefillFrom = hasData(own) ? undefined : [prev ? `la revisión del ${formatDateEs(prev.reviewed_at ?? "")}` : "", fromAccount ? "las views de su cuenta (Apify)" : ""].filter(Boolean).join(" y ") || undefined;
             return (
               <Card key={u.id}>
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
                   <Link href={`/app/admin/creadores/${u.creator_id}`} className="font-semibold text-brand hover:underline">{c?.display_name || u.creator_id.slice(0, 8)}</Link>
                   <span className={`badge ${cls[u.status]}`}>{statsStatusLabel[u.status]}</span>
-                  <span className="text-xs text-muted">· enviado el {new Date(u.created_at).toLocaleString("es-ES")}{u.note ? ` · "${u.note}"` : ""}</span>
+                  <span className="text-xs text-muted">· enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · "${u.note}"` : ""}</span>
                   <span className="ml-auto text-xs"><PrivateFileLink path={u.video_path} label="▶ Ver grabación" /></span>
                 </div>
                 <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} />

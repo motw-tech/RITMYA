@@ -38,11 +38,16 @@ export function dbErrorMessage(error: DbError, fallback = "No se ha podido guard
   }
 }
 
-/** Registro de actividad (auditoría). Si falla, no rompe la acción, pero queda en los logs del servidor. */
-export async function logActivity(actorId: string | null, action: string, objectType: string, objectId: string, details?: Record<string, unknown>) {
+/**
+ * Registro de actividad (auditoría): la ÚNICA escritura en activity_log desde el servidor (#345; una regla de
+ * ESLint lo impide en el resto). Si falla, no rompe la acción, pero queda en los logs del servidor y devuelve
+ * false: las acciones más sensibles (enlaces de acceso, «ver como») no siguen sin rastro.
+ */
+export async function logActivity(actorId: string | null, action: string, objectType: string, objectId: string, details?: Record<string, unknown> | null): Promise<boolean> {
   const admin = createAdminClient();
   const { error } = await admin.from("activity_log").insert({ actor_id: actorId, action, object_type: objectType, object_id: objectId, details: (details ?? null) as Json });
   if (error) reportError(`activity_log ${action}`, error, { objectType, objectId });
+  return !error;
 }
 
 /** Convierte un objeto de la app (interfaces con opcionales) en Json para columnas jsonb, sin `as never`. */

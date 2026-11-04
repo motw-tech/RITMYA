@@ -37,8 +37,8 @@ export type PaymentProviderId = "redsys" | "adyen";
 export type PaymentOrderStatus = "created" | "paid" | "failed" | "cancelled";
 export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 export type EmailStatus = "sent" | "failed" | "skipped";
-export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen";
-export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed";
+export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config";
+export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed" | "cancelled";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {
@@ -192,9 +192,11 @@ export interface AdminCounts {
   videos_submitted: number;
   overdue: number;
   campaigns_pending: number;
-  /** Campañas propuestas o editadas por la organización (pending_review) y cambios pedidos sin decidir. */
+  /** Campañas propuestas o editadas por la organización (pending_review, sin las devueltas) y cambios pedidos sin decidir. */
   campaigns_review: number;
   change_requests: number;
+  /** Ampliaciones de bolsa pendientes de ingreso o de decisión del admin (#324). */
+  budget_requests: number;
   /** Enlaces publicados pendientes de verificación manual (#291). */
   publications_review: number;
   invoices_overdue: number;

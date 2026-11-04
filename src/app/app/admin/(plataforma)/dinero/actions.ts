@@ -6,9 +6,10 @@ import { accountLinkMail, mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { madridYmd } from "@/lib/dates";
 import { userContact } from "@/lib/notify";
 import { permissionError } from "@/lib/admin-permissions";
-import { decideApproval, execAddEarning, execPayoutStatus, maybeRequireApproval } from "@/lib/money-ops";
+import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, maybeRequireApproval } from "@/lib/money-ops";
 import { parseCountryShares } from "@/lib/countries";
 import { invalid, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -28,6 +29,8 @@ const earningSchema = z.object({
   description: z.string().trim().max(300).optional(),
   status: z.enum(["pending", "available"]).default("available"),
   confirmed: z.string().optional(),
+  // Clave de idempotencia generada en el formulario (#342).
+  request_id: uuid().optional(),
 });
 const EARNING_LABELS = { creator_id: "Creador", amount_eur: "Importe", campaign_id: "Campaña", description: "Motivo" };
 
@@ -56,8 +59,8 @@ export async function addEarning(_prev: ActionState, formData: FormData): Promis
     if (Math.abs(cents) >= CONFIRM_ABOVE_CENTS) return { confirm: `Vas a ${cents > 0 ? "añadir" : "quitar"} ${formatMoney(Math.abs(cents))} a ${name}. ¿Seguro?` };
     if (cents < 0 && available + cents < 0) return { confirm: `El disponible de ${name} quedará en ${formatMoney(available + cents)} (ahora ${formatMoney(available)}). ¿Seguro?` };
   }
-  const input = { creator_id: d.creator_id, kind: d.kind, cents, campaign_id: d.campaign_id || null, cost_bearer: d.cost_bearer ?? null, sound: d.sound || null, description: d.description || null, status: d.status };
-  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Bonus" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`);
+  const input = { creator_id: d.creator_id, kind: d.kind, cents, campaign_id: d.campaign_id || null, cost_bearer: d.cost_bearer ?? null, sound: d.sound || null, description: d.description || null, status: d.status, request_id: d.request_id ?? null };
+  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Bonus" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`, d.request_id);
   if (pending) return pending;
   return execAddEarning(s.userId, input);
 }
@@ -74,34 +77,17 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
   const p = z.object({ id: uuid(), status: z.enum(["pending", "available", "cancelled"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { reason: "Motivo" });
   if (p.data.status === "cancelled" && (p.data.reason ?? "").length < 3) return { error: "Escribe el motivo de la cancelación: lo recibe el creador.", fieldErrors: { reason: "Obligatorio." } };
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("set_earning_status", { p_earning: p.data.id, p_status: p.data.status, p_actor: s.userId, p_reason: p.data.reason || null });
-  if (error) return { error: dbErrorMessage(error) };
-  const r = data as { creator_id: string; amount_cents: number; charge_reversed_cents: number; video_cancelled: boolean; referral: string | null };
-  const notes: string[] = [];
-  if (p.data.status !== "available") {
-    const { email, name } = await userContact(r.creator_id);
-    if (email) {
-      const what = formatMoney(Math.abs(r.amount_cents));
-      const mail =
-        p.data.status === "cancelled"
-          ? simpleMail(email, "Movimiento cancelado en tu saldo", `Hola ${name}, hemos cancelado un movimiento de ${what} de tu saldo.${p.data.reason ? ` Motivo: ${p.data.reason}.` : ""} Si tienes dudas, escríbenos desde Ayuda.`, undefined, "earning.cancelled")
-          : simpleMail(email, "Movimiento retenido", `Hola ${name}, hemos dejado en pendiente un movimiento de ${what} de tu saldo.${p.data.reason ? ` Motivo: ${p.data.reason}.` : ""} Te avisaremos cuando esté disponible.`, undefined, "earning.pending");
-      notes.push(mailInfo(await sendEmail(mail, { creator_id: r.creator_id, earning_id: p.data.id }), email));
-    }
-  }
-  revalidatePath(`/app/admin/creadores/${r.creator_id}`);
-  revalidatePath("/app/admin/dinero", "layout");
-  revalidatePath("/app/creador", "layout");
-  if (r.charge_reversed_cents) revalidatePath("/app/artista", "layout");
-  notes.unshift(
-    ...[
-      r.charge_reversed_cents ? `Devueltos ${formatMoney(r.charge_reversed_cents)} a la organización.` : "",
-      r.video_cancelled ? "El vídeo queda anulado." : "",
-      r.referral === "updated" ? "Su comisión de referido sigue el mismo estado." : r.referral === "locked" ? "Ojo: la comisión de referido derivada ya está en un cobro o pagada; corrígela con un ajuste." : "",
-    ].filter(Boolean),
-  );
-  return { ok: true, info: notes.join(" ") || undefined };
+  // Cambiar el estado mueve el mismo dinero que el movimiento (cancelar un ajuste negativo lo devuelve al
+  // disponible): por encima del umbral, doble aprobación como al crearlo (#318).
+  const { data: e, error: readError } = await createAdminClient().from("earnings").select("creator_id, amount_cents, kind, status").eq("id", p.data.id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!e) return { error: "Movimiento no encontrado." };
+  const input = { id: p.data.id, status: p.data.status, reason: p.data.reason || null };
+  const { name } = await userContact(e.creator_id);
+  const verb = p.data.status === "cancelled" ? "Cancelar" : p.data.status === "pending" ? "Dejar en pendiente" : "Dejar disponible";
+  const pending = await maybeRequireApproval(s.userId, "earning_status", e.amount_cents, input, `${verb} un movimiento de ${formatMoney(e.amount_cents)} de ${name}${p.data.reason ? ` (${p.data.reason})` : ""}`);
+  if (pending) return pending;
+  return execEarningStatus(s.userId, input);
 }
 
 /* ---------- Cobros ---------- */
@@ -135,9 +121,10 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
 /** Aprueba o rechaza una operación pendiente de doble aprobación (#264). */
 export async function decideMoneyApproval(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: uuid(), decision: z.enum(["approve", "reject"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: uuid(), decision: z.enum(["approve", "reject", "cancel"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
-  const r = await decideApproval(s, p.data.id, p.data.decision, p.data.note);
+  // «Retirar»: solo quien la pidió (#319).
+  const r = p.data.decision === "cancel" ? await cancelApproval(s.userId, p.data.id) : await decideApproval(s, p.data.id, p.data.decision, p.data.note);
   revalidatePath("/app/admin");
   revalidatePath("/app/admin/dinero", "layout");
   return r;
@@ -204,6 +191,8 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   if (readError) return { error: dbErrorMessage(readError) };
   if (!row) return { error: "No encontrado" };
 
+  // Rechazar exige el motivo: el creador lo recibe para saber qué volver a grabar (#343).
+  if (d.status === "rejected" && (d.admin_note ?? "").length < 3) return { error: "Escribe el motivo del rechazo: se lo enviamos al creador.", fieldErrors: { admin_note: "Obligatorio para rechazar (mínimo 3 caracteres)." } };
   // Rechazar o volver a pendiente no toca la audiencia guardada (#164).
   if (d.status !== "reviewed") {
     const { error } = await admin.from("stats_uploads").update({ status: d.status, admin_note: d.admin_note || null }).eq("id", d.id);
@@ -231,7 +220,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   if (d.age_45 != null) ages["45+"] = d.age_45;
   const audience = { views_30d: d.views_30d, female_pct: d.female_pct, male_pct: d.male_pct, ages: Object.keys(ages).length ? ages : undefined, countries: Object.keys(countries.shares).length ? countries.shares : undefined };
   // Sin fechas, los 30 días anteriores a la subida (lo que pide grabar el panel del creador).
-  const periodEnd = d.period_end ?? row.period_end ?? row.created_at.slice(0, 10);
+  const periodEnd = d.period_end ?? row.period_end ?? madridYmd(row.created_at);
   const periodStart = d.period_start ?? row.period_start ?? new Date(new Date(`${periodEnd}T00:00:00Z`).getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
   if (periodStart > periodEnd) return { error: "El periodo termina antes de empezar.", fieldErrors: { period_end: "Anterior al inicio." } };
   const { error } = await admin

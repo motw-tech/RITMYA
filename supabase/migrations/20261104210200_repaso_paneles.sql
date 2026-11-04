@@ -150,7 +150,7 @@ language sql stable security definer set search_path = public as $$
   limit greatest(1, least(coalesce(p_limit, 20), 200));
 $$;
 
--- Contadores del admin: igual que la 20261104190000 con «overdue» según la regla común.
+-- Contadores del admin: igual que la 20261104210100 (repaso del admin) con «overdue» según la regla común.
 create or replace function public.admin_counts()
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
@@ -164,8 +164,9 @@ returns jsonb language sql stable security definer set search_path = public as $
     'videos_submitted', (select count(*) from public.campaign_videos where status = 'submitted'),
     'overdue', (select count(*) from public.campaign_applications a where a.status = 'accepted' and public.application_overdue(a)),
     'campaigns_pending', (select count(*) from public.campaigns where status = 'pending_approval'),
-    'campaigns_review', (select count(*) from public.campaigns where status = 'pending_review'),
+    'campaigns_review', (select count(*) from public.campaigns where status = 'pending_review' and review_note is null),
     'change_requests', (select count(*) from public.campaign_change_requests where status = 'pending'),
+    'budget_requests', (select count(*) from public.campaign_budget_requests where status = 'pending'),
     'publications_review', (select count(*) from public.campaign_videos
                              where status = 'approved' and publication_status = 'submitted'
                                and (verification is not null or publication_submitted_at < now() - interval '1 hour')),

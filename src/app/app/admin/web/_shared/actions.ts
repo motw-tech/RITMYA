@@ -10,6 +10,7 @@ import { collectMedia, CONFLICT_MSG, matchesSignature, sectionVersion, type Uplo
 import { deleteUnreferenced } from "./media-cleanup";
 import { themeContrastChecks } from "@/lib/theme";
 import { normalize, SECTIONS, sectionKeySchema, type SectionKey } from "./sections";
+import { logActivity } from "@/lib/db";
 
 export interface SaveResult {
   ok: boolean;
@@ -25,8 +26,7 @@ export interface SaveResult {
 const modeSchema = z.enum(["draft", "publish"]);
 
 async function log(actor: string, action: string, key: string, details: unknown) {
-  const { error } = await createAdminClient().from("activity_log").insert({ actor_id: actor, action, object_type: "config", object_id: key, details: details as never });
-  if (error) console.error("[web] no se pudo registrar en activity_log:", error.message);
+  await logActivity(actor, action, "config", key, details as Record<string, unknown>);
 }
 
 function refresh() {
@@ -248,6 +248,6 @@ export async function cleanupUnusedMedia(): Promise<{ ok: boolean; removed?: num
     const { error: delError } = await admin.storage.from("media").remove(remove.slice(i, i + 100));
     if (delError) return { ok: false, error: delError.message, removed: i };
   }
-  await createAdminClient().from("activity_log").insert({ actor_id: (await requireRole("admin")).userId, action: "media.cleanup", object_type: "storage", object_id: "media", details: { removed: remove.length } as never });
+  await logActivity((await requireRole("admin")).userId, "media.cleanup", "storage", "media", { removed: remove.length });
   return { ok: true, removed: remove.length };
 }

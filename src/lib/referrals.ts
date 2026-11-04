@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/env";
+import { logActivity } from "@/lib/db";
 
 export const REF_RE = /^[a-z0-9]{6,12}$/i;
 
@@ -36,7 +37,7 @@ export async function applyReferral(userId: string, code: string | null | undefi
   if ((earnings ?? 0) > 0 || (applications ?? 0) > 0) return false;
   const { error } = await admin.from("creators").update({ referred_by: referrer.user_id, referred_at: new Date().toISOString() }).eq("user_id", userId).is("referred_by", null);
   if (error) return false;
-  await admin.from("activity_log").insert({ actor_id: userId, action: "referral.joined", object_type: "creator", object_id: referrer.user_id, details: { referred: userId, code, source } });
+  await logActivity(userId, "referral.joined", "creator", referrer.user_id, { referred: userId, code, source });
   return true;
 }
 
