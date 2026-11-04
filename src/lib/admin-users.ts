@@ -6,7 +6,6 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import type { UserRole } from "@/lib/database.types";
 import { siteUrl } from "@/lib/env";
 
-
 export interface AccountByEmail {
   id: string;
   email: string;
@@ -77,8 +76,8 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
 }
 
 /**
- * Se asegura de que el perfil exista (lo crea el trigger; si faltara, lo crea aquí) y de que tenga su ficha de
- * creador o de artista. Nunca cambia el rol ni el nombre de una cuenta existente; solo corrige el rol de una
+ * Se asegura de que el perfil exista (lo crea el trigger; si faltara, lo crea aquí) y, si es creador, de que tenga
+ * su ficha (la tabla `artists` está obsoleta: los artistas viven en organizations/organization_members). Nunca cambia el rol ni el nombre de una cuenta existente; solo corrige el rol de una
  * cuenta que se acaba de crear en esta misma operación (`created: true`). Devuelve el rol final.
  */
 export async function ensureProfile(userId: string, role: Exclude<UserRole, "admin">, fullName: string, opts: { created?: boolean } = {}): Promise<UserRole | null> {
@@ -97,12 +96,12 @@ export async function ensureProfile(userId: string, role: Exclude<UserRole, "adm
   } else if (opts.created && current.role !== role && current.role !== "admin") {
     // Cuenta recién creada aquí con un trigger que aún no lee app_metadata: la dejamos con el rol pedido.
     await admin.from("profiles").update({ role }).eq("id", userId);
+    // El rol también en app_metadata (lo leen handle_new_user y createMissingProfile; el usuario no lo puede cambiar).
+    await admin.auth.admin.updateUserById(userId, { app_metadata: { role } });
     if (role === "artist") await admin.from("creators").delete().eq("user_id", userId);
-    if (role === "creator") await admin.from("artists").delete().eq("user_id", userId);
     current = { role };
   }
   if (current.role === "creator" && role === "creator") await admin.from("creators").upsert({ user_id: userId, display_name: fullName }, { onConflict: "user_id", ignoreDuplicates: true });
-  if (current.role === "artist" && role === "artist") await admin.from("artists").upsert({ user_id: userId, artist_name: fullName }, { onConflict: "user_id", ignoreDuplicates: true });
   return current.role;
 }
 

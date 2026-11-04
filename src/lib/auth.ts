@@ -49,9 +49,8 @@ async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Pro
     return profile;
   }
   await admin.auth.admin.updateUserById(user.id, { app_metadata: { role: "admin" } });
-  // La ficha de creador/artista que creó el trigger sobra si nunca se usó.
+  // La ficha de creador que creó el trigger sobra si nunca se usó.
   await admin.from("creators").delete().eq("user_id", user.id).eq("review_status", "incomplete");
-  await admin.from("artists").delete().eq("user_id", user.id);
   await admin.from("activity_log").insert({ actor_id: user.id, action: "auth.admin_promoted", object_type: "profile", object_id: user.id, details: { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role } });
   return { ...profile, role: "admin" };
 }
@@ -67,12 +66,8 @@ async function createMissingProfile(user: User): Promise<Profile | null> {
   const { data: profile, error: e2 } = await admin.from("profiles").select("*").eq("id", user.id).maybeSingle();
   if (e2) console.error("[auth] no se pudo leer el perfil", user.id, e2.message);
   if (!profile) return null;
-  const r =
-    profile.role === "creator"
-      ? await admin.from("creators").upsert({ user_id: user.id, display_name: name }, { onConflict: "user_id", ignoreDuplicates: true })
-      : profile.role === "artist"
-        ? await admin.from("artists").upsert({ user_id: user.id, artist_name: name ?? "Artista" }, { onConflict: "user_id", ignoreDuplicates: true })
-        : { error: null };
+  // Los artistas no tienen ficha propia (la tabla artists está obsoleta): su organización la crea el admin.
+  const r = profile.role === "creator" ? await admin.from("creators").upsert({ user_id: user.id, display_name: name }, { onConflict: "user_id", ignoreDuplicates: true }) : { error: null };
   if (r.error) console.error("[auth] no se pudo crear la ficha del perfil", user.id, r.error.message);
   return profile;
 }
