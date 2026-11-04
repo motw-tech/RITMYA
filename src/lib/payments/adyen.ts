@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CheckoutInput, CheckoutStart, PaymentNotification } from "@/lib/payments/types";
+import type { CheckoutInput, CheckoutStart, PaymentEvent, PaymentEventKind, PaymentNotification } from "@/lib/payments/types";
 
 /**
  * Adyen · Checkout Sessions API en modo «hosted» (página de pago de Adyen, sin JavaScript propio) y webhook
@@ -49,7 +49,7 @@ export async function createAdyenSession(cfg: AdyenConfig, input: CheckoutInput,
       merchantAccount: cfg.merchantAccount,
       amount: { currency: "EUR", value: input.amountCents },
       reference: input.orderRef,
-      returnUrl: input.okUrl,
+      returnUrl: input.returnUrl,
       mode: "hosted",
       countryCode: "ES",
       shopperLocale: "es-ES",
@@ -100,31 +100,68 @@ export function adyenBasicAuthOk(cfg: AdyenConfig, authorization: string | null)
   return got.length === expected.length && timingSafeEqual(got, expected);
 }
 
+/** Eventos de Adyen que mueven dinero ya cobrado (#309). El resto (CAPTURE, REPORT_AVAILABLE…) se ignora. */
+const ADYEN_EVENTS: Record<string, PaymentEventKind> = {
+  REFUND: "refund",
+  CANCEL_OR_REFUND: "refund",
+  REFUND_WITH_DATA: "refund",
+  REFUND_FAILED: "refund",
+  REFUNDED_REVERSED: "refund",
+  CANCELLATION: "cancellation",
+  TECHNICAL_CANCEL: "cancellation",
+  CHARGEBACK: "chargeback",
+  SECOND_CHARGEBACK: "chargeback",
+  NOTIFICATION_OF_CHARGEBACK: "chargeback",
+  CHARGEBACK_REVERSED: "chargeback",
+  PREARBITRATION_WON: "chargeback",
+  PREARBITRATION_LOST: "chargeback",
+  REQUEST_FOR_INFORMATION: "chargeback",
+  NOTIFICATION_OF_FRAUD: "chargeback",
+};
+
 /**
- * Lee el cuerpo del webhook. Devuelve las notificaciones de pago (AUTHORISATION) con firma válida y cuántas
- * llegaron con firma no válida (se descartan).
+ * Lee el cuerpo del webhook. Devuelve las notificaciones de pago (AUTHORISATION) con firma válida, los eventos de
+ * devolución, cancelación y contracargo (#309) y cuántas llegaron con firma no válida (se descartan).
+ * Las devoluciones y cancelaciones rechazadas (success = false) no mueven dinero y no se registran.
  */
-export function parseAdyenWebhook(cfg: AdyenConfig, body: unknown): { payments: PaymentNotification[]; invalid: number } {
+export function parseAdyenWebhook(cfg: AdyenConfig, body: unknown): { payments: PaymentNotification[]; events: PaymentEvent[]; invalid: number } {
   const items = ((body as { notificationItems?: { NotificationRequestItem?: AdyenNotificationItem }[] })?.notificationItems ?? [])
     .map((x) => x?.NotificationRequestItem)
     .filter((x): x is AdyenNotificationItem => !!x);
   const payments: PaymentNotification[] = [];
+  const events: PaymentEvent[] = [];
   let invalid = 0;
   for (const i of items) {
     if (!verifyAdyenItem(i, cfg.hmacKey) || i.merchantAccountCode !== cfg.merchantAccount) {
       invalid++;
       continue;
     }
-    if (i.eventCode !== "AUTHORISATION" || !i.merchantReference) continue;
     const ok = i.success === "true";
+    const amountCents = typeof i.amount?.value === "number" && i.amount.currency === "EUR" ? i.amount.value : null;
+    const kind = i.eventCode ? ADYEN_EVENTS[i.eventCode] : undefined;
+    if (kind) {
+      if (!ok && kind !== "chargeback") continue;
+      events.push({
+        kind,
+        orderRef: i.merchantReference ?? null,
+        providerRef: i.pspReference ?? null,
+        eventCode: i.eventCode!,
+        success: ok,
+        amountCents,
+        detail: [i.eventCode, i.reason, i.originalReference ? `pago original ${i.originalReference}` : null].filter(Boolean).join(" · "),
+        raw: { ...i, additionalData: undefined },
+      });
+      continue;
+    }
+    if (i.eventCode !== "AUTHORISATION" || !i.merchantReference) continue;
     payments.push({
       orderRef: i.merchantReference,
       ok,
-      amountCents: typeof i.amount?.value === "number" && i.amount.currency === "EUR" ? i.amount.value : null,
+      amountCents,
       providerRef: i.pspReference ?? null,
       error: ok ? null : i.reason || "Pago rechazado",
       raw: { ...i, additionalData: undefined },
     });
   }
-  return { payments, invalid };
+  return { payments, events, invalid };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildRedsysCheckout, decodeParams, encodeParams, newOrderRef, orderKey, parseRedsysNotification, redsysConfig, signParams, verifySignature } from "@/lib/payments/redsys";
+import { buildRedsysCheckout, decodeParams, encodeParams, newOrderRef, orderKey, parseRedsysNotification, redsysConfig, redsysEvent, signParams, verifySignature } from "@/lib/payments/redsys";
 import { adyenConfig, adyenHmac, adyenSigningString, createAdyenSession, parseAdyenWebhook, verifyAdyenItem, type AdyenNotificationItem } from "@/lib/payments/adyen";
 
 // Datos públicos de pruebas de Redsys (comercio 999008881, terminal 1).
@@ -31,7 +31,7 @@ describe("Redsys · firma HMAC_SHA256_V1", () => {
 });
 
 describe("Redsys · checkout y notificación", () => {
-  const input = { orderRef: "2611ABCD1234", amountCents: 125050, description: "Recarga de saldo · Sello", okUrl: "https://vz.test/ok", koUrl: "https://vz.test/ko", notifyUrl: "https://vz.test/api/pagos/redsys" };
+  const input = { orderRef: "2611ABCD1234", amountCents: 125050, description: "Recarga de saldo · Sello", okUrl: "https://vz.test/ok", koUrl: "https://vz.test/ko", returnUrl: "https://vz.test/vuelta", notifyUrl: "https://vz.test/api/pagos/redsys" };
 
   it("el formulario lleva los parámetros firmados y va al entorno de pruebas", () => {
     const c = buildRedsysCheckout(cfg, input);
@@ -57,6 +57,12 @@ describe("Redsys · checkout y notificación", () => {
     const n = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0190", Ds_MerchantCode: "999008881" }));
     expect(n?.ok).toBe(false);
     expect(n?.error).toContain("0190");
+  });
+  it("una devolución (tipo 3) es un evento, no un pago (#309)", () => {
+    const n = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0900", Ds_TransactionType: "3" }))!;
+    expect(redsysEvent(n)).toMatchObject({ kind: "refund", orderRef: "2611ABCD1234", amountCents: 125050, success: true });
+    const pay = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0000", Ds_TransactionType: "0" }))!;
+    expect(redsysEvent(pay)).toBeNull();
   });
   it("firma manipulada o de otro comercio: se descarta", () => {
     expect(parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "1", Ds_Response: "0000" }, true))).toBeNull();
@@ -107,11 +113,27 @@ describe("Adyen · HMAC del webhook", () => {
   it("crea la sesión alojada y devuelve la URL de pago", async () => {
     const acfg = adyenConfig({ ADYEN_API_KEY: "k", ADYEN_MERCHANT_ACCOUNT: "TestMerchant", ADYEN_HMAC_KEY: key })!;
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "CS123", url: "https://checkoutshopper-test.adyen.com/checkoutshopper/v1/pay/x" }), { status: 201 }));
-    const r = await createAdyenSession(acfg, { orderRef: "2611ABCD1234", amountCents: 50000, description: "Recarga", okUrl: "https://vz.test/ok", koUrl: "https://vz.test/ko", notifyUrl: "" }, fetchMock as unknown as typeof fetch);
+    const r = await createAdyenSession(acfg, { orderRef: "2611ABCD1234", amountCents: 50000, description: "Recarga", okUrl: "https://vz.test/ok", koUrl: "https://vz.test/ko", returnUrl: "https://vz.test/dinero?pedido=2611ABCD1234", notifyUrl: "" }, fetchMock as unknown as typeof fetch);
     expect(r).toEqual({ kind: "redirect", url: "https://checkoutshopper-test.adyen.com/checkoutshopper/v1/pay/x", providerRef: "CS123" });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://checkout-test.adyen.com/v71/sessions");
     expect(JSON.parse(String(init.body))).toMatchObject({ merchantAccount: "TestMerchant", reference: "2611ABCD1234", amount: { currency: "EUR", value: 50000 }, mode: "hosted" });
+    // Adyen vuelve a returnUrl también si el pago se rechaza o se cancela: nunca a la URL de «pago correcto» (#308).
+    expect(JSON.parse(String(init.body)).returnUrl).toBe("https://vz.test/dinero?pedido=2611ABCD1234");
+  });
+  it("devoluciones y contracargos salen como eventos, no como pagos (#309)", () => {
+    const acfg = adyenConfig({ ADYEN_API_KEY: "k", ADYEN_MERCHANT_ACCOUNT: "TestMerchant", ADYEN_HMAC_KEY: key })!;
+    const sign = (i: AdyenNotificationItem) => ({ NotificationRequestItem: { ...i, additionalData: { hmacSignature: adyenHmac(i, key) } } });
+    const refund: AdyenNotificationItem = { ...item, pspReference: "R1", originalReference: "7914073381342284", eventCode: "REFUND" };
+    const chargeback: AdyenNotificationItem = { ...item, pspReference: "C1", eventCode: "CHARGEBACK", reason: "Fraud" };
+    const refundFailed: AdyenNotificationItem = { ...item, pspReference: "R2", eventCode: "REFUND", success: "false" };
+    const capture: AdyenNotificationItem = { ...item, pspReference: "K1", eventCode: "CAPTURE" };
+    const r = parseAdyenWebhook(acfg, { notificationItems: [sign(refund), sign(chargeback), sign(refundFailed), sign(capture)] });
+    expect(r.payments).toHaveLength(0);
+    expect(r.events).toHaveLength(2);
+    expect(r.events[0]).toMatchObject({ kind: "refund", orderRef: "TestPayment-1407325143704", providerRef: "R1", eventCode: "REFUND", amountCents: 1130, success: true });
+    expect(r.events[1]).toMatchObject({ kind: "chargeback", providerRef: "C1" });
+    expect(r.events[1].detail).toContain("Fraud");
   });
   it("en live hace falta el prefijo", () => {
     expect(adyenConfig({ ADYEN_API_KEY: "k", ADYEN_MERCHANT_ACCOUNT: "m", ADYEN_HMAC_KEY: "00", ADYEN_ENV: "live" })).toBeNull();

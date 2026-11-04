@@ -1,15 +1,29 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmail, simpleMail } from "@/lib/email";
+import { adminEmails, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
-import type { PaymentNotification, ProviderId } from "@/lib/payments/types";
+import { PROVIDER_LABEL, type PaymentEvent, type PaymentNotification, type ProviderId } from "@/lib/payments/types";
+
+/** Errores de negocio de complete_payment_order (hint de la excepción) que hay que revisar a mano (#309). */
+const BUSINESS_ERRORS = ["amount_mismatch", "not_found", "bad_provider"] as const;
+type IncidentKind = (typeof BUSINESS_ERRORS)[number] | PaymentEvent["kind"];
+
+const INCIDENT_LABEL: Record<IncidentKind, string> = {
+  amount_mismatch: "Pago con un importe distinto del pedido",
+  not_found: "Pago de un pedido que no existe",
+  bad_provider: "Pago de un pedido de otra pasarela",
+  refund: "Devolución",
+  chargeback: "Contracargo",
+  cancellation: "Cancelación",
+};
 
 /**
  * Aplica una notificación de pago ya verificada (firma correcta): complete_payment_order registra el ingreso y su
  * comisión de servicio en una transacción, idempotente por pedido. `retry` = error transitorio (la pasarela debe
- * reintentar); los errores de negocio (pedido desconocido, importe distinto) no se reintentan.
+ * reintentar). Los errores de negocio (pedido desconocido, importe distinto) no se reintentan, pero quedan como
+ * incidencia (pedido con el error, Admin → Cobros y conciliación) y se avisa a ADMIN_EMAILS una vez (#309).
  */
 export async function completePayment(provider: ProviderId, n: PaymentNotification): Promise<{ ok: boolean; retry: boolean; status?: string }> {
   const admin = createAdminClient();
@@ -24,7 +38,21 @@ export async function completePayment(provider: ProviderId, n: PaymentNotificati
   });
   if (error) {
     reportError(`pago ${provider}: complete_payment_order`, error, { order: n.orderRef });
-    return { ok: false, retry: error.code !== "P0001" };
+    if (error.code !== "P0001") return { ok: false, retry: true };
+    const kind = BUSINESS_ERRORS.find((k) => k === error.hint) ?? null;
+    if (!kind) return { ok: false, retry: false };
+    const r = await recordIncident(provider, {
+      kind,
+      orderRef: n.orderRef,
+      providerRef: n.providerRef,
+      eventCode: "AUTHORISATION",
+      success: n.ok,
+      amountCents: n.amountCents,
+      detail: error.message,
+      raw: n.raw,
+    });
+    // Si no se pudo ni registrar la incidencia, que la pasarela lo reintente: no se pierde el aviso.
+    return { ok: false, retry: !r.ok };
   }
   const r = data as { status: string; duplicate: boolean; org_id: string; amount_cents?: number; fee_cents?: number };
   if (r.status === "paid" && !r.duplicate) {
@@ -39,4 +67,39 @@ export async function completePayment(provider: ProviderId, n: PaymentNotificati
     }
   }
   return { ok: true, retry: false, status: r.status };
+}
+
+/**
+ * Devolución, contracargo o cancelación de la pasarela (#309). No se toca el saldo automáticamente: se registra la
+ * incidencia (una vez aunque la pasarela repita el aviso) y se avisa al equipo para que lo revise.
+ */
+export async function recordPaymentEvent(provider: ProviderId, e: PaymentEvent): Promise<{ ok: boolean; retry: boolean }> {
+  const r = await recordIncident(provider, e);
+  return { ok: r.ok, retry: !r.ok };
+}
+
+async function recordIncident(provider: ProviderId, e: Omit<PaymentEvent, "kind"> & { kind: IncidentKind }): Promise<{ ok: boolean }> {
+  const { data, error } = await createAdminClient().rpc("record_payment_incident", {
+    p_provider: provider,
+    p_kind: e.kind,
+    p_order_ref: e.orderRef ?? "",
+    p_provider_ref: e.providerRef ?? "",
+    p_event_code: e.eventCode,
+    p_success: e.success,
+    p_amount_cents: e.amountCents,
+    p_detail: e.detail ?? "",
+    p_raw: toJson(e.raw),
+  });
+  if (error) {
+    reportError(`pago ${provider}: registrar incidencia`, error, { order: e.orderRef, kind: e.kind });
+    return { ok: false };
+  }
+  const r = data as { first: boolean; order_status?: string | null };
+  if (r.first) {
+    const what = INCIDENT_LABEL[e.kind];
+    const amount = e.amountCents != null ? ` de ${formatMoney(e.amountCents)}` : "";
+    const text = `${PROVIDER_LABEL[provider]} ha notificado: ${what}${amount} (pedido ${e.orderRef || "desconocido"}${e.providerRef ? `, referencia ${e.providerRef}` : ""}). ${e.detail ?? ""} El saldo de la organización no se ha cambiado: revísalo y márcalo como resuelto en Admin → Cobros.`;
+    for (const to of adminEmails()) await sendEmail(simpleMail(to, `Pasarela: ${what.toLowerCase()}`, text, { label: "Ir a Cobros", href: `${siteUrl()}/app/admin/dinero` }));
+  }
+  return { ok: true };
 }

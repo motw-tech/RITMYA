@@ -1,18 +1,15 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/app/icons";
 import { startTopUp } from "./pago-actions";
 
 const fmt = (eur: number) => eur.toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 
 /** Importe y botón de pago. Redsys: formulario POST a su TPV; Adyen: redirección a su página de pago. */
-export function TopUpForm({ servicePct, minEur, maxEur, providerLabel }: { servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {
+export function TopUpForm({ notice, servicePct, minEur, maxEur, providerLabel }: { notice: { tone: "ok" | "danger" | "info"; text: string } | null; servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {
   const [amount, setAmount] = useState<number>(1000);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const params = useSearchParams();
-  const result = params.get("pago");
   const fee = Math.round(amount * servicePct) / 100;
 
   const pay = () =>
@@ -40,8 +37,8 @@ export function TopUpForm({ servicePct, minEur, maxEur, providerLabel }: { servi
 
   return (
     <div className="space-y-3 text-sm">
-      {result === "ok" && <p className="rounded-lg bg-ok/10 px-3 py-2 text-xs text-ok">Pago enviado. En cuanto el banco lo confirme (normalmente en segundos) verás el ingreso en tus movimientos y te avisamos por email.</p>}
-      {result === "ko" && <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">El pago no se ha completado. No se ha cobrado nada: puedes intentarlo de nuevo.</p>}
+      {/* Estado real del pedido al volver de la pasarela (#308). */}
+      {notice && <p role="status" className={`rounded-lg px-3 py-2 text-xs ${notice.tone === "ok" ? "bg-ok/10 text-ok" : notice.tone === "danger" ? "bg-danger/10 text-danger" : "bg-white/10 text-white/70"}`}>{notice.text}</p>}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className="label" htmlFor="topup-amount">Importe</label>

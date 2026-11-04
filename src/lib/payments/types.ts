@@ -10,9 +10,14 @@ export interface CheckoutInput {
   orderRef: string;
   amountCents: number;
   description: string;
-  /** Vuelta del navegador tras pagar o cancelar. */
+  /** Vuelta del navegador tras pagar o cancelar (Redsys distingue las dos). */
   okUrl: string;
   koUrl: string;
+  /**
+   * Vuelta neutra (Adyen Hosted Checkout vuelve a la misma URL tanto si se paga como si se rechaza o cancela, #308):
+   * la página lee el estado real del pedido.
+   */
+  returnUrl: string;
   /** Notificación servidor a servidor (Redsys); en Adyen el webhook se configura en su panel. */
   notifyUrl: string;
 }
@@ -29,6 +34,23 @@ export interface PaymentNotification {
   amountCents: number | null;
   providerRef: string | null;
   error: string | null;
+  raw: Record<string, unknown>;
+}
+
+/**
+ * Aviso de la pasarela que no es un pago y que mueve dinero ya abonado (#309): devoluciones, contracargos y
+ * cancelaciones. No se aplican solos al saldo: se registran como incidencia y se avisa al equipo.
+ */
+export type PaymentEventKind = "refund" | "chargeback" | "cancellation";
+
+export interface PaymentEvent {
+  kind: PaymentEventKind;
+  orderRef: string | null;
+  providerRef: string | null;
+  eventCode: string;
+  success: boolean;
+  amountCents: number | null;
+  detail: string | null;
   raw: Record<string, unknown>;
 }
 

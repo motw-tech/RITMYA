@@ -12,10 +12,11 @@ import { TopUpSection } from "./TopUpSection";
 
 const PAGE = 30;
 
-export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string; pedido?: string; pago?: string }> }) {
   const s = await requireRole("artist");
   const bundle = await getMyOrg(s);
-  const page = Math.max(1, Number((await searchParams).p) || 1);
+  const sp = await searchParams;
+  const page = Math.max(1, Number(sp.p) || 1);
   if (!bundle) {
     return (
       <>
@@ -55,7 +56,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       <p className="mt-3 text-xs text-white/60">
         Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
-      <TopUpSection orgId={bundle.org.id} servicePct={servicePct} />
+      <TopUpSection orgId={bundle.org.id} servicePct={servicePct} returnRef={sp.pedido} returnHint={sp.pago} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="videos" aside={<a href="/app/artista/dinero/export" className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>

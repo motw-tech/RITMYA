@@ -38,6 +38,7 @@ export async function startTopUp(input: { amount_eur: number }): Promise<{ ok: b
       description: `Recarga de saldo · ${bundle.org.name}`,
       okUrl: `${back}?pago=ok&pedido=${orderRef}`,
       koUrl: `${back}?pago=ko&pedido=${orderRef}`,
+      returnUrl: `${back}?pedido=${orderRef}`,
       notifyUrl: `${siteUrl()}/api/pagos/redsys`,
     });
     if (checkout.kind === "redirect" && checkout.providerRef) await admin.from("payment_orders").update({ provider_ref: checkout.providerRef }).eq("id", order.id);
