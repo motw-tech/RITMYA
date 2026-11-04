@@ -1,0 +1,58 @@
+import { Card } from "@/components/app/ui";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { formatMoney } from "@/lib/pricing";
+import { formatIban, isValidIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
+import { adyenPayoutsConfig } from "@/lib/payments/adyen-payouts";
+import { RemesaActions, RemesaForm, type RemesaRow } from "./RemesaForms";
+
+const BATCH_STATUS: Record<string, { label: string; tone: string }> = {
+  generated: { label: "Enviada al banco · sin confirmar", tone: "bg-warn/15 text-warn" },
+  confirmed: { label: "Pagada", tone: "bg-ok/15 text-ok" },
+  cancelled: { label: "Anulada", tone: "bg-border text-muted" },
+};
+
+/** Admin → Cobros: pagar los cobros con factura recibida en una remesa SEPA (#56), con titular, IBAN y NIF a la vista. */
+export async function Remesas() {
+  const admin = createAdminClient();
+  const [{ data: payouts }, { data: batches }] = await Promise.all([
+    admin.from("payouts").select("id, creator_id, net_cents, amount_cents, invoice_number, batch_id, transfer_provider_ref").eq("status", "invoice_received").order("requested_at"),
+    admin.from("payout_batches").select("id, reference, status, execution_date, total_cents, payouts_count, created_at").order("created_at", { ascending: false }).limit(10),
+  ]);
+  const openBatches = new Set((batches ?? []).filter((b) => b.status === "generated").map((b) => b.id));
+  const free = (payouts ?? []).filter((p) => !p.batch_id || !openBatches.has(p.batch_id));
+  const { data: creators } = free.length ? await admin.from("creators").select("user_id, display_name, fiscal").in("user_id", [...new Set(free.map((p) => p.creator_id))]) : { data: [] as { user_id: string; display_name: string | null; fiscal: unknown }[] };
+  const rows: RemesaRow[] = free.map((p) => {
+    const c = creators?.find((x) => x.user_id === p.creator_id);
+    const f = (c?.fiscal ?? {}) as { fiscal_name?: string; tax_id?: string; iban?: string };
+    const net = p.net_cents ?? p.amount_cents;
+    return { id: p.id, creator: c?.display_name ?? p.creator_id.slice(0, 8), holder: f.fiscal_name ?? "—", iban: f.iban ? formatIban(f.iban) : "", ibanOk: isValidIban(f.iban), taxId: f.tax_id ?? "", net: formatMoney(net), netCents: net, invoice: p.invoice_number, adyenRef: p.transfer_provider_ref };
+  });
+  const debtor = sepaDebtorFromEnv();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
+
+  return (
+    <Card title="Remesa SEPA de cobros" className="mb-6">
+      <p className="mb-3 text-xs text-muted">
+        Cobros con la factura recibida, listos para pagar. Genera el fichero SEPA (pain.001), súbelo a la banca online de {debtor ? `la cuenta ${formatIban(debtor.iban)}` : "Viralizamos"} y, cuando el banco lo ejecute, confirma la remesa: los cobros pasan a pagados con la referencia de la remesa y avisamos a cada creador.
+      </p>
+      {!debtor && <p className="mb-3 rounded-lg bg-warn/15 px-3 py-2 text-xs text-warn">Para generar remesas configura SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN (y opcionalmente SEPA_DEBTOR_BIC y SEPA_INITIATING_PARTY_ID).</p>}
+      {rows.length ? <RemesaForm rows={rows} defaultDate={today} sepaReady={!!debtor} adyen={!!adyenPayoutsConfig()} /> : <p className="text-sm text-muted">No hay cobros con factura recibida pendientes de pagar.</p>}
+      {batches?.length ? (
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Últimas remesas</p>
+          <ul className="divide-y divide-border text-xs">
+            {batches.map((b) => (
+              <li key={b.id} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
+                <div>
+                  <span className="font-semibold">{b.reference}</span> · {b.payouts_count} cobro(s) · {formatMoney(Number(b.total_cents))} · ejecución {new Date(b.execution_date).toLocaleDateString("es-ES")}
+                  <span className={`badge ml-2 ${BATCH_STATUS[b.status]?.tone ?? ""}`}>{BATCH_STATUS[b.status]?.label ?? b.status}</span>
+                </div>
+                <RemesaActions id={b.id} status={b.status} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
+  );
+}

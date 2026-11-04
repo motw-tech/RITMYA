@@ -37,7 +37,8 @@ const csp = [
   `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin} ${supabaseOrigin.replace(/^http/, "ws")}` : ""}${dev ? " ws: http://127.0.0.1:*" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // Redsys: el pago se hace enviando un formulario a su TPV (src/lib/payments/redsys.ts).
+  "form-action 'self' https://sis.redsys.es https://sis-t.redsys.es:25443",
   "object-src 'none'",
 ].join("; ");
 

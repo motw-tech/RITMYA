@@ -1,0 +1,32 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { parseRedsysNotification, redsysConfig } from "@/lib/payments/redsys";
+import { completePayment } from "@/lib/payments/complete";
+import { reportError } from "@/lib/db";
+
+/**
+ * Notificación online de Redsys (DS_MERCHANT_MERCHANTURL): POST application/x-www-form-urlencoded con
+ * Ds_SignatureVersion, Ds_MerchantParameters y Ds_Signature. Solo se acepta con la firma correcta.
+ */
+export const dynamic = "force-dynamic";
+
+export async function POST(req: NextRequest) {
+  const cfg = redsysConfig();
+  if (!cfg) return new NextResponse("Redsys no configurado", { status: 404 });
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return new NextResponse("Petición no válida", { status: 400 });
+  }
+  const n = parseRedsysNotification(cfg, {
+    Ds_SignatureVersion: form.get("Ds_SignatureVersion")?.toString() ?? null,
+    Ds_MerchantParameters: form.get("Ds_MerchantParameters")?.toString() ?? null,
+    Ds_Signature: form.get("Ds_Signature")?.toString() ?? null,
+  });
+  if (!n) {
+    reportError("pago redsys: firma no válida", new Error("firma"), { ip: req.headers.get("x-forwarded-for") });
+    return new NextResponse("Firma no válida", { status: 400 });
+  }
+  const r = await completePayment("redsys", n);
+  return r.retry ? new NextResponse("Error", { status: 500 }) : new NextResponse("OK", { status: 200 });
+}

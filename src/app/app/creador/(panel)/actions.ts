@@ -13,6 +13,7 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import type { Json, Platform, TablesInsert, TablesUpdate } from "@/lib/database.types";
+import { isValidIban } from "@/lib/payments/sepa";
 
 /*
  * Acciones del panel del creador. La RLS solo le deja escribir directamente su perfil (columnas no sensibles),
@@ -73,7 +74,8 @@ const fiscalSchema = z.object({
     .string()
     .trim()
     .transform((v) => v.replace(/\s+/g, "").toUpperCase())
-    .refine((v) => /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(v), "IBAN no válido"),
+    // Formato y dígitos de control: con un IBAN mal copiado la remesa SEPA no se puede generar (#56).
+    .refine((v) => isValidIban(v), "IBAN no válido: revisa los dígitos"),
   is_company: z.boolean().optional(),
   vat_registered: z.boolean().optional(),
 });
@@ -344,7 +346,8 @@ export async function submitVideo(input: { campaign_id: string; video_url?: stri
     .object({ campaign_id: z.string().uuid(), video_url: z.string().trim().url().max(400).or(z.literal("")).optional(), file_path: z.string().max(300).optional(), caption: z.string().trim().max(500).optional(), resubmit_of: z.string().uuid().optional() })
     .safeParse(input);
   if (!p.success) return fail("Pega el enlace del vídeo (https://www.tiktok.com/…).");
-  if (!p.data.video_url && !p.data.file_path) return fail("Pega el enlace del vídeo o sube el archivo.");
+  // Borrador (#291): siempre el archivo sin publicar; el enlace se pega cuando lo aprueban (submitPublication).
+  if (!p.data.file_path) return fail("Sube el archivo del vídeo sin publicar: el enlace lo pegarás cuando aprueben el borrador.");
   if (p.data.file_path && !p.data.file_path.startsWith(`${s.userId}/videos/`)) return fail("Ruta no permitida.");
   const admin = createAdminClient();
   // Propuesta aceptada, campaña en marcha, máximo de vídeos y precio de la propuesta: lo comprueba la función.

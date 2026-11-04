@@ -7,6 +7,7 @@ import { reportError } from "@/lib/db";
 import { earningKindLabel, earningStatusText, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
 import type { AdminMoneyTotals } from "@/lib/database.types";
 import { AddEarningForm, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
+import { Remesas } from "./Remesas";
 
 export default async function AdminMoney({ searchParams }: { searchParams: Promise<{ todos?: string }> }) {
   await requireRole("admin");
@@ -39,6 +40,8 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         ))}
       </div>
 
+      <Remesas />
+
       <Card title="Añadir o quitar dinero a un creador" className="mb-6">
         <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Viralizamos; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
         <AddEarningForm creatorId="" creators={(creators ?? []).map((c) => ({ id: c.user_id, name: c.display_name || c.user_id.slice(0, 8) }))} campaigns={campaigns ?? []} />
@@ -59,6 +62,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     <p className="text-xs text-muted">
                       Pedido el {new Date(p.requested_at).toLocaleString("es-ES")}
                       {p.paid_at ? ` · pagado el ${new Date(p.paid_at).toLocaleDateString("es-ES")}` : ""}
+                      {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
                       {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : " · sin factura todavía"}
                     </p>

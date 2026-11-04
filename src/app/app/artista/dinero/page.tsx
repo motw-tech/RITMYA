@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/pricing";
 import { orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { OrgFileLink } from "../campanas/[id]/Review";
+import { TopUpSection } from "./TopUpSection";
 
 export default async function ArtistMoney() {
   const s = await requireRole("artist");
@@ -48,6 +49,7 @@ export default async function ArtistMoney() {
       <p className="mt-3 text-xs text-white/45">
         Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
+      <TopUpSection orgId={bundle.org.id} servicePct={servicePct} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="videos">Movimientos</SectionTitle>
