@@ -23,6 +23,51 @@ export function formatDateEs(value: string | Date | null | undefined): string {
   return dateOnly.format(new Date(value));
 }
 
+const dateTimeSeconds = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, dateStyle: "short", timeStyle: "medium" });
+
+/** "04/11/26, 18:30:12" en hora peninsular (registro de actividad). */
+export function formatDateTimeSecondsEs(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  return dateTimeSeconds.format(new Date(value));
+}
+
+const ymdParts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const offsetParts = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+
+/** Día ("2026-07-01") en hora de Madrid de un instante. */
+export function madridYmd(value: string | Date): string {
+  return ymdParts.format(new Date(value));
+}
+
+/** Desfase de Madrid respecto a UTC en minutos en ese instante (+60 en invierno, +120 en verano). */
+export function madridOffsetMinutes(at: Date): number {
+  const p = Object.fromEntries(offsetParts.formatToParts(at).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+  return Math.round((asUtc - Math.floor(at.getTime() / 1000) * 1000) / 60_000);
+}
+
+/**
+ * Instante UTC (ISO) en el que empieza el día `ymd` en Madrid (00:00 hora peninsular, con su desfase real de
+ * invierno o verano). Para filtros por fecha: `>= madridDayStartIso(desde)` y `< madridDayStartIso(hasta + 1 día)`
+ * (ver `madridDayEndIso`).
+ */
+export function madridDayStartIso(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d);
+  let t = guess - madridOffsetMinutes(new Date(guess)) * 60_000;
+  // Cerca de un cambio de hora el desfase del instante resultante puede ser otro: se recalcula con él.
+  const again = madridOffsetMinutes(new Date(t));
+  t = guess - again * 60_000;
+  return new Date(t).toISOString();
+}
+
+/** Instante UTC (ISO) en el que termina el día `ymd` en Madrid (= empieza el siguiente; úsalo con «<»). */
+export function madridDayEndIso(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return madridDayStartIso(next);
+}
+
 /** "hace 3 días", "hace 5 h", "hace un momento" (antigüedad de lo pendiente). */
 export function ageEs(value: string | Date, now = new Date()): string {
   const ms = now.getTime() - new Date(value).getTime();
