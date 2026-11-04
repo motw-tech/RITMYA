@@ -39,6 +39,8 @@ Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migr
 - **MFA de admins.** Authentication → Multi-Factor → **TOTP** (enroll y verify activados). Un admin que la active tendrá que meter el código al entrar en `/app/admin`; con `REQUIRE_ADMIN_MFA=true` es obligatoria para todos.
 - **Límites de intentos.** Login (por IP y por cuenta), registro, enlaces, recuperación, contraseña actual y códigos MFA se limitan en la tabla `auth_rate_limits` (migración `20261104120000_auth_seguridad.sql`). Opcional: CAPTCHA de Supabase (Turnstile) en Authentication → Attack Protection.
 - **Modo "ver como".** Cookie firmada y ligada al admin (2 h), de solo lectura: cualquier envío al panel observado se bloquea con un aviso; cada página vista queda en `activity_log` (`admin.view_as_access`). "Cerrar sesión" en modo vista solo sale del modo vista.
+- **Permisos de los admins** (Admin → Configuración → Admins y permisos): cada admin puede tener todos los permisos (por defecto) o solo algunos (pagar cobros, mover dinero, cambiar parámetros, dar de baja creadores, borrar organizaciones, enlaces de acceso, gestionar admins). Ahí también se fija el importe a partir del cual pagos y ajustes necesitan la **doble aprobación** de otra persona (vacío = desactivada).
+- **Registro**: toda acción del admin queda en `activity_log` con el valor anterior y el nuevo (Admin → Actividad y el historial de cada ficha); cada correo queda en `email_log` y los que fallan aparecen en la bandeja para reintentarlos.
 - **Tests** de las piezas puras de acceso: `npm run test:auth`.
 
 ## Puesta en marcha en local

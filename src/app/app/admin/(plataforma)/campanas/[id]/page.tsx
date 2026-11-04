@@ -8,37 +8,54 @@ import { APPLICATION_STATUS, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
+import { olderThanDays } from "@/lib/admin-labels";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { History } from "../../actividad/History";
+import { must } from "@/lib/must";
+import type { CreatorAccount } from "@/lib/database.types";
 
-export default async function AdminCampaignDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   await requireRole("admin");
   const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const { aviso } = await searchParams;
   const admin = createAdminClient();
-  const [{ data: c }, { data: orgs }, { data: apps }, { data: videos }] = await Promise.all([
+  const [cRes, orgsRes, appsRes, videosRes] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
-    admin.from("organizations").select("id, name, service_pct").order("name"),
-    admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at"),
-    admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }),
+    admin.from("organizations").select("id, name, service_pct").order("name").limit(1000),
+    admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").limit(1000),
+    admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(1000),
   ]);
+  const c = must(cRes, "campaña");
   if (!c) notFound();
-  const creatorIds = [...new Set([...(apps ?? []).map((a) => a.creator_id), ...(videos ?? []).map((v) => v.creator_id)])];
-  const [{ data: creators }, { data: accounts }] = await Promise.all([
-    creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
-    creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as never[] }),
+  const orgs = must(orgsRes, "organizaciones") ?? [];
+  const apps = must(appsRes, "propuestas") ?? [];
+  const videos = must(videosRes, "vídeos") ?? [];
+  const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
+  const [creatorsRes, accountsRes] = await Promise.all([
+    creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as { user_id: string; display_name: string | null; suggested_price_cents: number | null; price_cents: number | null; audience_country: string }[], error: null }),
+    creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
   ]);
-  const [budget, { data: balances }] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances")]);
-  const orgOptions = (orgs ?? []).map((o) => ({ id: o.id, name: o.name, balance_cents: Number(balances?.find((b) => b.org_id === o.id)?.balance_cents ?? 0) }));
-  const orgLocked = (apps ?? []).some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
+  const [budget, balancesRes] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances")]);
+  const balances = new Map((must(balancesRes, "saldos") ?? []).map((b) => [b.org_id, Number(b.balance_cents ?? 0)]));
+  const orgOptions = orgs.map((o) => ({ id: o.id, name: o.name, balance_cents: balances.get(o.id) ?? 0 }));
+  const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   const st = CAMPAIGN_STATUS[c.status];
-  const cr = (uid: string) => creators?.find((x) => x.user_id === uid);
+  const creators = new Map((must(creatorsRes, "creadores") ?? []).map((x) => [x.user_id, x]));
+  const accByCreator = new Map<string, CreatorAccount[]>();
+  for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
+  const appById = new Map(apps.map((a) => [a.id, a]));
+  const appsWithVideo = new Set(videos.map((v) => v.application_id));
+  const cr = (uid: string) => creators.get(uid);
+  const org = orgs.find((o) => o.id === c.org_id);
 
 
   return (
     <>
       <PageTitle
         title={c.name}
-        intro={`${orgs?.find((o) => o.id === c.org_id)?.name ?? ""} · ${[c.artist_name, c.song_title].filter(Boolean).join(" – ")}`}
+        intro={`${org?.name ?? ""} · ${[c.artist_name, c.song_title].filter(Boolean).join(" – ")}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className={`badge ${st.light}`}>{st.label}</span>
@@ -47,22 +64,23 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
         }
       />
 
+      {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
           ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
           ["Libre", budget.free_cents != null ? formatMoney(budget.free_cents) : "—"],
-          ["Servicio a la organización", `${Number(orgs?.find((o) => o.id === c.org_id)?.service_pct ?? 20)} % por ingreso`],
+          ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Estado">
-            <p className="mb-3 text-sm text-muted">{st.hint}</p>
+            <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${new Date(c.org_decided_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}` : ""}</p>
             <StatusButtons id={c.id} status={c.status} />
             {c.org_note && (
               <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
@@ -72,13 +90,13 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
             )}
           </Card>
 
-          <Card title={`Propuestas de creadores (${apps?.length ?? 0})`}>
+          <Card title={`Propuestas de creadores (${apps.length})`}>
             <p className="mb-3 text-xs text-muted">Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis. Al aceptar se fija el precio para todos sus vídeos.</p>
-            {apps?.length ? (
+            {apps.length ? (
               <div className="divide-y divide-border">
                 {apps.map((a) => {
                   const x = cr(a.creator_id);
-                  const main = primaryAccount((accounts ?? []).filter((acc) => acc.creator_id === a.creator_id));
+                  const main = primaryAccount(accByCreator.get(a.creator_id) ?? []);
                   const price = a.agreed_cents ?? (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
                   const as = APPLICATION_STATUS[a.status];
                   return (
@@ -96,8 +114,8 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
-                        <p className={`mt-1 text-xs ${new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{new Date(a.deadline_at) < new Date() && !(videos ?? []).some((v) => v.application_id === a.id) ? " · FUERA DE PLAZO" : ""}
+                        <p className={`mt-1 text-xs ${isPast(a.deadline_at) && !appsWithVideo.has(a.id) ? "font-semibold text-danger" : "text-muted"}`}>
+                          Plazo del primer vídeo: {new Date(a.deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}{isPast(a.deadline_at) && !appsWithVideo.has(a.id) ? " · FUERA DE PLAZO" : ""}
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
@@ -115,12 +133,12 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
             )}
           </Card>
 
-          <Card title={`Vídeos (${videos?.length ?? 0})`}>
-            {videos?.length ? (
+          <Card title={`Vídeos (${videos.length})`}>
+            {videos.length ? (
               <div className="divide-y divide-border">
                 {videos.map((v) => {
                   const vs = VIDEO_STATUS[v.status];
-                  const app = apps?.find((a) => a.id === v.application_id);
+                  const app = v.application_id ? appById.get(v.application_id) : undefined;
                   const price = videoPrice(v, app);
                   return (
                     <div key={v.id} className="py-3 text-sm">
@@ -133,7 +151,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} /></div>
+                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} /></div>
                     </div>
                   );
                 })}
@@ -144,7 +162,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Cómo se reparte el dinero">
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
@@ -156,6 +174,7 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
           <Card title="Datos de la campaña">
             <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} />
           </Card>
+          <History type="campaign" id={c.id} />
           <Card title="Zona peligrosa">
             <DeleteCampaignButton id={c.id} name={c.name} />
           </Card>
@@ -163,4 +182,9 @@ export default async function AdminCampaignDetail({ params }: { params: Promise<
       </div>
     </>
   );
+}
+
+/** ¿Ya ha pasado esa fecha? */
+function isPast(iso: string) {
+  return olderThanDays(iso, 0);
 }

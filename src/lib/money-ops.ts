@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dbErrorMessage, reportError } from "@/lib/db";
+import { dbErrorMessage } from "@/lib/db";
 import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
@@ -173,9 +173,4 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   revalidatePath("/app/artista", "layout");
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}.` };
-}
-
-/** Por si un correo de aviso de dinero falla: queda en los logs además de en email_log. */
-export function reportMailFailure(context: string, error: unknown) {
-  reportError(context, error);
 }

@@ -1,50 +1,46 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
-import { sendEmail, simpleMail } from "@/lib/email";
+import { mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
-import { checked, dbErrorMessage, logActivity } from "@/lib/db";
+import { checked, dbErrorMessage } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { getCommissions } from "@/lib/config";
+import { permissionError } from "@/lib/admin-permissions";
+import { execOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
+import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
 
-export interface OrgState {
-  ok?: boolean;
-  error?: string;
-  info?: string;
-  link?: string;
-  name?: string;
-  email?: string;
-}
-
-const log = logActivity;
+const LABELS = { name: "Nombre", contact_email: "Email de contacto", website: "Web", spotify_url: "Spotify", instagram_url: "Instagram", tiktok_url: "TikTok", service_pct: "Servicio (%)", member_email: "Email de la primera persona", member_name: "Nombre de la primera persona", email: "Email", full_name: "Nombre", amount_eur: "Importe", reason: "Motivo", number: "Número de factura" };
 
 /** La nota interna vive en organization_private (solo admin), no en la fila que leen los miembros (#72). */
 async function saveInternalNote(orgId: string, note: string | undefined) {
   const admin = createAdminClient();
-  checked("org: nota interna", await admin.from("organization_private").upsert({ org_id: orgId, internal_note: note || null }, { onConflict: "org_id" }));
+  return checked("org: nota interna", await admin.from("organization_private").upsert({ org_id: orgId, internal_note: note || null }, { onConflict: "org_id" }));
 }
 
-const url = z.string().trim().url().max(300).or(z.literal("")).optional();
 const orgSchema = z.object({
-  name: z.string().trim().min(2, "El nombre es obligatorio").max(120),
+  name: z.string().trim().min(2, "El nombre es obligatorio.").max(120),
   type: z.enum(["artist", "label", "distributor", "manager", "brand"]).default("artist"),
-  spotify_url: url,
-  instagram_url: url,
-  tiktok_url: url,
-  website: url,
-  contact_email: z.string().trim().email().or(z.literal("")).optional(),
+  spotify_url: optionalHttpUrl(300),
+  instagram_url: optionalHttpUrl(300),
+  tiktok_url: optionalHttpUrl(300),
+  website: optionalHttpUrl(300),
+  contact_email: z.union([z.literal(""), z.string().trim().email("Email no válido.")]).optional(),
   contact_phone: z.string().trim().max(40).optional(),
   fiscal_name: z.string().trim().max(200).optional(),
   fiscal_id: z.string().trim().max(40).optional(),
   fiscal_address: z.string().trim().max(300).optional(),
   internal_note: z.string().trim().max(2000).optional(),
-  service_pct: z.coerce.number().min(0).max(90).default(20),
+  // Sin valor: el % por defecto de Parámetros (#175).
+  service_pct: optionalNumber(z.number().min(0).max(90)),
 });
 
-const clean = (d: z.infer<typeof orgSchema>) => ({
+const clean = (d: z.infer<typeof orgSchema>, servicePct: number) => ({
   name: d.name,
   type: d.type,
   spotify_url: d.spotify_url || null,
@@ -56,70 +52,112 @@ const clean = (d: z.infer<typeof orgSchema>) => ({
   fiscal_name: d.fiscal_name || null,
   fiscal_id: d.fiscal_id || null,
   fiscal_address: d.fiscal_address || null,
-  service_pct: d.service_pct,
+  service_pct: servicePct,
 });
 
-/** Alta de organización; opcionalmente invita a la primera persona del equipo y devuelve su enlace. */
-export async function createOrganization(_prev: OrgState, formData: FormData): Promise<OrgState> {
+const firstMemberSchema = z.object({
+  member_name: z.string().trim().max(120).optional(),
+  member_email: z.union([z.literal(""), z.string().trim().toLowerCase().email("El email de la primera persona no es válido.")]).optional(),
+});
+
+/**
+ * Alta de organización; opcionalmente invita a la primera persona del equipo y devuelve su enlace (#169):
+ * - el email se valida ANTES de crear nada;
+ * - si la invitación falla después de crearla, se manda a su ficha con el error (desde el alta no se puede
+ *   volver a crear la misma organización).
+ */
+export async function createOrganization(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const raw = Object.fromEntries(formData);
   const p = orgSchema.safeParse(raw);
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos (los enlaces con https://)." };
-  const first = z.object({ member_name: z.string().trim().max(120).optional(), member_email: z.string().trim().email().or(z.literal("")).optional() }).safeParse(raw);
+  if (!p.success) return invalid(p.error, LABELS);
+  const first = firstMemberSchema.safeParse(raw);
+  if (!first.success) return invalid(first.error, LABELS);
   const admin = createAdminClient();
-  const { data: org, error } = await admin.from("organizations").insert({ ...clean(p.data), created_by: s.userId }).select("id").single();
+  // Aviso de duplicado: mismo nombre (sin distinguir mayúsculas) salvo que se confirme.
+  if (!raw.confirm_duplicate) {
+    const { data: same, error: dupError } = await admin.from("organizations").select("id").ilike("name", p.data.name.replace(/[%_]/g, "\\$&")).limit(1);
+    if (dupError) return { error: dbErrorMessage(dupError) };
+    if (same?.length) return { confirm: `Ya existe una organización llamada «${p.data.name}». ¿Crear otra igualmente?` };
+  }
+  // % de servicio por defecto: el de Parámetros (#175). Si no se puede leer la configuración, no se inventa.
+  let servicePct = p.data.service_pct;
+  if (servicePct == null) {
+    try {
+      servicePct = (await getCommissions()).artist_pct;
+    } catch (e) {
+      return { error: `No se pudo leer el % de servicio por defecto (${e instanceof Error ? e.message : "error"}). Escríbelo a mano.` };
+    }
+  }
+  const row = clean(p.data, servicePct);
+  const { data: org, error } = await admin.from("organizations").insert({ ...row, created_by: s.userId }).select("id").single();
   if (error || !org) return { error: dbErrorMessage(error, "No se pudo crear") };
   if (p.data.internal_note) await saveInternalNote(org.id, p.data.internal_note);
-  await log(s.userId, "org.create", "organization", org.id, { type: p.data.type });
+  await audit(s.userId, "org.create", "organization", org.id, { after: row });
 
-  if (first.success && first.data.member_email) {
-    const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, first.data.member_name || p.data.name, "owner", false);
-    if (r.error) return { error: `Organización creada, pero la invitación falló: ${r.error}` };
-    return { ok: true, link: r.link, name: first.data.member_name || p.data.name, email: first.data.member_email, info: org.id };
+  if (first.data.member_email) {
+    const name = first.data.member_name || p.data.name;
+    const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, name, "owner", false);
+    // La organización ya existe: a su ficha, con el error, para reintentar desde «Equipo».
+    if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada, pero la invitación falló: ${r.error}. Invita desde «Equipo».`)}`);
+    return { ok: true, link: r.link, name, email: first.data.member_email, id: org.id };
   }
   redirect(`/app/admin/artistas/${org.id}`);
 }
 
-export async function updateOrganization(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function updateOrganization(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const raw = Object.fromEntries(formData);
-  const id = z.string().uuid().safeParse(raw.id);
+  const id = uuid().safeParse(raw.id);
+  if (!id.success) return { error: "Organización no válida." };
   const p = orgSchema.safeParse(raw);
-  if (!id.success || !p.success) return { error: p.success ? "Id no válido" : p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
-  const { data: before } = await admin.from("organizations").select("service_pct").eq("id", id.data).maybeSingle();
-  const { error } = await admin.from("organizations").update(clean(p.data)).eq("id", id.data);
+  const { data: before, error: readError } = await admin.from("organizations").select("*").eq("id", id.data).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!before) return { error: "Organización no encontrada." };
+  const row = clean(p.data, p.data.service_pct ?? Number(before.service_pct));
+  const { error } = await admin.from("organizations").update(row).eq("id", id.data);
   if (error) return { error: dbErrorMessage(error) };
-  await saveInternalNote(id.data, p.data.internal_note);
-  await log(s.userId, "org.update", "organization", id.data, before && Number(before.service_pct) !== p.data.service_pct ? { service_pct: { from: Number(before.service_pct), to: p.data.service_pct } } : undefined);
+  if (!(await saveInternalNote(id.data, p.data.internal_note))) return { error: "Datos guardados, pero no la nota interna." };
+  // Qué cambió, antes → después (#158).
+  await audit(s.userId, "org.update", "organization", id.data, { before: { ...before, service_pct: Number(before.service_pct) }, after: row });
   revalidatePath(`/app/admin/artistas/${id.data}`);
+  revalidatePath("/app/admin/artistas");
   revalidatePath("/app/artista", "layout");
   return { ok: true };
 }
 
 /**
  * Borra una organización solo si no tiene actividad económica ni campañas (#19). Con movimientos, facturas o
- * campañas hay que conservarla: se pausa en su lugar (los datos contables se guardan años).
+ * campañas hay que conservarla. Guarda una copia en el registro (#158).
  */
-export async function deleteOrganization(id: string): Promise<OrgState> {
+export async function deleteOrganization(id: string): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Organización no válida." };
   const admin = createAdminClient();
-  const [{ count: txs }, { count: invoices }, { count: campaigns }] = await Promise.all([
+  const [{ count: txs, error: e1 }, { count: invoices, error: e2 }, { count: campaigns, error: e3 }, { data: org, error: e4 }, { data: members }] = await Promise.all([
     admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("org_id", id),
     admin.from("org_invoices").select("id", { count: "exact", head: true }).eq("org_id", id),
     admin.from("campaigns").select("id", { count: "exact", head: true }).eq("org_id", id),
+    admin.from("organizations").select("*").eq("id", id).maybeSingle(),
+    admin.from("organization_members").select("email, role, status").eq("org_id", id),
   ]);
+  if (e1 || e2 || e3 || e4) return { error: dbErrorMessage(e1 ?? e2 ?? e3 ?? e4) };
+  if (!org) return { error: "Organización no encontrada." };
   if ((txs ?? 0) + (invoices ?? 0) + (campaigns ?? 0) > 0) {
     return { error: "No se puede borrar: tiene campañas, movimientos o facturas, que hay que conservar por obligación contable. Si ya no trabaja con vosotros, quita a su equipo y cancela sus campañas." };
   }
   const { error } = await admin.from("organizations").delete().eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
-  await log(s.userId, "org.delete", "organization", id);
+  await audit(s.userId, "org.delete", "organization", id, { snapshot: { name: org.name, type: org.type, contact_email: org.contact_email, fiscal_name: org.fiscal_name, fiscal_id: org.fiscal_id, service_pct: Number(org.service_pct), created_at: org.created_at, members: members ?? [] } });
   redirect("/app/admin/artistas");
 }
 
 /* ---------- Equipo ---------- */
-async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMail: boolean): Promise<{ link?: string; error?: string; mailed?: boolean }> {
+async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMail: boolean): Promise<{ link?: string; error?: string; mailInfo?: string }> {
   const admin = createAdminClient();
   const email = emailRaw.trim().toLowerCase();
   let userId: string;
@@ -136,8 +174,8 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   }
 
   const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active", invited_by: actorId, joined_at: new Date().toISOString() }, { onConflict: "org_id,email" });
-  if (error) return { error: error.message };
-  await log(actorId, "org.invite", "organization", orgId, { email, role });
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId });
 
   let link: string;
   try {
@@ -145,30 +183,34 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   } catch (e) {
     return { error: `Miembro añadido, pero no se pudo generar el enlace: ${e instanceof Error ? e.message : "error"}` };
   }
-  let mailed = false;
+  let info: string | undefined;
   if (sendMail) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }));
-    mailed = r.ok;
+    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
+    info = mailInfo(r, email);
   }
-  return { link, mailed };
+  return { link, mailInfo: info };
 }
 
-export async function inviteMember(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function inviteMember(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ org_id: z.string().uuid(), full_name: z.string().trim().min(2, "Nombre de la persona").max(120), email: z.string().trim().email("Email no válido"), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
   const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail);
   if (r.error) return { error: r.error };
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
-  return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.mailed ? "Correo enviado." : undefined };
+  return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.mailInfo };
 }
 
-export async function memberAccessLink(memberId: string): Promise<{ ok: boolean; link?: string; error?: string }> {
+/** Enlace de acceso para una persona del equipo (de esa organización). Queda registrado en accessLinkFor. */
+export async function memberAccessLink(memberId: string, orgId: string): Promise<ActionState> {
   const s = await requireRole("admin");
-  if (!z.string().uuid().safeParse(memberId).success) return { ok: false, error: "No encontrado" };
+  const denied = permissionError(s.profile, "access.links");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(memberId).success || !uuid().safeParse(orgId).success) return { ok: false, error: "No encontrado" };
   const admin = createAdminClient();
-  const { data: m } = await admin.from("organization_members").select("email").eq("id", memberId).neq("status", "removed").maybeSingle();
+  const { data: m, error } = await admin.from("organization_members").select("email").eq("id", memberId).eq("org_id", orgId).neq("status", "removed").maybeSingle();
+  if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!m) return { ok: false, error: "No encontrado" };
   try {
     return { ok: true, link: await accessLinkFor(m.email, "/app/artista", s.userId) };
@@ -177,53 +219,63 @@ export async function memberAccessLink(memberId: string): Promise<{ ok: boolean;
   }
 }
 
-export async function removeMember(_prev: OrgState, formData: FormData): Promise<OrgState> {
+/** Quita a una persona del equipo (de ESA organización) y le avisa por correo (#157, #158, #266). */
+export async function removeMember(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ member_id: z.string().uuid(), org_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  const p = z.object({ member_id: uuid(), org_id: uuid() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
-  const { error } = await admin.from("organization_members").update({ status: "removed" }).eq("id", p.data.member_id);
-  if (error) return { error: error.message };
-  await log(s.userId, "org.member_removed", "organization", p.data.org_id, { member_id: p.data.member_id });
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  const { error } = await admin.from("organization_members").update({ status: "removed" }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "org.member_removed", "organization", p.data.org_id, { member_id: p.data.member_id, snapshot: { email: m.email, full_name: m.full_name, role: m.role } });
+  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
+  const r = await sendEmail(memberRemovedMail(m.email, m.full_name ?? "", org?.name ?? "la organización"), { org_id: p.data.org_id });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
-  return { ok: true };
+  return { ok: true, info: mailInfo(r, m.email) };
 }
 
 /* ---------- Saldo de la organización ---------- */
 /**
- * Ingreso (con su % de servicio), devolución o ajuste: una función transaccional (org_transaction). El signo se
- * valida, no se corrige en silencio; `request_id` (un uuid por formulario) evita que un doble envío lo duplique.
+ * Ingreso (con su % de servicio), devolución o ajuste: función transaccional org_transaction. El signo se valida;
+ * `request_id` evita duplicados; por encima del umbral, doble aprobación (#264).
  */
-export async function addOrgTransaction(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function addOrgTransaction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
   const p = z
     .object({
-      org_id: z.string().uuid(),
+      org_id: uuid(),
       kind: z.enum(["deposit", "adjustment", "refund"]),
-      amount_eur: z.coerce.number().min(-1_000_000).max(1_000_000),
-      reason: z.string().trim().min(3, "Escribe el motivo: lo verá la organización").max(300),
-      service_pct: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(90).optional()),
-      request_id: z.string().uuid().optional(),
+      amount_eur: requiredNumber(z.number().min(-1_000_000).max(1_000_000)),
+      reason: z.string().trim().min(3, "Escribe el motivo: lo verá la organización.").max(300),
+      service_pct: optionalNumber(z.number().min(0).max(90)),
+      request_id: uuid().optional(),
     })
     .safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
   const cents = Math.round(d.amount_eur * 100);
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("org_transaction", { p_org: d.org_id, p_kind: d.kind, p_cents: cents, p_reason: d.reason, p_service_pct: d.kind === "deposit" ? d.service_pct ?? null : null, p_actor: s.userId, p_request_id: d.request_id ?? null });
-  if (error) return { error: dbErrorMessage(error) };
-  const r = data as { duplicate: boolean; fee_cents: number; service_pct: number | null; balance_cents: number };
-  revalidatePath(`/app/admin/artistas/${d.org_id}`);
-  revalidatePath("/app/artista", "layout");
-  if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
-  return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}.` };
+  if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
+  const input = { org_id: d.org_id, kind: d.kind, cents, reason: d.reason, service_pct: d.kind === "deposit" ? d.service_pct ?? null : null, request_id: d.request_id ?? null };
+  const { data: org } = await createAdminClient().from("organizations").select("name").eq("id", d.org_id).maybeSingle();
+  const pending = await maybeRequireApproval(s.userId, "org_transaction", cents, input, `${d.kind === "deposit" ? "Ingreso" : d.kind === "refund" ? "Devolución" : "Ajuste"} de ${formatMoney(cents)} a ${org?.name ?? "la organización"} (${d.reason})`);
+  if (pending) return pending;
+  return execOrgTransaction(s.userId, input);
 }
 
 /** Anula un ingreso, devolución o ajuste con un contra-asiento (también su comisión). No se borra nada. */
-export async function reverseOrgTransaction(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function reverseOrgTransaction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), org_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo de la anulación").max(300) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid(), org_id: uuid(), reason: z.string().trim().min(3, "Escribe el motivo de la anulación.").max(300) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
   const { data: tx } = await admin.from("org_transactions").select("org_id").eq("id", p.data.id).maybeSingle();
   if (!tx || tx.org_id !== p.data.org_id) return { error: "Movimiento no encontrado." };
@@ -238,23 +290,25 @@ export async function reverseOrgTransaction(_prev: OrgState, formData: FormData)
 /* ---------- Facturas a la organización ---------- */
 /**
  * Registra una factura emitida. El número es único en toda la plataforma (numeración correlativa, RD 1619/2012).
- * Si ya está pagada, se puede enlazar con el ingreso que la cubre.
+ * Avisa a todo el equipo en paralelo y dice a cuántos llegó (#172).
  */
-export async function registerOrgInvoice(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function registerOrgInvoice(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
   const p = z
     .object({
-      org_id: z.string().uuid(),
-      number: z.string().trim().min(1, "Número de factura").max(60),
+      org_id: uuid(),
+      number: z.string().trim().min(1, "Escribe el número de factura.").max(60),
       concept: z.string().trim().max(200).optional(),
-      amount_eur: z.coerce.number().min(0).max(1_000_000),
-      issued_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
-      file_path: z.string().min(5).max(300),
+      amount_eur: requiredNumber(z.number().min(0).max(1_000_000)),
+      issued_at: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
+      file_path: z.string().min(5, "Sube el PDF de la factura.").max(300),
       status: z.enum(["pending", "paid"]).default("pending"),
-      deposit_id: z.string().uuid().optional().or(z.literal("")),
+      deposit_id: z.union([z.literal(""), uuid()]).optional(),
     })
     .safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
   if (!d.file_path.startsWith(`orgs/${d.org_id}/facturas/`)) return { error: "Archivo no válido" };
   const admin = createAdminClient();
@@ -263,30 +317,31 @@ export async function registerOrgInvoice(_prev: OrgState, formData: FormData): P
     if (!dep || dep.org_id !== d.org_id || dep.kind !== "deposit") return { error: "El ingreso elegido no es de esta organización." };
   }
   const cents = Math.round(d.amount_eur * 100);
-  const { error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, file_path: d.file_path, issued_at: d.issued_at || new Date().toISOString().slice(0, 10), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId });
-  if (error) return { error: error.code === "23505" ? `Ya existe una factura con el número ${d.number}. Cada número se usa una sola vez.` : dbErrorMessage(error) };
-  await log(s.userId, "org.invoice", "organization", d.org_id, { number: d.number, cents, deposit_id: d.deposit_id || null });
-  // Aviso al equipo
-  const { data: members } = await admin.from("organization_members").select("email, full_name").eq("org_id", d.org_id).eq("status", "active");
-  const { data: org } = await admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle();
-  let sent = 0;
-  for (const m of members ?? []) {
-    const r = await sendEmail(simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, `Hola ${m.full_name ?? ""}, hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`, { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero` }));
-    if (r.ok) sent++;
-  }
+  const { data: inv, error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, file_path: d.file_path, issued_at: d.issued_at || new Date().toISOString().slice(0, 10), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId }).select("id").single();
+  if (error) return { error: error.code === "23505" ? `Ya existe una factura con el número ${d.number}. Cada número se usa una sola vez.` : dbErrorMessage(error), fieldErrors: error.code === "23505" ? { number: "Número ya usado." } : undefined };
+  await audit(s.userId, "org.invoice", "organization", d.org_id, { invoice: inv.id, number: d.number, cents, status: d.status, deposit_id: d.deposit_id || null });
+  const [{ data: members }, { data: org }] = await Promise.all([
+    admin.from("organization_members").select("email, full_name").eq("org_id", d.org_id).eq("status", "active"),
+    admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
+  ]);
+  const sent = await sendEmails(
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, `Hola ${m.full_name ?? ""}, hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`, { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero` }, "org.invoice")),
+    { org_id: d.org_id },
+  );
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
-  const total = members?.length ?? 0;
-  return { ok: true, info: total ? `Factura guardada. Aviso enviado a ${sent} de ${total} persona(s) del equipo.` : "Factura guardada (la organización no tiene equipo activo al que avisar)." };
+  return { ok: true, info: `Factura guardada. ${mailsInfo(sent, "persona(s) del equipo")}` };
 }
 
-/** Marca una factura como pagada o pendiente. Al marcarla pagada se puede enlazar con su ingreso. */
-export async function setOrgInvoiceStatus(_prev: OrgState, formData: FormData): Promise<OrgState> {
+/** Marca una factura como pagada o pendiente (de ESA organización). Al marcarla pagada se puede enlazar con su ingreso. */
+export async function setOrgInvoiceStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), org_id: z.string().uuid(), status: z.enum(["pending", "paid"]), deposit_id: z.string().uuid().optional().or(z.literal("")) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid(), org_id: uuid(), status: z.enum(["pending", "paid"]), deposit_id: z.union([z.literal(""), uuid()]).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("org_invoices").select("org_id, status, deposit_id").eq("id", p.data.id).maybeSingle();
+  const { data: inv } = await admin.from("org_invoices").select("org_id, status, deposit_id, number").eq("id", p.data.id).maybeSingle();
   if (!inv || inv.org_id !== p.data.org_id) return { error: "Factura no encontrada." };
   if (inv.status === "void") return { error: "La factura está anulada." };
   if (p.data.deposit_id) {
@@ -296,17 +351,19 @@ export async function setOrgInvoiceStatus(_prev: OrgState, formData: FormData): 
   const deposit = p.data.status === "paid" ? p.data.deposit_id || inv.deposit_id : inv.deposit_id;
   const { error } = await admin.from("org_invoices").update({ status: p.data.status, deposit_id: deposit ?? null }).eq("id", p.data.id).eq("org_id", p.data.org_id).neq("status", "void");
   if (error) return { error: dbErrorMessage(error) };
-  await log(s.userId, `org.invoice_${p.data.status}`, "organization", p.data.org_id, { invoice: p.data.id, deposit_id: deposit ?? null });
+  await audit(s.userId, `org.invoice_${p.data.status}`, "organization", p.data.org_id, { invoice: p.data.id, number: inv.number, before: { status: inv.status, deposit_id: inv.deposit_id }, after: { status: p.data.status, deposit_id: deposit ?? null } });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: p.data.status === "paid" && !deposit ? "Marcada como pagada. Recuerda registrar el ingreso en «Saldo» para que cuente en el saldo de la organización." : undefined };
 }
 
 /** Anula una factura emitida (no se borra: se conserva el PDF y queda como anulada, con motivo). */
-export async function voidOrgInvoice(_prev: OrgState, formData: FormData): Promise<OrgState> {
+export async function voidOrgInvoice(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), org_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo de la anulación").max(300) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid(), org_id: uuid(), reason: z.string().trim().min(3, "Escribe el motivo de la anulación.").max(300) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
   const { data: rows, error } = await admin
     .from("org_invoices")
@@ -314,10 +371,10 @@ export async function voidOrgInvoice(_prev: OrgState, formData: FormData): Promi
     .eq("id", p.data.id)
     .eq("org_id", p.data.org_id)
     .neq("status", "void")
-    .select("number");
+    .select("number, amount_cents");
   if (error) return { error: dbErrorMessage(error) };
   if (!rows?.length) return { error: "La factura no existe o ya está anulada." };
-  await log(s.userId, "org.invoice_void", "organization", p.data.org_id, { invoice: p.data.id, number: rows[0].number, reason: p.data.reason });
+  await audit(s.userId, "org.invoice_void", "organization", p.data.org_id, { invoice: p.data.id, number: rows[0].number, amount_cents: rows[0].amount_cents, reason: p.data.reason });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: "Factura anulada. Si corresponde, emite una factura rectificativa con un número nuevo." };

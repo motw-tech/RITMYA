@@ -1,56 +1,61 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmail, simpleMail } from "@/lib/email";
+import { campaignStatusMail, mailsInfo, sendEmails } from "@/lib/email";
 import { campaignBudget, decideApplication, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
-import { dbErrorMessage, logActivity } from "@/lib/db";
-import type { CampaignStatus } from "@/lib/database.types";
+import { checked, dbErrorMessage } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { notifyOrg } from "@/lib/notify";
+import { canTransition } from "@/lib/campaign-transitions";
+import { CAMPAIGN_STATUS } from "@/lib/org-types";
+import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
+import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
+import { permissionError } from "@/lib/admin-permissions";
 
-export interface CampaignState {
-  ok?: boolean;
-  error?: string;
-  info?: string;
-}
+const LABELS = { org_id: "Organización", name: "Nombre", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
-const log = (actorId: string, action: string, objectId: string, details?: Record<string, unknown>) => logActivity(actorId, action, "campaign", objectId, details);
+const money = optionalNumber(z.number().min(0).max(1_000_000));
+const int = optionalInt(0, 10_000);
+const date = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional());
 
-const money = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(1_000_000).optional());
-const int = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().min(0).max(10_000).optional());
-const date = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional());
-const url = z.string().trim().url().max(400).or(z.literal("")).optional();
-
-const schema = z.object({
-  org_id: z.string().uuid(),
-  name: z.string().trim().min(2, "La campaña necesita un nombre").max(120),
+/**
+ * Datos de la campaña. El estado NO se edita aquí (#165): al crear solo se elige entre borrador y «esperando
+ * aprobación»; después, solo con los botones de estado. Las comisiones por vídeo del modelo antiguo
+ * (platform_pct / creator_pct) ya no se aceptan (#269).
+ */
+const fieldsSchema = z.object({
+  org_id: uuid(),
+  name: z.string().trim().min(2, "La campaña necesita un nombre.").max(120),
   artist_name: z.string().trim().max(120).optional(),
   song_title: z.string().trim().max(160).optional(),
-  sound_url: url,
-  cover_url: url,
-  cover_video_url: url,
-  material_url: url,
+  sound_url: optionalHttpUrl(),
+  cover_url: optionalHttpUrl(),
+  cover_video_url: optionalHttpUrl(),
+  material_url: optionalHttpUrl(),
   brief: z.string().trim().max(5000).optional(),
   rules: z.string().trim().max(3000).optional(),
-  delivery_days: z.coerce.number().int().min(1).max(90).default(7),
+  delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(7),
   max_videos_per_creator: int,
   budget_eur: money,
-  platform_pct: z.coerce.number().min(0).max(90).default(0),
-  creator_pct: z.coerce.number().min(0).max(90).default(0),
   suggested_min_eur: money,
   suggested_max_eur: money,
   max_creators: int,
   start_date: date,
   end_date: date,
-  status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]).default("pending_approval"),
-})
-  .refine((d) => !d.start_date || !d.end_date || d.start_date <= d.end_date, { message: "La fecha de fin no puede ser anterior a la de inicio.", path: ["end_date"] })
-  .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
+});
+const withChecks = <T extends z.ZodType<z.infer<typeof fieldsSchema>>>(s: T) =>
+  s
+    .refine((d) => !d.start_date || !d.end_date || d.start_date <= d.end_date, { message: "La fecha de fin no puede ser anterior a la de inicio.", path: ["end_date"] })
+    .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
+const createSchema = withChecks(fieldsSchema.extend({ status: z.enum(["draft", "pending_approval"]).default("pending_approval") }));
+const updateSchema = withChecks(fieldsSchema);
 
-const clean = (d: z.infer<typeof schema>) => ({
+const clean = (d: z.infer<typeof fieldsSchema>) => ({
   org_id: d.org_id,
   name: d.name,
   artist_name: d.artist_name || null,
@@ -64,47 +69,43 @@ const clean = (d: z.infer<typeof schema>) => ({
   delivery_days: d.delivery_days,
   max_videos_per_creator: d.max_videos_per_creator ?? null,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
-  platform_pct: d.platform_pct,
-  creator_pct: d.creator_pct,
   suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
   suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
   max_creators: d.max_creators ?? null,
   start_date: d.start_date ?? null,
   end_date: d.end_date ?? null,
-  status: d.status,
 });
 
-async function notifyOrg(orgId: string, subject: string, text: string, campaignId: string) {
-  const admin = createAdminClient();
-  const { data: members } = await admin.from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active");
-  let sent = 0;
-  for (const m of members ?? []) {
-    const r = await sendEmail(simpleMail(m.email, subject, `Hola ${m.full_name ?? ""}, ${text}`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${campaignId}` }));
-    if (r.ok) sent++;
-  }
-  return sent;
-}
+const orgHref = (campaignId: string) => `${siteUrl()}/app/artista/campanas/${campaignId}`;
 
-export async function createCampaign(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function createCampaign(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = schema.safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  const p = createSchema.safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
-  const { data, error } = await admin.from("campaigns").insert({ ...clean(p.data), created_by: s.userId }).select("id").single();
+  const row = { ...clean(p.data), status: p.data.status };
+  const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear") };
-  await log(s.userId, "campaign.create", data.id, { org_id: p.data.org_id, status: p.data.status, budget_cents: clean(p.data).budget_cents });
-  if (p.data.status === "pending_approval") await notifyOrg(p.data.org_id, `Nueva campaña para aprobar: ${p.data.name}`, `hemos preparado la campaña «${p.data.name}». Entra en tu panel, revisa el brief y apruébala para que los creadores empiecen.`, data.id);
-  redirect(`/app/admin/campanas/${data.id}`);
+  await audit(s.userId, "campaign.create", "campaign", data.id, { after: row });
+  // El resultado del aviso se enseña en la ficha (no se pierde en la redirección) (#172).
+  let aviso = "";
+  if (p.data.status === "pending_approval") {
+    const r = await notifyOrg(p.data.org_id, `Nueva campaña para aprobar: ${p.data.name}`, `hemos preparado la campaña «${p.data.name}». Entra en tu panel, revisa el brief y apruébala para que los creadores empiecen.`, orgHref(data.id), { label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: data.id } });
+    aviso = `Campaña creada. ${mailsInfo(r, "persona(s) de la organización")}`;
+  }
+  redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
-export async function updateCampaign(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function updateCampaign(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const raw = Object.fromEntries(formData);
-  const id = z.string().uuid().safeParse(raw.id);
-  const p = schema.safeParse(raw);
-  if (!id.success || !p.success) return { error: p.success ? "Id no válido" : p.error.issues[0]?.message ?? "Revisa los campos" };
+  const id = uuid().safeParse(raw.id);
+  if (!id.success) return { error: "Campaña no válida." };
+  const p = updateSchema.safeParse(raw);
+  if (!p.success) return invalid(p.error, LABELS);
   const admin = createAdminClient();
-  const { data: before } = await admin.from("campaigns").select("*").eq("id", id.data).maybeSingle();
+  const { data: before, error: readError } = await admin.from("campaigns").select("*").eq("id", id.data).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Campaña no encontrada." };
   const next = clean(p.data);
   // Con creadores aceptados o cargos, la campaña no cambia de organización (los cargos quedarían repartidos) (#163).
@@ -117,24 +118,15 @@ export async function updateCampaign(_prev: CampaignState, formData: FormData): 
   }
   // La bolsa no puede quedar por debajo de lo ya gastado.
   const budget = await campaignBudget(id.data);
-  if (next.budget_cents != null && next.budget_cents < budget.spent_cents) return { error: `La bolsa no puede ser menor que lo ya gastado (${formatMoney(budget.spent_cents)}).` };
+  if (next.budget_cents != null && next.budget_cents < budget.spent_cents) return { error: `La bolsa no puede ser menor que lo ya gastado (${formatMoney(budget.spent_cents)}).`, fieldErrors: { budget_eur: "Menor que lo gastado." } };
   const { error } = await admin.from("campaigns").update(next).eq("id", id.data);
   if (error) return { error: dbErrorMessage(error) };
-  // Registro con lo que ha cambiado (antes → después).
-  const changes: Record<string, { from: unknown; to: unknown }> = {};
-  for (const [k, v] of Object.entries(next)) {
-    const prev = (before as Record<string, unknown>)[k];
-    if (String(prev ?? "") !== String(v ?? "")) changes[k] = { from: prev, to: v };
-  }
-  await log(s.userId, "campaign.update", id.data, { changes });
+  // Registro con lo que ha cambiado (antes → después), incluidas bolsa y organización (#158).
+  await audit(s.userId, "campaign.update", "campaign", id.data, { before, after: next });
   let info: string | undefined;
   if (next.budget_cents != null && next.budget_cents !== before.budget_cents) {
     const balance = await orgBalance(next.org_id);
     if (next.budget_cents - budget.spent_cents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - budget.spent_cents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
-  }
-  if (before && before.status !== p.data.status && p.data.status === "pending_approval") {
-    const n = await notifyOrg(p.data.org_id, `Campaña para aprobar: ${p.data.name}`, `la campaña «${p.data.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, id.data);
-    if (n) info = [info, `Aviso enviado a ${n} persona(s) del equipo.`].filter(Boolean).join(" ");
   }
   revalidatePath(`/app/admin/campanas/${id.data}`);
   revalidatePath("/app/admin/campanas");
@@ -143,54 +135,144 @@ export async function updateCampaign(_prev: CampaignState, formData: FormData): 
   return { ok: true, info };
 }
 
-export async function setCampaignStatus(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
-  const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+/** Avisa por correo, en paralelo, a una lista de creadores (por id). */
+async function notifyCreators(ids: string[], campaign: { id: string; name: string }, text: string) {
+  if (!ids.length) return { sent: 0, total: 0, failed: 0, skipped: 0, errors: [] as string[] };
   const admin = createAdminClient();
-  const { error } = await admin.from("campaigns").update({ status: p.data.status as CampaignStatus }).eq("id", p.data.id);
+  const unique = [...new Set(ids)];
+  const [{ data: users }, { data: cs }] = await Promise.all([admin.rpc("auth_users_by_ids", { p_ids: unique }), admin.from("creators").select("user_id, display_name").in("user_id", unique)]);
+  const names = new Map((cs ?? []).map((c) => [c.user_id, c.display_name ?? "creador"]));
+  return sendEmails(
+    (users ?? []).filter((u) => u.email).map((u) => campaignStatusMail(u.email!, names.get(u.id) ?? "creador", campaign.name, text, `${siteUrl()}/app/creador/campanas`)),
+    { campaign_id: campaign.id },
+  );
+}
+
+/**
+ * Cambia el estado con la máquina de estados del servidor (#165): transición permitida, condicionada al estado
+ * leído (dos admins a la vez no se pisan), «aprobar» deja constancia en org_decided_by, y pausar, cancelar o
+ * terminar dejan coherentes propuestas y vídeos y avisan a los afectados.
+ */
+export async function setCampaignStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const p = z.object({ id: uuid(), status: z.enum(["draft", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const to = p.data.status as CampaignStatus;
+  const admin = createAdminClient();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status").eq("id", p.data.id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!c) return { error: "Campaña no encontrada." };
+  const from = c.status as CampaignStatus;
+  if (from === to) return { error: `La campaña ya está «${CAMPAIGN_STATUS[to].label}».` };
+  if (!canTransition(from, to)) return { error: `No se puede pasar de «${CAMPAIGN_STATUS[from].label}» a «${CAMPAIGN_STATUS[to].label}».` };
+  if (from === "cancelled" && to === "draft") {
+    const [{ count: accepted }, { count: charges }] = await Promise.all([
+      admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted"),
+      admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("campaign_id", c.id),
+    ]);
+    if ((accepted ?? 0) + (charges ?? 0) > 0) return { error: "Tiene creadores aceptados o cargos: no se puede reabrir. Duplícala para repetirla." };
+  }
+  const now = new Date().toISOString();
+  const patch: { status: CampaignStatus; org_decided_by?: string; org_decided_at?: string } = { status: to };
+  if (to === "approved") Object.assign(patch, { org_decided_by: s.userId, org_decided_at: now });
+  const { data: rows, error } = await admin.from("campaigns").update(patch).eq("id", c.id).eq("status", from).select("id");
   if (error) return { error: dbErrorMessage(error) };
-  await log(s.userId, `campaign.${p.data.status}`, p.data.id);
-  revalidatePath(`/app/admin/campanas/${p.data.id}`);
+  if (!rows?.length) return { error: "La campaña acaba de cambiar de estado. Recarga la página." };
+
+  // Efectos en propuestas y vídeos.
+  const effects: Record<string, number> = {};
+  const { data: accepted } = await admin.from("campaign_applications").select("creator_id").eq("campaign_id", c.id).eq("status", "accepted");
+  let pendingCreators: string[] = [];
+  if (to === "cancelled" || to === "finished") {
+    const note = to === "cancelled" ? "Campaña cancelada" : "Campaña terminada";
+    const { data: closedApps, error: e1 } = await admin.from("campaign_applications").update({ status: "rejected", counter_note: note, decided_by: s.userId, decided_at: now }).eq("campaign_id", c.id).in("status", ["requested", "countered"]).select("creator_id");
+    checked("estado de campaña: propuestas", { error: e1 });
+    pendingCreators = (closedApps ?? []).map((a) => a.creator_id);
+    effects.applications_rejected = pendingCreators.length;
+    // Cancelada: no se puede aprobar nada; terminada: se pueden revisar los enviados, pero no reenviar cambios.
+    const videoStatuses: VideoStatus[] = to === "cancelled" ? ["submitted", "changes_requested"] : ["changes_requested"];
+    const { data: closedVideos, error: e2 } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: note, decided_by: s.userId, decided_at: now }).eq("campaign_id", c.id).in("status", videoStatuses).select("id");
+    checked("estado de campaña: vídeos", { error: e2 });
+    effects.videos_rejected = closedVideos?.length ?? 0;
+  }
+  await audit(s.userId, "campaign.status", "campaign", c.id, { from, to, ...effects });
+
+  // Avisos.
+  const info: string[] = [];
+  const acceptedIds = (accepted ?? []).map((a) => a.creator_id);
+  if (to === "pending_approval") {
+    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
+  } else if (to === "approved") {
+    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña aprobada: ${c.name}`, `Viralizamos ha aprobado en vuestro nombre la campaña «${c.name}». Los creadores ya pueden apuntarse. Si algo no os encaja, escribidnos.`, orgHref(c.id), { label: "Ver la campaña", template: "campaign.approved_by_admin", context: { campaign_id: c.id } }), "persona(s) de la organización"));
+  } else if (to === "paused" || to === "finished" || to === "cancelled" || (to === "active" && from === "paused")) {
+    const texts: Record<string, [string, string]> = {
+      paused: [`La campaña «${c.name}» está en pausa: de momento no se pueden subir vídeos nuevos. Te avisaremos cuando se reanude.`, `hemos pausado la campaña «${c.name}»: no entran creadores nuevos ni se suben vídeos hasta que se reanude.`],
+      active: [`La campaña «${c.name}» vuelve a estar en marcha: ya puedes subir tus vídeos.`, `hemos reanudado la campaña «${c.name}».`],
+      finished: [`La campaña «${c.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados siguen pagados.`, `la campaña «${c.name}» ha terminado. Aún podéis revisar los vídeos que estaban enviados.`],
+      cancelled: [`La campaña «${c.name}» se ha cancelado. Los vídeos ya aprobados siguen pagados; los pendientes no se revisarán.`, `la campaña «${c.name}» se ha cancelado.`],
+    };
+    const [toCreator, toOrg] = texts[to];
+    const r1 = await notifyCreators([...acceptedIds, ...pendingCreators], c, toCreator);
+    const r2 = await notifyOrg(c.org_id, `Campaña «${c.name}»: ${CAMPAIGN_STATUS[to].label.toLowerCase()}`, toOrg, orgHref(c.id), { label: "Ver la campaña", template: "campaign.status", context: { campaign_id: c.id } });
+    info.push(mailsInfo(r1, "creador(es)"), mailsInfo(r2, "persona(s) de la organización"));
+  }
+  if (effects.applications_rejected) info.push(`${effects.applications_rejected} propuesta(s) pendiente(s) rechazada(s).`);
+  if (effects.videos_rejected) info.push(`${effects.videos_rejected} vídeo(s) sin aprobar cerrado(s).`);
+  revalidatePath(`/app/admin/campanas/${c.id}`);
   revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/admin");
   revalidatePath("/app/artista", "layout");
-  revalidatePath("/app/creador/campanas");
-  return { ok: true };
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: info.join(" ") || undefined };
 }
 
 /** Solo se borran campañas sin propuestas, vídeos ni movimientos (borradores); el resto se cancela (#19). */
-export async function deleteCampaign(id: string): Promise<CampaignState> {
+export async function deleteCampaign(id: string): Promise<ActionState> {
   const s = await requireRole("admin");
+  if (!uuid().safeParse(id).success) return { error: "Campaña no válida." };
   const admin = createAdminClient();
-  const [{ count: apps }, { count: videos }, { count: txs }] = await Promise.all([
+  const [{ count: apps }, { count: videos }, { count: txs }, { data: c }] = await Promise.all([
     admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id),
     admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("campaign_id", id),
     admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("campaign_id", id),
+    admin.from("campaigns").select("name, org_id, status, budget_cents, created_at").eq("id", id).maybeSingle(),
   ]);
+  if (!c) return { error: "Campaña no encontrada." };
   if ((apps ?? 0) + (videos ?? 0) + (txs ?? 0) > 0) return { error: "No se puede borrar: tiene propuestas, vídeos o cargos que hay que conservar. Cancélala en su lugar." };
   const { error } = await admin.from("campaigns").delete().eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
-  await log(s.userId, "campaign.delete", id);
+  await audit(s.userId, "campaign.delete", "campaign", id, { snapshot: c });
   redirect("/app/admin/campanas");
 }
 
-export async function decideApplicationAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function decideApplicationAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(1).max(100000).optional()), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+  const p = z.object({ id: uuid(), campaign_id: uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: optionalNumber(z.number().min(1).max(100000)), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
+  // La propuesta tiene que ser de esa campaña (#157).
+  const { data: app } = await createAdminClient().from("campaign_applications").select("campaign_id").eq("id", d.id).maybeSingle();
+  if (!app || app.campaign_id !== d.campaign_id) return { error: "Esa propuesta no es de esta campaña." };
+  if (d.action === "counter" && d.counter_eur == null) return { error: "Indica la contraoferta en euros.", fieldErrors: { counter_eur: "Obligatoria." } };
   const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: Math.round((d.counter_eur ?? 0) * 100), note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador/campanas");
-  return { ok: true };
+  return { ok: true, info: r.info };
 }
 
-export async function reviewVideoAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function reviewVideoAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), status: z.enum(["approved", "changes_requested", "rejected"]), comment: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: "Datos no válidos" };
+  const p = z.object({ id: uuid(), campaign_id: uuid(), status: z.enum(["approved", "changes_requested", "rejected"]), comment: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const { data: v } = await createAdminClient().from("campaign_videos").select("campaign_id").eq("id", p.data.id).maybeSingle();
+  if (!v || v.campaign_id !== p.data.campaign_id) return { error: "Ese vídeo no es de esta campaña." };
+  // Aprobar genera el pago al creador y el cargo a la organización.
+  if (p.data.status === "approved") {
+    const denied = permissionError(s.profile, "money.adjust");
+    if (denied) return { error: denied };
+  }
   const r = await reviewVideo(s.userId, "admin", p.data.id, p.data.status, p.data.comment);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
@@ -199,23 +281,26 @@ export async function reviewVideoAdmin(_prev: CampaignState, formData: FormData)
   return { ok: true, info: r.info };
 }
 
-export async function duplicateCampaign(id: string): Promise<CampaignState> {
+export async function duplicateCampaign(id: string): Promise<ActionState> {
   const s = await requireRole("admin");
+  if (!uuid().safeParse(id).success) return { error: "Campaña no válida." };
   const admin = createAdminClient();
   const { data: c } = await admin.from("campaigns").select("*").eq("id", id).maybeSingle();
   if (!c) return { error: "No encontrada" };
   const { id: _id, created_at: _ca, updated_at: _ua, org_note: _n, org_decided_at: _da, org_decided_by: _db, ...rest } = c;
   void _id; void _ca; void _ua; void _n; void _da; void _db;
   const { data, error } = await admin.from("campaigns").insert({ ...rest, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
-  if (error || !data) return { error: error?.message ?? "No se pudo duplicar" };
-  await log(s.userId, "campaign.duplicate", data.id, { from: id });
+  if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
+  await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name });
   redirect(`/app/admin/campanas/${data.id}`);
 }
 
-export async function removeCreatorAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function removeCreatorAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: z.string().uuid(), campaign_id: z.string().uuid(), reason: z.string().trim().min(3, "Escribe el motivo: lo verá el creador").max(500) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const p = z.object({ id: uuid(), campaign_id: uuid(), reason: z.string().trim().min(3, "Escribe el motivo: lo verá el creador.").max(500) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
+  const { data: app } = await createAdminClient().from("campaign_applications").select("campaign_id").eq("id", p.data.id).maybeSingle();
+  if (!app || app.campaign_id !== p.data.campaign_id) return { error: "Ese creador no está en esta campaña." };
   const r = await removeCreatorFromCampaign(s.userId, "admin", p.data.id, p.data.reason);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
@@ -224,10 +309,14 @@ export async function removeCreatorAdmin(_prev: CampaignState, formData: FormDat
   return { ok: true };
 }
 
-export async function strikeAdmin(_prev: CampaignState, formData: FormData): Promise<CampaignState> {
+export async function strikeAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ creator_id: z.string().uuid(), campaign_id: z.string().uuid().optional().or(z.literal("")), kind: z.enum(["warning", "penalty"]), reason: z.string().trim().min(3, "Escribe el motivo").max(500), amount_eur: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(100000).optional()) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return { error: p.error.issues[0]?.message ?? "Datos no válidos" };
+  const p = z.object({ creator_id: uuid(), campaign_id: z.union([z.literal(""), uuid()]).optional(), kind: z.enum(["warning", "penalty"]), reason: z.string().trim().min(3, "Escribe el motivo.").max(500), amount_eur: optionalNumber(z.number().min(0).max(100000)) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, LABELS);
+  if (p.data.kind === "penalty") {
+    const denied = permissionError(s.profile, "money.adjust");
+    if (denied) return { error: denied };
+  }
   const r = await issueStrike(s.userId, "admin", { creator_id: p.data.creator_id, campaign_id: p.data.campaign_id || null, kind: p.data.kind, reason: p.data.reason, amount_cents: p.data.amount_eur != null ? Math.round(p.data.amount_eur * 100) : undefined });
   if (!r.ok) return { error: r.error };
   if (p.data.campaign_id) revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);

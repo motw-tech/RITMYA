@@ -1,26 +1,24 @@
 "use client";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { useUpload } from "@/components/app/creator/useUpload";
 import { formatMoney } from "@/lib/pricing";
-import { addOrgTransaction, registerOrgInvoice, reverseOrgTransaction, setOrgInvoiceStatus, voidOrgInvoice, type OrgState } from "./actions";
-
-function Msg({ state }: { state: OrgState }) {
-  if (state.error) return <p className="text-sm text-danger">{state.error}</p>;
-  if (state.ok) return <p className="text-sm text-ok">{state.info ?? "Hecho."}</p>;
-  return null;
-}
+import type { ActionState } from "@/lib/action-state";
+import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
+import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { addOrgTransaction, registerOrgInvoice, reverseOrgTransaction, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
 
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? "";
 
 /** Ingreso, ajuste o devolución. Cada envío lleva un request_id: un doble clic no duplica el movimiento. */
-export function OrgTransactionForm({ orgId, servicePct }: { orgId: string; servicePct: number }) {
+export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: string; orgName: string; servicePct: number }) {
   const [kind, setKind] = useState("deposit");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [pct, setPct] = useState(String(servicePct));
+  const uid = useId();
   // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento) hasta que se guarda.
   const requestId = useRef<string | null>(null);
-  const [state, action, pending] = useActionState(async (prev: OrgState, fd: FormData) => {
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     requestId.current ??= newRequestId();
     fd.set("request_id", requestId.current);
     const r = await addOrgTransaction(prev, fd);
@@ -31,48 +29,61 @@ export function OrgTransactionForm({ orgId, servicePct }: { orgId: string; servi
       setReason("");
     }
     return r;
-  }, {} as OrgState);
+  }, {} as ActionState);
   const cents = Math.round((Number(amount) || 0) * 100);
   const fee = Math.round((cents * (Number(pct) || 0)) / 100);
   const wrongSign = (kind === "deposit" && cents < 0) || (kind === "refund" && cents > 0);
+  const what = kind === "deposit" ? "un ingreso" : kind === "refund" ? "una devolución" : "un ajuste";
   return (
     <form action={action} className="grid gap-2 sm:grid-cols-[150px_110px_1fr_auto]">
       <input type="hidden" name="org_id" value={orgId} />
-      <select name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
+      <label className="sr-only" htmlFor={`${uid}-kind`}>Tipo de movimiento</label>
+      <select id={`${uid}-kind`} name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
         <option value="deposit">Ingreso recibido (+)</option>
         <option value="adjustment">Ajuste (+ / −)</option>
         <option value="refund">Devolución (−)</option>
       </select>
-      <input name="amount_eur" type="number" step="0.01" className="input text-xs" placeholder={kind === "refund" ? "−€" : "€"} required value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <input name="reason" className="input text-xs" placeholder="Motivo (lo ve la organización): transferencia recibida, compensación por…" required value={reason} onChange={(e) => setReason(e.target.value)} />
-      <button className="btn-primary text-xs" disabled={pending || wrongSign || !cents}>{pending ? "…" : "Añadir"}</button>
+      <label className="sr-only" htmlFor={`${uid}-amount`}>Importe en euros</label>
+      <input id={`${uid}-amount`} name="amount_eur" type="number" step="0.01" className="input text-xs" placeholder={kind === "refund" ? "−€" : "€"} required value={amount} onChange={(e) => setAmount(e.target.value)} {...fieldA11y(state, "amount_eur")} />
+      <label className="sr-only" htmlFor={`${uid}-reason`}>Motivo (lo ve la organización)</label>
+      <input id={`${uid}-reason`} name="reason" className="input text-xs" placeholder="Motivo (lo ve la organización): transferencia recibida, compensación por…" required value={reason} onChange={(e) => setReason(e.target.value)} {...fieldA11y(state, "reason")} />
+      <ConfirmButton
+        label="Añadir"
+        className="btn-primary text-xs"
+        pending={pending}
+        disabled={wrongSign || !cents || reason.trim().length < 3}
+        confirmLabel="Sí, registrar"
+        effect={<>Registra {what} de <strong>{formatMoney(cents)}</strong> a <strong>{orgName}</strong>{kind === "deposit" && fee > 0 ? <> (−{formatMoney(fee)} de servicio: quedan {formatMoney(cents - fee)} de saldo)</> : null}. Lo verá en su saldo.</>}
+      />
       {wrongSign && <p className="text-xs text-danger sm:col-span-4">{kind === "deposit" ? "Un ingreso es positivo. Para quitar saldo usa una devolución o un ajuste." : "Una devolución resta saldo: escribe el importe en negativo."}</p>}
       {kind === "deposit" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
-          <span>Servicio Viralizamos</span>
-          <input name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
+          <label htmlFor={`${uid}-pct`}>Servicio Viralizamos</label>
+          <input id={`${uid}-pct`} name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
           <span>%{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
         </div>
       )}
-      <div className="sm:col-span-4"><Msg state={state} /></div>
+      <FormMsg state={state} okText="" className="sm:col-span-4" />
     </form>
   );
 }
 
 /** Anular un movimiento con contra-asiento (pide el motivo). */
-export function OrgTxReverse({ id, orgId }: { id: string; orgId: string }) {
-  const [state, action, pending] = useActionState(reverseOrgTransaction, {} as OrgState);
+export function OrgTxReverse({ id, orgId, amountLabel }: { id: string; orgId: string; amountLabel: string }) {
+  const [state, action, pending] = useActionState(reverseOrgTransaction, {} as ActionState);
   const [arm, setArm] = useState(false);
-  if (state.ok) return <span className="text-[11px] text-ok">{state.info ?? "Anulado"}</span>;
+  const uid = useId();
+  if (state.ok) return <FormMsg state={state} okText="" />;
   if (!arm) return <button type="button" className="btn-ghost px-2 text-[11px] text-muted hover:text-danger" onClick={() => setArm(true)}>Anular</button>;
   return (
-    <form action={action} className="flex w-full items-center gap-1">
+    <form action={action} className="flex w-full flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="org_id" value={orgId} />
-      <input name="reason" className="input flex-1 text-xs" placeholder="Motivo de la anulación (lo ve la organización)" required minLength={3} />
-      <button className="btn-secondary px-2 text-xs text-danger" disabled={pending}>{pending ? "…" : "Anular"}</button>
+      <label className="sr-only" htmlFor={uid}>Motivo de la anulación</label>
+      <input id={uid} name="reason" className="input flex-1 text-xs" placeholder="Motivo de la anulación (lo ve la organización)" required minLength={3} />
+      <ConfirmButton label="Anular" danger className="btn-secondary px-2 text-xs" pending={pending} confirmLabel="Sí, anular" effect={<>Crea un contra-asiento de {amountLabel} (y de su comisión, si la tiene).</>} />
       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setArm(false)}>No</button>
-      {state.error && <span className="text-xs text-danger">{state.error}</span>}
+      <FormMsg state={state} className="w-full" />
     </form>
   );
 }
@@ -86,21 +97,23 @@ export function OrgInvoiceUpload({ orgId, deposits }: { orgId: string; deposits:
   return (
     <>
       <OrgInvoiceUploadForm key={round} orgId={orgId} deposits={deposits} onSaved={(info) => { setSaved(info); setRound((n) => n + 1); }} />
-      {saved && <p className="mt-2 text-sm text-ok">{saved}</p>}
+      <div role="status" aria-live="polite">{saved && <p className="mt-2 text-sm text-ok">{saved}</p>}</div>
     </>
   );
 }
 
 function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; deposits: DepositOption[]; onSaved: (info: string) => void }) {
-  const [state, action, pending] = useActionState(async (prev: OrgState, fd: FormData) => {
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await registerOrgInvoice(prev, fd);
     if (r.ok) onSaved(r.info ?? "Factura guardada.");
     return r;
-  }, {} as OrgState);
+  }, {} as ActionState);
   const [path, setPath] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [status, setStatus] = useState("pending");
   const { upload, progress, error } = useUpload("privado");
+  const uid = useId();
+  const id = (n: string) => `${uid}-${n}`;
   return (
     <form action={action} className="grid gap-2 sm:grid-cols-2">
       <input type="hidden" name="org_id" value={orgId} />
@@ -110,7 +123,7 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
         <input
           type="file"
           accept="application/pdf"
-          className="hidden"
+          className="sr-only"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
@@ -122,35 +135,55 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
           }}
         />
       </label>
-      <input name="number" className="input text-xs" placeholder="Nº de factura (ej. 2026-014)" required />
-      <input name="amount_eur" type="number" step="0.01" min="0" className="input text-xs" placeholder="Importe total (€)" required />
-      <input name="concept" className="input text-xs" placeholder="Concepto (ej. Campaña «Me Encanta» · noviembre)" />
+      <div>
+        <label className="label" htmlFor={id("number")}>Nº de factura</label>
+        <input id={id("number")} name="number" className="input text-xs" placeholder="2026-014" required {...fieldA11y(state, "number")} />
+        <FieldError state={state} name="number" />
+      </div>
+      <div>
+        <label className="label" htmlFor={id("amount")}>Importe total (€)</label>
+        <input id={id("amount")} name="amount_eur" type="number" step="0.01" min="0" className="input text-xs" required {...fieldA11y(state, "amount_eur")} />
+      </div>
+      <div>
+        <label className="label" htmlFor={id("concept")}>Concepto</label>
+        <input id={id("concept")} name="concept" className="input text-xs" placeholder="Campaña «Me Encanta» · noviembre" />
+      </div>
       <div className="grid grid-cols-2 gap-2">
-        <input name="issued_at" type="date" className="input text-xs" />
-        <select name="status" className="input text-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="pending">Pendiente de pago</option>
-          <option value="paid">Ya pagada</option>
-        </select>
+        <div>
+          <label className="label" htmlFor={id("date")}>Fecha</label>
+          <input id={id("date")} name="issued_at" type="date" className="input text-xs" />
+        </div>
+        <div>
+          <label className="label" htmlFor={id("status")}>Estado</label>
+          <select id={id("status")} name="status" className="input text-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="pending">Pendiente de pago</option>
+            <option value="paid">Ya pagada</option>
+          </select>
+        </div>
       </div>
       {status === "paid" && (
-        <select name="deposit_id" className="input text-xs sm:col-span-2" defaultValue="">
-          <option value="">Ingreso que la cubre (opcional; regístralo en «Saldo» si aún no está)</option>
-          {deposits.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-        </select>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor={id("deposit")}>Ingreso que la cubre</label>
+          <select id={id("deposit")} name="deposit_id" className="input text-xs" defaultValue="">
+            <option value="">Ninguno (regístralo en «Saldo» si aún no está)</option>
+            {deposits.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          </select>
+        </div>
       )}
-      <div className="flex items-center gap-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary text-xs" disabled={pending || !path}>{pending ? "Guardando…" : "Guardar factura"}</button>
-        {error && <span className="text-xs text-danger">{error}</span>}
-        {state.error && <Msg state={state} />}
+        {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+        {state.error && <FormMsg state={state} />}
       </div>
     </form>
   );
 }
 
-export function OrgInvoiceRowActions({ id, orgId, status, deposits }: { id: string; orgId: string; status: string; deposits: DepositOption[] }) {
-  const [sState, sAction, sPending] = useActionState(setOrgInvoiceStatus, {} as OrgState);
-  const [vState, vAction, vPending] = useActionState(voidOrgInvoice, {} as OrgState);
+export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, deposits }: { id: string; orgId: string; status: string; number: string; amountLabel: string; deposits: DepositOption[] }) {
+  const [sState, sAction, sPending] = useActionState(setOrgInvoiceStatus, {} as ActionState);
+  const [vState, vAction, vPending] = useActionState(voidOrgInvoice, {} as ActionState);
   const [mode, setMode] = useState<"idle" | "pay" | "void">("idle");
+  const uid = useId();
   if (status === "void") return null;
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -161,32 +194,33 @@ export function OrgInvoiceRowActions({ id, orgId, status, deposits }: { id: stri
           <button name="status" value="pending" className="btn-ghost px-2 text-xs" disabled={sPending}>Marcar pendiente</button>
         </form>
       ) : mode === "pay" ? (
-        <form action={sAction} className="flex items-center gap-1">
+        <form action={sAction} className="flex flex-wrap items-center gap-1">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="org_id" value={orgId} />
-          <select name="deposit_id" className="input max-w-56 text-xs" defaultValue="">
+          <label className="sr-only" htmlFor={`${uid}-dep`}>Ingreso que la cubre</label>
+          <select id={`${uid}-dep`} name="deposit_id" className="input max-w-56 text-xs" defaultValue="">
             <option value="">Sin enlazar a un ingreso</option>
             {deposits.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
-          <button name="status" value="paid" className="btn-secondary px-2 text-xs" disabled={sPending}>Pagada</button>
+          <ConfirmButton label="Pagada" name="status" value="paid" className="btn-secondary px-2 text-xs" pending={sPending} confirmLabel="Sí, está pagada" effect={<>Marca la factura {number} ({amountLabel}) como cobrada.</>} />
           <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setMode("idle")}>No</button>
         </form>
       ) : (
         <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setMode("pay")}>Marcar pagada</button>
       )}
       {mode === "void" ? (
-        <form action={vAction} className="flex items-center gap-1">
+        <form action={vAction} className="flex flex-wrap items-center gap-1">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="org_id" value={orgId} />
-          <input name="reason" className="input text-xs" placeholder="Motivo de la anulación" required minLength={3} />
-          <button className="btn-secondary px-2 text-xs text-danger" disabled={vPending}>Anular</button>
+          <label className="sr-only" htmlFor={`${uid}-reason`}>Motivo de la anulación</label>
+          <input id={`${uid}-reason`} name="reason" className="input text-xs" placeholder="Motivo de la anulación" required minLength={3} />
+          <ConfirmButton label="Anular" danger className="btn-secondary px-2 text-xs" pending={vPending} confirmLabel="Sí, anular" effect={<>La factura {number} queda anulada (no se borra). Si hace falta, emite una rectificativa.</>} />
           <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setMode("idle")}>No</button>
         </form>
       ) : (
         mode === "idle" && <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => setMode("void")}>Anular</button>
       )}
-      {(sState.error || vState.error) && <span className="text-xs text-danger">{sState.error ?? vState.error}</span>}
-      {(sState.info || vState.info) && <span className="text-xs text-ok">{sState.info ?? vState.info}</span>}
+      <FormMsg state={sState.error || sState.info ? sState : vState} okText="" className="w-full" />
     </span>
   );
 }

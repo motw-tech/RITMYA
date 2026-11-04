@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendEmail, simpleMail } from "@/lib/email";
+import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { deliveryLabel } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
@@ -22,7 +22,7 @@ export { notifyOrg };
 export type Decision = { action: "accept" } | { action: "counter"; counter_cents: number; note?: string } | { action: "reject"; note?: string };
 
 /** Acepta, contraoferta o rechaza la propuesta de un creador. `by` = "org" | "admin". */
-export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision): Promise<{ ok: boolean; error?: string }> {
+export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision): Promise<{ ok: boolean; error?: string; info?: string }> {
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
@@ -36,8 +36,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) return { ok: false, error: dbErrorMessage(error) };
     const r = data as { price_cents: number; delivery_days: number };
     const { email } = await creatorEmail(app.creator_id);
-    if (email) await sendEmail(simpleMail(email, `¡Estás dentro! ${c.name}`, `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${deliveryLabel(r.delivery_days)} para subir tu primer vídeo desde Mis vídeos.`, { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` }));
-    return { ok: true };
+    const info = email ? mailInfo(await sendEmail(simpleMail(email, `¡Estás dentro! ${c.name}`, `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${deliveryLabel(r.delivery_days)} para subir tu primer vídeo desde Mis vídeos.`, { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` }), { creator_id: app.creator_id, campaign_id: c.id }), email) : undefined;
+    return { ok: true, info };
   }
 
   if (app.status === "accepted") return { ok: false, error: d.action === "counter" ? "Ya está dentro." : "Ya está dentro: para sacarlo de la campaña usa «Dar de baja»." };
@@ -57,8 +57,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
     const { email } = await creatorEmail(app.creator_id);
-    if (email) await sendEmail(simpleMail(email, `Contraoferta en ${c.name}`, `Te proponen ${formatMoney(d.counter_cents)} por vídeo en «${c.name}»${d.note ? ` (${d.note})` : ""}. Entra para aceptarla o enviar otra propuesta.`, { label: "Responder", href }));
-    return { ok: true };
+    const info = email ? mailInfo(await sendEmail(simpleMail(email, `Contraoferta en ${c.name}`, `Te proponen ${formatMoney(d.counter_cents)} por vídeo en «${c.name}»${d.note ? ` (${d.note})` : ""}. Entra para aceptarla o enviar otra propuesta.`, { label: "Responder", href }), { creator_id: app.creator_id, campaign_id: c.id }), email) : undefined;
+    return { ok: true, info };
   }
 
   const { data: rows, error } = await admin
@@ -71,8 +71,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
   await logActivity(actorId, `application.rejected_by_${by}`, "campaign", c.id, { application: appId });
   const { email } = await creatorEmail(app.creator_id);
-  if (email) await sendEmail(simpleMail(email, `Campaña ${c.name}: esta vez no`, `Gracias por tu propuesta en «${c.name}». Esta vez han elegido otros perfiles. Sigue atento: hay campañas nuevas cada semana.`, { label: "Ver campañas", href }));
-  return { ok: true };
+  const info = email ? mailInfo(await sendEmail(simpleMail(email, `Campaña ${c.name}: esta vez no`, `Gracias por tu propuesta en «${c.name}». Esta vez han elegido otros perfiles. Sigue atento: hay campañas nuevas cada semana.`, { label: "Ver campañas", href }), { creator_id: app.creator_id, campaign_id: c.id }), email) : undefined;
+  return { ok: true, info };
 }
 
 /**
@@ -91,19 +91,21 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     if (error) return { ok: false, error: dbErrorMessage(error) };
     const r = data as { price_cents: number };
     const { email } = await creatorEmail(v.creator_id);
-    if (email) await sendEmail(simpleMail(email, `Vídeo aprobado · ${name}`, `Tu vídeo en «${name}» está aprobado. Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.${comment ? ` Comentario: ${comment}` : ""}`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
-    return { ok: true, info: `${formatMoney(r.price_cents)} al creador, descontados de la bolsa.` };
+    const mail = email ? mailInfo(await sendEmail(simpleMail(email, `Vídeo aprobado · ${name}`, `Tu vídeo en «${name}» está aprobado. Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.${comment ? ` Comentario: ${comment}` : ""}`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }), { creator_id: v.creator_id, campaign_id: v.campaign_id }), email) : "";
+    return { ok: true, info: `${formatMoney(r.price_cents)} al creador, descontados de la bolsa. ${mail}`.trim() };
   }
 
   const { error } = await admin.rpc("decide_video", { p_video: videoId, p_actor: actorId, p_by: by, p_status: status, p_comment: comment || null });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const { email } = await creatorEmail(v.creator_id);
   if (email) {
-    await sendEmail(
+    const sent = await sendEmail(
       status === "changes_requested"
         ? simpleMail(email, `Cambios en tu vídeo · ${name}`, `Piden cambios en tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. Súbelo de nuevo desde Mis vídeos cuando lo tengas.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
         : simpleMail(email, `Vídeo no aprobado · ${name}`, `No han aprobado tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. Puedes grabar otro distinto y subirlo.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+      { creator_id: v.creator_id, campaign_id: v.campaign_id },
     );
+    return { ok: true, info: mailInfo(sent, email) };
   }
   return { ok: true };
 }
