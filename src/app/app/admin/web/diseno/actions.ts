@@ -1,4 +1,5 @@
 "use server";
+import { toJson } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -30,9 +31,9 @@ export async function saveTheme(input: unknown): Promise<{ ok: boolean; error?: 
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const value: ThemeContent = { ...parsed.data, logo_url: parsed.data.logo_url || undefined, favicon_url: parsed.data.favicon_url || undefined };
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "public.theme", value: value as never, updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key: "public.theme", value: toJson(value), updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.theme", details: value as never });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.theme", details: toJson(value) });
   revalidatePath("/", "layout");
   return { ok: true };
 }

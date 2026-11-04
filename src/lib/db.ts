@@ -45,6 +45,11 @@ export async function logActivity(actorId: string | null, action: string, object
   if (error) reportError(`activity_log ${action}`, error, { objectType, objectId });
 }
 
+/** Convierte un objeto de la app (interfaces con opcionales) en Json para columnas jsonb, sin `as never`. */
+export function toJson(value: unknown): Json {
+  return JSON.parse(JSON.stringify(value ?? null)) as Json;
+}
+
 /** Comprueba el resultado de una escritura secundaria: si falla, lo registra y devuelve false. */
 export function checked(context: string, res: { error: DbError }): boolean {
   if (res.error) {

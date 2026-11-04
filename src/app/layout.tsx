@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { getTheme, themeCss } from "@/lib/config";
-
 import { siteUrl as getSiteUrl } from "@/lib/env";
 
 const siteUrl = getSiteUrl();

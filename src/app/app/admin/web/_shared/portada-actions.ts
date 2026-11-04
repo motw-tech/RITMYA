@@ -1,4 +1,5 @@
 "use server";
+import type { Json } from "@/lib/database.types";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -25,9 +26,9 @@ const heroSchema = z.object({
 
 async function upsert(key: string, value: unknown, actor: string) {
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key, value: value as never, updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key, value: value as Json, updated_at: new Date().toISOString() });
   if (error) return error.message;
-  await admin.from("activity_log").insert({ actor_id: actor, action: "config.update", object_type: "config", object_id: key, details: value as never });
+  await admin.from("activity_log").insert({ actor_id: actor, action: "config.update", object_type: "config", object_id: key, details: value as Json });
   revalidatePath("/", "layout");
   return null;
 }

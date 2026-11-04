@@ -1,4 +1,5 @@
 "use server";
+import type { Json } from "@/lib/database.types";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -31,7 +32,7 @@ export async function saveHeroVideos(items: HeroVideo[], key: VideoListKey = "pu
     handle: v.handle.startsWith("@") ? v.handle : `@${v.handle}`,
   }));
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key, value: clean as never, description: LIST_META[key], updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key, value: clean as Json, description: LIST_META[key], updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
   await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: key, details: { count: clean.length } });
   revalidatePath("/", "layout");

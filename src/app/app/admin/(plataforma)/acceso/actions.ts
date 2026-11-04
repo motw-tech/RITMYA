@@ -1,4 +1,5 @@
 "use server";
+import { toJson } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -27,9 +28,9 @@ export async function saveAuth(input: unknown): Promise<{ ok: boolean; error?: s
   const icons = Object.fromEntries(Object.entries(parsed.data.icons).filter(([, v]) => v)) as AuthContent["icons"];
   const value = { ...parsed.data, icons } as AuthContent;
   const admin = createAdminClient();
-  const { error } = await admin.from("config").upsert({ key: "public.auth", value: value as never, updated_at: new Date().toISOString() });
+  const { error } = await admin.from("config").upsert({ key: "public.auth", value: toJson(value), updated_at: new Date().toISOString() });
   if (error) return { ok: false, error: error.message };
-  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.auth", details: value as never });
+  await admin.from("activity_log").insert({ actor_id: s.userId, action: "config.update", object_type: "config", object_id: "public.auth", details: toJson(value) });
   revalidatePath("/", "layout");
   return { ok: true };
 }
