@@ -1,6 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/outfit";
-@import "@fontsource-variable/plus-jakarta-sans";
+/* Outfit y Plus Jakarta Sans se cargan con next/font (src/app/fonts.ts): mismos archivos, con preload y fallback ajustado. */
 
 /*
   Marca Viralizamos — tokens provisionales.
@@ -16,6 +15,10 @@
   --brand: #ff5a36; /* naranja-coral */
   --brand-strong: #e6472a;
   --brand-soft: #ffe9e3;
+  /* Variantes accesibles de la marca (se recalculan con el tema en src/lib/theme.ts):
+     ink = texto pequeño y botones con texto blanco (≥ 4,5:1); display = titulares grandes (≥ 3:1). */
+  --brand-ink: #c7462a;
+  --brand-display: #fa5835;
   --accent: #c7f464; /* lima cálido, uso puntual */
   --ok: #1f9d55;
   --warn: #d97706;
@@ -31,17 +34,22 @@
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-display: var(--brand-display);
   --color-accent: var(--accent);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
-  --font-display: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-outfit), "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --radius-card: 12px;
 }
 
 html {
   scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }
 
 body {
@@ -88,7 +96,7 @@ h3,
   @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
 }
 .eyebrow {
-  @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand;
+  @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand-ink;
 }
 
 /* Animaciones del móvil de la home */
@@ -110,7 +118,7 @@ h3,
 /* Carrusel infinito de la presentación */
 @keyframes vz-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .vz-marquee { animation: vz-marquee var(--marquee-duration, 40s) linear infinite; }
-.vz-marquee:hover { animation-play-state: paused; }
+.vz-marquee:hover, .vz-marquee-wrap:focus-within .vz-marquee, .vz-marquee-wrap[data-paused="true"] .vz-marquee { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .vz-marquee { animation: none; } }
 
 /* Sección pasos: reloj y notificación */
@@ -130,7 +138,7 @@ h3,
 .vz-range { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--brand) var(--pct, 50%), var(--border) var(--pct, 50%)); outline: none; cursor: pointer; }
 .vz-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 999px; background: var(--brand); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 .vz-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 999px; background: var(--brand); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
-.vz-range:focus-visible { box-shadow: 0 0 0 3px rgba(255,90,54,.35); }
+.vz-range:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); }
 
 /* ---------- Botones del sitio público: relleno que se expande desde el círculo de la flecha ---------- */
 [data-site] .btn-primary,
@@ -205,11 +213,11 @@ h3,
 
 /* Primario: blanco con círculo de marca → se rellena de marca */
 [data-site] .btn-primary { background: var(--surface); color: var(--foreground); }
-[data-site] .btn-primary::before { background: var(--brand); }
+[data-site] .btn-primary::before { background: var(--brand-ink); }
 [data-site] .btn-primary::after { background-color: #fff; }
 [data-site] .btn-primary:hover, [data-site] .btn-primary:focus-visible { color: #fff; box-shadow: 0 10px 26px rgba(20, 33, 61, 0.16); }
 /* Secundario: marca con círculo oscuro → se rellena de oscuro */
-[data-site] .btn-secondary { background: var(--brand); color: #fff; }
+[data-site] .btn-secondary { background: var(--brand-ink); color: #fff; }
 [data-site] .btn-secondary::before { background: var(--foreground); }
 [data-site] .btn-secondary::after { background-color: #fff; }
 [data-site] .btn-secondary:hover, [data-site] .btn-secondary:focus-visible { color: #fff; }
@@ -217,19 +225,21 @@ h3,
   [data-site] .btn-primary::before, [data-site] .btn-secondary::before, [data-site] .btn-primary::after, [data-site] .btn-secondary::after { transition: none; }
 }
 
-/* ---------- Aparición al hacer scroll ---------- */
+/* ---------- Aparición al hacer scroll ----------
+   Solo se oculta si hay JavaScript (clase "js" en <html>, puesta por un script inline antes del primer pintado):
+   sin JS, o si la hidratación falla, todo el contenido se ve. */
 [data-reveal] {
-  opacity: 0;
-  transform: translateY(26px);
   transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
   transition-delay: var(--reveal-delay, 0ms);
 }
-[data-reveal="fade"] { transform: none; }
-[data-reveal="left"] { transform: translateX(-28px); }
-[data-reveal="right"] { transform: translateX(28px); }
-[data-reveal="scale"] { transform: scale(0.94) translateY(12px); }
-[data-reveal].in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { [data-reveal] { opacity: 1; transform: none; transition: none; } }
+.js [data-reveal]:not(.in) { opacity: 0; transform: translateY(26px); }
+.js [data-reveal="fade"]:not(.in) { transform: none; }
+.js [data-reveal="left"]:not(.in) { transform: translateX(-28px); }
+.js [data-reveal="right"]:not(.in) { transform: translateX(28px); }
+.js [data-reveal="scale"]:not(.in) { transform: scale(0.94) translateY(12px); }
+@media (prefers-reduced-motion: reduce) { .js [data-reveal]:not(.in), [data-reveal] { opacity: 1; transform: none; transition: none; } }
+/* Vistas previas del editor (admin): sin animación de aparición. */
+.js .vz-preview [data-reveal]:not(.in) { opacity: 1; transform: none; }
 
 /* FAQ acordeón */
 .vz-faq summary::-webkit-details-marker { display: none; }
@@ -237,6 +247,10 @@ h3,
 .vz-faq details[open] .vz-faq-icon { transform: rotate(45deg); }
 .vz-faq details > div { animation: vz-faq-open 0.35s ease; }
 @keyframes vz-faq-open { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .vz-faq details > div { animation: none; }
+  .vz-faq .vz-faq-icon { transition: none; }
+}
 
 /* Carrusel en sentido inverso */
 .vz-marquee-reverse { animation-direction: reverse; }

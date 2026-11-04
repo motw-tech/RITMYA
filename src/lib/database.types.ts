@@ -326,6 +326,11 @@ export type ContactMessage = {
   message: string;
   handled: boolean;
   created_at: string;
+  /** Migración 20261104120000: consentimiento y control de abusos del formulario de contacto. */
+  consent_at: string | null;
+  privacy_version: string | null;
+  ip_hash: string | null;
+  user_agent: string | null;
 }
 
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {

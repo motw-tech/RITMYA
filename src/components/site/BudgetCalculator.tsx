@@ -1,57 +1,57 @@
 "use client";
 import { useState } from "react";
-import type { Commissions } from "@/lib/config";
+import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
+import { estimateCampaign } from "@/lib/site-economics";
 
-const eur = (n: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
-const num = (n: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 }).format(n);
-
-export function BudgetCalculator({ commissions, cpmEur }: { commissions: Commissions; cpmEur: number }) {
+/**
+ * Calculadora de /precios con el modelo actual: el artista ingresa saldo, Viralizamos descuenta su % de servicio
+ * (el de Parámetros, por defecto; cada organización puede tener el suyo) y el resto paga vídeos al precio de cada creador.
+ */
+export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur }: { servicePct: number; cpmEur: number; minPriceEur: number; maxPriceEur: number }) {
   const [budget, setBudget] = useState(1500);
-  const [avgPrice, setAvgPrice] = useState(80);
-
-  const fee = (budget * commissions.artist_pct) / 100;
-  const net = budget - fee;
-  const fixed = (net * commissions.fixed_pool_pct) / 100;
-  const bonus = (net * commissions.bonus_pool_pct) / 100;
-  const creators = Math.max(1, Math.floor(fixed / avgPrice));
-  // views esperadas por creador = precio / cpm × 1000 (inversa del precio sugerido)
-  const viewsPerCreator = (avgPrice / cpmEur) * 1000;
-  const views = creators * viewsPerCreator;
-  const cpm = views > 0 ? (budget / views) * 1000 : 0;
+  const [avgPrice, setAvgPrice] = useState(Math.min(Math.max(80, minPriceEur), maxPriceEur));
+  const e = estimateCampaign(budget, servicePct, avgPrice, cpmEur);
+  const priceMax = Math.max(minPriceEur + 5, Math.min(maxPriceEur, 1000));
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div className="card space-y-6">
         <div>
           <label className="label" htmlFor="budget">
-            Presupuesto de la campaña: <strong>{eur(budget)}</strong>
+            Presupuesto de la campaña: <strong>{formatEur(budget)}</strong>
           </label>
-          <input id="budget" type="range" min={500} max={15000} step={100} value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="w-full accent-brand" />
-          <div className="flex justify-between text-xs text-muted">
-            <span>500 €</span>
-            <span>15.000 €</span>
+          <input id="budget" type="range" min={500} max={15000} step={100} value={budget} onChange={(ev) => setBudget(Number(ev.target.value))} className="w-full accent-brand" aria-valuetext={formatEur(budget)} />
+          <div className="flex justify-between text-xs text-muted" aria-hidden>
+            <span>{formatEur(500)}</span>
+            <span>{formatEur(15000)}</span>
           </div>
         </div>
         <div>
           <label className="label" htmlFor="avg">
-            Precio medio por creador: <strong>{eur(avgPrice)}</strong>
+            Precio medio por vídeo: <strong>{formatEur(avgPrice)}</strong>
           </label>
-          <input id="avg" type="range" min={30} max={400} step={5} value={avgPrice} onChange={(e) => setAvgPrice(Number(e.target.value))} className="w-full accent-brand" />
-          <p className="help">Los creadores pequeños rondan 30–60 €; los medianos, 80–200 €.</p>
+          <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="w-full accent-brand" aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
+          <p id="avg-help" className="help">
+            Cada creador fija su precio a partir de la mediana de sus views (unos {formatEur(cpmEur, cpmEur % 1 ? 2 : 0)} por cada 1.000 views).
+          </p>
         </div>
       </div>
-      <div className="card">
+      <div className="card" aria-live="polite">
         <table className="w-full text-sm">
+          <caption className="sr-only">Estimación de la campaña</caption>
           <tbody className="divide-y divide-border">
-            <tr><td className="py-2 text-muted">Viralizamos ({commissions.artist_pct} %)</td><td className="py-2 text-right">{eur(fee)}</td></tr>
-            <tr><td className="py-2 text-muted">Precios fijos a creadores</td><td className="py-2 text-right">{eur(fixed)}</td></tr>
-            <tr><td className="py-2 text-muted">Bolsa de bonus</td><td className="py-2 text-right">{eur(bonus)}</td></tr>
-            <tr><td className="py-2 font-semibold">Creadores estimados</td><td className="py-2 text-right font-semibold">{creators}</td></tr>
-            <tr><td className="py-2 font-semibold">Views estimadas</td><td className="py-2 text-right font-semibold">{num(views)}</td></tr>
-            <tr><td className="py-2 font-semibold">CPM previsto</td><td className="py-2 text-right font-semibold">{cpm.toFixed(1)} €</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Viralizamos ({formatPct(servicePct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-semibold">Vídeos estimados</th><td className="py-2 text-right font-semibold">{formatInt(e.videos)}</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-semibold">Views estimadas</th><td className="py-2 text-right font-semibold">{formatInt(e.views)}</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-semibold">CPM previsto</th><td className="py-2 text-right font-semibold">{e.videos > 0 ? `${formatDecimal(e.cpmEur, 1)} €` : "—"}</td></tr>
           </tbody>
         </table>
-        <p className="help mt-3">Estimación orientativa a partir de la mediana de views de cada creador. El bonus no usado vuelve a tu saldo.</p>
+        {e.videos === 0 ? (
+          <p className="mt-3 text-sm text-danger" role="status">Con este presupuesto no llega para un vídeo a ese precio. Sube el presupuesto o baja el precio medio.</p>
+        ) : (
+          <p className="help mt-3">Estimación orientativa: las views reales dependen de cada creador y cada vídeo. El % de servicio es el general; las condiciones de tu cuenta pueden ser otras.</p>
+        )}
       </div>
     </div>
   );

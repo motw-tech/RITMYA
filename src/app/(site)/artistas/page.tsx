@@ -1,50 +1,72 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, Features, Hero, Section } from "@/components/site/ui";
+import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
+import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
+import { estimateCampaign } from "@/lib/site-economics";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Para artistas y sellos",
-  description: "Tu canción en decenas de cuentas reales. Presupuesto cerrado, aprobación de cada vídeo y creadores con cara.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("artistas", {
+    title: "Para artistas y sellos",
+    description: "Tu canción en decenas de cuentas reales. Presupuesto cerrado, propuestas con precio por creador y aprobación de cada vídeo antes de publicarse.",
+    path: "/artistas",
+  });
+}
 
-export default function ArtistasPage() {
+/** Supuestos del ejemplo: los mismos que la calculadora de /precios al abrirla. */
+const EXAMPLE_BUDGET = 1500;
+const EXAMPLE_PRICE = 80;
+
+export default async function ArtistasPage() {
+  const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("artistas")]);
+  const e = estimateCampaign(EXAMPLE_BUDGET, commissions.artist_pct, EXAMPLE_PRICE, pricing.cpm_eur);
   return (
     <>
-      <Hero eyebrow="Para artistas y sellos" title="Tu canción en decenas de cuentas reales." intro="Publicas un brief con tu sound y un presupuesto. Creadores con cara solicitan, tú confirmas una shortlist y apruebas cada vídeo antes de que se publique.">
+      <Hero
+        eyebrow={meta.eyebrow || "Para artistas y sellos"}
+        title={meta.title || "Tu canción en decenas de cuentas reales."}
+        intro={meta.intro || "Creas tu campaña con tu sound y tu presupuesto. Los creadores te envían propuestas con su precio, tú eliges y apruebas cada vídeo antes de que se publique."}
+      >
         <Link href="/contacto" className="btn-primary">
-          Lanzar una campaña
+          Solicitar acceso
         </Link>
-        <Link href="/contacto" className="btn-secondary">
-          Hablar con nosotros (sellos)
+        <Link href="/precios" className="btn-secondary">
+          Ver precios
         </Link>
       </Hero>
 
       <Section eyebrow="Qué recibes" title="Control sobre cada vídeo, sin gestionar a nadie">
         <Features
           items={[
-            { title: "Creadores con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales antes de elegir." },
-            { title: "Apruebas antes de publicar", text: "Cada creador sube un borrador. Lo apruebas o pides cambios. Nada sale sin tu OK." },
-            { title: "Presupuesto cerrado", text: "Pagas lo que fijas. Lo que no se usa vuelve a tu saldo para la siguiente campaña." },
-            { title: "Precio por creador, claro", text: "Cada creador tiene su precio por vídeo y sus views esperadas. Rellenas tu presupuesto como una compra." },
-            { title: "Verificación automática", text: "Comprobamos que cada vídeo usa tu sound, lleva el hashtag y sigue publicado a los 30 días." },
-            { title: "Informe al cierre", text: "Vídeos, views a 7 y 30 días, CPM real y bonus pagados. Exportable para tu sello o tu manager." },
+            { title: "Creadores con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales antes de aceptar su propuesta." },
+            { title: "Apruebas antes de publicar", text: "Cada creador sube su vídeo para revisión. Lo apruebas o pides cambios. Nada sale sin tu OK." },
+            { title: "Presupuesto cerrado", text: "Ingresas saldo y cada vídeo aprobado se paga con él al precio acordado. Lo que no uses sigue en tu saldo." },
+            { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo. Aceptas, haces una contraoferta o rechazas, como en una compra." },
+            { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos en revisión y dinero de cada campaña, en una pantalla y con tu equipo." },
+            { title: "Bonus por rendimiento", text: "Los vídeos que mejor funcionan pueden recibir un bonus por rendimiento, además de su precio." },
           ]}
         />
       </Section>
 
-      <Section eyebrow="Cómo se forma el precio" title="Ejemplo con 1.500 €">
+      <Section eyebrow="Cómo se forma el precio" title={`Ejemplo con ${formatEur(EXAMPLE_BUDGET)}`}>
         <div className="grid gap-6 md:grid-cols-2">
           <div className="card">
             <table className="w-full text-sm">
+              <caption className="sr-only">Ejemplo de reparto de un ingreso de {formatEur(EXAMPLE_BUDGET)}</caption>
               <tbody className="divide-y divide-border">
-                <tr><td className="py-2">Presupuesto</td><td className="py-2 text-right font-semibold">1.500 €</td></tr>
-                <tr><td className="py-2 text-muted">Viralizamos (20 %)</td><td className="py-2 text-right">300 €</td></tr>
-                <tr><td className="py-2 text-muted">Fijos a creadores (80 % del neto)</td><td className="py-2 text-right">960 €</td></tr>
-                <tr><td className="py-2 text-muted">Bolsa de bonus (20 % del neto)</td><td className="py-2 text-right">240 €</td></tr>
-                <tr><td className="py-2">Estimación</td><td className="py-2 text-right font-semibold">~12 creadores · ~220.000 views · CPM ≈ 6,8 €</td></tr>
+                <tr><th scope="row" className="py-2 text-left font-normal">Ingreso</th><td className="py-2 text-right font-semibold">{formatEur(e.budgetEur)}</td></tr>
+                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Viralizamos ({formatPct(commissions.artist_pct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
+                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
+                <tr>
+                  <th scope="row" className="py-2 text-left font-normal">Estimación a {formatEur(EXAMPLE_PRICE)} por vídeo</th>
+                  <td className="py-2 text-right font-semibold">
+                    ~{formatInt(e.videos)} vídeos · ~{formatInt(e.views)} views · CPM ≈ {formatDecimal(e.cpmEur, 1)} €
+                  </td>
+                </tr>
               </tbody>
             </table>
-            <p className="help mt-3">La estimación depende de los creadores que confirmes. El bonus no usado vuelve a tu saldo.</p>
+            <p className="help mt-3">Misma cuenta que la calculadora de precios. Las views dependen de los creadores que aceptes; el % de servicio es el general.</p>
           </div>
           <div className="card">
             <h3 className="font-semibold">Frente al clipping</h3>
@@ -55,7 +77,7 @@ export default function ArtistasPage() {
         </div>
       </Section>
 
-      <CtaBand title="Lanza tu primera campaña" text="Diez minutos para publicar el brief. Recibes la shortlist en 48 horas." primary={{ href: "/contacto", label: "Lanzar una campaña" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
+      <CtaBand title="Lanza tu primera campaña" text="Cuéntanos tu lanzamiento y te damos acceso para crear tu campaña." primary={{ href: "/contacto", label: "Solicitar acceso" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
     </>
   );
 }

@@ -1,48 +1,70 @@
 import type { Metadata } from "next";
 import { Container, Hero } from "@/components/site/ui";
+import { MiniMarkdown } from "@/components/site/MiniMarkdown";
+import { fillVars, getCommissions, getLegal, getNav, getPageMeta, LEGAL_SECTIONS } from "@/lib/config";
+import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
+import { formatPct } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Legal",
-  description: "Aviso legal, privacidad, cookies y términos de Viralizamos.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("legal", { title: "Legal", description: "Aviso legal, privacidad, cookies y términos de Viralizamos.", path: "/legal" });
+}
+
+const num = (n: number) => formatPct(n).replace(" %", "");
 
 /*
-  TEXTOS PROVISIONALES. Antes de lanzar, sustituir [corchetes] por los datos reales
-  y revisar con un asesor. Las secciones tienen ancla (#privacidad, #cookies, #terminos).
+  Textos legales editables en Admin → Web → Legal (datos del titular como campos y cada sección en markdown sencillo).
+  Los datos del titular que falten no se muestran (nunca corchetes ni huecos); el editor avisa de lo pendiente.
+  Las comisiones salen de Parámetros. Secciones con ancla: #aviso, #privacidad, #cookies, #terminos, #terminos-artistas.
 */
-export default function LegalPage() {
+export default async function LegalPage() {
+  const [legal, nav, commissions, meta] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal")]);
+  const email = legal.holder_email || nav.footer_email;
+  const vars = {
+    titular: legal.holder_name || "El titular de este sitio web (ver aviso legal)",
+    email: email || "el email de contacto de esta web",
+    comision_servicio: num(commissions.artist_pct),
+    comision_retirada: num(commissions.creator_withdraw_pct),
+    referidos_primera: num(commissions.referral_first_pct),
+    referidos_vida: num(commissions.referral_lifetime_pct),
+  };
+  const holder = [
+    ["Titular", legal.holder_name],
+    ["NIF", legal.holder_nif],
+    ["Domicilio", legal.holder_address],
+    ["Datos registrales", legal.holder_registry],
+    ["Email", email],
+    ["Delegado de protección de datos", legal.dpo_email],
+  ].filter(([, v]) => v);
+  const updated = new Date(`${legal.updated_at}T12:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
   return (
     <>
-      <Hero eyebrow="Legal" title="Aviso legal, privacidad y términos." />
-      <Container className="prose-sm max-w-3xl py-12 text-muted [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
-        <h2 id="aviso">Aviso legal</h2>
-        <p>Titular del sitio: [razón social], NIF [NIF], domicilio en [dirección], Barcelona. Email: hola@viralizamos.es. Inscrita en el Registro Mercantil de [ciudad], tomo [ ], folio [ ], hoja [ ].</p>
-
-        <h2 id="privacidad">Política de privacidad</h2>
-        <p>Responsable: [razón social]. Finalidades: gestionar tu cuenta y tu participación en campañas, calcular tu precio sugerido a partir de métricas públicas de tus perfiles, procesar pagos y responder a tus consultas. Base jurídica: ejecución del contrato y, para comunicaciones comerciales, tu consentimiento.</p>
-        <p>Destinatarios: proveedores de alojamiento y base de datos (Supabase, UE), lectura de métricas públicas (Apify), envío de email y entidades de pago, todos con datos en la UE o con cláusulas tipo. Conservación: mientras tengas cuenta y, después, los plazos legales. Derechos: acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a hola@viralizamos.es; también puedes reclamar ante la AEPD.</p>
-        <p>Métricas públicas: para sugerirte un precio leemos datos públicos de tu perfil (seguidores, views de tus vídeos recientes). Puedes pedir que dejemos de hacerlo en cualquier momento desde Ajustes.</p>
-
-        <h2 id="cookies">Política de cookies</h2>
-        <p>Usamos cookies técnicas imprescindibles para mantener tu sesión. Solo si lo aceptas en el banner, usamos analítica anónima sin identificarte. Puedes cambiar tu elección borrando las cookies del navegador.</p>
-
-        <h2 id="terminos">Términos para creadores</h2>
-        <ul>
-          <li>Fijas tu precio por vídeo y cobras ese precio cuando el vídeo publicado queda verificado; el pago se emite en 48 horas laborables.</li>
-          <li>Subes un borrador antes de publicar. El artista puede pedir una ronda de cambios. Si el borrador cumple el brief y aun así se rechaza, cobras el 50 %.</li>
-          <li>El vídeo debe seguir publicado 30 días. Si lo retiras antes, pierdes el bonus y podemos suspender tu cuenta.</li>
-          <li>El bonus se calcula el día 30 según tu objetivo, fijado al confirmar la campaña.</li>
-          <li>Eres responsable de tus obligaciones fiscales; la plataforma genera la documentación de cada pago.</li>
-        </ul>
-
-        <h2 id="terminos-artistas">Términos para artistas y sellos</h2>
-        <ul>
-          <li>El presupuesto se abona al publicar la campaña. Viralizamos retiene su comisión y reparte el resto en precios fijos y bolsa de bonus.</li>
-          <li>Confirmar a un creador en la shortlist compromete el pago de su precio. Dispones de 48 horas para aprobar cada borrador; si no respondes, se da por aprobado.</li>
-          <li>Cancelación antes de la shortlist: devolución menos 50 € de gestión. Después de confirmar creadores: se abona el 50 % de cada confirmado.</li>
-          <li>El bonus no utilizado queda como saldo en tu cuenta para futuras campañas.</li>
-          <li>Garantizas que tienes los derechos de la canción que promocionas.</li>
-        </ul>
+      <Hero eyebrow={meta.eyebrow || "Legal"} title={meta.title || "Aviso legal, privacidad y términos."} intro={meta.intro || undefined} />
+      <Container className="max-w-3xl py-12 text-muted [&_h2]:mt-10 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+        <p className="text-sm">Última actualización: {updated}</p>
+        <nav aria-label="Secciones" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {LEGAL_SECTIONS.map((s) => (
+            <a key={s.id} href={`#${s.id}`} className="text-brand-ink underline-offset-2 hover:underline">
+              {s.title}
+            </a>
+          ))}
+        </nav>
+        {LEGAL_SECTIONS.map((s) => (
+          <section key={s.id} aria-labelledby={s.id}>
+            <h2 id={s.id}>{s.title}</h2>
+            {s.id === "aviso" && holder.length > 0 && (
+              <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+                {holder.map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="font-semibold text-foreground">{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <MiniMarkdown text={fillVars(legal.sections[s.id] || LEGAL_DEFAULTS[s.id], vars)} />
+          </section>
+        ))}
       </Container>
     </>
   );

@@ -1,17 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, Features, Hero, Section } from "@/components/site/ui";
+import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
+import { formatEur, formatInt, formatPct } from "@/lib/format";
+import { platformsSentence } from "@/lib/site-platforms";
+import { pageMetadata } from "@/lib/seo";
+import { suggestedPriceEur } from "@/lib/site-economics";
 
-export const metadata: Metadata = {
-  title: "Para creadores",
-  description: "Cobra por vídeo con artistas y marcas. Tú fijas tu precio, sin exclusividad, pago a 48 horas.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("creadores", {
+    title: "Para creadores",
+    description: "Cobra por vídeo con artistas y sellos. Tú propones tu precio, sin exclusividad, y apruebas el vídeo con el artista antes de publicarlo.",
+    path: "/creadores",
+  });
+}
 
-export default function CreadoresPage() {
+const EXAMPLE_VIEWS = 18000;
+
+export default async function CreadoresPage() {
+  const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores")]);
+  const example = suggestedPriceEur(EXAMPLE_VIEWS, pricing);
+  const cpm = formatEur(pricing.cpm_eur, pricing.cpm_eur % 1 ? 2 : 0);
   return (
     <>
-      <Hero eyebrow="Para creadores" title="Cobra por vídeo. Tu precio, tu contenido." intro="Artistas y sellos publican campañas con su canción. Tú solicitas las que te encajan, grabas a tu manera y cobras un precio fijo cuando el vídeo se aprueba.">
-        <Link href="/registro?rol=creador" className="btn-primary">
+      <Hero
+        eyebrow={meta.eyebrow || "Para creadores"}
+        title={meta.title || "Cobra por vídeo. Tu precio, tu contenido."}
+        intro={meta.intro || "Artistas y sellos publican campañas con su canción. Tú envías tu propuesta a las que te encajan, grabas a tu manera y cobras un precio fijo cuando el vídeo se aprueba."}
+      >
+        <Link href="/registro" className="btn-primary">
           Crear mi perfil
         </Link>
         <Link href="/como-funciona" className="btn-secondary">
@@ -22,12 +39,12 @@ export default function CreadoresPage() {
       <Section eyebrow="Qué ganas" title="Lo que cambia respecto al clipping">
         <Features
           items={[
-            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Fijas tu precio y es lo que cobras cuando el vídeo se aprueba." },
-            { title: "Pago a 48 horas", text: "Pegas el link, lo verificamos y a las 48 horas tienes el dinero. Sin facturas, sin perseguir." },
+            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por el vídeo aprobado." },
+            { title: "Cobras desde tu panel", text: `Cada vídeo aprobado suma a tu saldo y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
-            { title: "Bonus por rendimiento", text: "Si tu vídeo dobla tu media de views, cobras un bonus. Si no, cobras lo pactado igual." },
-            { title: "Apruebas antes de publicar", text: "Subes un borrador. El artista aprueba o pide una ronda de cambios como máximo. Tu cuenta no se expone a vídeos que luego se borran." },
-            { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales, tu nicho y tu portfolio. Los que ya han trabajado contigo te vuelven a invitar." },
+            { title: "Bonus por rendimiento", text: "Además de tu precio, los vídeos que destacan pueden ganar un bonus por rendimiento. Si no, cobras lo pactado igual." },
+            { title: "Revisión antes de publicar", text: "Subes el vídeo para revisión antes de publicarlo. El artista lo aprueba o pide cambios, así tu cuenta no se llena de vídeos que luego se borran." },
+            { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales, tu nicho y tu portfolio antes de aceptar tu propuesta." },
           ]}
         />
       </Section>
@@ -35,9 +52,9 @@ export default function CreadoresPage() {
       <Section eyebrow="Requisitos" title="Qué pedimos para entrar">
         <ul className="grid gap-4 md:grid-cols-3">
           {[
-            "Cuenta activa en TikTok, Instagram o YouTube, con vídeos publicados en los últimos 30 días.",
+            `Cuenta activa en ${platformsSentence()}, con vídeos publicados recientemente.`,
             "Contenido con cara: tú delante de la cámara, no edits anónimos.",
-            "Una media razonable de views. No hace falta ser grande; hace falta ser real.",
+            "Una mediana de views razonable. No hace falta ser grande; hace falta ser real.",
           ].map((t) => (
             <li key={t} className="card text-sm text-muted">
               {t}
@@ -50,21 +67,23 @@ export default function CreadoresPage() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="card">
             <p className="text-muted">
-              Leemos las views de tus vídeos de los últimos 30 días y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
+              Leemos las views de tus vídeos de los últimos 30 días (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
             </p>
             <p className="mt-3 text-muted">
-              Precio sugerido = mediana de views × 5 € por cada 1.000. Lo redondeamos a múltiplos de 5 € y tú puedes dejarlo entre la mitad y el doble.
+              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos a múltiplos de {formatEur(pricing.round_to_eur)} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y tú puedes dejarlo entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
             </p>
           </div>
           <div className="card bg-brand-soft">
             <p className="eyebrow">Ejemplo</p>
-            <p className="mt-2 text-3xl font-bold">18.000 views → 90 € por vídeo</p>
-            <p className="mt-2 text-sm text-muted">Con bonus posible de 27 € si el vídeo supera las 36.000 views a los 30 días.</p>
+            <p className="mt-2 text-3xl font-bold">
+              {formatInt(EXAMPLE_VIEWS)} views → {formatEur(example)} por vídeo
+            </p>
+            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si el vídeo destaca, puede ganar un bonus por rendimiento.</p>
           </div>
         </div>
       </Section>
 
-      <CtaBand title="Crea tu perfil en tres minutos" text="Conecta tu cuenta, elige tu nicho y fija tu precio. Nosotros revisamos tu perfil en 24 horas." primary={{ href: "/registro?rol=creador", label: "Crear mi perfil" }} />
+      <CtaBand title="Crea tu perfil en pocos minutos" text="Conecta tu cuenta, elige tu nicho y fija tu precio. Revisamos tu perfil antes de activarlo." primary={{ href: "/registro", label: "Crear mi perfil" }} />
     </>
   );
 }

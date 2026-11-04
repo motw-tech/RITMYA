@@ -1,8 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 
 /**
- * Wordmark provisional. Sustituir por el SVG definitivo cuando exista.
- * La "s" final repetida con opacidad decreciente es el recurso de "eco".
+ * Logo de la web: la imagen subida en Admin → Diseño o, si no hay, el wordmark de texto con el nombre del sitio.
+ * En el wordmark, la última letra repetida con opacidad decreciente es el recurso de "eco".
  */
 export interface LogoImage {
   src?: string;
@@ -11,21 +12,26 @@ export interface LogoImage {
 }
 
 export function Logo({ className = "", href = "/", image }: { className?: string; href?: string; image?: LogoImage }) {
+  const name = image?.name || "Viralizamos";
   if (image?.src) {
+    const h = image.height || 28;
     return (
-      <Link href={href} className={`inline-flex items-center ${className}`} aria-label={image.name || "Viralizamos"}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image.src} alt={image.name || "Viralizamos"} style={{ height: image.height || 28 }} className="w-auto" />
+      <Link href={href} className={`inline-flex items-center ${className}`} style={{ height: h }}>
+        {/* Alto fijo (el header no salta al cargar); el ancho sale de la proporción de la imagen. */}
+        <Image src={image.src} alt={name} height={h} width={h * 5} priority unoptimized={/\.svg($|\?)/i.test(image.src)} style={{ height: h, width: "auto" }} />
       </Link>
     );
   }
+  const word = name.toLowerCase();
+  const head = word.slice(0, -1);
+  const tail = word.slice(-1);
   return (
-    <Link href={href} className={`font-display inline-flex items-baseline text-xl font-bold tracking-tight text-foreground ${className}`} aria-label="Viralizamos">
-      <span>viralizamo</span>
-      <span className="relative inline-block">
-        <span>s</span>
-        <span aria-hidden className="absolute left-[0.22em] top-0 text-brand/60">s</span>
-        <span aria-hidden className="absolute left-[0.44em] top-0 text-brand/30">s</span>
+    <Link href={href} className={`font-display inline-flex items-baseline text-xl font-bold tracking-tight text-foreground ${className}`} aria-label={name}>
+      <span aria-hidden>{head}</span>
+      <span className="relative inline-block" aria-hidden>
+        <span>{tail}</span>
+        <span className="absolute left-[0.22em] top-0 text-brand/60">{tail}</span>
+        <span className="absolute left-[0.44em] top-0 text-brand/30">{tail}</span>
       </span>
     </Link>
   );

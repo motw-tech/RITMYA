@@ -1,27 +1,50 @@
 import type { Metadata } from "next";
 import { Hero, Section } from "@/components/site/ui";
+import { getLegal, getNav, getPageMeta, getTheme } from "@/lib/config";
+import { pageMetadata } from "@/lib/seo";
 import { ContactForm } from "./ContactForm";
 
-export const metadata: Metadata = {
-  title: "Contacto",
-  description: "Escríbenos: creadores, artistas, sellos y marcas.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata("contacto", { title: "Contacto", description: "Escríbenos: creadores, artistas, sellos y marcas.", path: "/contacto" });
+}
 
-export default function ContactoPage() {
+export default async function ContactoPage() {
+  const [nav, legal, theme, meta] = await Promise.all([getNav(), getLegal(), getTheme(), getPageMeta("contacto")]);
+  const call = nav.contact_phone || nav.booking_url;
   return (
     <>
-      <Hero eyebrow="Contacto" title="Hablemos." intro="Para sellos y marcas con varias campañas, lo mejor es una llamada. Para todo lo demás, este formulario." />
+      <Hero
+        eyebrow={meta.eyebrow || "Contacto"}
+        title={meta.title || "Hablemos."}
+        intro={meta.intro || (call ? "Para sellos y marcas con varias campañas, lo mejor es una llamada. Para todo lo demás, este formulario." : "Cuéntanos qué necesitas: creadores, artistas, sellos y marcas. Te respondemos por email.")}
+      />
       <Section>
         <div className="grid gap-8 md:grid-cols-3">
           <div className="md:col-span-2">
-            <ContactForm />
+            <ContactForm responsible={legal.holder_name || theme.site_name} email={legal.holder_email || nav.footer_email} />
           </div>
-          <aside className="card h-fit text-sm text-muted">
-            <p>
-              <a className="font-medium text-foreground hover:underline" href="mailto:hola@viralizamos.es">
-                hola@viralizamos.es
-              </a>
-            </p>
+          <aside className="card h-fit text-sm text-muted" aria-label="Otras formas de contacto">
+            {nav.footer_email && (
+              <p>
+                <a className="font-medium text-foreground hover:underline" href={`mailto:${nav.footer_email}`}>
+                  {nav.footer_email}
+                </a>
+              </p>
+            )}
+            {nav.contact_phone && (
+              <p className="mt-2">
+                <a className="font-medium text-foreground hover:underline" href={`tel:${nav.contact_phone.replace(/[^\d+]/g, "")}`}>
+                  {nav.contact_phone}
+                </a>
+              </p>
+            )}
+            {nav.booking_url && (
+              <p className="mt-2">
+                <a className="font-medium text-brand-ink hover:underline" href={nav.booking_url} target="_blank" rel="noopener noreferrer">
+                  Reservar una llamada ↗
+                </a>
+              </p>
+            )}
             <p className="mt-2">Respondemos en 24 horas laborables.</p>
           </aside>
         </div>

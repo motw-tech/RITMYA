@@ -1,24 +1,29 @@
-import Link from "next/link";
-import { CtaBand, Faq, Section } from "@/components/site/ui";
+import type { Metadata } from "next";
+import { CtaBand, Faq, Section, SiteLink } from "@/components/site/ui";
 import { RotatingWord } from "@/components/site/RotatingWord";
 import { Testimonials } from "@/components/site/Testimonials";
 import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
 import { Showcase } from "@/components/site/Showcase";
 import { Steps } from "@/components/site/Steps";
 import { Stories } from "@/components/site/Stories";
-import { getClosing, getFaq, getHero, getHeroVideos, getHomeStats, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
-import { formatNumber } from "@/lib/pricing";
+import { fillVars, getClosing, getCommissions, getFaq, getHero, getHeroVideos, getHomeStats, getPricingParams, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { formatCompact, formatInt, formatPct } from "@/lib/format";
+import { jsonLd, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
 
-const defaultFeed: FeedItem[] = [
-  { handle: "@creadora_lifestyle", caption: "Cuál creéis que es el tema del verano? Empiezo yo", sound: "Tu single · sonido original", likes: "2.878", comments: "20", shares: "175" },
-  { handle: "@humor.diario", caption: "POV: te suena esta canción en el coche y no puedes parar", sound: "Tu single · sonido original", likes: "6.104", comments: "48", shares: "311" },
-  { handle: "@baila.con.ana", caption: "Coreo fácil para el estribillo, apréndetela", sound: "Tu single · sonido original", likes: "1.902", comments: "12", shares: "96" },
-  { handle: "@futbol.street", caption: "Golazo con la canción de fondo que no me quito de la cabeza", sound: "Tu single · sonido original", likes: "4.350", comments: "31", shares: "220" },
+export async function generateMetadata(): Promise<Metadata> {
+  const hero = await getHero();
+  return pageMetadata("home", { description: hero.subtitle || SITE_DESCRIPTION, path: "/" });
+}
+
+/** Tarjetas ilustrativas del móvil cuando aún no hay vídeos: sin cifras inventadas y marcadas como ejemplo. */
+const EXAMPLE_FEED: FeedItem[] = [
+  { handle: "@tu_creadora", caption: "Así se verá tu canción en cuentas reales", sound: "Tu single · sonido original" },
+  { handle: "@tu_creador", caption: "Cada vídeo, aprobado por ti antes de publicarse", sound: "Tu single · sonido original" },
+  { handle: "@creadores_con_cara", caption: "Humor, baile, lifestyle… con tu sound", sound: "Tu single · sonido original" },
 ];
 
-
 export default async function HomePage() {
-  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing] = await Promise.all([
+  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing, commissions, pricing] = await Promise.all([
     getHomeStats(),
     getFaq(),
     getTestimonials(),
@@ -28,89 +33,120 @@ export default async function HomePage() {
     getSteps(),
     getStories(),
     getClosing(),
+    getCommissions(),
+    getPricingParams(),
   ]);
-  const hasStats = stats.creators > 0 || stats.videos > 0 || stats.views > 0;
+  // Píldora de cifras: solo las que son mayores que 0 (nunca "+0").
+  const pill = [
+    stats.creators > 0 && { n: formatInt(stats.creators), t: stats.creators === 1 ? "creador ya se ha unido" : "creadores ya se han unido" },
+    stats.videos > 0 && { n: formatInt(stats.videos), t: "vídeos publicados" },
+    stats.views > 0 && { n: formatCompact(stats.views), t: "views conseguidas" },
+  ].filter(Boolean) as { n: string; t: string }[];
+  const vars = { comision_retirada: formatPct(commissions.creator_withdraw_pct).replace(" %", ""), comision_servicio: formatPct(commissions.artist_pct).replace(" %", "") };
+  const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
+  const faqLd = faqItems.length
+    ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
+    : null;
 
   return (
     <>
-      {/* 1. Hero: texto + móvil con feed */}
-      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(255,90,54,.14),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">
+      {/* 1 · Hero (Admin → Web → 1 · Hero): texto + móvil con los vídeos (2 · Vídeos del móvil).
+          El texto no lleva animación de aparición: es lo primero que se pinta (LCP) y se ve sin JavaScript. */}
+      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
         <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
           <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
-            <div data-reveal>
-              {hasStats ? (
-                <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">
+            <div>
+              {pill.length > 0 ? (
+                <p className="inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">
                   <span className="flex -space-x-1.5" aria-hidden>
                     {["bg-brand", "bg-accent", "bg-foreground"].map((c) => (
                       <span key={c} className={`h-5 w-5 rounded-full border-2 border-surface ${c}`} />
                     ))}
                   </span>
-                  <span>
-                    <strong>+{formatNumber(stats.creators)}</strong> creadores ya se han unido
-                  </span>
+                  {pill.map((p, i) => (
+                    <span key={p.t}>
+                      {i > 0 && <span className="mr-2 text-muted" aria-hidden>·</span>}
+                      <strong>+{p.n}</strong> {p.t}
+                    </span>
+                  ))}
                 </p>
               ) : (
                 hero.eyebrow && <p className="eyebrow text-sm sm:text-base">{hero.eyebrow}</p>
               )}
               <h1 className="mt-6 text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl lg:text-[5.6rem]">
-                {hero.title}
-                <br />
                 {hero.words.length > 1 ? (
-                  <RotatingWord className="text-brand" words={hero.words} interval={hero.word_interval_ms} />
+                  <>
+                    {/* Texto accesible estable (una sola lectura, con todas las frases); la parte animada es decorativa. */}
+                    <span className="sr-only">
+                      {hero.title} {hero.words.join(", ")}
+                    </span>
+                    <span aria-hidden>
+                      {hero.title}
+                      <br />
+                      <RotatingWord className="text-brand-display" words={hero.words} interval={hero.word_interval_ms} />
+                    </span>
+                  </>
                 ) : (
-                  <span className="text-brand">{hero.words[0]}</span>
+                  <>
+                    {hero.title}
+                    <br />
+                    <span className="text-brand-display">{hero.words[0]}</span>
+                  </>
                 )}
               </h1>
               {hero.subtitle && <p className="mt-7 max-w-2xl text-xl text-muted sm:text-2xl sm:leading-snug">{hero.subtitle}</p>}
               <div className="mt-10 flex flex-wrap gap-4">
-                <Link href={hero.primary_href} className="btn-primary btn-lg">
+                <SiteLink href={hero.primary_href} className="btn-primary btn-lg">
                   {hero.primary_label}
-                </Link>
-                {hero.secondary_label && (
-                  <Link href={hero.secondary_href || "#"} className="btn-secondary btn-lg">
+                </SiteLink>
+                {hero.secondary_label && hero.secondary_href && (
+                  <SiteLink href={hero.secondary_href} className="btn-secondary btn-lg">
                     {hero.secondary_label}
-                  </Link>
+                  </SiteLink>
                 )}
               </div>
             </div>
             <div className="flex justify-center pb-6 md:justify-end" data-reveal="scale" data-reveal-delay="200">
-              <PhoneFeed items={heroVideos.length ? heroVideos : defaultFeed} interval={hero.phone_interval_ms} />
+              <PhoneFeed items={heroVideos.length ? heroVideos : EXAMPLE_FEED} example={heroVideos.length === 0} interval={hero.phone_interval_ms} />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Presentación grande (editable en Admin → Portada) */}
+      {/* 3 · Presentación (solo con tarjetas reales) */}
       <Showcase content={showcase} />
 
-      {/* 3. Pasos (editable en Admin → Portada) */}
-      <Steps content={steps} />
+      {/* 4 · Pasos */}
+      <Steps content={steps} pricing={pricing} />
 
-      {/* 4. Historias: resultados de campañas y reseñas (editable en Admin → Portada) */}
+      {/* 5 · Historias: resultados de campañas y reseñas (solo con tarjetas reales) */}
       <Stories content={stories} />
 
-      {/* 6. Testimonios */}
-      {testimonials.length > 0 && (
-        <Section eyebrow="Historias" title="Lo que cuentan creadores y artistas">
-          <Testimonials items={testimonials} />
+      {/* 6 · Testimonios */}
+      {testimonials.enabled && testimonials.items.length > 0 && (
+        <Section eyebrow={testimonials.eyebrow} title={testimonials.title}>
+          <Testimonials items={testimonials.items} />
         </Section>
       )}
 
-      {/* 7. FAQ */}
-      <Section id="faq">
-        <Faq items={faq} />
-      </Section>
+      {/* 7 · Preguntas frecuentes */}
+      {faqItems.length > 0 && (
+        <Section id="faq">
+          <Faq items={faqItems} eyebrow={faq.eyebrow} title={faq.title} highlight={faq.highlight} />
+        </Section>
+      )}
 
-      {/* 8. Cierre */}
+      {/* 8 · Cierre */}
       {closing.enabled && (
         <CtaBand
           title={closing.title}
           text={closing.text || undefined}
           primary={{ href: closing.primary_href, label: closing.primary_label }}
-          secondary={closing.secondary_label ? { href: closing.secondary_href || "#", label: closing.secondary_label } : undefined}
+          secondary={closing.secondary_label && closing.secondary_href ? { href: closing.secondary_href, label: closing.secondary_label } : undefined}
         />
       )}
+      {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqLd) }} />}
     </>
   );
 }

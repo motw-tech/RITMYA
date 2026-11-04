@@ -1,8 +1,34 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { isExternalHref, isSafeHref } from "@/lib/site-content";
 
 export function Container({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`mx-auto max-w-6xl px-4 sm:px-6 ${className}`}>{children}</div>;
+}
+
+/**
+ * Enlace editable desde el admin: rutas internas con Link, externas en pestaña nueva con rel seguro,
+ * mailto:/tel: como <a>. Un destino vacío o no permitido no se pinta como enlace (nunca href="#").
+ */
+export function SiteLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  if (!href || !isSafeHref(href)) return <span className={className}>{children}</span>;
+  if (isExternalHref(href))
+    return (
+      <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  if (/^(mailto|tel):/i.test(href))
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  return (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
 }
 
 export function Section({ eyebrow, title, intro, children, className = "", id }: { eyebrow?: string; title?: string; intro?: string; children?: ReactNode; className?: string; id?: string }) {
@@ -53,20 +79,6 @@ export function Echo() {
   );
 }
 
-export function Steps({ steps }: { steps: { n: string; title: string; text: string }[] }) {
-  return (
-    <ol className="grid gap-6 md:grid-cols-3">
-      {steps.map((s) => (
-        <li key={s.n} className="card">
-          <span className="font-display text-4xl font-bold text-brand">{s.n}</span>
-          <h3 className="mt-3 text-lg font-semibold">{s.title}</h3>
-          <p className="mt-2 text-sm text-muted">{s.text}</p>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export function Features({ items, cols = 3 }: { items: { title: string; text: string }[]; cols?: 2 | 3 }) {
   return (
     <ul className={`grid gap-6 ${cols === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
@@ -85,16 +97,22 @@ export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué n
     <div className="grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:gap-20">
       <div>
         <div data-reveal>
-          <p className="inline-flex items-center gap-2 text-base font-medium text-foreground">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-brand text-brand" aria-hidden>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg>
-            </span>
-            {eyebrow}
-          </p>
+          {eyebrow && (
+            <p className="inline-flex items-center gap-2 text-base font-medium text-foreground">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-brand text-brand-ink" aria-hidden>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></svg>
+              </span>
+              {eyebrow}
+            </p>
+          )}
           <h2 className="mt-4 text-5xl font-bold leading-[1.0] tracking-tight sm:text-6xl">
             {title}
-            <br />
-            <span className="text-brand">{highlight}</span>
+            {highlight && (
+              <>
+                <br />
+                <span className="text-brand-display">{highlight}</span>
+              </>
+            )}
           </h2>
         </div>
         <div className="mt-20 lg:mt-32" data-reveal data-reveal-delay="150">
@@ -102,7 +120,7 @@ export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué n
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg>
           </span>
           <p className="mt-6 text-xl font-medium sm:text-2xl">¿No encuentras tu respuesta?</p>
-          <Link href="/contacto" className="mt-5 inline-flex items-center justify-center rounded-full bg-foreground px-7 py-3.5 text-base font-semibold text-white shadow-lg transition hover:bg-foreground/90 active:scale-[.98]">
+          <Link href="/contacto" className="mt-5 inline-flex items-center justify-center rounded-full bg-foreground px-7 py-3.5 text-base font-semibold text-white shadow-lg transition hover:bg-foreground/90 active:scale-[.98] motion-reduce:transition-none">
             Contáctanos
           </Link>
         </div>
@@ -133,25 +151,18 @@ export function CtaBand({ title, text, primary, secondary }: { title: string; te
         <h2 className="text-2xl font-bold sm:text-3xl">{title}</h2>
         {text && <p className="mt-2 max-w-xl text-white/75">{text}</p>}
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href={primary.href} className="btn-primary">
-            {primary.label}
-          </Link>
-          {secondary && (
-            <Link href={secondary.href} className="btn border border-white/30 text-white hover:bg-white/10">
+          {primary.label && primary.href && (
+            <SiteLink href={primary.href} className="btn-primary">
+              {primary.label}
+            </SiteLink>
+          )}
+          {secondary?.label && secondary.href && (
+            <SiteLink href={secondary.href} className="btn border border-white/30 text-white hover:bg-white/10">
               {secondary.label}
-            </Link>
+            </SiteLink>
           )}
         </div>
       </div>
     </Container>
-  );
-}
-
-export function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <div>
-      <div className="font-display text-3xl font-bold sm:text-4xl">{value}</div>
-      <div className="mt-1 text-sm text-muted">{label}</div>
-    </div>
   );
 }
