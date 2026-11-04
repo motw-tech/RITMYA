@@ -38,6 +38,11 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
         : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
     );
   }
+  // Con pay_on = 'publication' verificar = cargar: la organización recibe el aviso del cargo y de la bolsa (#304).
+  if (r.paid) {
+    const { notifyPublicationCharge } = await import("@/lib/campaign-flow");
+    await notifyPublicationCharge(r.campaign_id, r.price_cents, by);
+  }
   revalidatePath("/app/artista", "layout");
   revalidatePath(`/app/admin/campanas/${r.campaign_id}`);
   revalidatePath("/app/creador", "layout");

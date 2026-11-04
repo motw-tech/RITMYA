@@ -28,7 +28,7 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
               </p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-            {v.status === "approved" && <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span>}
+            {v.status === "approved" && (v.earning_id ? <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span> : <span className="text-xs text-subtle">{formatMoney(v.price_cents)} al verificar la publicación</span>)}
             {v.status === "changes_requested" && canResubmit && <VideoSubmit campaignId={campaignId} userId={userId} platform={platform} resubmitOf={v.id} compact />}
             <VideoProgress v={v} bonusDay={bonusDay} />
           </li>

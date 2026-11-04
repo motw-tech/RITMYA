@@ -215,8 +215,8 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
     const texts: Record<string, [string, string]> = {
       paused: [`La campaña «${c.name}» está en pausa: de momento no se pueden subir vídeos nuevos. Te avisaremos cuando se reanude.`, `hemos pausado la campaña «${c.name}»: no entran creadores nuevos ni se suben vídeos hasta que se reanude.`],
       active: [`La campaña «${c.name}» vuelve a estar en marcha: ya puedes subir tus vídeos.`, `hemos reanudado la campaña «${c.name}».`],
-      finished: [`La campaña «${c.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados siguen pagados.`, `la campaña «${c.name}» ha terminado. Aún podéis revisar los vídeos que estaban enviados.`],
-      cancelled: [`La campaña «${c.name}» se ha cancelado. Los vídeos ya aprobados siguen pagados; los pendientes no se revisarán.`, `la campaña «${c.name}» se ha cancelado.`],
+      finished: [`La campaña «${c.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados se mantienen.`, `la campaña «${c.name}» ha terminado. Aún podéis revisar los vídeos que estaban enviados.`],
+      cancelled: [`La campaña «${c.name}» se ha cancelado. Los vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes no se revisarán.`, `la campaña «${c.name}» se ha cancelado.`],
     };
     const [toCreator, toOrg] = texts[to];
     const r1 = await notifyCreators([...acceptedIds, ...pendingCreators], c, toCreator);

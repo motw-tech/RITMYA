@@ -8,6 +8,7 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { checkPublication, type PostStats } from "@/lib/publication";
 import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
+import { notifyPublicationCharge } from "@/lib/campaign-flow";
 
 /**
  * Vídeos publicados: verificación del enlace (#291), medición de views (#146, #117) y bonus a 30 días (#289).
@@ -82,7 +83,7 @@ export async function verifyPublication(videoId: string): Promise<VerifyResult> 
   }
 
   const ok = verdict.verdict === "verified";
-  const { error } = await admin.rpc("verify_publication", {
+  const { data, error } = await admin.rpc("verify_publication", {
     p_video: v.id,
     p_actor: null,
     p_by: "system",
@@ -95,6 +96,15 @@ export async function verifyPublication(videoId: string): Promise<VerifyResult> 
     reportError("verifyPublication: rpc", error, { videoId });
     return { result: "error", notes: [error.message] };
   }
+  // Con pay_on = 'publication' verificar = cargar: aviso del cargo y de la bolsa a la organización (#304).
+  const paid = (data as { paid?: boolean; price_cents?: number } | null)?.paid;
+  if (ok && paid) {
+    try {
+      await notifyPublicationCharge(v.campaign_id, (data as { price_cents: number }).price_cents, "system", { wait: true });
+    } catch (e) {
+      reportError("verifyPublication: aviso del cargo", e, { videoId });
+    }
+  }
   if (ok && post.views != null) {
     await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
   }
@@ -102,7 +112,7 @@ export async function verifyPublication(videoId: string): Promise<VerifyResult> 
   if (email) {
     await sendEmail(
       ok
-        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto! Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : ""} Seguiremos sus views durante 30 días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
         : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
     );
   }

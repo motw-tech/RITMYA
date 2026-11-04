@@ -21,6 +21,7 @@ import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { videoStage } from "@/lib/publication";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = [
@@ -69,7 +70,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     if (creatorFilter) q = q.eq("creator_id", creatorFilter);
     return q;
   };
-  const [{ data: apps }, { data: videos, count: videoTotal }, filterCounts, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }, { data: approvedFull }] = await Promise.all([
+  const [{ data: apps }, { data: videos, count: videoTotal }, filterCounts, { data: approvedAll }, { data: txs }, budget, freeOrg, { data: budgetReq }, { data: changeReq }, { data: approvedFull }, flow] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at"),
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
     Promise.all(VIDEO_FILTERS.map((f) => countVideos(f.statuses))),
@@ -82,6 +83,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
     supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("status", "approved"),
+    getCampaignFlow(),
   ]);
   const admin = createAdminClient();
   const all = apps ?? [];
@@ -330,7 +332,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       const charge = charged.get(v.id);
                       const reachedMax = maxVideos != null && approvedOf(v.creator_id) >= maxVideos;
                       const blocked = canApproveVideo(v.status, c.status, app?.status ?? null) ?? (price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${maxVideos} vídeos aprobados, el máximo por creador de esta campaña.` : undefined);
-                      const reverseNo = canReverseApproval(v.status, v.decided_at);
+                      const reverseNo = canReverseApproval(v.status, v.decided_at, undefined, v);
+                      // Con pay_on = 'publication' un borrador aprobado no está pagado hasta verificar la publicación (#304).
+                      const unpaid = v.status === "approved" && !v.earning_id;
                       return (
                         <li key={v.id} className="py-4">
                           <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
@@ -346,11 +350,19 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           </div>
                           <p className="mt-2 text-xs text-white/70">
                             {v.status === "approved" ? (
+                              unpaid ? (
+                                <>Borrador aprobado: <strong className="text-white">{formatMoney(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo y los cobra el creador al verificarse la publicación.</>
+                              ) : (
                               <>Recibe el creador: <strong className="text-white">{formatMoney(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-white">{formatMoney(charge)}</strong> (incluye la comisión del modelo anterior)</> : null}</>
+                              )
                             ) : v.status === "cancelled" ? (
                               <>Anulado: el cargo se devolvió a la bolsa y a tu saldo.</>
                             ) : price != null && (v.status === "submitted" || v.status === "changes_requested") ? (
-                              <>Si lo apruebas: cargo a la bolsa <strong className="text-white">{formatMoney(price)}</strong> · recibe el creador <strong className="text-white">{formatMoney(price)}</strong></>
+                              flow.pay_on === "publication" ? (
+                                <>Si lo apruebas: <strong className="text-white">{formatMoney(price)}</strong> quedan comprometidos en la bolsa y se cargan al verificarse la publicación</>
+                              ) : (
+                                <>Si lo apruebas: cargo a la bolsa <strong className="text-white">{formatMoney(price)}</strong> · recibe el creador <strong className="text-white">{formatMoney(price)}</strong></>
+                              )
                             ) : v.status === "rejected" ? (
                               <>No aprobado.</>
                             ) : (
@@ -362,10 +374,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} />
                             </div>
                           )}
-                          {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} /></div>}
+                          {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} paid={!unpaid} /></div>}
                         </li>
                       );
                     })}

@@ -106,7 +106,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
 /* ---------- Vídeos ---------- */
 
 /** `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede aprobar. */
-export function VideoDecision({ videoId, status, priceCents, freeCents, blocked }: { videoId: string; status: string; priceCents: number | null; freeCents: number | null; blocked?: string }) {
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -127,8 +127,14 @@ export function VideoDecision({ videoId, status, priceCents, freeCents, blocked 
       <textarea id={id} className="input min-h-16" placeholder="Comentario para el creador: qué cambiar, por qué no, qué te ha gustado… (obligatorio para pedir cambios o rechazar)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} />
       {arm === "approved" ? (
         <Confirm
-          question={<>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} No se puede deshacer desde aquí pasadas 48 h.</>}
-          yes="Sí, aprobar y pagar"
+          question={
+            payOn === "publication" ? (
+              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Puedes anularlo en 48 h mientras el creador no lo publique.</>
+            ) : (
+              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} No se puede deshacer desde aquí pasadas 48 h ni cuando el creador lo publique.</>
+            )
+          }
+          yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}
           pending={pending}
           onYes={() => send("approved")}
           onNo={() => setArm(null)}
@@ -137,7 +143,7 @@ export function VideoDecision({ videoId, status, priceCents, freeCents, blocked 
         <Confirm question="¿Rechazar este vídeo? Es definitivo: el creador tendría que subir otro distinto." yes="Sí, rechazar" danger pending={pending} onYes={() => send("rejected")} onNo={() => setArm(null)} />
       ) : (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
+          <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Aprobar borrador" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
           {status === "submitted" && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>
@@ -148,8 +154,8 @@ export function VideoDecision({ videoId, status, priceCents, freeCents, blocked 
   );
 }
 
-/** Anular una aprobación hecha por error (#142), solo el responsable y en 48 h. */
-export function ReverseApproval({ videoId, amountCents }: { videoId: string; amountCents: number | null }) {
+/** Anular una aprobación hecha por error (#142), solo el responsable, en 48 h y antes de que se publique (#296). */
+export function ReverseApproval({ videoId, amountCents, paid = true }: { videoId: string; amountCents: number | null; paid?: boolean }) {
   const { readOnly } = usePanel();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -161,7 +167,7 @@ export function ReverseApproval({ videoId, amountCents }: { videoId: string; amo
     <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); run(() => reverseVideoOrg({ video_id: videoId, reason }), undefined, () => setOpen(false)); }}>
       <label htmlFor={id} className="sr-only">Motivo de la anulación (lo verá el creador)</label>
       <input id={id} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (lo verá el creador)" autoFocus />
-      <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Anulando…" : `Anular y recuperar ${formatMoney(amountCents)}`}</button>
+      <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Anulando…" : paid ? `Anular y recuperar ${formatMoney(amountCents)}` : "Anular la aprobación"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <ResultMsg msg={msg} className="w-full" />
     </form>
@@ -200,7 +206,7 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
           <input id={`${id}-r`} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder={mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explica el aviso (lo verá el creador)"} autoFocus />
           <button className={`btn-secondary min-h-11 text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Enviando…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados siguen pagados." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Viralizamos revisa su cuenta."}</p>
+          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Viralizamos revisa su cuenta."}</p>
         </form>
       )}
       <ResultMsg msg={msg} />

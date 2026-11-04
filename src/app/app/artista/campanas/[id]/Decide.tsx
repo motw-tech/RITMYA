@@ -83,7 +83,7 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, pendingVid
           ) : (
             <>
               <p className="text-white/80">
-                Al cancelar se cierran <strong className="text-white">{impact.proposals}</strong> propuesta{impact.proposals === 1 ? "" : "s"} abierta{impact.proposals === 1 ? "" : "s"} y salen <strong className="text-white">{impact.creators}</strong> creador{impact.creators === 1 ? "" : "es"} que están dentro; cada uno recibe un email con el motivo. Los vídeos ya aprobados siguen pagados. No se puede deshacer.
+                Al cancelar se cierran <strong className="text-white">{impact.proposals}</strong> propuesta{impact.proposals === 1 ? "" : "s"} abierta{impact.proposals === 1 ? "" : "s"} y salen <strong className="text-white">{impact.creators}</strong> creador{impact.creators === 1 ? "" : "es"} que están dentro; cada uno recibe un email con el motivo. Los vídeos ya aprobados se mantienen y se pagan lo acordado. No se puede deshacer.
               </p>
               <label htmlFor="cancel-reason" className="label">Motivo (lo verán los creadores)</label>
               <textarea id="cancel-reason" className="input min-h-16" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} autoFocus />

@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export const metadata = { title: "Mi dinero" };
 
@@ -17,7 +18,7 @@ const fmtDate = (d: string) => new Date(d).toLocaleDateString("es-ES");
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  const [bundle, panel, com, { earnings, payouts, summary }, access] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s)]);
+  const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
   const feePct = com.creator_withdraw_pct;
   const quote = withdrawFee(summary.available_cents, feePct);
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
@@ -135,7 +136,9 @@ export default async function CreatorMoney() {
             <StepCards
               cols={2}
               steps={[
-                { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. El bonus, a los 30 días." },
+                flow.pay_on === "publication"
+                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` }
+                  : { n: "1", title: "Vídeo aprobado", text: `Su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` },
                 { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${panel.payout_min_eur} € o más. Se descuenta el ${feePct} % de gestión.` },
                 { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },

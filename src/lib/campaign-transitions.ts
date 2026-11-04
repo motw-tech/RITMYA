@@ -56,7 +56,7 @@ export function transitionEffect(to: CampaignStatus): string | null {
     case "finished":
       return "Se cierra la campaña: se rechazan las propuestas pendientes y los vídeos a la espera de cambios. Los vídeos ya enviados aún se pueden revisar. Se avisa a creadores y organización.";
     case "cancelled":
-      return "Se rechazan las propuestas pendientes y los vídeos sin aprobar (los aprobados siguen pagados). Se avisa a los creadores aceptados, a los que tenían propuesta y a la organización.";
+      return "Se rechazan las propuestas pendientes y los vídeos sin aprobar (los aprobados se mantienen). Se avisa a los creadores aceptados, a los que tenían propuesta y a la organización.";
     default:
       return null;
   }

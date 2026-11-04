@@ -116,7 +116,7 @@ export function isOverdue(app: { status: string; deadline_at: string | null }, v
 
 /** Aprobar (#43): pendiente, campaña aprobada/en marcha/terminada (no pausada ni cancelada) y creador aceptado. */
 export function canApproveVideo(video: VideoStatus, campaign: CampaignStatus, app: ApplicationStatus | null): No {
-  if (video === "approved") return "Este vídeo ya está aprobado y pagado.";
+  if (video === "approved") return "Este vídeo ya está aprobado.";
   if (video !== "submitted" && video !== "changes_requested") return "Este vídeo ya no está pendiente de revisión.";
   if (campaign === "paused") return "La campaña está pausada: reanúdala para aprobar vídeos.";
   if (campaign !== "approved" && campaign !== "active" && campaign !== "finished") return "La campaña no está en marcha.";
@@ -135,10 +135,14 @@ export function canRejectVideo(video: VideoStatus): No {
 /** Comentario obligatorio para pedir cambios o rechazar (#252). */
 export const MIN_REVIEW_COMMENT = 5;
 
-/** La organización puede anular una aprobación durante 48 h (#142); después, Viralizamos. */
+/**
+ * La organización puede anular una aprobación durante 48 h (#142) mientras el creador no lo haya publicado (#296):
+ * con el enlace ya pegado, solo Viralizamos. Igual que org_reverse_video.
+ */
 export const REVERSE_WINDOW_HOURS = 48;
-export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date()): No {
+export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date(), publication: { publication_status?: string | null; published_url?: string | null } = {}): No {
   if (video !== "approved") return "Solo se puede anular un vídeo aprobado.";
+  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Viralizamos.";
   if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Viralizamos.`;
   return null;
 }
