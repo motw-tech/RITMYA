@@ -9,6 +9,7 @@ import { payoutBreakdown } from "@/lib/money";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
 import { QuickReview } from "./InboxActions";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
+import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
 
 export default async function AdminInbox() {
   await requireRole("admin");
@@ -47,6 +48,8 @@ export default async function AdminInbox() {
   return (
     <>
       <PageTitle title="Bandeja" intro={total ? `${total} cosa${total > 1 ? "s" : ""} esperando tu decisión.` : "Nada pendiente. Todo al día."} />
+      {/* Campañas propuestas o editadas por las organizaciones, cambios y ampliaciones de bolsa (#144, #48). */}
+      <CampaignReviewInbox />
 
       {!healthOk && (
         <div className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">

@@ -51,6 +51,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
             { href: "/app/admin/parametros", label: "Precios y comisiones" },
             { href: "/app/admin/acceso", label: "Registro y acceso" },
             { href: "/app/admin/panel", label: "Textos del panel y ayuda" },
+            { href: "/app/admin/panel/artista", label: "Ayuda del panel del artista" },
             { href: "/app/admin/cuenta", label: "Mi cuenta y seguridad" },
           ],
         },
