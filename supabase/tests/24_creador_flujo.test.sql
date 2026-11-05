@@ -84,6 +84,10 @@ select ok(exists (select 1 from public.publish_deadline_videos(now() - interval 
   'reactivada, vuelve a recibir los avisos');
 select is(public.campaign_availability('d4000000-0000-4000-a000-0000000000c1'), 'abierta', 'y la campaña vuelve a admitir creadores');
 
+-- ---------- Vídeos aprobados ----------
+select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'videos')::int, 2, '«videos» cuenta los vídeos aprobados');
+select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'paid')::int, 0, 'y «paid» los cobrados');
+
 -- ---------- Creador sin aprobar ----------
 update public.creators set review_status = 'suspended' where user_id = 'd4222222-2222-2222-2222-222222222222';
 select isnt((select unapproved_at from public.creators where user_id = 'd4222222-2222-2222-2222-222222222222'), null, 'suspender al creador guarda unapproved_at');
@@ -123,9 +127,6 @@ select isnt((public.admin_request_payout('d4555555-5555-5555-5555-555555555555',
 select throws_like($$ select public.admin_request_payout('d4333333-3333-3333-3333-333333333333', 'd4666666-6666-6666-6666-666666666666', 10) $$,
   '%no está dada de baja%', 'pero no el de una cuenta activa');
 
--- ---------- Vídeos aprobados ----------
-select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'videos')::int, 2, '«videos» cuenta los vídeos aprobados');
-select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'paid')::int, 0, 'y «paid» los cobrados');
 
 -- ---------- Ranking ----------
 select ok(exists (select 1 from public.creator_ranking(null, null, 'd4000000-0000-4000-a000-0000000000c1') where creator_id = 'd4444444-4444-4444-4444-444444444444'),

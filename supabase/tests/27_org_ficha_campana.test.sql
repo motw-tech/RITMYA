@@ -21,9 +21,12 @@ insert into public.campaigns (id, org_id, name, status, budget_cents, delivery_d
   ('e7000000-0000-4000-a000-0000000000c1', 'e7000000-0000-4000-a000-0000000000aa', 'Con bonus', 'active', 100000, 7),
   ('e7000000-0000-4000-a000-0000000000c2', 'e7000000-0000-4000-a000-0000000000aa', 'Para cancelar', 'active', 100000, 7);
 update public.config set value = value || '{"pay_on": "approval"}' where key = 'campaigns';
-insert into public.campaign_applications (campaign_id, creator_id, proposed_cents, agreed_cents, status, platform, deadline_at, bonus_cents, bonus_target_views) values
-  ('e7000000-0000-4000-a000-0000000000c1', 'e7111111-1111-1111-1111-111111111111', 5000, 5000, 'accepted', 'tiktok', now() + interval '3 days', 1000, 10000),
-  ('e7000000-0000-4000-a000-0000000000c2', 'e7111111-1111-1111-1111-111111111111', 5000, 5000, 'accepted', 'tiktok', now() + interval '3 days', null, null);
+-- El trigger de inserción recalcula el bonus (sin media, null): se fija después con un UPDATE, que no lo dispara.
+insert into public.campaign_applications (campaign_id, creator_id, proposed_cents, agreed_cents, status, platform, deadline_at) values
+  ('e7000000-0000-4000-a000-0000000000c1', 'e7111111-1111-1111-1111-111111111111', 5000, 5000, 'accepted', 'tiktok', now() + interval '3 days'),
+  ('e7000000-0000-4000-a000-0000000000c2', 'e7111111-1111-1111-1111-111111111111', 5000, 5000, 'accepted', 'tiktok', now() + interval '3 days');
+update public.campaign_applications set bonus_cents = 1000, bonus_target_views = 10000, bonus_median_views = 5000
+ where campaign_id = 'e7000000-0000-4000-a000-0000000000c1' and creator_id = 'e7111111-1111-1111-1111-111111111111';
 insert into public.campaign_applications (campaign_id, creator_id, proposed_cents, status, platform) values
   ('e7000000-0000-4000-a000-0000000000c2', 'e7222222-2222-2222-2222-222222222222', 6000, 'requested', 'tiktok');
 insert into public.campaign_videos (id, campaign_id, creator_id, application_id, file_path, status)

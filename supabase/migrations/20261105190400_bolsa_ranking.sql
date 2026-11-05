@@ -135,6 +135,10 @@ create trigger campaigns_prize_defaults before insert on public.campaigns
   for each row execute function public.campaigns_prize_defaults();
 
 -- Transición de las campañas existentes (antes de que campaign_committed cuente la reserva).
+-- Sin funciones con control de permisos (campaign_budget exige is_service/is_admin, y `supabase db push` puede
+-- conectar con un rol temporal que no lo es): el libre se calcula aquí con la misma fórmula que free_cents.
+-- Se quedan con el sistema anterior las campañas con bonus en juego o con un bonus ya pactado con algún creador
+-- aceptado (no se le quita lo prometido, #371).
 do $$
 declare s record; r record; v_free bigint;
 begin
@@ -143,10 +147,15 @@ begin
     select c.id, c.status, c.budget_cents from public.campaigns c
     where c.prize_pool_pct is null and c.status not in ('finished', 'cancelled')
       and not exists (select 1 from public.campaign_videos v where v.campaign_id = c.id and v.bonus_status in ('reserved', 'pending'))
+      and not exists (select 1 from public.campaign_applications a where a.campaign_id = c.id and a.status = 'accepted'
+                        and coalesce(a.bonus_cents, 0) > 0 and a.bonus_target_views is not null)
   loop
     if r.budget_cents is not null and r.status not in ('draft', 'pending_review', 'pending_approval') then
-      v_free := (public.campaign_budget(r.id) ->> 'free_cents')::bigint;
-      continue when v_free is null or v_free < floor(r.budget_cents * s.pct / 100.0);
+      v_free := r.budget_cents - public.campaign_spent(r.id) - public.campaign_committed(r.id)
+                - (select coalesce(sum(a.agreed_cents), 0) from public.campaign_videos v
+                     join public.campaign_applications a on a.id = v.application_id
+                    where v.campaign_id = r.id and v.status = 'submitted' and a.status = 'accepted');
+      continue when v_free < floor(r.budget_cents * s.pct / 100.0);
     end if;
     update public.campaigns set prize_pool_pct = s.pct, prize_split = s.split where id = r.id;
   end loop;
@@ -243,7 +252,7 @@ begin
   if p_budget is not null and p_budget - v_prize < v_used then
     if v_prize > 0 then
       raise exception 'La bolsa no puede ser menor que lo ya gastado o comprometido más su parte de premios (%: gastado %, el resto en vídeos en revisión o aprobados sin pagar; y el % %% de la bolsa es para premios).',
-        public.fmt_eur(v_used), public.fmt_eur(v_spent), trim(to_char(c.prize_pool_pct, 'FM990.##')) using hint = 'below_used';
+        public.fmt_eur(v_used), public.fmt_eur(v_spent), trim(trailing '.' from to_char(c.prize_pool_pct, 'FM990.##')) using hint = 'below_used';
     end if;
     raise exception 'La bolsa no puede ser menor que lo ya gastado o comprometido (%: gastado %, el resto en vídeos en revisión, aprobados sin pagar o bonus reservados).',
       public.fmt_eur(v_used), public.fmt_eur(v_spent) using hint = 'below_used';
