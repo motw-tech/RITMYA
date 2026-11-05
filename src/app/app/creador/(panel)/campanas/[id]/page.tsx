@@ -30,19 +30,22 @@ export const metadata: Metadata = { title: "Campaña" };
 export default async function CreatorCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("creator");
   const { id } = await params;
-  const bundle = await getMyCreator(s.userId);
-  const v = await creatorCampaignView(s.userId, id, bundle?.creator ?? null, bundle?.accounts ?? []);
-  if (!v) notFound();
-  const { c, app } = v;
-  const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
+  // La ficha del creador (que el layout ya pide), los ajustes del flujo y la campaña salen a la vez; el ranking y la
+  // bolsa de premios, en cuanto se sabe la campaña, sin esperar al resto de la ficha.
+  const bundleP = getMyCreator(s.userId);
+  const flowP = getCampaignFlow();
   // Ranking de la campaña: solo para quien participa (#102).
   // Bolsa de premios: la ve cualquier creador que vea la campaña (importes y ranking provisional). Si falla la lectura,
   // se dice en su panel en vez de ocultarla.
-  const [ranking, flow, prizes] = await Promise.all([
-    v.participant ? rankingOrNull(campaignRanking(c.id)) : Promise.resolve([]),
-    getCampaignFlow(),
-    campaignPrizeInfo(c).catch(() => "error" as const),
-  ]);
+  const v = await creatorCampaignView(s.userId, id, bundleP, (camp, participant) => ({
+    ranking: participant ? rankingOrNull(campaignRanking(camp.id)) : Promise.resolve([]),
+    prizes: campaignPrizeInfo(camp).catch(() => "error" as const),
+  }));
+  if (!v || !v.extra) notFound();
+  const { c, app } = v;
+  const bundle = await bundleP;
+  const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
+  const [ranking, flow, prizes] = await Promise.all([v.extra.ranking, flowP, v.extra.prizes]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
@@ -66,7 +69,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
       <Link href="/app/creador/campanas" className="vz-text-btn mb-4 inline-flex items-center gap-1 text-xs text-subtle hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
 
       <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,440px)_1fr]">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[560px]" rounded="rounded-none" />
+        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[560px]" rounded="rounded-none" sizes="(min-width: 1024px) 440px, 100vw" />
         <div className="flex flex-col gap-4 p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${pill.tone}`}>{pill.label}</span>

@@ -8,7 +8,7 @@ import { Icon } from "@/components/app/icons";
 import { Notice } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
-import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
+import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
 import { activeProvider } from "@/lib/payments";
 import { orgEventPendingCount } from "@/lib/event-flow";
@@ -18,8 +18,11 @@ import { PendingInvites } from "./PendingInvites";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
-  const [bundle, theme, panel, invites] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId)]);
-  const [counts, eventsTodo] = bundle ? await Promise.all([orgPendingCounts(bundle.org.id, s.userId), orgEventPendingCount(bundle.org.id)]) : [{ todo: 0, unread: 0 }, 0];
+  // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
+  // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
+  const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), orgEventPendingCount(orgId)]) : null));
+  const [bundle, theme, panel, invites, orgCounts] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP]);
+  const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
     {

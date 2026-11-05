@@ -8,9 +8,9 @@ import { uploadState } from "@/lib/creator/rules";
 /**
  * Lo que le toca hacer al creador (#332), igual que «Te toca» del artista: contraofertas por responder, el primer
  * vídeo de las campañas en las que ya está dentro, vídeos con cambios pedidos y borradores aprobados sin publicar o
- * con el enlace rechazado (estos, solo con el perfil aprobado). Los contadores del menú usan
- * consultas `head: true` (sin descargar filas), como orgPendingCounts. Los cambios pedidos solo cuentan si aún puede
- * subir la nueva versión (D1-4): no en campañas terminadas, cerradas o sin bolsa para su precio.
+ * con el enlace rechazado (estos, solo con el perfil aprobado). Los contadores del menú salen de una sola función SQL
+ * (creator_pending_counts) con la misma regla. Los cambios pedidos solo cuentan si aún puede subir la nueva versión
+ * (D1-4): no en campañas terminadas, cerradas o sin bolsa para su precio.
  */
 
 /**
@@ -108,26 +108,17 @@ export interface CreatorTodoItem {
   since: string | null;
 }
 
-/** Contadores del menú: «Campañas» (contraofertas) y «Mis vídeos» (primer vídeo, cambios pedidos y publicaciones pendientes). */
+/**
+ * Contadores del menú: «Campañas» (contraofertas) y «Mis vídeos» (primer vídeo, cambios pedidos y publicaciones
+ * pendientes). Una sola llamada a la función SQL creator_pending_counts (20261105200100), con la misma regla que
+ * creatorTodo: contraofertas de campañas abiertas; primer vídeo y cambios pedidos solo donde puede subir ahora
+ * (uploadState, sin bolsa corta); publicaciones pendientes solo con el perfil aprobado. Si falla, ceros (el menú no
+ * enseña número).
+ */
 export async function creatorPendingCounts(userId: string): Promise<{ campaigns: number; videos: number }> {
-  const admin = createAdminClient();
-  const [{ data: counterRows, error: e1 }, { data: changeRows, error: e2 }, { count: publish, error: e3 }, first, approved] = await Promise.all([
-    admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "countered").limit(200),
-    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).eq("status", "changes_requested").limit(200),
-    admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("creator_id", userId).eq("status", "approved").in("publication_status", ["pending", "failed"]),
-    firstVideoDue(userId),
-    isApproved(userId),
-  ]);
-  for (const e of [e1, e2, e3]) if (e) reportError("creatorPendingCounts", e, { userId });
-  // Las contraofertas de campañas que ya no están abiertas (pausadas, llenas, terminadas…) no se pueden aceptar: no cuentan.
-  const [open, openCounters] = await Promise.all([
-    uploadableCampaigns(userId, [...new Set((changeRows ?? []).map((v) => v.campaign_id))]),
-    openCampaigns([...new Set((counterRows ?? []).map((a) => a.campaign_id))]),
-  ]);
-  const changes = (changeRows ?? []).filter((v) => open.has(v.campaign_id)).length;
-  const counters = (counterRows ?? []).filter((a) => openCounters.has(a.campaign_id)).length;
-  // Sin el perfil aprobado no puede pegar el enlace: las publicaciones pendientes no cuentan (como en «Te toca»).
-  return { campaigns: counters, videos: first.length + changes + (approved ? (publish ?? 0) : 0) };
+  const { data, error } = await createAdminClient().rpc("creator_pending_counts", { p_creator: userId }).maybeSingle();
+  if (error) reportError("creatorPendingCounts", error, { userId });
+  return { campaigns: data?.campaigns ?? 0, videos: data?.videos ?? 0 };
 }
 
 /** Lista de pendientes para el Inicio, lo más urgente primero (publicaciones con plazo y enlaces rechazados). */

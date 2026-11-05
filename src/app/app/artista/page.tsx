@@ -79,13 +79,17 @@ export default async function ArtistHome() {
   const nCounters = n(countersQ, counters);
   const nChanges = n(changesQ, changes);
   const creatorIds = [...props, ...counters, ...toReview, ...changes, ...pubReview, ...overdue].map((x) => x.creator_id);
-  const creators = await inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids));
-  const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
-  // Nombre de la campaña: viene con cada fila (campaigns!inner); los de «fuera de plazo» se piden aparte.
+  // Nombre de la campaña: viene con cada fila (campaigns!inner); los de «fuera de plazo» se piden aparte (a la vez que
+  // los nombres de los creadores).
   const names = new Map<string, string>();
   for (const x of [...props, ...counters, ...toReview, ...changes, ...pubReview]) names.set(x.campaign_id, x.campaigns.name);
   const missing = overdue.map((a) => a.campaign_id).filter((id) => !names.has(id));
-  for (const c of await inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids))) names.set(c.id, c.name);
+  const [creators, missingCampaigns] = await Promise.all([
+    inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids)),
+    inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids)),
+  ]);
+  const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
+  for (const c of missingCampaigns) names.set(c.id, c.name);
   const campName = (id: string) => names.get(id) ?? "Campaña";
   const todo = nPending + nProps + nToReview + nPubReview;
   const waiting = nCounters + nChanges;
