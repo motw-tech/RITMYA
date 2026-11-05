@@ -58,15 +58,15 @@ select is((public.admin_counts() ->> 'overdue')::int,
 
 -- ---------- 2 y 6. Bonus: orden de evaluación y sin medir ----------
 insert into public.campaign_videos (id, campaign_id, creator_id, application_id, file_path, status, price_cents, publication_status, published_url,
-                                    published_at, verified_at, bonus_status, bonus_reserved_cents, bonus_target_views, views, views_measured_at) values
+                                    published_at, verified_at, bonus_status, bonus_reserved_cents, bonus_target_views, views, views_measured_at, payment_pending_at) values
   -- Publicado hace 31 días: su día del bonus (30) ya ha llegado (se decide hoy) y no tiene views medidas.
   ('d2000000-0000-4000-a000-0000000000b1', 'd2cccccc-cccc-cccc-cccc-cccccccccc01', 'd2111111-1111-1111-1111-111111111111', pg_temp.app('d2111111-1111-1111-1111-111111111111'),
    'd2111111-1111-1111-1111-111111111111/videos/b1.mp4', 'approved', 5000, 'verified', 'https://www.tiktok.com/@rend/video/1',
-   now() - interval '31 days', now() - interval '31 days', 'reserved', 1000, 20000, 100, null),
+   now() - interval '31 days', now() - interval '31 days', 'reserved', 1000, 20000, 100, null, now()),
   -- Publicado ayer, lejos del objetivo y medido hoy: ni se decide hoy ni está sin medir.
   ('d2000000-0000-4000-a000-0000000000b2', 'd2cccccc-cccc-cccc-cccc-cccccccccc01', 'd2111111-1111-1111-1111-111111111111', pg_temp.app('d2111111-1111-1111-1111-111111111111'),
    'd2111111-1111-1111-1111-111111111111/videos/b2.mp4', 'approved', 5000, 'verified', 'https://www.tiktok.com/@rend/video/2',
-   now() - interval '1 day', now() - interval '1 day', 'reserved', 1000, 20000, 100, now());
+   now() - interval '1 day', now() - interval '1 day', 'reserved', 1000, 20000, 100, now(), now());
 create temp table orden as select id, row_number() over () as pos from public.bonuses_to_evaluate();
 select ok((select pos from orden where id = 'd2000000-0000-4000-a000-0000000000b1') < (select pos from orden where id = 'd2000000-0000-4000-a000-0000000000b2'),
   'bonuses_to_evaluate pone primero el que se decide hoy');
