@@ -24,6 +24,8 @@ import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { campaignPrizeInfo } from "@/lib/prize-data";
+import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { hasPermission } from "@/lib/admin-permissions";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
@@ -52,12 +54,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
   // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
   // campaña (no org_balances() de todas).
-  const [creatorRows, accountRows, budget, orgRes, balanceRes] = await Promise.all([
+  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes] = await Promise.all([
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country, review_status").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
     campaignBudget(c.id),
     admin.from("organizations").select("id, name, service_pct, status").eq("id", c.org_id).maybeSingle(),
     admin.rpc("org_balance", { p_org: c.org_id }),
+    // Bolsa de premios: ranking, premios e incidencias de vídeos sin medir. Si falla, se dice en su tarjeta.
+    campaignPrizeInfo(c).catch(() => "error" as const),
   ]);
   const org = must(orgRes, "organización");
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
@@ -76,10 +80,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   // campaña aprobada o en marcha, organización no pausada y creador aprobado.
   const now = new Date();
   const overdue = (a: (typeof apps)[number]) => !orgPaused && cr(a.creator_id)?.review_status === "approved" && isOverdue(a, videos.filter((v) => v.application_id === a.id), now, c.status);
-  // Comprometido: aprobados aún sin pagar (abono al publicar) y bonus reservados. Bolsa − gastado − pendiente − comprometido = libre.
-  const committed = (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0);
-  // Mínimo de la bolsa al editarla (admin_set_campaign_budget): gastado + comprometido + vídeos en revisión.
-  const usedCents = budgetUsedCents(budget) + budget.pending_cents;
+  // Comprometido: aprobados aún sin pagar (abono al publicar), bonus reservados y la reserva de la bolsa de premios.
+  // Bolsa − gastado − pendiente − comprometido = libre.
+  const committed = (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0);
+  // Mínimo de la bolsa al editarla (admin_set_campaign_budget): gastado + comprometido + vídeos en revisión, sin la
+  // reserva de premios (la bolsa nueva reserva su propio % de premios, lo comprueba la base de datos).
+  const usedCents = budgetUsedCents({ ...budget, prize_reserved_cents: 0 }) + budget.pending_cents;
   const showChange = (k: string, v: unknown) => {
     if (v == null || v === "") return "—";
     if (k === "platforms" && Array.isArray(v)) return v.map((x) => platformLabel(String(x))).join(", ") || "—";
@@ -110,7 +116,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
-          ["Comprometido (sin pagar y bonus)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
+          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (sin pagar y bonus)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
           ["Libre", budget.free_cents != null ? formatMoney(budget.free_cents) : "—"],
           ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],
         ].map(([l, v]) => (
@@ -241,6 +247,16 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         </div>
 
         <div className="min-w-0 space-y-6">
+          {prizes && (
+            <Card title="Bolsa de premios">
+              {prizes === "error" ? <p className="text-sm text-muted">No se ha podido cargar la bolsa de premios.</p> : <PrizeBoard info={prizes} light audience="admin" />}
+            </Card>
+          )}
+          {c.cpm_eur != null && (
+            <Card title="CPM de la campaña">
+              <p className="text-sm">{formatMoney(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: cada creador cobra su media de views / 1.000 × CPM, con el redondeo y los mínimos y máximos de Parámetros. Sin contraofertas.</p>
+            </Card>
+          )}
           <Card title="Resultados">
             <CampaignPerformance videos={videos ?? []} names={Object.fromEntries([...creators.values()].map((x) => [x.user_id, x.display_name ?? "Creador"]))} light />
             {budget.bonus_reserved_cents || budget.bonus_charged_cents ? (
@@ -250,7 +266,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           <Card title="Cómo se reparte el dinero">
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
-              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores.</li>
+              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{Number(c.prize_pool_pct)} %</strong> se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
             </ol>

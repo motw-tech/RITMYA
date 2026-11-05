@@ -17,12 +17,12 @@ import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } fro
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, hashtagsField, platformsField } from "@/lib/campaign-form";
+import { briefProblem, cpmField, hashtagsField, platformsField } from "@/lib/campaign-form";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
 
-const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
+const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
 const money = optionalNumber(z.number().min(0).max(1_000_000));
 // Bolsa y máximos de la campaña (mismo criterio que src/lib/campaign-form.ts): vacío = sin bolsa / sin límite; con 0
@@ -54,6 +54,7 @@ const fieldsSchema = z.object({
   delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(7),
   max_videos_per_creator: limitInt,
   budget_eur: budgetMoney,
+  cpm_eur: cpmField(),
   suggested_min_eur: money,
   suggested_max_eur: money,
   max_creators: limitInt,
@@ -83,6 +84,7 @@ const clean = (d: z.infer<typeof fieldsSchema>) => ({
   delivery_days: d.delivery_days,
   max_videos_per_creator: d.max_videos_per_creator ?? null,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
+  cpm_eur: d.cpm_eur ?? null,
   suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
   suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
   max_creators: d.max_creators ?? null,
@@ -107,6 +109,11 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   if (p.data.budget_eur != null) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjala vacía para crearla sin bolsa." } };
+  }
+  // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa.
+  if (p.data.cpm_eur != null) {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { cpm_eur: "Hace falta «Mover dinero»: déjalo vacío para crearla sin CPM." } };
   }
   const admin = createAdminClient();
   const row = { ...clean(p.data), status: p.data.status };
@@ -162,6 +169,10 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (next.budget_cents !== before.budget_cents) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»." } };
+  }
+  if ((next.cpm_eur ?? null) !== (before.cpm_eur != null ? Number(before.cpm_eur) : null)) {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { cpm_eur: "Hace falta «Mover dinero»." } };
   }
   // La bolsa se cambia aparte, con la campaña bloqueada (admin_set_campaign_budget): no puede quedar por debajo de lo
   // ya usado (gastado + vídeos en revisión, aprobados sin pagar y bonus reservados) aunque a la vez se apruebe o se

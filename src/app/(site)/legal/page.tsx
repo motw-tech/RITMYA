@@ -29,7 +29,11 @@ export default async function LegalPage() {
     comision_retirada: num(commissions.creator_withdraw_pct),
     referidos_primera: num(commissions.referral_first_pct),
     referidos_vida: num(commissions.referral_lifetime_pct),
-    bonus_bolsa: num(commissions.bonus_pool_pct),
+    // {bonus_bolsa}: % de la bolsa de cada campaña reservado para premios (el nombre se conserva por los textos guardados).
+    bonus_bolsa: num(commissions.prize_pool_pct),
+    premio_1: num(commissions.prize_first_pct),
+    premio_2: num(commissions.prize_second_pct),
+    premio_3: num(commissions.prize_third_pct),
     // Mínimo de cobro real (Admin → Panel de creador), con su formato: «25 €».
     cobro_minimo: formatMoney(Math.round(panel.payout_min_eur * 100)),
   };

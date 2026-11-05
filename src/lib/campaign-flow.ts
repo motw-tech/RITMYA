@@ -72,8 +72,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date").eq("id", app.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
+  // Campaña con CPM: el precio sale de la media de views del creador y no se negocia (el trigger de la base de datos
+  // campaign_applications_cpm_price también lo impide).
+  if (d.action === "counter" && c.cpm_eur != null) return { ok: false, error: "Esta campaña tiene un CPM fijo: el precio de cada creador sale de su media de views y no se negocia. Acepta o rechaza la propuesta." };
   const creatorHref = `${siteUrl()}/app/creador/campanas`;
   const orgHref = `/app/artista/campanas/${c.id}`;
   const { data: cr } = by === "admin" ? await admin.from("creators").select("display_name").eq("user_id", app.creator_id).maybeSingle() : { data: null };
@@ -185,7 +188,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
       }),
       `video:${videoId}`,
     );
-    // Bolsa usada = gastado + comprometido (aprobados que se pagan al publicarse y bonus reservados): con pay_on =
+    // Bolsa usada = gastado + comprometido (aprobados que se pagan al publicarse, bonus reservados y la reserva de premios): con pay_on =
     // 'publication' aprobar no gasta, pero sí ocupa la bolsa, y es lo que decide si se pueden aprobar más vídeos.
     const usedBefore = r.spent_before_cents + (r.committed_before_cents ?? 0);
     const usedAfter = r.spent_cents + (r.committed_cents ?? 0);
@@ -198,7 +201,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
       if (crossed) {
-        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}» (quedan ${formatMoney(left)} libres). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
+        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}», contando la reserva de la bolsa de premios (quedan ${formatMoney(left)} libres para vídeos). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
       }
     }
     return {

@@ -7,6 +7,7 @@ import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
+import type { PricingParams } from "@/lib/pricing";
 
 /**
  * Formulario de campaña de la organización (#144): los mismos campos que el admin (CampaignFields), sin
@@ -14,7 +15,7 @@ import { canExtendBudget } from "@/lib/campaign-rules";
  * revisión) o "request" (publicada: propuesta de cambios que Viralizamos aprueba; la bolsa va por «Ampliar bolsa»).
  * `paused`: la organización está en pausa; el formulario se muestra desactivado (la acción lo rechazaría).
  */
-export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0, paused = false, canBudget = true }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean }) {
+export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, pricing }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> }) {
   const { readOnly } = usePanel();
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
@@ -38,8 +39,9 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, credi
                 }
               : !canBudget
                 ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Pídeselo si la campaña la necesita." }
-                : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: cada vídeo aprobado ocupa en la bolsa su precio acordado y, si tiene bonus, la reserva de ese bonus. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
+                : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 (se reparte al cerrar la campaña; lo no adjudicado vuelve a tu saldo) y el resto paga los vídeos aprobados. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
           }
+          cpm={canBudget ? { editable: true, pricing } : { editable: false, note: "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización." }}
           errors={state.fieldErrors}
         />
         {mode === "request" && (

@@ -42,7 +42,7 @@ export default async function CreadoresPage() {
             { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por el vídeo aprobado." },
             { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación) y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
-            { title: "Bonus por rendimiento", text: "Además de tu precio, los vídeos que destacan pueden ganar un bonus por rendimiento. Si no, cobras lo pactado igual." },
+            { title: "Bolsa de premios", text: `En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views a los 7 días se reparten el ${formatPct(commissions.prize_pool_pct)} de la bolsa. Compites contigo mismo, no con cuentas más grandes; y si no ganas, cobras lo pactado igual.` },
             { title: "Revisión antes de publicar", text: "Subes el vídeo para revisión antes de publicarlo. El artista lo aprueba o pide cambios, así tu cuenta no se llena de vídeos que luego se borran." },
             { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales, tu nicho y tu portfolio antes de aceptar tu propuesta." },
           ]}
@@ -78,7 +78,7 @@ export default async function CreadoresPage() {
             <p className="mt-2 text-3xl font-bold">
               {formatInt(EXAMPLE_VIEWS)} views → {formatEur(example)} por vídeo
             </p>
-            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si el vídeo destaca, puede ganar un bonus por rendimiento.</p>
+            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si tu vídeo es de los 3 que más rinden frente a su media, ganas un premio de la bolsa de la campaña.</p>
           </div>
         </div>
       </Section>

@@ -6,7 +6,7 @@ import type { HelpFaq, HelpGuide } from "@/lib/panel-content";
 import type { Msg } from "@/lib/creator/result";
 import { sendHelpMessage } from "./actions";
 
-const QUICK = ["cobro", "factura", "verificar cuenta", "vídeo rechazado", "bonus", "referidos", "precio"];
+const QUICK = ["cobro", "factura", "verificar cuenta", "vídeo rechazado", "premios", "referidos", "precio"];
 const TOPICS = ["Cobro o factura", "Campaña o vídeo", "Verificar cuenta", "Mi perfil o precio", "Referidos", "Otra cosa"];
 
 /** Minúsculas y sin tildes: «video rechazado» encuentra «vídeo rechazado» y al revés. */

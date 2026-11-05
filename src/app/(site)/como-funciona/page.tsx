@@ -28,7 +28,7 @@ export default async function ComoFuncionaPage() {
     { n: 5, title: "Aprobación", who: "Artista", text: "El artista aprueba el vídeo o pide cambios. Nada se publica sin su visto bueno." },
     { n: 6, title: "Publicación", who: "Creador", text: "Con el vídeo aprobado, el creador lo publica en su cuenta con la canción de la campaña." },
     { n: 7, title: "Cobro", who: "Creador", text: `El precio acordado pasa al saldo del creador cuando se aprueba el vídeo (o, si así está configurado, al verificar la publicación), y él pide el cobro desde su panel con su factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión.` },
-    { n: 8, title: "Bonus por rendimiento", who: "Viralizamos", text: `Los vídeos que destacan pueden recibir además un bonus por rendimiento. Se reserva solo de la bolsa de la campaña al aprobar cada vídeo (hasta el ${formatPct(commissions.bonus_pool_pct)} de la bolsa) y lo que no se gana vuelve a la bolsa.` },
+    { n: 8, title: "Bolsa de premios", who: "Viralizamos", text: `El ${formatPct(commissions.prize_pool_pct)} de la bolsa de cada campaña se reserva para premios. Al cerrarla, los 3 creadores cuyo mejor vídeo consigue más views a los 7 días en proporción a su media se llevan el ${formatPct(commissions.prize_first_pct)}, el ${formatPct(commissions.prize_second_pct)} y el ${formatPct(commissions.prize_third_pct)} de la bolsa. Lo que no se adjudique vuelve al saldo del artista.` },
   ];
   return (
     <>

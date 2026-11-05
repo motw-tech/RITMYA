@@ -45,7 +45,7 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { 
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
       {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio (al crear, ninguna). */}
       {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String(v.budget_cents / 100) : ""} />}
-      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.used_cents, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados)", balanceCents: balance, note: budgetLocked ? (v ? "Cambiar la bolsa exige el permiso «Mover dinero»." : "Fijar la bolsa exige el permiso «Mover dinero»: la campaña se crea sin bolsa y quien lo tenga puede ponérsela después.") : undefined }} errors={state?.fieldErrors} />
+      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.used_cents, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; la bolsa reserva además su parte de premios)", balanceCents: balance, note: budgetLocked ? (v ? "Cambiar la bolsa exige el permiso «Mover dinero»." : "Fijar la bolsa exige el permiso «Mover dinero»: la campaña se crea sin bolsa y quien lo tenga puede ponérsela después.") : undefined }} cpm={budgetLocked ? { editable: false, note: "Poner o cambiar el CPM exige el permiso «Mover dinero»." } : { editable: true }} errors={state?.fieldErrors} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>

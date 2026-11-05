@@ -39,7 +39,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
         </div>
         {num("publish_days", "Días para publicar tras la aprobación", `Plazo que ven el creador y el artista. Se avisa 24 h antes y al vencer. Pasados ${PUBLISH_GRACE_DAYS} días más sin publicar, si el vídeo no está pagado, la aprobación caduca sola.`)}
         {num("publish_grace_hours", "Margen al verificar la fecha (horas)", "Una publicación un poco tarde no se rechaza sola: pasa a revisión manual.")}
-        {num("bonus_day", "Día del cálculo del bonus", "Días desde la publicación. El bonus se paga ese día si el vídeo sigue publicado y llegó al objetivo.")}
+        {num("bonus_day", "Día del bonus por vídeo (campañas anteriores)", "Solo para los bonus por vídeo que siguen en juego en campañas anteriores a la bolsa de premios: días desde la publicación en que se decide cada bonus. Las campañas nuevas premian al top 3 con las views a 7 días.")}
         <div>
           <label className="label">Verificación automática</label>
           <label className="mt-2 flex items-center gap-2 text-sm">

@@ -106,8 +106,9 @@ export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "
  * vídeo aprobado. `earningKind` = tipo del movimiento del creador al que va ligado (earnings.kind).
  */
 export function orgTxLabel(t: { kind: string; amount_cents: number; reversal_of?: string | null }, earningKind?: string | null): string {
-  if (t.reversal_of) return earningKind === "bonus" ? "Anulación de bonus" : "Anulación de cargo";
-  if (t.kind === "charge" && earningKind === "bonus") return "Bonus por views";
+  if (t.reversal_of) return earningKind === "bonus" ? "Anulación de premio o bonus" : "Anulación de cargo";
+  // Los premios de la bolsa y los bonus por vídeo de campañas anteriores son movimientos «bonus» del creador.
+  if (t.kind === "charge" && earningKind === "bonus") return "Premio o bonus";
   if (t.kind === "adjustment") return t.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos";
   return ORG_TX_LABEL[t.kind] ?? t.kind;
 }
