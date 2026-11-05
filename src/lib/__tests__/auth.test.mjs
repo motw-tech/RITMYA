@@ -55,15 +55,18 @@ test("safeNext acepta rutas internas del panel y conserva la query", () => {
   assert.equal(safeNext("/otra", "/app/admin"), "/app/admin");
 });
 
-test("política de contraseñas: tildes, Ü, Ç, espacios y longitud", () => {
+test("política de contraseñas: como Supabase (solo A-Z, a-z, 0-9 y sus símbolos), espacios y longitud", () => {
   const rule = (k) => PASSWORD_RULES.find((r) => r.key === k).test;
   assert.equal(rule("upper")("ü"), false);
-  assert.equal(rule("upper")("Ü"), true);
-  assert.equal(rule("upper")("Ç"), true);
-  assert.equal(rule("upper")("Á"), true);
-  assert.equal(rule("lower")("ñ"), true);
+  assert.equal(rule("upper")("Ü"), false, "Supabase solo cuenta A-Z");
+  assert.equal(rule("upper")("Ç"), false);
+  assert.equal(rule("upper")("Á"), false);
+  assert.equal(rule("upper")("A"), true);
+  assert.equal(rule("lower")("ñ"), false, "Supabase solo cuenta a-z");
+  assert.equal(rule("lower")("n"), true);
   assert.equal(rule("symbol")("abc def"), false, "un espacio no cuenta como símbolo");
-  assert.equal(rule("symbol")("abc€"), true);
+  assert.equal(rule("symbol")("abc€"), false, "el € no está en los símbolos de Supabase");
+  assert.equal(rule("symbol")("abc!"), true);
   assert.equal(rule("symbol")("ñáéíóú"), false, "las tildes no son símbolos");
   assert.equal(passwordOk("Contraseña1!"), true);
   assert.equal(passwordOk("password1"), false);
