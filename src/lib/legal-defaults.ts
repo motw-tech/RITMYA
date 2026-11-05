@@ -4,7 +4,7 @@ import type { LegalContent, LegalSectionId } from "@/lib/site-content";
  * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
  * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
  */
-export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-04";
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-05";
 
 /**
  * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
