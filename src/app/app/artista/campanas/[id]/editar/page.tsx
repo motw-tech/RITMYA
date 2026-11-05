@@ -48,7 +48,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} />
           </Panel>
         </>
       )}

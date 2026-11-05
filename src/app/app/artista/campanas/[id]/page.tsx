@@ -538,7 +538,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           </Panel>
           <Panel>
             <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>
-            <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />
+            <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />
           </Panel>
         </div>
       </div>

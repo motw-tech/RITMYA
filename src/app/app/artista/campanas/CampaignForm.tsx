@@ -14,7 +14,7 @@ import { canExtendBudget } from "@/lib/campaign-rules";
  * revisión) o "request" (publicada: propuesta de cambios que Viralizamos aprueba; la bolsa va por «Ampliar bolsa»).
  * `paused`: la organización está en pausa; el formulario se muestra desactivado (la acción lo rechazaría).
  */
-export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0, paused = false }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean }) {
+export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0, paused = false, canBudget = true }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean }) {
   const { readOnly } = usePanel();
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
@@ -25,6 +25,8 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, credi
       <fieldset disabled={off || pending} className="contents">
         <input type="hidden" name="org_id" value={orgId} />
         {campaign && <input type="hidden" name="id" value={campaign.id} />}
+        {/* Un miembro no toca la bolsa: se envía la actual para que no cambie. */}
+        {!canBudget && mode !== "request" && <input type="hidden" name="budget_eur" value={campaign?.budget_cents != null ? String(campaign.budget_cents / 100) : ""} />}
         <CampaignFields
           v={campaign}
           budget={
@@ -34,7 +36,9 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, credi
                   // Sin bolsa no hay nada que ampliar (canExtendBudget): no se remite a «Ampliar bolsa».
                   note: campaign?.budget_cents == null ? (canExtendBudget(campaign?.status ?? "approved", null) ?? undefined) : "La bolsa de una campaña publicada la amplía el responsable desde la campaña con «Ampliar bolsa» (se descuenta de tu saldo libre).",
                 }
-              : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: cada vídeo aprobado ocupa en la bolsa su precio acordado y, si tiene bonus, la reserva de ese bonus. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
+              : !canBudget
+                ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Pídeselo si la campaña la necesita." }
+                : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: cada vídeo aprobado ocupa en la bolsa su precio acordado y, si tiene bonus, la reserva de ese bonus. Viralizamos la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
           }
           errors={state.fieldErrors}
         />

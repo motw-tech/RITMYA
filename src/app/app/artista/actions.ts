@@ -9,7 +9,7 @@ import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } f
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
-import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
+import { campaignEditMode, canApproveCampaign, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
@@ -75,6 +75,8 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   if (p.data.decision === "approve") {
     const no = canApproveCampaign(c.status);
     if (no) return fail(no);
+    // Aprobar una campaña con bolsa reserva saldo de la organización: como «Ampliar bolsa», solo el responsable.
+    if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.");
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");
     if (error) return fail(dbErrorMessage(error));
     if (!rows?.length) return fail("La campaña acaba de cambiar. Recarga la página.");
@@ -172,6 +174,8 @@ export interface CampaignFormState {
 }
 
 /** Propuesta de campaña nueva: queda «En revisión» hasta que Viralizamos la apruebe (los creadores no la ven). */
+const BUDGET_OWNER_ONLY = "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Deja el campo vacío y pídeselo.";
+
 export async function createCampaignOrg(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
   const raw = Object.fromEntries(formData);
   const orgId = uuid.safeParse(raw.org_id);
@@ -180,6 +184,8 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!g.ok) return { error: g.error };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
+  // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).
+  if (p.data.budget_eur != null && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
   const pastEnd = endDateProblem(p.data.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   // Sin brief no se envía a revisión (#F12).
@@ -232,6 +238,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     const noBrief = briefProblem(next.brief);
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
     const changes = campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const);
+    if ("budget_cents" in changes && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
     // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
     // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
     if (!Object.keys(changes).length && (c.status === "pending_approval" || (c.status === "pending_review" && !c.review_note))) return { ok: true, info: "No has cambiado nada." };

@@ -28,7 +28,7 @@ export default async function NewOrgCampaign() {
       {paused && <div className="mb-6"><Notice tone="warn" title={`${bundle.org.name} está en pausa`}>Mientras esté en pausa no se pueden proponer campañas nuevas. Puedes preparar el lanzamiento y enviarla cuando Viralizamos reactive la organización.</Notice></div>}
       <div className="mb-6"><Notice tone="info" title={`Saldo libre: ${formatMoney(Math.max(free, 0))}`}>Lo que te queda después de reservar lo que aún pueden gastar tus campañas abiertas. Los vídeos solo se aprueban con saldo: si la bolsa lo supera, añade saldo antes de que lleguen.{bundle.org.credit_limit_cents > 0 ? ` Además tienes ${formatMoney(bundle.org.credit_limit_cents)} de crédito permitido.` : ""}</Notice></div>
       <Panel>
-        <OrgCampaignForm mode="new" orgId={bundle.org.id} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={paused} />
+        <OrgCampaignForm mode="new" orgId={bundle.org.id} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={paused} canBudget={bundle.membership.role === "owner"} />
       </Panel>
     </>
   );
