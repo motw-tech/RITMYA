@@ -7,7 +7,7 @@ import { requireRole, type SessionInfo } from "@/lib/auth";
 import { memberCan, PERMISSION_DENIED, type OrgPermission } from "@/lib/campaign-rules";
 import { reportError } from "@/lib/db";
 import { must } from "@/lib/must";
-import type { Campaign, CampaignBudget, MemberRole, Organization, OrganizationMember, OrgType } from "@/lib/database.types";
+import type { Campaign, MemberRole, Organization, OrganizationMember, OrgType } from "@/lib/database.types";
 
 export { ORG_TYPES, orgTypeLabel, CAMPAIGN_STATUS } from "@/lib/org-types";
 
@@ -75,14 +75,27 @@ export async function getMyOrg(who: SessionInfo | string, opts: { orgId?: string
   return myOrg(typeof who === "string" ? who : who.userId, opts.orgId);
 }
 
-/** Memorizada por petición con argumentos primitivos (layout y página la piden a la vez). */
-const myOrg = cache(async (userId: string, orgId: string | undefined): Promise<OrgBundle | null> => {
+/** Membresía con la que se trabaja: la de la organización indicada (si es miembro), la de la cookie o la primera. */
+const pickMembership = cache(async (userId: string, orgId: string | undefined): Promise<{ memberships: OrganizationMember[]; membership: OrganizationMember } | null> => {
   const memberships = await myMemberships(userId);
   if (!memberships.length) return null;
   const store = await cookies();
   const wanted = orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;
-  const membership = memberships.find((m) => m.org_id === wanted) ?? memberships[0];
-  return bundleFor(memberships, membership);
+  return { memberships, membership: memberships.find((m) => m.org_id === wanted) ?? memberships[0] };
+});
+
+/**
+ * Id de la organización activa (la misma que elige getMyOrg sin `orgId`), sin esperar a leer la organización y el
+ * equipo: el layout lanza con él los contadores del menú a la vez que getMyOrg. Solo vale si getMyOrg no da null.
+ */
+export async function activeOrgId(userId: string): Promise<string | null> {
+  return (await pickMembership(userId, undefined))?.membership.org_id ?? null;
+}
+
+/** Memorizada por petición con argumentos primitivos (layout y página la piden a la vez). */
+const myOrg = cache(async (userId: string, orgId: string | undefined): Promise<OrgBundle | null> => {
+  const picked = await pickMembership(userId, orgId);
+  return picked ? bundleFor(picked.memberships, picked.membership) : null;
 });
 
 /** Organización de una campaña si el usuario es miembro (los enlaces de los emails abren aunque no sea la activa). */
@@ -110,21 +123,6 @@ export async function getOrgCampaignList(orgId: string) {
     .neq("status", "draft")
     .order("created_at", { ascending: false });
   return must(res, "campañas") ?? [];
-}
-
-/**
- * Bolsa (campaign_budget: gastado, en revisión, aprobados sin pagar, bonus reservados y libre) de varias campañas de
- * la organización en una sola llamada por cada 200 (org_campaign_budgets). Solo service_role: quien llama ya ha
- * comprobado que la persona es miembro (getMyOrg); la función ignora los ids de otras organizaciones. Lanza si falla.
- */
-export async function orgCampaignBudgets(orgId: string, campaignIds: string[]): Promise<Map<string, CampaignBudget>> {
-  const admin = createAdminClient();
-  const out = new Map<string, CampaignBudget>();
-  for (let i = 0; i < campaignIds.length; i += 200) {
-    const data = must(await admin.rpc("org_campaign_budgets", { p_org: orgId, p_campaigns: campaignIds.slice(i, i + 200) }), "bolsas de las campañas");
-    for (const [id, b] of Object.entries((data ?? {}) as unknown as Record<string, CampaignBudget>)) out.set(id, b);
-  }
-  return out;
 }
 
 /**
@@ -198,14 +196,17 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
     admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
-    admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).order("created_at", { ascending: false }).limit(ORG_NOTICES_LIMIT),
+    // Los últimos avisos con su lectura por esta persona en la misma consulta (sin leer = sin fila de lectura).
+    admin
+      .from("org_notifications")
+      .select("id, org_notification_reads(notification_id)")
+      .eq("org_id", orgId)
+      .or(`user_id.is.null,user_id.eq.${userId}`)
+      .eq("org_notification_reads.user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(ORG_NOTICES_LIMIT),
   ]);
-  let unread = 0;
-  if (recent?.length) {
-    const { data: reads } = await admin.from("org_notification_reads").select("notification_id").eq("user_id", userId).in("notification_id", recent.map((n) => n.id));
-    const seen = new Set((reads ?? []).map((r) => r.notification_id));
-    unread = recent.filter((n) => !seen.has(n.id)).length;
-  }
+  const unread = (recent ?? []).filter((n) => !n.org_notification_reads?.length).length;
   return { todo: (approvals ?? 0) + (proposals ?? 0) + (videos ?? 0) + (publications ?? 0), unread };
 }
 

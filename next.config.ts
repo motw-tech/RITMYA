@@ -58,6 +58,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Caché del router en el navegador para páginas dinámicas: volver a una página del panel visitada hace menos de
+    // 30 s es instantáneo (por defecto, 0: siempre se vuelve a pedir). Cualquier acción que guarde algo la vacía
+    // (revalidatePath / updateTag / cookies.set en una Server Action y router.refresh), así que lo propio se ve al
+    // momento; lo que cambien otras personas puede tardar hasta 30 s en verse al volver a una página ya abierta.
+    staleTimes: { dynamic: 30 },
+  },
   async redirects() {
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [

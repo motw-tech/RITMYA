@@ -10,6 +10,8 @@ import { availabilityReason, campaignAvailability, countsForMax, uploadState, ty
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Disponibilidad de varias campañas para el listado (#120), con la misma regla que la ficha y las acciones. La bolsa
  * sale de campaign_budget (#354): «libre» descuenta también los borradores en revisión, los aprobados sin pagar y las
@@ -17,12 +19,22 @@ import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
  * Una sola función SQL para todas (campaigns_availability), por lotes de 200 ids; si falla, lanza (la página muestra
  * su error en lugar de dar por abiertas o cerradas campañas que no ha podido comprobar).
  */
-export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean }>> {
+export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, AvailabilityInfo>> {
+  return availabilityFrom(campaigns, await availabilityRows(campaigns.map((c) => c.id)));
+}
+
+type AvailabilityRow = Awaited<ReturnType<typeof availabilityRows>>[number];
+type AvailabilityInfo = { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean };
+
+/** Filas de campaigns_availability para unos ids (por lotes de 200). Separado para poder pedirlas antes de tener la campaña. */
+async function availabilityRows(ids: string[]) {
+  if (!ids.length) return [];
   const admin = createAdminClient();
-  const ids = campaigns.map((c) => c.id);
-  const out = new Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean }>();
-  if (!ids.length) return out;
-  const rows = await inChunks(ids, (chunk) => admin.rpc("campaigns_availability", { p_ids: chunk }));
+  return inChunks(ids, (chunk) => admin.rpc("campaigns_availability", { p_ids: chunk }));
+}
+
+function availabilityFrom(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[], rows: AvailabilityRow[]): Map<string, AvailabilityInfo> {
+  const out = new Map<string, AvailabilityInfo>();
   const byId = new Map(rows.map((r) => [r.campaign_id, r]));
   for (const c of campaigns) {
     const r = byId.get(c.id);
@@ -71,25 +83,46 @@ export interface CreatorCampaignView {
   cpm: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
 }
 
-/** Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238). */
-export async function creatorCampaignView(userId: string, id: string, creator: Creator | null, accounts: CreatorAccount[]): Promise<CreatorCampaignView | null> {
+/**
+ * Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238).
+ * Para no encadenar idas a la base de datos, la campaña, la ficha del creador (`bundle`, que el layout ya está
+ * pidiendo), su propuesta, sus vídeos, los parámetros de precio y la disponibilidad se piden a la vez; solo el precio por
+ * CPM espera a la campaña. `onBase` recibe la campaña y si participa en cuanto se saben, para que la página
+ * lance a la vez lo que depende de ello (ranking, premios); lo que devuelve sale en `extra`.
+ */
+export async function creatorCampaignView<T = undefined>(
+  userId: string,
+  id: string,
+  bundle: Promise<{ creator: Creator | null; accounts: CreatorAccount[] } | null>,
+  onBase?: (c: Campaign, participant: boolean) => T,
+): Promise<(CreatorCampaignView & { extra: T | undefined }) | null> {
+  // Un id que no es un uuid no es una campaña (la función SQL fallaría igual y la ficha daría 404).
+  if (!UUID.test(id)) return null;
   const supabase = await createClient();
-  const { data: c } = await supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle();
-  if (!c) return null;
-  const [{ data: app }, { data: videos }, params, avail] = await Promise.all([
-    supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).eq("creator_id", userId).maybeSingle(),
-    supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("creator_id", userId).order("created_at", { ascending: false }),
+  const availRows = availabilityRows([id]);
+  availRows.catch(() => {}); // si la campaña no existe no se espera: que el fallo no quede sin atender
+  const [{ data: c }, b, { data: app }, { data: videos }, params] = await Promise.all([
+    supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle(),
+    bundle,
+    supabase.from("campaign_applications").select("*").eq("campaign_id", id).eq("creator_id", userId).maybeSingle(),
+    supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("creator_id", userId).order("created_at", { ascending: false }),
     getPricingParams(),
-    availabilityOf([c]),
   ]);
+  if (!c) return null;
+  const creator = b?.creator ?? null;
+  const accounts = b?.accounts ?? [];
+  const mine = videos ?? [];
+  const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
+  const cpmP = c.cpm_eur != null ? cpmPrices(userId, c.id, platforms.map((p) => p.value)) : null;
+  cpmP?.catch(() => {});
+  const avail = availabilityFrom([c], await availRows);
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
-  const mine = videos ?? [];
   const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
+  const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
-  const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
   const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params)]));
-  const cpm = c.cpm_eur != null ? { cpmEur: Number(c.cpm_eur), prices: await cpmPrices(userId, c.id, platforms.map((p) => p.value)) } : null;
+  const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
@@ -126,6 +159,7 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     ranges,
     participant: isIn || mine.length > 0,
     cpm,
+    extra,
   };
 }
 

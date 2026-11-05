@@ -78,7 +78,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
 
       <Panel className="mb-6">
         <div className="grid gap-5 md:grid-cols-[280px_1fr]">
-          <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" />
+          <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" sizes="(min-width: 768px) 280px, 100vw" />
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${phase.tone}`}>{phase.label}</span>

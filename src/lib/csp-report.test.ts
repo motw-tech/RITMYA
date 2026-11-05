@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCspReports } from "@/lib/csp-report";
-import { skipsSession } from "@/proxy";
+import { needsSession, skipsSession } from "@/proxy";
 
 describe("informes de CSP (#336)", () => {
   it("formato report-uri: sin query ni dominio de la página", () => {
@@ -28,5 +28,17 @@ describe("proxy (#340)", () => {
     expect(skipsSession("/api/csp-report")).toBe(true);
     expect(skipsSession("/api/vista-previa")).toBe(false);
     expect(skipsSession("/app/admin")).toBe(false);
+  });
+});
+
+describe("proxy: rutas que leen la sesión", () => {
+  it("el panel, el acceso y la API sí", () => {
+    for (const p of ["/app", "/app/creador/campanas/x", "/entrar", "/registro", "/recuperar", "/auth/confirmar", "/api/vista-previa"]) expect(needsSession(p)).toBe(true);
+  });
+  it("la web pública no (y /apple-icon o /apply no son /app)", () => {
+    for (const p of ["/", "/creadores", "/precios", "/legal", "/contacto", "/apple-icon", "/apply", "/entrarx", "/authors"]) expect(needsSession(p)).toBe(false);
+  });
+  it("con la vista previa de borradores activa, también la web pública", () => {
+    expect(needsSession("/precios", true)).toBe(true);
   });
 });

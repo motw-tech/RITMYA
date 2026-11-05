@@ -2995,6 +2995,13 @@ export type Database = {
         }[]
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_pending_counts: {
+        Args: { p_creator: string }
+        Returns: {
+          campaigns: number
+          videos: number
+        }[]
+      }
       creator_ranking: {
         Args: { p_campaign?: string; p_since?: string; p_until?: string }
         Returns: {
@@ -3163,6 +3170,21 @@ export type Database = {
       org_campaign_budgets: {
         Args: { p_campaigns: string[]; p_org: string }
         Returns: Json
+      }
+      org_campaign_counts: {
+        Args: { p_org: string }
+        Returns: {
+          accepted: number
+          approved: number
+          budget: Json
+          campaign_id: string
+          changes_requested: number
+          countered: number
+          publications_review: number
+          requested: number
+          submitted: number
+          views: number
+        }[]
       }
       org_can_review_videos: {
         Args: { p_org: string; p_user: string }

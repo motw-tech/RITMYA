@@ -65,9 +65,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
-  // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña y
-  // los vídeos (con RLS) se piden a la vez y la campaña se valida después contra la organización.
-  const [bundle, { data: campaign }, lite, approvedFull, activeOrg] = await Promise.all([
+  // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
+  // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
+  // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
@@ -76,6 +77,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     fetchAll((from, to) => supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("status", "approved").order("id").range(from, to)),
     // La organización activa (la del layout, memorizada por petición): si la campaña es de otra, se nombra en la cabecera.
     getMyOrg(s),
+    fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
+    supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", id).eq("status", "pending").maybeSingle(),
+    supabase.from("campaign_change_requests").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    getCampaignFlow(),
+    // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
+    getCommissions().catch(() => null),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -96,21 +104,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
-  // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [apps, { data: videos, count: videoTotal }, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
-    fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at").order("id").range(from, to)),
+  // Bolsa de premios (campañas nuevas): reservado, ranking provisional y premios pagados. Si falla, se dice en su panel.
+  const [{ data: videos, count: videoTotal }, budget, freeOrg, prizes] = await Promise.all([
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
-    fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
     campaignBudget(c.id),
     orgFreeBalance(bundle.org.id),
-    supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
-    supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    getCampaignFlow(),
-    // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
-    getCommissions().catch(() => null),
+    campaignPrizeInfo(c).catch(() => "error" as const),
   ]);
-  // Bolsa de premios (campañas nuevas): reservado, ranking provisional y premios pagados. Si falla, se dice en su panel.
-  const prizes = await campaignPrizeInfo(c).catch(() => "error" as const);
   const legacyBonus = c.prize_pool_pct == null;
   const cpmFixed = c.cpm_eur != null;
   const admin = createAdminClient();
@@ -230,7 +230,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
       {/* Cabecera */}
       <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_1fr]">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[380px]" rounded="rounded-none" />
+        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[380px]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>

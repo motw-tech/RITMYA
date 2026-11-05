@@ -1,5 +1,7 @@
 "use server";
+import { updateTag } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { PANEL_TAG } from "@/lib/config";
 import { saveConfig } from "@/lib/config-write";
 import { permissionError } from "@/lib/admin-permissions";
 import { invalid, optionalHttpUrl, whatsappNumber, z } from "@/lib/validation";
@@ -58,6 +60,8 @@ export async function savePanel(input: unknown, version: string | null): Promise
   const p = schema.safeParse(input);
   if (!p.success) return invalid(p.error, LABELS);
   const r = await saveConfig("app.panel", p.data, s.userId, { expectedUpdatedAt: version, description: "Panel de creador: comunidad, cobros, estadísticas y ayuda", revalidate: [["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/panel"], ["/legal", "page"]], legalFields: ["payout_min_eur"] });
+  // Los textos del panel van en caché entre peticiones (getPanelContent): se invalida al guardar.
+  if (r.ok) updateTag(PANEL_TAG);
   // El mínimo de cobro sale en los términos ({cobro_minimo}): si cambia, hay versión nueva y se vuelven a aceptar.
   return r.ok ? { ok: true, version: r.updatedAt, info: r.termsBumped ? "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar." : undefined } : { error: r.error };
 }

@@ -57,8 +57,9 @@ export { DEFAULT_THEME, themeCss, type ThemeContent } from "@/lib/theme";
   - Claves públicas (public.*): una sola consulta por petición (React cache) y caché de datos entre peticiones
     (unstable_cache, etiqueta "config"). Las acciones del editor invalidan con updateTag("config") y revalidatePath.
     Con Draft Mode activo (vista previa del admin) se leen sin caché y los borradores (draft.public.*) pisan lo publicado.
-  - Claves privadas (commissions, pricing, app.panel): una consulta por clave y petición, sin caché entre peticiones,
-    porque otras áreas del admin las guardan y no invalidan esta etiqueta.
+  - Claves privadas (commissions, pricing): una consulta por clave y petición, sin caché entre peticiones, porque
+    otras áreas del admin las guardan y no invalidan esta etiqueta. Los textos del panel (app.panel) sí van en caché,
+    con su propia etiqueta (PANEL_TAG), porque solo los guarda Admin → Panel de creador, que la invalida.
 */
 
 export const CONFIG_TAG = "config";
@@ -297,10 +298,29 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
 /* ---------- Panel de creador ---------- */
 export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
 import { DEFAULT_PANEL as _DEFAULT_PANEL, type PanelContent as _PanelContent } from "@/lib/panel-content";
+/** Etiqueta de la caché de los textos del panel: Admin → Panel de creador la invalida al guardar (updateTag). */
+export const PANEL_TAG = "config:app.panel";
+/**
+ * Textos del panel entre peticiones (los piden todos los layouts y varias páginas de los paneles en cada navegación).
+ * Solo los guarda savePanel (Admin → Panel de creador), que invalida la etiqueta; una hora como red de seguridad.
+ * Un fallo se lanza dentro de la caché para no guardarlo como «sin textos».
+ */
+const cachedPanel = unstable_cache(
+  async () => {
+    const { data, error } = await createAdminClient().from("config").select("value").eq("key", "app.panel").maybeSingle();
+    if (error) throw new ConfigReadError("app.panel", error.message);
+    return data?.value ?? null;
+  },
+  ["config:app.panel:v1"],
+  { tags: [PANEL_TAG], revalidate: 3600 },
+);
 export const getPanelContent = async (): Promise<_PanelContent> => {
   // Textos del panel: si la lectura falla se usan los de ejemplo (no hay dinero en juego; el mínimo de cobro lo
   // vuelve a comprobar la función request_payout).
-  const v = await getPrivate("app.panel").catch(() => undefined);
+  const v = await cachedPanel().catch((e) => {
+    console.error("[config] no se pudo leer app.panel:", e);
+    return undefined;
+  });
   return toPanel(v);
 };
 const toPanel = (v: unknown): _PanelContent => (v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL);
