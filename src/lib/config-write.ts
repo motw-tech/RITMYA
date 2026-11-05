@@ -1,5 +1,6 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CONFIG_TAG } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
@@ -16,6 +17,11 @@ export interface SaveConfigOptions {
   description?: string;
   /** Rutas a revalidar: [ruta, tipo]. */
   revalidate?: [string, ("layout" | "page")?][];
+  /**
+   * Campos que salen en los términos (variables de /legal: comisiones, mínimo de cobro…). Si alguno cambia, se publica
+   * una versión nueva de los textos legales y se vuelve a pedir la aceptación a creadores y artistas.
+   */
+  legalFields?: string[];
 }
 
 /** Versión (updated_at) de una clave para el bloqueo optimista de los formularios (null = no existe todavía). */
@@ -25,7 +31,7 @@ export async function configVersion(key: string): Promise<string | null> {
   return data?.updated_at ?? null;
 }
 
-export async function saveConfig(key: string, value: unknown, actorId: string, opts: SaveConfigOptions = {}): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
+export async function saveConfig(key: string, value: unknown, actorId: string, opts: SaveConfigOptions = {}): Promise<{ ok: boolean; error?: string; updatedAt?: string; termsBumped?: boolean }> {
   const admin = createAdminClient();
   const { data: before, error: readError } = await admin.from("config").select("value, updated_at").eq("key", key).maybeSingle();
   if (readError) return { ok: false, error: `No se ha podido leer el valor actual: ${readError.message}` };
@@ -50,5 +56,37 @@ export async function saveConfig(key: string, value: unknown, actorId: string, o
   const next = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : { value };
   await audit(actorId, "config.update", "config", key, { before: prev, after: next, version_from: before?.updated_at ?? null, version_to: now });
   for (const [path, type] of opts.revalidate ?? []) revalidatePath(path, type);
-  return { ok: true, updatedAt: now };
+  const legalChanged = (opts.legalFields ?? []).filter((f) => JSON.stringify(prev[f] ?? null) !== JSON.stringify(next[f] ?? null));
+  // Sin valor anterior (primer guardado) no hay condiciones que cambien: los términos ya mostraban los valores por defecto.
+  const termsBumped = !!before && legalChanged.length > 0 && (await bumpLegalVersion(actorId, key, legalChanged));
+  return { ok: true, updatedAt: now, termsBumped };
+}
+
+/**
+ * Publica una versión nueva de los textos legales sin cambiar su contenido: nueva fecha de «Última actualización» y
+ * nueva versión exacta (terms-version.ts), así que requireRole vuelve a pedir la aceptación de los términos. Se usa
+ * cuando cambian cifras que aparecen en ellos (comisiones, mínimo de cobro). El borrador de Legal, si lo hay, no se
+ * toca. false si no se ha podido (se registra el fallo; el cambio de parámetros ya está guardado).
+ */
+async function bumpLegalVersion(actorId: string, sourceKey: string, fields: string[]): Promise<boolean> {
+  const admin = createAdminClient();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: row, error } = await admin.from("config").select("value, updated_at").eq("key", "public.legal").maybeSingle();
+    if (error) break;
+    const stamp = new Date().toISOString();
+    const base = row?.value && typeof row.value === "object" && !Array.isArray(row.value) ? (row.value as Record<string, Json>) : {};
+    const value = { ...base, updated_at: stamp.slice(0, 10), version: stamp } as Json;
+    const write = row
+      ? await admin.from("config").update({ value, updated_at: stamp }).eq("key", "public.legal").eq("updated_at", row.updated_at).select("key")
+      : await admin.from("config").insert({ key: "public.legal", value, description: "Legal", updated_at: stamp }).select("key");
+    if (write.error && write.error.code !== "23505") break;
+    if (!write.error && write.data?.length) {
+      await audit(actorId, "config.update", "config", "public.legal", { before: base, after: value as Record<string, Json>, reason: `Nueva versión de los términos por el cambio de ${sourceKey}: ${fields.join(", ")}` });
+      updateTag(CONFIG_TAG);
+      revalidatePath("/", "layout");
+      return true;
+    }
+  }
+  console.error("[config] no se pudo publicar la nueva versión de los textos legales tras cambiar", sourceKey);
+  return false;
 }

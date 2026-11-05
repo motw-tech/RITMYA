@@ -42,6 +42,10 @@ const commissionsSchema = z
   })
   .refine((v) => Math.abs(v.fixed_pool_pct + v.bonus_pool_pct - 100) < 0.01, { message: "Bolsa fija + bolsa bonus deben sumar 100 %.", path: ["bonus_pool_pct"] });
 
+/** Comisiones que aparecen en los términos ({comision_servicio}, {comision_retirada}, {referidos_*}, {bonus_bolsa}). */
+const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_withdraw_pct", "referral_first_pct", "referral_lifetime_pct", "bonus_pool_pct"];
+const TERMS_BUMPED = "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar.";
+
 /** Rutas que usan precios o comisiones (no todo el sitio) (#189). */
 const PUBLIC_PATHS: [string, "page" | "layout"][] = [["/", "page"], ["/precios", "page"], ["/creadores", "page"], ["/artistas", "page"], ["/como-funciona", "page"], ["/legal", "page"]];
 
@@ -62,8 +66,8 @@ export async function saveCommissions(input: unknown, version: string | null): P
   if (denied) return { error: denied };
   const p = commissionsSchema.safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]] });
-  return r.ok ? { ok: true, version: r.updatedAt } : { error: r.error };
+  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]], legalFields: LEGAL_COMMISSION_FIELDS });
+  return r.ok ? { ok: true, version: r.updatedAt, info: r.termsBumped ? TERMS_BUMPED : undefined } : { error: r.error };
 }
 
 /** Vista previa del recálculo de todos los sugeridos con los parámetros guardados (#179). */
