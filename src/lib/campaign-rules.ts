@@ -25,14 +25,14 @@ export function campaignOpenForCreators(status: CampaignStatus, endDate?: string
   return "La campaña está cerrada.";
 }
 
-/** Aprobar la campaña que ha preparado Viralizamos: solo desde «Esperando aprobación» (#46). */
+/** Aprobar la campaña que ha preparado Ritmya: solo desde «Esperando aprobación» (#46). */
 export function canApproveCampaign(status: CampaignStatus): No {
   return status === "pending_approval" ? null : "Esta campaña no está pendiente de tu aprobación.";
 }
 
 /**
- * Cómo puede editar la organización (#144): antes de publicarse, directamente (vuelve a revisión de Viralizamos);
- * publicada, con una propuesta de cambios que Viralizamos aprueba; cerrada, nada.
+ * Cómo puede editar la organización (#144): antes de publicarse, directamente (vuelve a revisión de Ritmya);
+ * publicada, con una propuesta de cambios que Ritmya aprueba; cerrada, nada.
  */
 export function campaignEditMode(status: CampaignStatus): "direct" | "request" | null {
   if (status === "pending_review" || status === "pending_approval") return "direct";
@@ -47,7 +47,7 @@ export function canPause(status: CampaignStatus): No {
 /** La organización solo reanuda las pausas que hizo ella (#145). */
 export function canResume(status: CampaignStatus, pausedBy: string | null, by: "org" | "admin" = "org"): No {
   if (status !== "paused") return "La campaña no está pausada.";
-  if (by === "org" && pausedBy !== "org") return "Esta campaña la ha pausado Viralizamos: habla con nosotros para reanudarla.";
+  if (by === "org" && pausedBy !== "org") return "Esta campaña la ha pausado Ritmya: habla con nosotros para reanudarla.";
   return null;
 }
 
@@ -229,13 +229,13 @@ export const MIN_REVIEW_COMMENT = 5;
 
 /**
  * La organización puede anular una aprobación durante 48 h (#142) mientras el creador no lo haya publicado (#296):
- * con el enlace ya pegado, solo Viralizamos. Igual que org_reverse_video.
+ * con el enlace ya pegado, solo Ritmya. Igual que org_reverse_video.
  */
 export const REVERSE_WINDOW_HOURS = 48;
 export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date(), publication: { publication_status?: string | null; published_url?: string | null } = {}): No {
   if (video !== "approved") return "Solo se puede anular un vídeo aprobado.";
-  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Viralizamos.";
-  if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Viralizamos.`;
+  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Ritmya.";
+  if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Ritmya.`;
   return null;
 }
 

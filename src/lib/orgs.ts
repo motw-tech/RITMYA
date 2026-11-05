@@ -93,7 +93,7 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
   return bundle && bundle.org.id === c.org_id ? bundle : null;
 }
 
-/** Campañas visibles para la organización: nunca los borradores que prepara Viralizamos (#139). */
+/** Campañas visibles para la organización: nunca los borradores que prepara Ritmya (#139). */
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   const supabase = await createClient();
   // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas».
@@ -139,7 +139,7 @@ export async function assertMember(userId: string, orgId: string, opts: { allowP
     admin.from("organizations").select("status").eq("id", orgId).maybeSingle(),
   ]);
   if (!data || !org) throw new Error("No perteneces a esta organización.");
-  if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Viralizamos.");
+  if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Ritmya.");
   return data;
 }
 
@@ -157,7 +157,7 @@ export async function resolveOrgFor(t: OrgTarget): Promise<{ orgId: string; camp
   else campaignId = (await admin.from("campaign_videos").select("campaign_id").eq("id", t.videoId).maybeSingle()).data?.campaign_id ?? null;
   if (!campaignId) return null;
   const { data: c } = await admin.from("campaigns").select("org_id, status").eq("id", campaignId).maybeSingle();
-  // Los borradores de Viralizamos no existen para la organización (#139).
+  // Los borradores de Ritmya no existen para la organización (#139).
   if (!c || c.status === "draft") return null;
   return { orgId: c.org_id, campaignId };
 }

@@ -49,7 +49,7 @@ export function TestimonialsForm({ initial, hasDraft, version }: { initial: Test
             <legend className="sr-only">Testimonio {i + 1}</legend>
             <Field label="Nombre">{(p) => <input {...p} className="input" maxLength={60} value={t.name} onChange={(e) => upd(i, { name: e.target.value })} placeholder="Laura García" />}</Field>
             <Field label="Quién es">{(p) => <input {...p} className="input" maxLength={40} value={t.role} onChange={(e) => upd(i, { role: e.target.value })} placeholder="Creadora · Artista · Sello" />}</Field>
-            <Field className="sm:col-span-2" label="Frase">{(p) => <textarea {...p} className="input min-h-20" maxLength={400} value={t.quote} onChange={(e) => upd(i, { quote: e.target.value })} placeholder="Lo que dice de Viralizamos" />}</Field>
+            <Field className="sm:col-span-2" label="Frase">{(p) => <textarea {...p} className="input min-h-20" maxLength={400} value={t.quote} onChange={(e) => upd(i, { quote: e.target.value })} placeholder="Lo que dice de Ritmya" />}</Field>
             <Field label="Usuario (opcional)">{(p) => <input {...p} className="input" maxLength={60} value={t.handle ?? ""} onChange={(e) => upd(i, { handle: e.target.value })} placeholder="@usuario" />}</Field>
             <RowTools i={i} n={c.items.length} onMove={(d) => ed.set((v) => ({ ...v, items: moveItem(v.items, i, d) }))} onRemove={() => ed.set((v) => ({ ...v, items: v.items.filter((_, k) => k !== i) }))} />
           </fieldset>

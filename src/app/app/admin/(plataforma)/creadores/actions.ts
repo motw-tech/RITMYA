@@ -285,8 +285,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
     emailChanged = true;
     const name = d.display_name;
     const mails = [
-      ...(oldEmail ? [simpleMail(oldEmail, "Hemos cambiado el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha cambiado el email de tu cuenta a ${maskEmail(d.email)}. A partir de ahora entras con esa dirección. Si no lo has pedido tú, responde a este correo cuanto antes.`, undefined, "account.email_changed")] : []),
-      simpleMail(d.email, "Este es ahora el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha puesto esta dirección como email de tu cuenta${oldEmail ? ` (antes ${maskEmail(oldEmail)})` : ""}. Entra con ella; si no tienes contraseña, usa «¿Has olvidado tu contraseña?». Si no esperabas este cambio, responde a este correo.`, undefined, "account.email_changed"),
+      ...(oldEmail ? [simpleMail(oldEmail, "Hemos cambiado el email de tu cuenta", `Hola ${name}, el equipo de Ritmya ha cambiado el email de tu cuenta a ${maskEmail(d.email)}. A partir de ahora entras con esa dirección. Si no lo has pedido tú, responde a este correo cuanto antes.`, undefined, "account.email_changed")] : []),
+      simpleMail(d.email, "Este es ahora el email de tu cuenta", `Hola ${name}, el equipo de Ritmya ha puesto esta dirección como email de tu cuenta${oldEmail ? ` (antes ${maskEmail(oldEmail)})` : ""}. Entra con ella; si no tienes contraseña, usa «¿Has olvidado tu contraseña?». Si no esperabas este cambio, responde a este correo.`, undefined, "account.email_changed"),
     ];
     const results = await Promise.all(mails.map((m) => sendEmail(m, { creator_id: d.id })));
     const failed = results.filter((r) => !r.ok && !r.skipped).length;

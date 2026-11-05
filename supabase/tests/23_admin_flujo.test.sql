@@ -50,7 +50,7 @@ select lives_ok($$ select public.reverse_org_transaction((select id from public.
 select throws_like($$ select public.add_earning('a2622222-2222-2222-2222-222222222222', 'bonus', 1000, 'available', 'a2600000-0000-4000-a000-0000000000c1', null, 'Bonus', 'org', 'a2644444-4444-4444-4444-444444444444') $$,
   '%dio de baja%', 'no se carga un bonus a la organización de una cuenta dada de baja');
 select lives_ok($$ select public.add_earning('a2622222-2222-2222-2222-222222222222', 'bonus', 1000, 'available', null, null, 'Compensación', 'viralizamos', 'a2644444-4444-4444-4444-444444444444') $$,
-  'si lo asume Viralizamos, sí');
+  'si lo asume Ritmya, sí');
 
 -- ---------- 3. Comisión de referido huérfana ----------
 insert into public.earnings (id, creator_id, kind, status, amount_cents, campaign_name, description) values

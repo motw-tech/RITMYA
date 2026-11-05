@@ -98,7 +98,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
                   <tr key={e.id}>
                     <td className="py-1.5">{formatDateEs(e.created_at)}</td>
                     <td><Link href={`/app/admin/creadores/${e.creator_id}`} className="text-brand hover:underline">{names.get(e.creator_id) ?? e.creator_id.slice(0, 8)}</Link></td>
-                    <td>{adminEarningKindLabel(e)}{e.kind === "referral" && e.source_creator_id ? ` (de ${names.get(e.source_creator_id) ?? "—"})` : ""}{e.cost_bearer === "org" ? " · cargado a la organización" : e.cost_bearer === "viralizamos" && e.kind === "bonus" ? " · coste Viralizamos" : ""}</td>
+                    <td>{adminEarningKindLabel(e)}{e.kind === "referral" && e.source_creator_id ? ` (de ${names.get(e.source_creator_id) ?? "—"})` : ""}{e.cost_bearer === "org" ? " · cargado a la organización" : e.cost_bearer === "viralizamos" && e.kind === "bonus" ? " · coste Ritmya" : ""}</td>
                     {/* El motivo se ve siempre, también en bonus y ajustes ligados a una campaña o a un sound. */}
                     <td className="text-muted">{[e.campaign_name, e.sound, e.description].filter(Boolean).join(" · ") || "—"}</td>
                     <td>{earningStatusText(e)}</td>

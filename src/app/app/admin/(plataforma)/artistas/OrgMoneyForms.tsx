@@ -59,7 +59,7 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
       {wrongSign && <p className="text-xs text-danger sm:col-span-4">{kind === "deposit" ? "Un ingreso es positivo. Para quitar saldo usa una devolución o un ajuste." : "Una devolución resta saldo: escribe el importe en negativo."}</p>}
       {kind === "deposit" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
-          <label htmlFor={`${uid}-pct`}>Servicio Viralizamos</label>
+          <label htmlFor={`${uid}-pct`}>Servicio Ritmya</label>
           <input id={`${uid}-pct`} name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
           <span>%{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
         </div>

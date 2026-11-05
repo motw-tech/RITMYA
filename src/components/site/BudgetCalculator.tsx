@@ -4,7 +4,7 @@ import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
 import { estimateCampaign, type PrizeReserve } from "@/lib/site-economics";
 
 /**
- * Calculadora de /precios con el modelo actual: el artista ingresa saldo, Viralizamos descuenta su % de servicio
+ * Calculadora de /precios con el modelo actual: el artista ingresa saldo, Ritmya descuenta su % de servicio
  * (el de Parámetros, por defecto; cada organización puede tener el suyo) y el resto paga vídeos al precio de cada creador.
  * Accesibilidad (#363): la tabla no es una región viva; el lector de pantalla oye solo una frase de resumen, un
  * momento después de dejar de mover el deslizador.
@@ -52,7 +52,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
         <table className="w-full text-sm">
           <caption className="sr-only">Estimación de la campaña</caption>
           <tbody className="divide-y divide-border">
-            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Viralizamos ({formatPct(servicePct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
+            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Ritmya ({formatPct(servicePct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
             <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
             {prizes && e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Bolsa de premios para el top 3 ({formatPct(prizes.poolPct)})</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
             <tr><th scope="row" className="py-2 text-left font-semibold">Vídeos estimados</th><td className="py-2 text-right font-semibold">{formatInt(e.videos)}</td></tr>

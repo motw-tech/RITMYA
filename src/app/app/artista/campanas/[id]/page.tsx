@@ -160,7 +160,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const bonusOf = new Map<string, number>();
   let otherCharges = 0;
   for (const t of txs) {
-    // Ajustes a mano de Viralizamos sin vídeo ni cargo de origen: no son de ningún creador (salen en Saldo y facturas).
+    // Ajustes a mano de Ritmya sin vídeo ni cargo de origen: no son de ningún creador (salen en Saldo y facturas).
     if (t.kind === "adjustment" && !t.video_id && !t.reversal_of && !t.earning_id) continue;
     const e = !t.video_id && t.earning_id ? earningById.get(t.earning_id) : null;
     const vid = t.video_id ?? e?.video_id ?? null;
@@ -226,7 +226,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         </div>
       )}
 
-      {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Viralizamos">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
+      {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Ritmya">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
       {/* Cabecera */}
       <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_1fr]">
@@ -255,14 +255,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {formatMoney(budgetReq.amount_cents)} pendiente de ingreso.</p>}
           {c.status === "pending_review" ? (
             c.review_note ? (
-              <Notice tone="warn" title="Viralizamos te pide cambios antes de publicarla">{c.review_note} <Link href={`${base}/editar`} className="text-brand underline">Editar la campaña</Link></Notice>
+              <Notice tone="warn" title="Ritmya te pide cambios antes de publicarla">{c.review_note} <Link href={`${base}/editar`} className="text-brand underline">Editar la campaña</Link></Notice>
             ) : (
-              <Notice tone="info" title="En revisión por Viralizamos">La revisamos antes de publicarla y te avisamos. Los creadores aún no la ven; puedes seguir editándola.</Notice>
+              <Notice tone="info" title="En revisión por Ritmya">La revisamos antes de publicarla y te avisamos. Los creadores aún no la ven; puedes seguir editándola.</Notice>
             )
           ) : c.status === "pending_approval" ? (
             <Notice tone="warn" title="Esta campaña espera tu aprobación">Revisa el brief, la bolsa y las fechas y apruébala en el bloque «Tu decisión». Hasta entonces los creadores no la ven.</Notice>
           ) : c.status === "paused" ? (
-            <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Viralizamos"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
+            <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Ritmya"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
           ) : exhausted && c.status !== "cancelled" && c.status !== "finished" ? (
             <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
           ) : pendingProps.length || pendingCount || pubReview || overdue.length ? (
@@ -270,8 +270,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           ) : (
             <p className="text-xs text-white/60">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
           )}
-          {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Viralizamos">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
-          {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Viralizamos no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
+          {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Ritmya">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
+          {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Ritmya no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
         </div>
       </div>
 
@@ -293,7 +293,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">
-                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Viralizamos la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
+                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Ritmya la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
                   </div>
                 ) : (
                   <ul className="divide-y divide-white/10">
@@ -521,8 +521,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 )}
                 <p className="mt-4 text-xs text-white/60">
                   {legacyCharges
-                    ? "Los vídeos aprobados antes del cambio de modelo se cargaron con la comisión de entonces (por eso el cargo es mayor que lo que recibe el creador); la bolsa solo descuenta lo que recibió el creador. Desde el cambio, el servicio de Viralizamos se descuenta al hacer el ingreso y dentro de la campaña no hay ninguna comisión más."
-                    : "El servicio de Viralizamos se descontó al hacer el ingreso (lo ves en «Saldo y facturas»); dentro de la campaña no hay ninguna comisión más."}
+                    ? "Los vídeos aprobados antes del cambio de modelo se cargaron con la comisión de entonces (por eso el cargo es mayor que lo que recibe el creador); la bolsa solo descuenta lo que recibió el creador. Desde el cambio, el servicio de Ritmya se descuenta al hacer el ingreso y dentro de la campaña no hay ninguna comisión más."
+                    : "El servicio de Ritmya se descontó al hacer el ingreso (lo ves en «Saldo y facturas»); dentro de la campaña no hay ninguna comisión más."}
                 </p>
               </>
             )}

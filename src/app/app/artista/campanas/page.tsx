@@ -134,7 +134,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           })}
         </div>
       ) : (
-        <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Viralizamos la revisa y la publica para los creadores. También podemos prepararla contigo." action={bundle ? <Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link> : undefined} />
+        <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Ritmya la revisa y la publica para los creadores. También podemos prepararla contigo." action={bundle ? <Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link> : undefined} />
       )}
     </>
   );

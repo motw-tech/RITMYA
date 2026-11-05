@@ -288,7 +288,7 @@ export async function execAdyenPayout(actorId: string, payoutId: string): Promis
   const { claim, attempt } = claimed as { claim: string; attempt?: number };
   let transfer: { id: string; status: string };
   try {
-    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: adyenTransferKey(p.id, attempt), description: "Viralizamos · cobro" });
+    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: adyenTransferKey(p.id, attempt), description: "Ritmya · cobro" });
   } catch (e) {
     reportError("execAdyenPayout", e, { payout: p.id });
     if (e instanceof AdyenRejectedError) {
@@ -416,11 +416,11 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   const amount = formatMoney(Math.abs(d.cents));
   const balance = formatMoney(r.balance_cents);
   if (d.kind === "deposit") {
-    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Viralizamos ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Viralizamos (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
+    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Ritmya (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
   } else if (d.kind === "refund") {
-    await notifyOrg(d.org_id, `Devolución de ${amount}`, `Viralizamos os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "refund", label: "Ver mi saldo" });
+    await notifyOrg(d.org_id, `Devolución de ${amount}`, `Ritmya os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "refund", label: "Ver mi saldo" });
   } else {
-    await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Viralizamos ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", email: false });
+    await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Ritmya ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", email: false });
   }
   return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
@@ -441,7 +441,7 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   revalidatePath("/app/artista", "layout");
   // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
   const delta = `${r.delta_cents > 0 ? "+" : "−"}${formatMoney(Math.abs(r.delta_cents))}`;
-  await notifyOrg(d.org_id, `Movimiento anulado: ${delta}`, `Viralizamos ha anulado un movimiento de vuestro saldo (${d.reason}): ${delta}. Saldo actual: ${formatMoney(r.balance_cents)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  await notifyOrg(d.org_id, `Movimiento anulado: ${delta}`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}): ${delta}. Saldo actual: ${formatMoney(r.balance_cents)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
   return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 

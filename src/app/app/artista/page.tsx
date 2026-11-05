@@ -182,9 +182,9 @@ export default async function ArtistHome() {
               ))}
             </ul>
           ) : (
-            <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Viralizamos la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
+            <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Ritmya la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
           )}
-          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Viralizamos.</p>}
+          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Ritmya.</p>}
         </Panel>
         <div className="space-y-3">
           <LinkRow href="/app/artista/campanas" icon="campaigns" title="Mis campañas" text="Todas, con su estado y sus creadores." />

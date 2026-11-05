@@ -7,7 +7,7 @@ import { deliverableEmail } from "@/lib/notify-text";
 
 /**
  * Envío de correos transaccionales con Resend (API REST, sin SDK).
- * Variables: RESEND_API_KEY (obligatoria para enviar) y EMAIL_FROM ("Viralizamos <hola@viralizamos.es>").
+ * Variables: RESEND_API_KEY (obligatoria para enviar) y EMAIL_FROM ("Ritmya <hola@viralizamos.es>").
  * Sin clave no falla nada: se registra y se devuelve { skipped: true }.
  * Cada envío queda en `email_log` con su resultado (#172); los fallidos guardan una copia para reintentarlos.
  * La llamada a Resend tiene un timeout de 10 s: una acción del admin nunca se queda colgada esperando.
@@ -15,7 +15,7 @@ import { deliverableEmail } from "@/lib/notify-text";
 
 const RESEND_TIMEOUT_MS = 10_000;
 /** Remitente de pruebas de Resend: solo entrega al email del dueño de la cuenta de Resend (#173). */
-export const RESEND_TEST_FROM = "Viralizamos <onboarding@resend.dev>";
+export const RESEND_TEST_FROM = "Ritmya <onboarding@resend.dev>";
 const from = () => process.env.EMAIL_FROM?.trim() || RESEND_TEST_FROM;
 
 export interface Mail {
@@ -230,13 +230,13 @@ function layout(opts: { title: string; paragraphs: string[]; cta?: Cta; footer?:
       <h1 style="margin:0 0 14px;font-size:22px;line-height:1.2;color:#14213d">${esc(opts.title)}</h1>
       ${body}${cta}
     </div>
-    <p style="margin:18px 4px 0;font-size:12px;color:#5b6475">${opts.footer ?? `Viralizamos · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`}</p>
+    <p style="margin:18px 4px 0;font-size:12px;color:#5b6475">${opts.footer ?? `Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`}</p>
   </div></body></html>`;
 }
 
 /** Versión en texto plano: sin etiquetas y sin entidades HTML («5 € & bonus», no «5 € &amp; bonus») (#266). */
 const plain = (title: string, paragraphs: string[], cta?: Cta) =>
-  [title, "", ...paragraphs.map((p) => unesc(p.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))), cta ? `\n${cta.label}: ${safeHref(cta.href)}` : "", "", "Viralizamos"].join("\n");
+  [title, "", ...paragraphs.map((p) => unesc(p.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))), cta ? `\n${cta.label}: ${safeHref(cta.href)}` : "", "", "Ritmya"].join("\n");
 
 function build(template: string, to: string | string[], subject: string, title: string, ps: string[], cta?: Cta, replyTo?: string): Mail {
   return { to, subject, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo, template };
@@ -257,40 +257,40 @@ export function creatorSubmittedMail(to: string, name: string): Mail {
 export function creatorApprovedMail(to: string, name: string, payOn: "approval" | "publication"): Mail {
   const title = "Tu perfil está aprobado";
   const when = payOn === "publication" ? "cuando comprobamos que tu vídeo está publicado como pide la campaña" : "cuando la organización aprueba tu vídeo";
-  const ps = [hi(name), "Hemos revisado tu perfil y ya formas parte de Viralizamos. A partir de ahora verás las campañas abiertas y podrás solicitar las que te encajen.", `Recuerda: el precio por vídeo que acuerdas en cada campaña es fijo y lo tienes en tu saldo ${when}.`];
-  return build("creator.approved", to, "Tu perfil en Viralizamos está aprobado", title, ps, { label: "Ver campañas", href: `${siteUrl()}/app/creador` });
+  const ps = [hi(name), "Hemos revisado tu perfil y ya formas parte de Ritmya. A partir de ahora verás las campañas abiertas y podrás solicitar las que te encajen.", `Recuerda: el precio por vídeo que acuerdas en cada campaña es fijo y lo tienes en tu saldo ${when}.`];
+  return build("creator.approved", to, "Tu perfil en Ritmya está aprobado", title, ps, { label: "Ver campañas", href: `${siteUrl()}/app/creador` });
 }
 
 export function creatorChangesMail(to: string, name: string, note: string): Mail {
   const title = "Necesitamos algunos cambios en tu perfil";
   const ps = [hi(name), "Hemos revisado tu perfil y antes de aprobarlo necesitamos que ajustes lo siguiente:", `<strong>${esc(note)}</strong>`, "Cuando lo tengas, vuelve a tu perfil y guárdalo; lo revisamos de nuevo lo antes posible."];
-  return build("creator.changes", to, "Necesitamos algunos cambios en tu perfil de Viralizamos", title, ps, { label: "Ir a mi perfil", href: `${siteUrl()}/app/creador/cuenta` });
+  return build("creator.changes", to, "Necesitamos algunos cambios en tu perfil de Ritmya", title, ps, { label: "Ir a mi perfil", href: `${siteUrl()}/app/creador/cuenta` });
 }
 
 export function creatorRejectedMail(to: string, name: string, note?: string): Mail {
   const title = "No hemos podido aprobar tu perfil";
   const ps = [hi(name), "Hemos revisado tu perfil y, por ahora, no encaja con lo que buscan las campañas activas. Esto puede cambiar: si tu cuenta crece o cambias de tipo de contenido, escríbenos y lo volvemos a mirar.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Gracias por registrarte."];
-  return build("creator.rejected", to, "Sobre tu perfil en Viralizamos", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
+  return build("creator.rejected", to, "Sobre tu perfil en Ritmya", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 /** Perfil oculto a los artistas (review_status = suspended): puede entrar, pero no aparece ni recibe campañas. */
 export function creatorSuspendedMail(to: string, name: string, note: string): Mail {
   const title = "Tu perfil ya no es visible para los artistas";
   const ps = [hi(name), "Hemos ocultado tu perfil de creador: los artistas no lo ven y no puedes apuntarte a campañas nuevas. Puedes seguir entrando en tu panel, ver tu dinero y pedir tus cobros.", ...(note ? [`Motivo: <strong>${esc(note)}</strong>`] : []), "Si crees que es un error, responde a este correo o escríbenos desde la web."];
-  return build("creator.hidden", to, "Tu perfil en Viralizamos ya no es visible", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
+  return build("creator.hidden", to, "Tu perfil en Ritmya ya no es visible", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 /** Acceso bloqueado (profiles.status = suspended) (#265, #266). */
 export function accountBlockedMail(to: string, name: string, reason: string): Mail {
   const title = "Hemos bloqueado el acceso a tu cuenta";
-  const ps = [hi(name), "Hemos bloqueado el acceso a tu cuenta de Viralizamos: no podrás entrar en tu panel mientras siga bloqueada.", ...(reason ? [`Motivo: <strong>${esc(reason)}</strong>`] : []), "Si crees que es un error o quieres hablarlo, responde a este correo o escríbenos desde la web."];
-  return build("account.blocked", to, "Acceso bloqueado a tu cuenta de Viralizamos", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
+  const ps = [hi(name), "Hemos bloqueado el acceso a tu cuenta de Ritmya: no podrás entrar en tu panel mientras siga bloqueada.", ...(reason ? [`Motivo: <strong>${esc(reason)}</strong>`] : []), "Si crees que es un error o quieres hablarlo, responde a este correo o escríbenos desde la web."];
+  return build("account.blocked", to, "Acceso bloqueado a tu cuenta de Ritmya", title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
 export function accountReactivatedMail(to: string, name: string): Mail {
   const title = "Tu cuenta vuelve a estar activa";
-  const ps = [hi(name), "Hemos desbloqueado tu cuenta de Viralizamos: ya puedes entrar de nuevo en tu panel."];
-  return build("account.reactivated", to, "Tu cuenta de Viralizamos vuelve a estar activa", title, ps, { label: "Entrar", href: `${siteUrl()}/entrar` });
+  const ps = [hi(name), "Hemos desbloqueado tu cuenta de Ritmya: ya puedes entrar de nuevo en tu panel."];
+  return build("account.reactivated", to, "Tu cuenta de Ritmya vuelve a estar activa", title, ps, { label: "Entrar", href: `${siteUrl()}/entrar` });
 }
 
 /** Vinculación de una cuenta social rechazada o retirada (#266). */
@@ -310,7 +310,7 @@ export function accountLinkMail(to: string, name: string, handle: string, status
 /** Persona quitada del equipo de una organización (#266). */
 export function memberRemovedMail(to: string, name: string, orgName: string): Mail {
   const title = `Ya no tienes acceso a ${orgName}`;
-  const ps = [hi(name), `Te hemos quitado del equipo de <strong>${esc(orgName)}</strong> en Viralizamos: ya no verás sus campañas ni su saldo.`, "Si crees que es un error, habla con tu organización o escríbenos."];
+  const ps = [hi(name), `Te hemos quitado del equipo de <strong>${esc(orgName)}</strong> en Ritmya: ya no verás sus campañas ni su saldo.`, "Si crees que es un error, habla con tu organización o escríbenos."];
   return build("org.member_removed", to, title, title, ps, { label: "Escribirnos", href: `${siteUrl()}/contacto` });
 }
 
@@ -327,14 +327,14 @@ export function campaignStatusMail(to: string, name: string, campaign: string, t
 export function contactNotificationMail(to: string[], d: { name: string; email: string; kind: string; message: string }, href = "/app/admin/mensajes"): Mail {
   const title = `Nuevo mensaje de contacto (${d.kind})`;
   const ps = [`<strong>${esc(d.name)}</strong> · ${esc(d.email)}`, esc(d.message).replace(/\n/g, "<br>")];
-  return build("admin.contact", to, `[Viralizamos] ${title}`, title, ps, { label: "Ver en el admin", href: `${siteUrl()}${href}` }, d.email);
+  return build("admin.contact", to, `[Ritmya] ${title}`, title, ps, { label: "Ver en el admin", href: `${siteUrl()}${href}` }, d.email);
 }
 
 /** Respuesta del equipo a un mensaje de contacto (#177). */
 export function contactReplyMail(to: string, name: string, body: string, original: string, replyTo?: string): Mail {
-  const title = "Respuesta de Viralizamos";
+  const title = "Respuesta de Ritmya";
   const ps = [hi(name), esc(body).replace(/\n/g, "<br>"), `<span style="color:#5b6475;font-size:13px">Tu mensaje: «${esc(original.slice(0, 600))}»</span>`];
-  return build("contact.reply", to, "Re: tu mensaje a Viralizamos", title, ps, undefined, replyTo);
+  return build("contact.reply", to, "Re: tu mensaje a Ritmya", title, ps, undefined, replyTo);
 }
 
 export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim()).filter(Boolean);

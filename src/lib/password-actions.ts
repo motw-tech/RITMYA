@@ -63,7 +63,7 @@ export async function changePasswordSecure(input: { current?: string; next: stri
   const { error: e2 } = await supabase.auth.signInWithPassword({ email, password: p.data.next });
   if (e2) console.warn("[auth] no se pudo reabrir la sesión tras cambiar la contraseña", e2.code);
   await logActivity(s.userId, "auth.password_changed", "profile", s.userId);
-  await sendEmail(simpleMail(s.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Viralizamos y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
+  await sendEmail(simpleMail(s.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Ritmya y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
   return { ok: true };
 }
 

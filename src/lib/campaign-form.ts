@@ -1,6 +1,6 @@
 /**
  * Campos de contenido de una campaña (brief, sound, material, fechas, bolsa y límites), comunes al formulario
- * del admin y al de la organización. Sin porcentajes, estado ni organización: eso solo lo toca Viralizamos.
+ * del admin y al de la organización. Sin porcentajes, estado ni organización: eso solo lo toca Ritmya.
  * Se usa en cliente (límites de los campos) y en servidor (validación con zod).
  */
 import { z } from "zod";
@@ -121,7 +121,7 @@ export function campaignContentRow(d: CampaignContentInput) {
 }
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
-/** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Viralizamos). La bolsa va aparte (Ampliar bolsa). */
+/** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Ritmya). La bolsa va aparte (Ampliar bolsa). */
 export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 

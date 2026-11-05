@@ -63,7 +63,7 @@ export async function decideEventApplication(actorId: string, appId: string, acc
   return { ok: true, info: accept ? `Aceptado. Le avisamos por email.${r.spots_left === 0 ? " Ya no quedan plazas libres." : ` Quedan ${r.spots_left} plaza${r.spots_left === 1 ? "" : "s"}.`}` : "Rechazada. Le avisamos por email." };
 }
 
-/** Cancela el evento con motivo: avisa a los aceptados (y a los que esperaban respuesta) y, si lo cancela Viralizamos, a la organización. */
+/** Cancela el evento con motivo: avisa a los aceptados (y a los que esperaban respuesta) y, si lo cancela Ritmya, a la organización. */
 export async function cancelEvent(actorId: string, by: "org" | "admin", eventId: string, reason: string): Promise<Res> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("event_cancel", { p_event: eventId, p_actor: actorId, p_reason: reason });
@@ -72,7 +72,7 @@ export async function cancelEvent(actorId: string, by: "org" | "admin", eventId:
   const motive = reason.trim();
   mailCreators(r.accepted ?? [], () => ({ subject: `Evento cancelado: ${r.title}`, text: `Lo sentimos: «${r.title}» (${formatEventDate(r.starts_at)}) se ha cancelado. Motivo: ${motive}`, cta: { label: "Ver eventos", href: `${siteUrl()}/app/creador/eventos` } }), `event:${eventId}:cancel`);
   mailCreators(r.pending ?? [], () => ({ subject: `Evento cancelado: ${r.title}`, text: `«${r.title}», al que te habías apuntado, se ha cancelado y tu solicitud queda cerrada. Motivo: ${motive}`, cta: { label: "Ver eventos", href: `${siteUrl()}/app/creador/eventos` } }), `event:${eventId}:cancel`);
-  if (by === "admin") await notifyOrg(r.org_id, `Viralizamos ha cancelado ${r.title}`, `Viralizamos ha cancelado el evento «${r.title}». Motivo: ${motive}`, orgEventHref(eventId), { kind: "event" });
+  if (by === "admin") await notifyOrg(r.org_id, `Ritmya ha cancelado ${r.title}`, `Ritmya ha cancelado el evento «${r.title}». Motivo: ${motive}`, orgEventHref(eventId), { kind: "event" });
   const n = r.accepted?.length ?? 0;
   return { ok: true, info: n ? `Evento cancelado. Avisamos por email a ${n} creador${n === 1 ? "" : "es"} aceptado${n === 1 ? "" : "s"}.` : "Evento cancelado." };
 }
@@ -129,7 +129,7 @@ export async function orgEventPendingCount(orgId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** Eventos esperando la revisión de Viralizamos (contador del menú del admin). 0 si no se puede leer. */
+/** Eventos esperando la revisión de Ritmya (contador del menú del admin). 0 si no se puede leer. */
 export async function eventsInReviewCount(): Promise<number> {
   const { count, error } = await createAdminClient().from("events").select("id", { count: "exact", head: true }).eq("status", "pending_review").is("review_note", null);
   if (error) reportError("eventsInReviewCount", error);

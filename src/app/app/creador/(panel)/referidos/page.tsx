@@ -40,7 +40,7 @@ export default async function CreatorReferrals() {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="referrals" label="Creadores invitados" value={active.length} hint={`${active.filter((r) => r.review_status === "approved").length} aprobados`} />
-        <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Viralizamos, no tu invitado" tone="ok" />
+        <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Ritmya, no tu invitado" tone="ok" />
         <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint="Primera campaña + de por vida" tone="brand" />
       </div>
 
@@ -86,7 +86,7 @@ export default async function CreatorReferrals() {
               ]}
             />
           </Panel>
-          <Notice tone="info" title="Nunca sale del bolsillo de tu invitado">Tu comisión la paga Viralizamos de su margen. Tu invitado cobra exactamente lo mismo que si hubiera entrado solo.</Notice>
+          <Notice tone="info" title="Nunca sale del bolsillo de tu invitado">Tu comisión la paga Ritmya de su margen. Tu invitado cobra exactamente lo mismo que si hubiera entrado solo.</Notice>
         </div>
       </div>
     </>

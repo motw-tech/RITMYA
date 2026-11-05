@@ -2,7 +2,7 @@ import "server-only";
 
 /**
  * Pagos a creadores con Adyen (preparado para cuando se elija Adyen, #49/#56): Transfers API de la Balance
- * Platform (transferencia SEPA desde la cuenta de saldo de Viralizamos al IBAN del creador). Solo se ofrece en
+ * Platform (transferencia SEPA desde la cuenta de saldo de Ritmya al IBAN del creador). Solo se ofrece en
  * Admin → Cobros si PAYMENT_PROVIDER=adyen y están ADYEN_TRANSFERS_API_KEY y ADYEN_BALANCE_ACCOUNT_ID.
  * La transferencia es asíncrona: aquí solo se inicia y se guarda su referencia en el cobro; el admin marca el
  * cobro como pagado cuando Adyen la confirma (o con el webhook de transferencias, cuando se configure).

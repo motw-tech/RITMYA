@@ -13,7 +13,7 @@ export const DEFAULT_THEME: ThemeContent = {
   brand_soft: "#ffe9e3",
   accent: "#c7f464",
   logo_height: 28,
-  site_name: "Viralizamos",
+  site_name: "Ritmya",
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

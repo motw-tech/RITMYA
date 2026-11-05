@@ -74,7 +74,7 @@ export async function GET(req: Request) {
       admin.from("payouts").select("*").or(`and(requested_at.gte.${fromTs},requested_at.lt.${toTs}),and(paid_at.gte.${fromTs},paid_at.lt.${toTs})`).order("requested_at").order("id").range(a, b),
     );
     const info = await creatorInfo(list.map((x) => x.creator_id));
-    rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Viralizamos (€)", "Neto transferido (€)"]);
+    rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Ritmya (€)", "Neto transferido (€)"]);
     for (const x of list) {
       const c = info.get(x.creator_id);
       rows.push([x.id, c?.name, c?.email, c?.fiscal_name, c?.tax_id, adminPayoutStatusLabel[x.status], date(x.requested_at), date(x.paid_at), x.invoice_number, eur(x.amount_cents), String(x.fee_pct).replace(".", ","), eur(x.fee_cents), eur(x.net_cents ?? x.amount_cents - x.fee_cents)]);
@@ -87,7 +87,7 @@ export async function GET(req: Request) {
     rows.push(["Id", "Fecha", "Creador", "Email", "Tipo", "Estado", "Campaña", "Sound", "Descripción", "Lo paga", "Importe (€)", "Id del cobro"]);
     for (const x of list) {
       const c = info.get(x.creator_id);
-      rows.push([x.id, date(x.created_at), c?.name, c?.email, adminEarningKindLabel(x), earningStatusText(x), x.campaign_name, x.sound, x.description, x.cost_bearer === "org" ? "Organización" : x.cost_bearer === "viralizamos" ? "Viralizamos" : "", eur(x.amount_cents), x.payout_id]);
+      rows.push([x.id, date(x.created_at), c?.name, c?.email, adminEarningKindLabel(x), earningStatusText(x), x.campaign_name, x.sound, x.description, x.cost_bearer === "org" ? "Organización" : x.cost_bearer === "viralizamos" ? "Ritmya" : "", eur(x.amount_cents), x.payout_id]);
     }
     rows.push([]);
     const live = list.filter((x) => x.status !== "cancelled");

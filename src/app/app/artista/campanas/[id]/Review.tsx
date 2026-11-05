@@ -224,7 +224,7 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
           <input id={`${id}-r`} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder={mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explica el aviso (lo verá el creador)"} autoFocus />
           <button className={`btn-secondary min-h-11 text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Enviando…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Viralizamos revisa su cuenta."}</p>
+          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Ritmya revisa su cuenta."}</p>
         </form>
       )}
       <ResultMsg msg={msg} />

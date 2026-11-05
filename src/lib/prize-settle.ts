@@ -12,7 +12,7 @@ import { placeLabel } from "@/lib/prizes";
 /**
  * Reparto de la bolsa de premios (tarea diaria «bonus», después de medir). El dinero lo mueve SQL
  * (settle_campaign_prizes, en una transacción y sin repetir); aquí se recorren las campañas cerradas pendientes y se
- * avisa una sola vez (sendOnce) a los premiados, a la organización y, si hace falta, a Viralizamos.
+ * avisa una sola vez (sendOnce) a los premiados, a la organización y, si hace falta, a Ritmya.
  */
 
 const db = () => createAdminClient();
@@ -63,7 +63,7 @@ export async function settlePrizes(opts: { deadline?: number } = {}) {
       reportError("aviso de premios", e, { campaign: c.id });
     }
   }
-  // Vídeos sin su medida de 7 días (sin ella no puntúan): aviso a Viralizamos una vez por vídeo.
+  // Vídeos sin su medida de 7 días (sin ella no puntúan): aviso a Ritmya una vez por vídeo.
   let unmeasured = 0;
   const { data: missing, error: missErr } = await admin.rpc("admin_prize_unmeasured", { p_limit: 200 });
   if (missErr) {
@@ -107,7 +107,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<void>
   });
 }
 
-/** Sin saldo para los premios: aviso a Viralizamos y a los responsables (la primera vez; se reintenta a diario). */
+/** Sin saldo para los premios: aviso a Ritmya y a los responsables (la primera vez; se reintenta a diario). */
 async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boolean> {
   const name = r.name ?? "la campaña";
   const text = `Los premios de la bolsa de «${name}» suman ${formatMoney(r.cents ?? 0)}, pero el saldo de la organización (${formatMoney(r.balance_cents ?? 0)}) no llega. Se reparten en cuanto haya saldo.`;
@@ -119,7 +119,7 @@ async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boo
   return admins && org;
 }
 
-/** Vídeo sin su medida de 7 días: aviso a Viralizamos para que anote las views a mano (si no, no puntúa). */
+/** Vídeo sin su medida de 7 días: aviso a Ritmya para que anote las views a mano (si no, no puntúa). */
 async function notifyUnmeasured(campaignId: string, videoId: string): Promise<boolean> {
   const { data: c, error } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);

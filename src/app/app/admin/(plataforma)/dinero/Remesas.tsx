@@ -56,7 +56,7 @@ export async function Remesas({ canPay }: { canPay: boolean }) {
   return (
     <Card title="Remesa SEPA de cobros" className="mb-6">
       <p className="mb-3 text-xs text-muted">
-        Cobros con la factura recibida, listos para pagar. Genera el fichero SEPA (pain.001), súbelo a la banca online de {debtor ? `la cuenta ${formatIban(debtor.iban)}` : "Viralizamos"} y, cuando el banco lo ejecute, confirma la remesa: los cobros pasan a pagados con la referencia de la remesa y avisamos a cada creador.
+        Cobros con la factura recibida, listos para pagar. Genera el fichero SEPA (pain.001), súbelo a la banca online de {debtor ? `la cuenta ${formatIban(debtor.iban)}` : "Ritmya"} y, cuando el banco lo ejecute, confirma la remesa: los cobros pasan a pagados con la referencia de la remesa y avisamos a cada creador.
       </p>
       {!debtor && <p className="mb-3 rounded-lg bg-warn/15 px-3 py-2 text-xs text-warn">Para generar remesas configura SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN (y opcionalmente SEPA_DEBTOR_BIC y SEPA_INITIATING_PARTY_ID).</p>}
       {!canPay && <p className="mb-3 text-xs text-muted">Solo puedes consultar: generar, enviar, confirmar o anular remesas y pagar con Adyen exige el permiso «Pagar cobros». IBAN y NIF se muestran enmascarados.</p>}

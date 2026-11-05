@@ -57,7 +57,7 @@ export const BONUS_STATUS: Record<BonusStatus, { label: string; tone: string }> 
 
 /**
  * Aviso que toca tras evaluar un bonus en la tarea diaria (#297, #305, #356): al creador cuando llega al objetivo
- * («reached», solo en la pasada en que se alcanza) y cuando se libera («granted»); a Viralizamos y a la
+ * («reached», solo en la pasada en que se alcanza) y cuando se libera («granted»); a Ritmya y a la
  * organización si no hay saldo, solo la primera vez. «pending», «waiting»… no avisan.
  */
 export function bonusNotice(res: { result: string; first?: boolean }): "reached" | "granted" | "no_balance" | null {

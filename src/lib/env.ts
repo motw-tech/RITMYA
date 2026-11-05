@@ -61,7 +61,7 @@ const serverSchema = z.object({
   ADYEN_WEBHOOK_PASSWORD: optional,
   ADYEN_TRANSFERS_API_KEY: optional,
   ADYEN_BALANCE_ACCOUNT_ID: optional,
-  // Remesas SEPA de cobros a creadores (#56): cuenta de Viralizamos que paga.
+  // Remesas SEPA de cobros a creadores (#56): cuenta de Ritmya que paga.
   SEPA_DEBTOR_NAME: optional,
   SEPA_DEBTOR_IBAN: optional,
   SEPA_DEBTOR_BIC: optional,

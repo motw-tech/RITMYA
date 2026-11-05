@@ -147,7 +147,7 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Organización no encontrada." };
   const row = { ...clean(p.data, p.data.service_pct ?? Number(before.service_pct)), ...(p.data.status ? { status: p.data.status } : {}) };
-  // El % de servicio es lo que Viralizamos cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
+  // El % de servicio es lo que Ritmya cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
   if (row.service_pct !== Number(before.service_pct)) {
     const denied = permissionError(s.profile, "money.adjust");
     if (denied) return { error: denied, fieldErrors: { service_pct: "Sin permiso para cambiar la comisión: deja el valor que tenía." } };
@@ -174,8 +174,8 @@ async function notifyOrgPause(orgId: string, paused: boolean) {
     orgId,
     paused ? "Organización en pausa" : "Organización reactivada",
     paused
-      ? "Viralizamos ha puesto vuestra organización en pausa: mientras tanto no se aceptan creadores ni se aprueban vídeos, y los plazos de los creadores ya aceptados se congelan. Podéis seguir añadiendo saldo; si tenéis dudas, escribidnos."
-      : "Viralizamos ha reactivado vuestra organización: ya podéis volver a aceptar creadores y aprobar vídeos, y los plazos de los creadores siguen donde se quedaron.",
+      ? "Ritmya ha puesto vuestra organización en pausa: mientras tanto no se aceptan creadores ni se aprueban vídeos, y los plazos de los creadores ya aceptados se congelan. Podéis seguir añadiendo saldo; si tenéis dudas, escribidnos."
+      : "Ritmya ha reactivado vuestra organización: ya podéis volver a aceptar creadores y aprobar vídeos, y los plazos de los creadores siguen donde se quedaron.",
     "/app/artista",
     { kind: paused ? "org_paused" : "org_resumed" },
   );
@@ -286,9 +286,9 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   if (sendMail) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
     const intro = existed
-      ? `Hola ${fullName}, tu cuenta de Viralizamos ahora también tiene acceso al panel de ${org?.name ?? "otra organización"}. Si no lo esperabas, escríbenos.`
-      : `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores.`;
-    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `${intro} Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
+      ? `Hola ${fullName}, tu cuenta de Ritmya ahora también tiene acceso al panel de ${org?.name ?? "otra organización"}. Si no lo esperabas, escríbenos.`
+      : `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Ritmya. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores.`;
+    const r = await sendEmail(simpleMail(email, `Tu acceso a Ritmya (${org?.name ?? "tu organización"})`, `${intro} Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
     info = `${existed ? "Ya tenía cuenta: le hemos dado acceso a esta organización. " : ""}${mailInfo(r, email)}`;
   }
   return { link: canSeeLink ? link : undefined, mailInfo: info };
@@ -505,7 +505,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
   ]);
   const sent = await sendEmails(
-    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Ritmya`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
     { org_id: d.org_id },
   );
   revalidatePath(`/app/admin/artistas/${d.org_id}`);

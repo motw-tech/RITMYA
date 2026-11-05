@@ -9,7 +9,7 @@ import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 
 /**
  * Formulario de evento de la organización: mismos límites que el servidor y la base de datos (EVENT_LIMITS). Se guarda
- * como borrador o se envía a revisión de Viralizamos. Las fechas van en hora de España.
+ * como borrador o se envía a revisión de Ritmya. Las fechas van en hora de España.
  */
 export function EventForm({ orgId, event }: { orgId: string; event?: EventRow }) {
   const { readOnly } = usePanel();
@@ -67,7 +67,7 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
         </div>
       </fieldset>
       <p id="event-form-help" className="text-xs text-white/60 sm:col-span-2">
-        Al enviarlo, Viralizamos lo revisa antes de publicarlo. Los creadores no lo ven hasta entonces. Te avisamos en el panel y por email.
+        Al enviarlo, Ritmya lo revisa antes de publicarlo. Los creadores no lo ven hasta entonces. Te avisamos en el panel y por email.
       </p>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary min-h-11" name="intent" value="submit" disabled={readOnly || pending} aria-busy={pending}>{pending ? "Guardando…" : "Enviar a revisión"}</button>

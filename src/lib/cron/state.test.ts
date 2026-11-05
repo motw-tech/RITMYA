@@ -47,9 +47,9 @@ describe("comprobaciones del sistema (#313)", () => {
   });
   it("SEPA", () => {
     expect(sepaCheck({}).ok).toBe(true);
-    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Viralizamos SL" }).ok).toBe(false);
-    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Viralizamos SL", SEPA_DEBTOR_IBAN: "ES00 0000" }).ok).toBe(false);
-    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Viralizamos SL", SEPA_DEBTOR_IBAN: "ES9121000418450200051332" }).ok).toBe(true);
+    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Ritmya SL" }).ok).toBe(false);
+    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Ritmya SL", SEPA_DEBTOR_IBAN: "ES00 0000" }).ok).toBe(false);
+    expect(sepaCheck({ SEPA_DEBTOR_NAME: "Ritmya SL", SEPA_DEBTOR_IBAN: "ES9121000418450200051332" }).ok).toBe(true);
   });
   it("última ejecución de las tareas", () => {
     expect(cronRunsCheck([{ job: "views", label: "Medición de views", state: "ok", detail: "" }]).ok).toBe(true);

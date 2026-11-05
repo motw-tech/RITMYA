@@ -42,7 +42,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       ],
     },
   ];
-  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Viralizamos", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
+  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
   return (
     <CreatorShell
       groups={groups}

@@ -101,7 +101,7 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
   // Acuse de recibo, aviso a los admins y limpieza de mensajes antiguos, después de responder (el usuario no espera a
   // Resend). El acuse va con texto fijo (sin el nombre ni el mensaje) y está cubierto por el límite de arriba.
   after(async () => {
-    await sendEmail(simpleMail(d.email, "Hemos recibido tu mensaje", "Gracias por escribir a Viralizamos. Hemos recibido tu mensaje y te responderemos a este email lo antes posible. Si no has sido tú, ignora este correo.", { label: "Ir a Viralizamos", href: siteUrl() }, "contact.ack"));
+    await sendEmail(simpleMail(d.email, "Hemos recibido tu mensaje", "Gracias por escribir a Ritmya. Hemos recibido tu mensaje y te responderemos a este email lo antes posible. Si no has sido tú, ignora este correo.", { label: "Ir a Ritmya", href: siteUrl() }, "contact.ack"));
     const admins = await adminRecipients();
     if (admins.length) await sendEmail(contactNotificationMail(admins, { name: d.name, email: d.email, kind: d.kind, message: d.message }));
     const cutoff = new Date();

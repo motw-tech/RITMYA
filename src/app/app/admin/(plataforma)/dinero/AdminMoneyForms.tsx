@@ -187,7 +187,7 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
   );
 }
 
-/** Bonus o ajuste manual (#161): un bonus de campaña lo paga la organización (cargo) o Viralizamos. */
+/** Bonus o ajuste manual (#161): un bonus de campaña lo paga la organización (cargo) o Ritmya. */
 export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorId?: string; creatorName?: string; campaigns: CampaignOption[] }) {
   // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento, «Sí, guardar») hasta que se
   // guarda: un doble envío no crea dos bonus (#342).
@@ -258,7 +258,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           <select id={id("bearer")} name="cost_bearer" className="input text-xs" required defaultValue="">
             <option value="" disabled>Elige…</option>
             <option value="org">La organización (se le carga y descuenta de la bolsa)</option>
-            <option value="viralizamos">Viralizamos (coste interno)</option>
+            <option value="viralizamos">Ritmya (coste interno)</option>
           </select>
         </div>
       )}

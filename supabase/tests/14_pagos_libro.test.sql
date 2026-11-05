@@ -133,7 +133,7 @@ insert into refs select 4, public.add_earning('e5222222-2222-2222-2222-222222222
 select is((select r -> 'referral' ->> 'first' from refs where n = 1), 'true', 'E6 el primer bonus de campaña es «primera campaña»');
 select is((select r -> 'referral' ->> 'first' from refs where n = 2), 'false', 'E6 otra campaña después es «de por vida»');
 select is((select r -> 'referral' ->> 'first' from refs where n = 3), 'true', 'E6 un movimiento posterior de la primera campaña sigue siendo «primera campaña»');
-select is((select r ->> 'referral' from refs where n = 4), null, 'E7 un bonus sin campaña pagado por Viralizamos no genera referido');
+select is((select r ->> 'referral' from refs where n = 4), null, 'E7 un bonus sin campaña pagado por Ritmya no genera referido');
 
 -- ---------- E8: referido vivo con el origen cancelado ----------
 update public.earnings set status = 'cancelled' where id = (select (r ->> 'earning_id')::uuid from refs where n = 1);

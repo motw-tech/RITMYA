@@ -39,10 +39,10 @@ export const eventKindLabel = (k: string) => EVENT_KINDS.find((x) => x.value ===
 
 export const EVENT_STATUS: Record<EventStatus, { label: string; tone: string; light: string; hint: string }> = {
   draft: { label: "Borrador", tone: "bg-white/10 text-white/70", light: "bg-border text-muted", hint: "Solo lo ve tu equipo. Envíalo a revisión cuando esté listo." },
-  pending_review: { label: "En revisión", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn", hint: "Viralizamos lo está revisando. Los creadores aún no lo ven." },
+  pending_review: { label: "En revisión", tone: "bg-warn/15 text-warn", light: "bg-warn/15 text-warn", hint: "Ritmya lo está revisando. Los creadores aún no lo ven." },
   published: { label: "Publicado", tone: "bg-ok/15 text-ok", light: "bg-ok/15 text-ok", hint: "Los creadores pueden verlo y apuntarse." },
   closed: { label: "Cerrado", tone: "bg-white/10 text-white/70", light: "bg-border text-muted", hint: "Ya no admite solicitudes." },
-  cancelled: { label: "Cancelado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger", hint: "Cancelado por la organización o por Viralizamos." },
+  cancelled: { label: "Cancelado", tone: "bg-danger/15 text-danger", light: "bg-danger/15 text-danger", hint: "Cancelado por la organización o por Ritmya." },
 };
 export const EVENT_STATUSES = Object.keys(EVENT_STATUS) as EventStatus[];
 

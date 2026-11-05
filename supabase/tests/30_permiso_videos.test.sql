@@ -1,7 +1,7 @@
 -- Tests del permiso de aprobar vídeos dentro de una organización (20261105190100_permiso_videos.sql, S3-4): columna
 -- can_review_videos (NO por defecto), regla org_can_review_videos y trigger que exige el permiso en todas las vías
 -- que deciden un vídeo (approve_video, decide_video, verify_publication y escrituras directas con actor). El
--- responsable siempre puede; un admin de Viralizamos también; el sistema (sin actor) no se toca.
+-- responsable siempre puede; un admin de Ritmya también; el sistema (sin actor) no se toca.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -74,7 +74,7 @@ select lives_ok($$ select public.approve_video('e3000000-0000-4000-a000-00000000
 select lives_ok($$ select public.approve_video('e3000000-0000-4000-a000-0000000000d2', 'e3022222-2222-2222-2222-222222222222', 'org', null) $$,
   'el responsable aprueba sin la marca');
 select lives_ok($$ select public.approve_video('e3000000-0000-4000-a000-0000000000d3', 'e3055555-5555-5555-5555-555555555555', 'admin', null) $$,
-  'Viralizamos (admin) aprueba en cualquier organización');
+  'Ritmya (admin) aprueba en cualquier organización');
 select is(public.campaign_spent('e3000000-0000-4000-a000-0000000000c1'), 15000::bigint, 'solo cuentan las tres aprobaciones permitidas');
 
 -- ---------- 4. Quitar el permiso surte efecto al momento ----------

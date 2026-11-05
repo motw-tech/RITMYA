@@ -62,7 +62,7 @@ export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boole
         {field("tiktok_url", "TikTok", LIMITS.url, "text", "tiktok.com/@…")}
         <div className="mt-2 border-t border-white/10 pt-3 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-white/60">Facturación</p></div>
         {field("fiscal_name", "Razón social", LIMITS.fiscal_name)}
-        {field("fiscal_id", "CIF / NIF", LIMITS.fiscal_id, "text", "B12345678", "Sale en las facturas de Viralizamos. Si no es español, con el código del país delante (p. ej. FR12345678901).")}
+        {field("fiscal_id", "CIF / NIF", LIMITS.fiscal_id, "text", "B12345678", "Sale en las facturas de Ritmya. Si no es español, con el código del país delante (p. ej. FR12345678901).")}
         <div className="sm:col-span-2">{field("fiscal_address", "Dirección", LIMITS.fiscal_address)}</div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">

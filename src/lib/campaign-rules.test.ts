@@ -43,7 +43,7 @@ describe("campañas", () => {
     expect(canPause("active")).toBeNull();
     expect(canPause("pending_approval")).not.toBeNull();
     expect(canResume("paused", "org")).toBeNull();
-    expect(canResume("paused", "admin")).toMatch(/Viralizamos/);
+    expect(canResume("paused", "admin")).toMatch(/Ritmya/);
     expect(canResume("paused", "admin", "admin")).toBeNull();
     expect(canResume("active", "org")).not.toBeNull();
   });

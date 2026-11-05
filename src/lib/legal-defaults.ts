@@ -33,7 +33,7 @@ El acceso a la web es gratuito y supone aceptar este aviso legal. Los contenidos
 ### Qué datos tratamos y para qué
 - **Cuenta y perfil:** nombre, email, país, redes vinculadas y datos de tu perfil, para darte acceso y gestionar tu participación en campañas. Base: ejecución del contrato.
 - **Campañas:** propuestas, vídeos y mensajes con artistas, para gestionar cada campaña. Base: ejecución del contrato.
-- **Métricas públicas:** leemos datos públicos de tus perfiles vinculados (seguidores y views de tus vídeos recientes) para sugerirte un precio y verificar los vídeos. Base: interés legítimo y ejecución del contrato. Puedes oponerte escribiendo a {email}; sin métricas no podemos sugerirte precio.
+- **Métricas públicas:** leemos datos públicos de tus perfiles vinculados (seguidores y views de tus vídeos recientes) para comprobar que cumples el mínimo para entrar en la plataforma, sugerirte un precio y verificar los vídeos. Base: interés legítimo y ejecución del contrato. Puedes oponerte escribiendo a {email}; sin métricas no podemos sugerirte precio.
 - **Cobros y facturación:** datos fiscales (nombre o razón social, NIF, dirección), IBAN y las facturas que subes para cobrar; y los ingresos de saldo de artistas y sellos. Base: ejecución del contrato y obligaciones legales fiscales y mercantiles.
 - **Programa de referidos:** quién te invitó o a quién invitaste, para calcular las comisiones de referido. Base: ejecución del contrato.
 - **Contacto:** los datos del formulario de contacto, para responderte. Base: tu consentimiento, que puedes retirar en cualquier momento.
@@ -86,7 +86,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - No hay exclusividad: puedes trabajar con quien quieras.
 - Eres responsable de tus obligaciones fiscales y de tener los derechos del contenido que publicas, salvo la canción de la campaña.`,
 
-  "terminos-artistas": `- Viralizamos cobra un {comision_servicio} % de servicio sobre cada ingreso de saldo (porcentaje general; las condiciones de tu organización pueden ser otras y las ves en tu panel). El resto queda como saldo para pagar vídeos.
+  "terminos-artistas": `- Ritmya cobra un {comision_servicio} % de servicio sobre cada ingreso de saldo (porcentaje general; las condiciones de tu organización pueden ser otras y las ves en tu panel). El resto queda como saldo para pagar vídeos.
 - Al aceptar la propuesta de un creador te comprometes a pagar su precio por cada vídeo aprobado, con cargo a tu saldo.
 - Revisas cada vídeo antes de que se publique: lo apruebas o pides cambios.
 - Bolsa de premios: de la bolsa de cada campaña, el {bonus_bolsa} % queda reservado para premios y el resto paga los vídeos. Al cerrar la campaña se premia a los 3 creadores con mejor resultado (views de su mejor vídeo a los 7 días, en proporción a su media de views): {premio_1} %, {premio_2} % y {premio_3} % de la bolsa, con cargo a tu saldo desde lo reservado. Lo que no se adjudique (por ejemplo, con menos de 3 participantes) vuelve a tu saldo libre.

@@ -12,7 +12,7 @@ export interface AuthContent {
   highlight: string; // "TUS VÍDEOS" (en color)
   cta_label: string; // "ENTRAR"
   login_title: string; // "Entrar"
-  login_subtitle: string; // "para continuar a Viralizamos"
+  login_subtitle: string; // "para continuar a Ritmya"
   signup_title: string;
   signup_subtitle: string;
   age_note: string; // "Solo pueden cobrar mayores de 18 años."
@@ -64,9 +64,9 @@ export const DEFAULT_AUTH: AuthContent = {
   highlight: "TUS VÍDEOS",
   cta_label: "ENTRAR",
   login_title: "Entrar",
-  login_subtitle: "para continuar a Viralizamos",
+  login_subtitle: "para continuar a Ritmya",
   signup_title: "Crear cuenta",
-  signup_subtitle: "para empezar en Viralizamos",
+  signup_subtitle: "para empezar en Ritmya",
   age_note: "Solo pueden cobrar mayores de 18 años.",
 };
 

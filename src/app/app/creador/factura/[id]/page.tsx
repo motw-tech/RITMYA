@@ -8,7 +8,7 @@ import { PrintButton } from "./PrintButton";
 export const metadata = { title: "Plantilla de factura" };
 
 /**
- * Plantilla de factura del cobro (#38): datos del creador, de Viralizamos, concepto e importe exacto. Se imprime o
+ * Plantilla de factura del cobro (#38): datos del creador, de Ritmya, concepto e importe exacto. Se imprime o
  * se guarda en PDF desde el navegador; el creador pone su número de factura y la fecha.
  */
 export default async function InvoiceTemplate({ params }: { params: Promise<{ id: string }> }) {

@@ -28,8 +28,8 @@ function useAction() {
 }
 
 /**
- * «Tu decisión sobre la campaña»: aprobar la que prepara Viralizamos (#46), comentarios que llegan a
- * Viralizamos (#150), pausar/reanudar (#145) y cancelar con motivo e impacto (#47).
+ * «Tu decisión sobre la campaña»: aprobar la que prepara Ritmya (#46), comentarios que llegan a
+ * Ritmya (#150), pausar/reanudar (#145) y cancelar con motivo e impacto (#47).
  */
 export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget = false, pendingVideos, impact }: { campaignId: string; status: CampaignStatus; pausedBy: string | null; note: string; isOwner: boolean; hasBudget?: boolean; pendingVideos: number; impact: { proposals: number; creators: number } }) {
   const { readOnly } = usePanel();
@@ -45,7 +45,7 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
   if (readOnly) {
     return (
       <div className="space-y-2 text-sm">
-        <p className="whitespace-pre-wrap text-white/75">{note || "Sin comentarios para Viralizamos."}</p>
+        <p className="whitespace-pre-wrap text-white/75">{note || "Sin comentarios para Ritmya."}</p>
         <p className="text-xs text-white/60">{READ_ONLY_HINT}: no se puede cambiar nada.</p>
       </div>
     );
@@ -53,9 +53,9 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
   return (
     <div className="space-y-3">
       <div>
-        <label className="label" htmlFor="org-note">Detalles o comentarios para Viralizamos</label>
+        <label className="label" htmlFor="org-note">Detalles o comentarios para Ritmya</label>
         <textarea id="org-note" className="input min-h-24" value={text} maxLength={CAMPAIGN_LIMITS.note} onChange={(e) => setText(e.target.value)} placeholder="Ej.: usar el estribillo a partir del segundo 32, evitar vídeos de humor negro, etiquetar @artista…" disabled={closed} aria-describedby="org-note-help" />
-        <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Viralizamos.</p>
+        <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Ritmya.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {status === "pending_approval" && hasBudget && !isOwner && <p className="text-xs text-white/60">Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.</p>}

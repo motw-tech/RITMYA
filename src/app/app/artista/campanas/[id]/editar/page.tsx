@@ -35,12 +35,12 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
   return (
     <>
       <Link href={`/app/artista/campanas/${c.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver a la campaña</Link>
-      <Banner icon="campaigns" title={mode === "request" ? "Proponer cambios en" : "Editar"} highlight={c.name} subtitle={`Estado: ${CAMPAIGN_STATUS[c.status].label}. ${mode === "request" ? "La campaña ya está publicada: Viralizamos aprueba los cambios antes de que los vean los creadores." : "Todavía no está publicada: al guardar vuelve a revisión de Viralizamos."}`} />
+      <Banner icon="campaigns" title={mode === "request" ? "Proponer cambios en" : "Editar"} highlight={c.name} subtitle={`Estado: ${CAMPAIGN_STATUS[c.status].label}. ${mode === "request" ? "La campaña ya está publicada: Ritmya aprueba los cambios antes de que los vean los creadores." : "Todavía no está publicada: al guardar vuelve a revisión de Ritmya."}`} />
       {!mode ? (
         <Notice tone="warn" title="Esta campaña está cerrada">Ya no se puede cambiar.</Notice>
       ) : (
         <>
-          {c.review_note && <div className="mb-6"><Notice tone="warn" title="Lo que te pide Viralizamos">{c.review_note}</Notice></div>}
+          {c.review_note && <div className="mb-6"><Notice tone="warn" title="Lo que te pide Ritmya">{c.review_note}</Notice></div>}
           {pending && (
             <div className="mb-6">
               <Notice tone="info" title={`Ya tienes cambios pendientes (enviados el ${formatDateTimeEs(pending.created_at)})`} action={<CancelChangeRequest id={pending.id} />}>

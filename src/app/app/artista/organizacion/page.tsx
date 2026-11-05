@@ -24,7 +24,7 @@ export default async function ArtistOrganization() {
   return (
     <>
       <Banner icon="referrals" title={org.name} subtitle={`${orgTypeLabel(org.type)} · ${active.length} persona${active.length === 1 ? "" : "s"} con acceso${invited.length ? ` · ${invited.length} invitación${invited.length === 1 ? "" : "es"} pendiente${invited.length === 1 ? "" : "s"}` : ""}`} />
-      {!hasOwner && <div className="mb-6"><Notice tone="warn" title="Tu organización no tiene responsable">Pide a Viralizamos que nombre a alguien responsable: es quien gestiona el equipo, los datos y el dinero.</Notice></div>}
+      {!hasOwner && <div className="mb-6"><Notice tone="warn" title="Tu organización no tiene responsable">Pide a Ritmya que nombre a alguien responsable: es quien gestiona el equipo, los datos y el dinero.</Notice></div>}
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="user">Datos de la organización</SectionTitle>

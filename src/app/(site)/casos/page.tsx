@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export async function generateMetadata(): Promise<Metadata> {
   const cases = await getCases();
   // Sin casos la página no se indexa (ni aparece en menú, footer ni sitemap) para no publicar contenido vacío.
-  return pageMetadata("casos", { title: "Casos y sobre nosotros", description: "Campañas hechas con Viralizamos y quién está detrás.", path: "/casos", noindex: cases.length === 0 });
+  return pageMetadata("casos", { title: "Casos y sobre nosotros", description: "Campañas hechas con Ritmya y quién está detrás.", path: "/casos", noindex: cases.length === 0 });
 }
 
 export default async function CasosPage() {
@@ -17,7 +17,7 @@ export default async function CasosPage() {
     <>
       <Hero
         eyebrow={meta.eyebrow || (cases.length ? "Casos" : "Sobre nosotros")}
-        title={meta.title || (cases.length ? "Campañas que ya han sonado." : "Quién está detrás de Viralizamos.")}
+        title={meta.title || (cases.length ? "Campañas que ya han sonado." : "Quién está detrás de Ritmya.")}
         intro={meta.intro || (cases.length ? "Cada ficha es una campaña real: artista, creadores, vídeos y views a 30 días." : "Unimos a artistas y sellos con creadores de contenido con cara, con precios claros y cada vídeo aprobado antes de publicarse.")}
       />
       <Section>
@@ -51,7 +51,7 @@ export default async function CasosPage() {
       <Section eyebrow="Sobre nosotros" title="Quién está detrás">
         <div className="card max-w-2xl space-y-3 text-muted">
           <p>
-            Viralizamos nace en Barcelona de la experiencia gestionando campañas de música con creadores y representando a creadores de contenido. Vimos lo mismo desde los dos lados: a los artistas les costaba encontrar creadores reales y a los creadores les costaba cobrar. Esto es la respuesta.
+            Ritmya nace en Barcelona de la experiencia gestionando campañas de música con creadores y representando a creadores de contenido. Vimos lo mismo desde los dos lados: a los artistas les costaba encontrar creadores reales y a los creadores les costaba cobrar. Esto es la respuesta.
           </p>
           <p>
             Por eso aquí cada creador pone su precio antes de grabar, cada vídeo se aprueba antes de publicarse y el dinero de la campaña está en el saldo del artista desde el principio. <Link href="/como-funciona" className="font-medium text-brand-ink underline-offset-2 hover:underline">Así funciona</Link>.

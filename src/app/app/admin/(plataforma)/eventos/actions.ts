@@ -10,7 +10,7 @@ import { notifyOrg } from "@/lib/notify";
 import { canCancelEvent, canPublishEvent, EVENT_LIMITS, MIN_EVENT_REASON } from "@/lib/events";
 import { cancelEvent, orgEventHref } from "@/lib/event-flow";
 
-/** Revisión de eventos por Viralizamos: publicar, devolver con nota a la organización y cancelar. Permiso platform.manage. */
+/** Revisión de eventos por Ritmya: publicar, devolver con nota a la organización y cancelar. Permiso platform.manage. */
 type R = { ok: boolean; error?: string; info?: string };
 const uuid = z.string().uuid();
 
@@ -46,7 +46,7 @@ export async function publishEvent(input: { id: string }): Promise<R> {
   const ev = rows?.[0];
   if (!ev) return { ok: false, error: "El evento ya no está en revisión." };
   await audit(g.s.userId, "event.published", "event", ev.id);
-  await notifyOrg(ev.org_id, `Evento publicado: ${ev.title}`, `Viralizamos ha revisado y publicado «${ev.title}». Los creadores ya pueden verlo y apuntarse; te avisamos de cada solicitud.`, orgEventHref(ev.id), { kind: "event" });
+  await notifyOrg(ev.org_id, `Evento publicado: ${ev.title}`, `Ritmya ha revisado y publicado «${ev.title}». Los creadores ya pueden verlo y apuntarse; te avisamos de cada solicitud.`, orgEventHref(ev.id), { kind: "event" });
   refresh(ev.id);
   return { ok: true, info: "Publicado. Avisamos a la organización." };
 }
@@ -63,7 +63,7 @@ export async function returnEvent(input: { id: string; note: string }): Promise<
   const ev = rows?.[0];
   if (!ev) return { ok: false, error: "El evento ya no está en revisión." };
   await audit(g.s.userId, "event.returned", "event", ev.id, { note: p.data.note });
-  await notifyOrg(ev.org_id, `Cambios pedidos en ${ev.title}`, `Antes de publicar «${ev.title}», Viralizamos te pide: ${p.data.note}`, `${orgEventHref(ev.id)}/editar`, { kind: "event" });
+  await notifyOrg(ev.org_id, `Cambios pedidos en ${ev.title}`, `Antes de publicar «${ev.title}», Ritmya te pide: ${p.data.note}`, `${orgEventHref(ev.id)}/editar`, { kind: "event" });
   refresh(ev.id);
   return { ok: true, info: "Devuelto a la organización con tu nota." };
 }

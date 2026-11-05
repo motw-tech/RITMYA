@@ -87,7 +87,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {team && !m.handled && hasPermission(s.profile, "org.delete") && <InviteFromMessage id={m.id} who={team} />}
                     {canManage && <ReplyForm id={m.id} name={m.name} />}
-                    <a className="btn-ghost text-xs" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: tu mensaje a Viralizamos")}`}>Abrir en mi correo</a>
+                    <a className="btn-ghost text-xs" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: tu mensaje a Ritmya")}`}>Abrir en mi correo</a>
                     {canManage && <HandledButton id={m.id} handled={m.handled} />}
                   </div>
                 </Card>

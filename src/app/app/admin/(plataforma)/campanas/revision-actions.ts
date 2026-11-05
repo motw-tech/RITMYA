@@ -63,7 +63,7 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
     short = !freeError && free != null && Number(free) + credit < 0;
   }
   const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añadid saldo antes de que lleguen.` : "";
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Viralizamos ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
   return { ok: true, info: `Publicada. Avisamos a la organización.${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.` : ""}` };
 }
@@ -81,7 +81,7 @@ export async function returnCampaignReview(input: { id: string; note: string }):
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
   await audit(s.userId, "campaign.review_returned", "campaign", c.id, { note: p.data.note });
-  await notifyOrg(c.org_id, `Cambios pedidos en ${c.name}`, `Antes de publicar «${c.name}», Viralizamos te pide: ${p.data.note}`, `/app/artista/campanas/${c.id}/editar`, { kind: "campaign_returned" });
+  await notifyOrg(c.org_id, `Cambios pedidos en ${c.name}`, `Antes de publicar «${c.name}», Ritmya te pide: ${p.data.note}`, `/app/artista/campanas/${c.id}/editar`, { kind: "campaign_returned" });
   refresh(c.id);
   return { ok: true, info: "Devuelta a la organización con tus comentarios." };
 }
@@ -141,7 +141,7 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
   const before: Record<string, unknown> = {};
   for (const k of Object.keys(patch)) before[k] = (c as Record<string, unknown>)[k];
   await audit(s.userId, p.data.approve ? "campaign.changes_approved" : "campaign.changes_rejected", "campaign", c.id, { request: r.id, ...(p.data.approve ? { before, after: patch } : { requested: changes }), note: p.data.note || null });
-  await notifyOrg(c.org_id, p.data.approve ? `Cambios aplicados en ${c.name}` : `Cambios no aplicados en ${c.name}`, p.data.approve ? `Viralizamos ha aplicado tus cambios (${fields}) en «${c.name}».` : `Viralizamos no ha aplicado tus cambios (${fields}) en «${c.name}»${p.data.note ? `: ${p.data.note}` : "."}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_changes" });
+  await notifyOrg(c.org_id, p.data.approve ? `Cambios aplicados en ${c.name}` : `Cambios no aplicados en ${c.name}`, p.data.approve ? `Ritmya ha aplicado tus cambios (${fields}) en «${c.name}».` : `Ritmya no ha aplicado tus cambios (${fields}) en «${c.name}»${p.data.note ? `: ${p.data.note}` : "."}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_changes" });
   refresh(c.id);
   return { ok: true, info: p.data.approve ? "Cambios aplicados." : "Propuesta rechazada." };
 }
@@ -181,7 +181,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
   if (!p.data.apply) {
     const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
     const name = c?.name ?? "tu campaña";
-    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Viralizamos ha anulado la ampliación de ${formatMoney(r.amount_cents)} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(r.amount_cents)} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
   }
   refresh(r.campaign_id);
   return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };

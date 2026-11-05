@@ -106,7 +106,7 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
         <NumberField v={v} k="prize_second_pct" label="Premio del 2.º (% de la bolsa)" help="No puede ser mayor que el del 1.º." step="0.5" set={set} error={e.prize_second_pct} />
         <NumberField v={v} k="prize_third_pct" label="Premio del 3.º (% de la bolsa)" help="No puede ser mayor que el del 2.º. 0 = solo premian los dos primeros." step="0.5" set={set} error={e.prize_third_pct} />
         <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} error={e.referral_first_pct} />
-        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} error={e.referral_lifetime_pct} />
+        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Ritmya, no el creador." step="0.5" set={set} error={e.referral_lifetime_pct} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
         Ejemplo: en una campaña con una bolsa de <strong>1.000 €</strong>, {Math.round(1000 * (1 - (Number(v.prize_pool_pct) || 0) / 100))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €).

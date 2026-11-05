@@ -29,7 +29,7 @@ export interface PrizeReserve {
 }
 
 /**
- * Ingreso → servicio de Viralizamos (servicePct %) → saldo (bolsa) → bolsa de premios (prizes.poolPct %, como
+ * Ingreso → servicio de Ritmya (servicePct %) → saldo (bolsa) → bolsa de premios (prizes.poolPct %, como
  * campaign_prize_reserved) y el resto, vídeos al precio medio de cada creador.
  * Views esperadas por vídeo = precio / CPM de referencia × 1.000 (la inversa del precio sugerido).
  */

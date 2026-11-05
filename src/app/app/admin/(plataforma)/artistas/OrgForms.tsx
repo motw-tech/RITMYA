@@ -18,7 +18,7 @@ function Msg({ state }: { state: ActionState }) {
 /** Enlace de acceso listo para copiar o mandar por WhatsApp. */
 export function LinkResult({ link, name, email, info, orgId }: { link: string; name: string; email: string; info?: string; orgId?: string }) {
   const [copied, setCopied] = useState(false);
-  const text = `Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`;
+  const text = `Hola ${name}, aquí tienes tu acceso al panel de Ritmya (de un solo uso, caduca en 1 hora): ${link}`;
   return (
     <div className="space-y-3 rounded-lg border border-ok/30 bg-ok/5 p-4" role="status">
       <p className="text-sm font-semibold">{name} ({email}) ya puede entrar</p>
@@ -103,7 +103,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true 
         <input className="input" {...field("fiscal_address")} defaultValue={v?.fiscal_address ?? ""} />
       </div>
       <div>
-        <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
+        <label className="label" htmlFor="service_pct">Servicio de Ritmya (%)</label>
         <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} disabled={!canMoney} />
         <FieldError state={state} name="service_pct" />
         {!canMoney && <p className="help">Solo puedes consultar el % de servicio: cambiarlo exige el permiso «Mover dinero».</p>}
@@ -228,7 +228,7 @@ export function MemberRow({ id, orgId, name, email, role, status, canReviewVideo
       {link ? (
         <>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Ritmya (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         </>
       ) : canLink && (
         <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>

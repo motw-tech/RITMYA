@@ -64,9 +64,9 @@ select throws_like($$ select public.approve_video((select id from public.campaig
 select is((public.set_campaign_pause('c1111111-cccc-cccc-cccc-cccccccccccc', 'a3333333-3333-3333-3333-333333333333', 'org', false) ->> 'status'), 'active', '#46 al reanudar con creadores dentro vuelve a en marcha');
 select is((select paused_by from public.campaigns where id = 'c1111111-cccc-cccc-cccc-cccccccccccc'), null, 'al reanudar se borra paused_by');
 update public.campaigns set status = 'paused' where id = 'c1111111-cccc-cccc-cccc-cccccccccccc';
-select is((select paused_by from public.campaigns where id = 'c1111111-cccc-cccc-cccc-cccccccccccc'), 'admin', 'una pausa sin indicar quién (admin) queda como de Viralizamos');
+select is((select paused_by from public.campaigns where id = 'c1111111-cccc-cccc-cccc-cccccccccccc'), 'admin', 'una pausa sin indicar quién (admin) queda como de Ritmya');
 select throws_like($$ select public.set_campaign_pause('c1111111-cccc-cccc-cccc-cccccccccccc', 'a3333333-3333-3333-3333-333333333333', 'org', false) $$,
-  '%pausado Viralizamos%', '#145 la organización no reanuda una pausa de Viralizamos');
+  '%pausado Ritmya%', '#145 la organización no reanuda una pausa de Ritmya');
 select lives_ok($$ select public.set_campaign_pause('c1111111-cccc-cccc-cccc-cccccccccccc', 'a4444444-4444-4444-4444-444444444444', 'admin', false) $$, 'el admin sí la reanuda');
 select is((public.approve_video((select id from public.campaign_videos where creator_id = 'a1111111-1111-1111-1111-111111111111'), 'a3333333-3333-3333-3333-333333333333', 'org') ->> 'spent_cents')::int,
   5000, 'aprobar devuelve la bolsa gastada tras el cargo');

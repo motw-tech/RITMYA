@@ -113,7 +113,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       )}
 
       <Card title="Añadir o quitar dinero a un creador" className="mb-6">
-        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Viralizamos; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
+        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
         {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
       </Card>
 
@@ -131,7 +131,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                 <div key={p.id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
                   <div className="min-w-0 text-sm">
                     <p className="font-semibold">
-                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Viralizamos)</span> : null}
+                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusLabel[p.status]}</span>
                     </p>
                     <p className="text-xs text-muted">

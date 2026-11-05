@@ -272,7 +272,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   const acceptedIds = (openApps ?? []).filter((a) => a.status === "accepted").map((a) => a.creator_id);
   const pendingCreators = closing ? (openApps ?? []).filter((a) => a.status !== "accepted").map((a) => a.creator_id) : [];
   // Pausar y reanudar van por set_campaign_pause, como en el panel de la organización: la pausa queda como «pausada
-  // por Viralizamos» (paused_by = 'admin') y, al reanudar sin creadores aceptados, vuelve a «Aprobada» (no a «En marcha»).
+  // por Ritmya» (paused_by = 'admin') y, al reanudar sin creadores aceptados, vuelve a «Aprobada» (no a «En marcha»).
   const pauseOrResume = to === "paused" || (from === "paused" && to === "active");
   let applied: CampaignStatus = to;
   if (pauseOrResume) {
@@ -319,7 +319,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
   } else if (to === "approved") {
-    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña aprobada: ${c.name}`, `Viralizamos ha aprobado en vuestro nombre la campaña «${c.name}». Los creadores ya pueden apuntarse. Si algo no os encaja, escribidnos.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.approved_by_admin", context: { campaign_id: c.id } }), "persona(s) de la organización"));
+    info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña aprobada: ${c.name}`, `Ritmya ha aprobado en vuestro nombre la campaña «${c.name}». Los creadores ya pueden apuntarse. Si algo no os encaja, escribidnos.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.approved_by_admin", context: { campaign_id: c.id } }), "persona(s) de la organización"));
   } else if (to === "paused" || to === "finished" || to === "cancelled" || (to === "active" && from === "paused")) {
     const texts: Record<string, [string, string]> = {
       paused: [`La campaña «${c.name}» está en pausa: de momento no se pueden subir vídeos nuevos. Te avisaremos cuando se reanude.`, `hemos pausado la campaña «${c.name}»: no entran creadores nuevos ni se suben vídeos hasta que se reanude.`],

@@ -57,7 +57,7 @@ export default async function ArtistasPage() {
               <caption className="sr-only">Ejemplo de reparto de un ingreso de {formatEur(EXAMPLE_BUDGET)}</caption>
               <tbody className="divide-y divide-border">
                 <tr><th scope="row" className="py-2 text-left font-normal">Ingreso</th><td className="py-2 text-right font-semibold">{formatEur(e.budgetEur)}</td></tr>
-                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Viralizamos ({formatPct(commissions.artist_pct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
+                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Ritmya ({formatPct(commissions.artist_pct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
                 <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
                 {e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Bolsa de premios para el top 3 ({formatPct(commissions.prize_pool_pct)})</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
                 <tr>

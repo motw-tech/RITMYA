@@ -22,7 +22,7 @@ export function AwardPrizeForm({ quarter, position, creatorId, creatorName, priz
       <span className="w-full text-muted">{prize}</span>
       <label className="sr-only" htmlFor={`${uid}-eur`}>Importe del premio en euros</label>
       <input id={`${uid}-eur`} name="amount_eur" type="number" step="0.01" min="1" className="input max-w-24 text-xs" placeholder="€" value={eur} onChange={(e) => setEur(e.target.value)} {...fieldA11y(state, "amount_eur")} />
-      <ConfirmButton label="Entregar premio" className="btn-primary px-3 text-xs" pending={pending} disabled={!cents} confirmLabel="Sí, entregar" effect={<>Abona un bonus de <strong>{formatMoney(cents)}</strong> a <strong>{creatorName}</strong> (puesto {position}), pagado por Viralizamos y disponible ya en su saldo.</>} />
+      <ConfirmButton label="Entregar premio" className="btn-primary px-3 text-xs" pending={pending} disabled={!cents} confirmLabel="Sí, entregar" effect={<>Abona un bonus de <strong>{formatMoney(cents)}</strong> a <strong>{creatorName}</strong> (puesto {position}), pagado por Ritmya y disponible ya en su saldo.</>} />
       <FormMsg state={state} className="w-full" />
     </form>
   );

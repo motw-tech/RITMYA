@@ -8,7 +8,7 @@ import { formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return pageMetadata("legal", { title: "Legal", description: "Aviso legal, privacidad, cookies y términos de Viralizamos.", path: "/legal" });
+  return pageMetadata("legal", { title: "Legal", description: "Aviso legal, privacidad, cookies y términos de Ritmya.", path: "/legal" });
 }
 
 const num = (n: number) => formatPct(n).replace(" %", "");

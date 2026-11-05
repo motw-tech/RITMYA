@@ -40,7 +40,7 @@ export async function mfaStartEnroll(): Promise<MfaResult> {
   const supabase = await createClient();
   // Los intentos a medias se borran para no acumular factores sin verificar.
   for (const f of user.factors ?? []) if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
-  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Añadido el ${new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "medium" })}`, issuer: "Viralizamos" });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Añadido el ${new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "medium" })}`, issuer: "Ritmya" });
   if (error || !data) return { ok: false, error: authErrorEs(error) };
   return { ok: true, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
 }

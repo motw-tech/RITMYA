@@ -71,9 +71,9 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
     <>
       <Link href="/app/artista/eventos" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todos los eventos</Link>
 
-      {sp.creado === "revision" && <div className="mb-4"><Notice tone="ok" title="Evento enviado a Viralizamos">Lo revisamos antes de publicarlo. Te avisamos en el panel y por email.</Notice></div>}
+      {sp.creado === "revision" && <div className="mb-4"><Notice tone="ok" title="Evento enviado a Ritmya">Lo revisamos antes de publicarlo. Te avisamos en el panel y por email.</Notice></div>}
       {sp.creado === "borrador" && <div className="mb-4"><Notice tone="ok" title="Borrador guardado">Solo lo ve tu equipo. Envíalo a revisión cuando esté listo.</Notice></div>}
-      {e.status === "draft" && e.review_note && <div className="mb-4"><Notice tone="warn" title="Viralizamos te pide cambios" action={<Link href={`/app/artista/eventos/${e.id}/editar`} className="btn-primary min-h-11 text-xs">Editar y reenviar</Link>}>{e.review_note}</Notice></div>}
+      {e.status === "draft" && e.review_note && <div className="mb-4"><Notice tone="warn" title="Ritmya te pide cambios" action={<Link href={`/app/artista/eventos/${e.id}/editar`} className="btn-primary min-h-11 text-xs">Editar y reenviar</Link>}>{e.review_note}</Notice></div>}
       {e.status === "cancelled" && <div className="mb-4"><Notice tone="danger" title="Evento cancelado">{e.cancel_reason ?? "Sin motivo."}</Notice></div>}
 
       <Panel className="mb-6">
@@ -117,7 +117,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-white/60">{e.status === "published" ? "No hay solicitudes pendientes." : e.status === "draft" || e.status === "pending_review" ? "Cuando Viralizamos lo publique, aquí verás a los creadores que se apuntan." : "No hay solicitudes pendientes."}</p>
+              <p className="text-sm text-white/60">{e.status === "published" ? "No hay solicitudes pendientes." : e.status === "draft" || e.status === "pending_review" ? "Cuando Ritmya lo publique, aquí verás a los creadores que se apuntan." : "No hay solicitudes pendientes."}</p>
             )}
           </Panel>
 

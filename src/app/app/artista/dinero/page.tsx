@@ -80,9 +80,9 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(money.credit_limit_cents)}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
-        <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Viralizamos: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
+        <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Ritmya: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
         <Tile icon="videos" label="Vídeos aprobados" value={`−${formatMoney(money.charges_cents)}`} hint="Cargos de vídeos y premios" />
-        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Viralizamos"} />
+        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Ritmya"} />
         <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
       <p className="mt-3 text-xs text-white/60">
@@ -116,7 +116,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
           )}
         </Panel>
         <Panel>
-          <SectionTitle icon="invoice">Facturas de Viralizamos</SectionTitle>
+          <SectionTitle icon="invoice">Facturas de Ritmya</SectionTitle>
           {invoices?.length ? (
             <ul className="divide-y divide-white/10 text-sm">
               {invoices.map((i) => (

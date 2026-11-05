@@ -40,7 +40,7 @@ export function paymentCheck(env: Env = process.env): HealthItem {
   return { ok: false, label, detail: `PAYMENT_PROVIDER=${p} no es válido (redsys o adyen).` };
 }
 
-/** Remesas SEPA: cuenta de Viralizamos que paga a los creadores. */
+/** Remesas SEPA: cuenta de Ritmya que paga a los creadores. */
 export function sepaCheck(env: Env = process.env): HealthItem {
   const label = "Remesas SEPA";
   const d = sepaDebtorFromEnv(env);

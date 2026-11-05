@@ -191,7 +191,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
         reportError("verifyPublication: aviso del cargo", e, { videoId });
       }
     }
-    // Verificada pero sin saldo de la organización: el pago queda pendiente (aviso a la organización y a Viralizamos, una vez).
+    // Verificada pero sin saldo de la organización: el pago queda pendiente (aviso a la organización y a Ritmya, una vez).
     if (ok && r.no_balance) await notifyPublicationWithoutBalance(v.id);
     const email = await userEmail(v.creator_id).catch((e) => {
       reportError("verifyPublication: email del creador", e, { videoId });
@@ -394,7 +394,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
 /**
  * Evalúa los bonus en juego (tarea diaria, después de medir). Avisa al creador UNA vez cuando llega al objetivo
  * ('reached', #297) y otra al cobrarlo ('granted'); cada aviso se reserva con sendOnce por si se relanza la tarea (y se reintenta si el correo falla).
- * Si la organización no tiene saldo para el bonus ('no_balance', #305) avisa una vez a Viralizamos y a la organización.
+ * Si la organización no tiene saldo para el bonus ('no_balance', #305) avisa una vez a Ritmya y a la organización.
  */
 export async function evaluateBonuses(opts: { budgetMs?: number; pageSize?: number } = {}) {
   const started = Date.now();
@@ -431,7 +431,7 @@ export async function evaluateBonuses(opts: { budgetMs?: number; pageSize?: numb
       await sendOnce(`bonus-${result}:${v.id}`, () => notifyBonusLost(v.id, v.campaign_id, v.creator_id, result));
       continue;
     }
-    // Pasado el día del bonus sin views medidas: no se decide solo. Aviso a Viralizamos una vez por vídeo (también
+    // Pasado el día del bonus sin views medidas: no se decide solo. Aviso a Ritmya una vez por vídeo (también
     // sale en la bandeja hasta que alguien anote las views).
     if (res.result === "waiting_measure") {
       await sendOnce(`bonus-unmeasured:${v.id}`, () => notifyBonusUnmeasured(v.campaign_id, v.id));
@@ -458,13 +458,13 @@ export async function evaluateBonuses(opts: { budgetMs?: number; pageSize?: numb
   return { evaluated: data.length - deferred, deferred, errors, ...counts };
 }
 
-/** Bonus alcanzado sin saldo de la organización: aviso a Viralizamos y a los responsables (una vez por vídeo). */
+/** Bonus alcanzado sin saldo de la organización: aviso a Ritmya y a los responsables (una vez por vídeo). */
 async function notifyBonusWithoutBalance(campaignId: string, videoId: string, cents: number, balanceCents: number): Promise<boolean> {
   const { data: c, error } = await db().from("campaigns").select("id, name, org_id").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!c) return true;
   const text = `Un vídeo de «${c.name}» ha superado su objetivo de views y tiene un bonus de ${formatMoney(cents)}, pero el saldo de la organización (${formatMoney(balanceCents)}) no llega. El bonus queda reservado y se cobra en cuanto haya saldo.`;
-  // Viralizamos y la organización por separado: si falla uno, solo ese se reintenta.
+  // Ritmya y la organización por separado: si falla uno, solo ese se reintenta.
   const admins = await sendOnce(`bonus-no-balance:${videoId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
   // El aviso a la organización (panel + email) no se repite aunque falle algún correo: queda en la bandeja de correos.
   const org = await sendOnce(`bonus-no-balance:${videoId}:org`, async () => {
@@ -474,7 +474,7 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   return admins && org;
 }
 
-/** Bonus en juego sin views medidas pasado su día: aviso a Viralizamos (una vez por vídeo, ver evaluateBonuses). */
+/** Bonus en juego sin views medidas pasado su día: aviso a Ritmya (una vez por vídeo, ver evaluateBonuses). */
 async function notifyBonusUnmeasured(campaignId: string, videoId: string): Promise<boolean> {
   const { data: c, error } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);
@@ -486,7 +486,7 @@ async function notifyBonusUnmeasured(campaignId: string, videoId: string): Promi
 export const PAYMENT_PENDING_TEXT = "El pago está pendiente: la organización tiene que añadir saldo y te llegará en cuanto lo haga.";
 
 /**
- * Publicación verificada sin saldo de la organización (abono al publicar): aviso a la organización y a Viralizamos,
+ * Publicación verificada sin saldo de la organización (abono al publicar): aviso a la organización y a Ritmya,
  * una vez por vídeo. El pago se reintenta en las tareas programadas (payPendingPublications).
  */
 export async function notifyPublicationWithoutBalance(videoId: string) {
@@ -499,7 +499,7 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       if (e1 || e2) throw new Error(e1?.message ?? e2?.message);
       if (!v || !c) return true;
       const text = `La publicación de un vídeo de «${c.name}» está verificada, pero el saldo de la organización no llega para pagar al creador (${formatMoney(v.price_cents)}). El pago queda pendiente y se hace en cuanto haya saldo.`;
-      // Viralizamos y la organización por separado: al reintentar, la parte que ya salió no se repite.
+      // Ritmya y la organización por separado: al reintentar, la parte que ya salió no se repite.
       const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
         await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
@@ -611,7 +611,7 @@ export type RemovedResult = { removed?: boolean; payment_dropped?: boolean; pric
 
 /**
  * Vídeo marcado como retirado de la red (medición o el admin, G6): aviso al creador, una vez por retirada (si se
- * restaura y se vuelve a retirar, avisa otra vez). Si se ha quitado un pago pendiente (G7), también a Viralizamos.
+ * restaura y se vuelve a retirar, avisa otra vez). Si se ha quitado un pago pendiente (G7), también a Ritmya.
  */
 export async function notifyPublicationRemoved(videoId: string, r: RemovedResult): Promise<void> {
   try {

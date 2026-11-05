@@ -88,7 +88,7 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
     const r = await sendEmail(
       m
         ? simpleMail(email, m.subject, m.text, { label: m.label, href: link })
-        : simpleMail(email, "Te damos la bienvenida a Viralizamos", `Hola ${opts.fullName}, te hemos creado una cuenta en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Viralizamos", href: link }),
+        : simpleMail(email, "Te damos la bienvenida a Ritmya", `Hola ${opts.fullName}, te hemos creado una cuenta en Ritmya. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Ritmya", href: link }),
     );
     return { userId: data.user.id, existed: false, role: null, mailed: r.ok };
   }

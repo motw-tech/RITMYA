@@ -6,7 +6,7 @@ import { formatDateTimeEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
 
-/** Avisos del equipo en el panel (#246): lo mismo que llega por email y lo que hace Viralizamos o el resto del equipo. */
+/** Avisos del equipo en el panel (#246): lo mismo que llega por email y lo que hace Ritmya o el resto del equipo. */
 export default async function ArtistNotifications() {
   const s = await requireRole("artist");
   const bundle = await getMyOrg(s);
@@ -33,7 +33,7 @@ export default async function ArtistNotifications() {
   }
   return (
     <>
-      <Banner icon="bell" title="Avisos" highlight={unread ? `${unread} sin leer` : undefined} subtitle={`Lo que ha pasado en ${bundle.org.name}: propuestas, vídeos, cargos, decisiones de tu equipo y de Viralizamos.`} />
+      <Banner icon="bell" title="Avisos" highlight={unread ? `${unread} sin leer` : undefined} subtitle={`Lo que ha pasado en ${bundle.org.name}: propuestas, vídeos, cargos, decisiones de tu equipo y de Ritmya.`} />
       <Panel>
         {items?.length ? (
           <ul className="divide-y divide-white/10 text-sm">

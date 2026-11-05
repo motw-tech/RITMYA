@@ -13,7 +13,7 @@ import { cancelEvent, closeEvent, decideEventApplication } from "@/lib/event-flo
 import type { EventStatus } from "@/lib/database.types";
 
 /**
- * Eventos de la organización: crear y editar (borrador o enviar a revisión de Viralizamos), responder solicitudes,
+ * Eventos de la organización: crear y editar (borrador o enviar a revisión de Ritmya), responder solicitudes,
  * cancelar y cerrar. Permisos de miembro como las campañas (memberCan "campaigns"), con orgGuard.
  */
 
@@ -51,7 +51,7 @@ function mailAdmins(kind: string, from: { name: string; email: string }, message
   return Promise.resolve({ ok: false });
 }
 
-/** Crea o edita un evento. `intent`: "draft" (guardar borrador) o "submit" (enviar a revisión de Viralizamos). */
+/** Crea o edita un evento. `intent`: "draft" (guardar borrador) o "submit" (enviar a revisión de Ritmya). */
 export async function saveEventOrg(_prev: EventFormState, formData: FormData): Promise<EventFormState> {
   const raw = Object.fromEntries(formData);
   const submit = raw.intent === "submit";
@@ -85,7 +85,7 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
   const admin = createAdminClient();
   const now = new Date().toISOString();
   const status: EventStatus = submit ? "pending_review" : "draft";
-  // Al enviar se borra la nota de Viralizamos (ya está atendida); al guardar el borrador se conserva.
+  // Al enviar se borra la nota de Ritmya (ya está atendida); al guardar el borrador se conserva.
   const review = submit ? { submitted_at: now, review_note: null } : {};
   let id: string;
   if (current) {
@@ -105,7 +105,7 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
   }
   refresh(id);
   if (!current) redirect(`/app/artista/eventos/${id}?creado=${submit ? "revision" : "borrador"}`);
-  return { ok: true, info: submit ? "Enviado a Viralizamos. Lo revisamos antes de publicarlo; te avisamos en el panel y por email." : current.status === "pending_review" ? "Guardado como borrador: ya no está en revisión. Envíalo cuando esté listo." : "Borrador guardado." };
+  return { ok: true, info: submit ? "Enviado a Ritmya. Lo revisamos antes de publicarlo; te avisamos en el panel y por email." : current.status === "pending_review" ? "Guardado como borrador: ya no está en revisión. Envíalo cuando esté listo." : "Borrador guardado." };
 }
 
 /** Acepta o rechaza una solicitud. Las plazas las controla event_decide (sin sobreventa con dos aceptaciones a la vez). */

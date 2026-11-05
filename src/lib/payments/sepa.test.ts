@@ -23,10 +23,10 @@ describe("texto SEPA", () => {
 });
 
 describe("pain.001.001.03", () => {
-  const debtor = { name: "Viralizamos SL", iban: "ES7921000813610123456789", bic: "CAIXESBBXXX", initiatingPartyId: "B12345678000" };
+  const debtor = { name: "Ritmya SL", iban: "ES7921000813610123456789", bic: "CAIXESBBXXX", initiatingPartyId: "B12345678000" };
   const transfers = [
-    { endToEndId: "VZ-aaaa", amountCents: 18450, creditorName: "Lucía Pérez", creditorIban: "ES91 2100 0418 4502 0005 1332", remittance: "Viralizamos · cobro factura 2026-01" },
-    { endToEndId: "VZ-bbbb", amountCents: 9000, creditorName: "Mario & Co", creditorIban: "DE89370400440532013000", remittance: "Viralizamos · cobro" },
+    { endToEndId: "VZ-aaaa", amountCents: 18450, creditorName: "Lucía Pérez", creditorIban: "ES91 2100 0418 4502 0005 1332", remittance: "Ritmya · cobro factura 2026-01" },
+    { endToEndId: "VZ-bbbb", amountCents: 9000, creditorName: "Mario & Co", creditorIban: "DE89370400440532013000", remittance: "Ritmya · cobro" },
   ];
 
   it("genera el XML con totales, cuentas y fecha", () => {
@@ -54,6 +54,6 @@ describe("pain.001.001.03", () => {
   });
   it("cuenta ordenante desde el entorno", () => {
     expect(sepaDebtorFromEnv({})).toBeNull();
-    expect(sepaDebtorFromEnv({ SEPA_DEBTOR_NAME: "Viralizamos SL", SEPA_DEBTOR_IBAN: "es79 2100 0813 6101 2345 6789" })).toEqual({ name: "Viralizamos SL", iban: "ES7921000813610123456789", bic: null, initiatingPartyId: null });
+    expect(sepaDebtorFromEnv({ SEPA_DEBTOR_NAME: "Ritmya SL", SEPA_DEBTOR_IBAN: "es79 2100 0813 6101 2345 6789" })).toEqual({ name: "Ritmya SL", iban: "ES7921000813610123456789", bic: null, initiatingPartyId: null });
   });
 });

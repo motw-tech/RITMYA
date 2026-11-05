@@ -189,7 +189,7 @@ export type ShowcaseContent = z.infer<typeof showcaseBase>;
 
 export const DEFAULT_SHOWCASE: ShowcaseContent = {
   enabled: true,
-  title: "Viralizamos con los mejores",
+  title: "Ritmya con los mejores",
   highlight: "artistas y creadores.",
   subtitle: "Únete y empieza a ganar",
   cards: [],
@@ -263,7 +263,7 @@ export const DEFAULT_STEPS: StepsContent = {
     note: "Precio fijo por vídeo aprobado. Lo cobras haga las views que haga.",
   },
   payment: {
-    app_name: "Viralizamos",
+    app_name: "Ritmya",
     messages: ["Pago de vídeo: +240,00 € en tu saldo", "Pago de vídeo: +780,00 € en tu saldo", "Pago de vídeo: +1.465,00 € en tu saldo", "Pago de vídeo: +320,00 € en tu saldo", "Pago de vídeo: +650,00 € en tu saldo"],
     time: "Ahora",
   },

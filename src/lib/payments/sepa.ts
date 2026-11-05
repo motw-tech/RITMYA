@@ -71,7 +71,7 @@ export interface Pain001Input {
 /** Genera el XML pain.001.001.03. Lanza un error legible si algún IBAN o importe no es válido. */
 export function buildPain001(input: Pain001Input): string {
   if (!input.transfers.length) throw new Error("La remesa no tiene ningún pago.");
-  if (!isValidIban(input.debtor.iban)) throw new Error("El IBAN de la cuenta de Viralizamos no es válido (SEPA_DEBTOR_IBAN).");
+  if (!isValidIban(input.debtor.iban)) throw new Error("El IBAN de la cuenta de Ritmya no es válido (SEPA_DEBTOR_IBAN).");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.executionDate)) throw new Error("Fecha de ejecución no válida.");
   for (const t of input.transfers) {
     if (!Number.isInteger(t.amountCents) || t.amountCents <= 0) throw new Error(`Importe no válido en ${t.creditorName}.`);
@@ -112,7 +112,7 @@ export function buildPain001(input: Pain001Input): string {
 `;
 }
 
-/** Cuenta de Viralizamos desde la que se pagan las remesas (variables SEPA_*). Null si falta algo. */
+/** Cuenta de Ritmya desde la que se pagan las remesas (variables SEPA_*). Null si falta algo. */
 export function sepaDebtorFromEnv(env: Record<string, string | undefined> = process.env): SepaDebtor | null {
   const name = env.SEPA_DEBTOR_NAME?.trim();
   const iban = env.SEPA_DEBTOR_IBAN?.trim();

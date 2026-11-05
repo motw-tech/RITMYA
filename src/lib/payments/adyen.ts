@@ -102,7 +102,7 @@ export function adyenBasicAuthOk(cfg: AdyenConfig, authorization: string | null)
 
 /**
  * Eventos de Adyen que mueven dinero ya cobrado (#309). El resto (CAPTURE, REPORT_AVAILABLE…) se ignora. Los que
- * devuelven el dinero a Viralizamos (devolución fallida o revertida, contracargo revertido, prearbitraje ganado) son
+ * devuelven el dinero a Ritmya (devolución fallida o revertida, contracargo revertido, prearbitraje ganado) son
  * incidencias «a favor», no devoluciones ni contracargos (E9).
  */
 const ADYEN_EVENTS: Record<string, PaymentEventKind> = {

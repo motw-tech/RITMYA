@@ -25,7 +25,7 @@ function prizeRequestId(quarterKey: string, position: number, creatorId: string,
 }
 
 /**
- * Entrega el premio del ranking (#346): un bonus disponible para el creador, pagado por Viralizamos, con el motivo
+ * Entrega el premio del ranking (#346): un bonus disponible para el creador, pagado por Ritmya, con el motivo
  * «Premio ranking T3 2026 · puesto 1». Solo trimestres cerrados (con la clasificación final) y solo a quien quedó
  * en ese puesto. Exige «Mover dinero» y pasa por la doble aprobación como cualquier bonus.
  */

@@ -79,7 +79,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatEur(app.agreed_cents)} por vídeo aprobado</p>
       </div>
     );
-  // El motivo, si el artista o Viralizamos lo escribieron, se enseña junto al estado (#149).
+  // El motivo, si el artista o Ritmya lo escribieron, se enseña junto al estado (#149).
   // Cerrada al terminar la campaña: no es un rechazo del artista (misma regla que el listado).
   const closedByCampaign = app?.status === "rejected" && applicationStatusOf(app, campaignStatus).label !== "Rechazado";
   if (app?.status === "rejected" && closedByCampaign)

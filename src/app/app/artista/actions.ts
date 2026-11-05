@@ -59,7 +59,7 @@ export async function setActiveOrg(orgId: string): Promise<Result> {
 
 /* ---------- Campañas: aprobar y comentar ---------- */
 
-/** Aprobar la campaña que ha preparado Viralizamos (solo desde «Esperando aprobación», #46) o guardar un comentario. */
+/** Aprobar la campaña que ha preparado Ritmya (solo desde «Esperando aprobación», #46) o guardar un comentario. */
 export async function decideCampaign(input: { campaign_id: string; decision: "approve" | "note"; note?: string }): Promise<Result> {
   const p = z.object({ campaign_id: uuid, decision: z.enum(["approve", "note"]), note: z.string().trim().max(CAMPAIGN_LIMITS.note, `Comentario: máximo ${CAMPAIGN_LIMITS.note} caracteres`).optional() }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error, "Datos no válidos."));
@@ -97,10 +97,10 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   const { error } = await admin.from("campaigns").update({ org_note: note || null }).eq("id", c.id);
   if (error) return fail(dbErrorMessage(error));
   await log(g.s.userId, "campaign.org_note", c.id, { note });
-  // Viralizamos se entera de cada comentario nuevo (#150).
+  // Ritmya se entera de cada comentario nuevo (#150).
   const r = await mailAdmins("comentario de campaña", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}»: ${note || "(comentario borrado)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`, `/app/admin/campanas/${c.id}`);
   refresh(c.id);
-  return { ok: true, info: r.ok ? "Guardado y enviado a Viralizamos." : "Guardado. Viralizamos lo verá en la campaña." };
+  return { ok: true, info: r.ok ? "Guardado y enviado a Ritmya." : "Guardado. Ritmya lo verá en la campaña." };
 }
 
 /** Cancelar con motivo (#47): solo el responsable (cierra compromisos de dinero). */
@@ -173,7 +173,7 @@ export interface CampaignFormState {
   fieldErrors?: Record<string, string>;
 }
 
-/** Propuesta de campaña nueva: queda «En revisión» hasta que Viralizamos la apruebe (los creadores no la ven). */
+/** Propuesta de campaña nueva: queda «En revisión» hasta que Ritmya la apruebe (los creadores no la ven). */
 const BUDGET_OWNER_ONLY = "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Deja el campo vacío y pídeselo.";
 /** El CPM fija lo que cobra cada creador (mueve dinero): como la bolsa, solo el responsable. */
 const CPM_OWNER_ONLY = "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización. Déjalo como estaba y pídeselo.";
@@ -211,8 +211,8 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
 }
 
 /**
- * Editar: antes de publicarse se guarda y vuelve a revisión de Viralizamos; publicada, se envía una propuesta de
- * cambios (una por campaña) que Viralizamos aprueba. La bolsa de una campaña publicada se cambia con «Ampliar bolsa».
+ * Editar: antes de publicarse se guarda y vuelve a revisión de Ritmya; publicada, se envía una propuesta de
+ * cambios (una por campaña) que Ritmya aprueba. La bolsa de una campaña publicada se cambia con «Ampliar bolsa».
  */
 export async function updateCampaignOrg(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
   const raw = Object.fromEntries(formData);
@@ -244,7 +244,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     if ("budget_cents" in changes && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
     if ("cpm_eur" in changes && !memberCan(g.member.role, "money")) return { error: CPM_OWNER_ONLY, fieldErrors: { cpm_eur: CPM_OWNER_ONLY } };
     // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
-    // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
+    // Ritmya. Solo se reenvía sin cambios una campaña que Ritmya devolvió con nota (review_note).
     if (!Object.keys(changes).length && (c.status === "pending_approval" || (c.status === "pending_review" && !c.review_note))) return { ok: true, info: "No has cambiado nada." };
     const { data: rows, error } = await admin
       .from("campaigns")
@@ -257,7 +257,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     await log(g.s.userId, "campaign.org_update", c.id, { changes, from: c.status });
     await mailAdmins("campaña editada", who, `«${next.name}» editada por la organización: vuelve a revisión.\nCambios: ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ") || "ninguno (reenvío)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
-    return { ok: true, info: "Guardado. Viralizamos la revisa antes de publicarla; te avisamos por email." };
+    return { ok: true, info: "Guardado. Ritmya la revisa antes de publicarla; te avisamos por email." };
   }
 
   const changes = campaignDiff(c, next, CHANGE_REQUEST_FIELDS);
@@ -274,7 +274,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   await log(g.s.userId, "campaign.change_requested", c.id, { changes });
   await mailAdmins("cambios de campaña", who, `«${c.name}»: piden cambiar ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ")}.${note ? `\n\n${note}` : ""}\n\nApruébalos en la bandeja del admin.`, `/app/admin/campanas/${c.id}`);
   refresh(c.id);
-  return { ok: true, info: "Cambios enviados a Viralizamos. Se aplicarán cuando los apruebe; mientras, los creadores ven la versión actual." };
+  return { ok: true, info: "Cambios enviados a Ritmya. Se aplicarán cuando los apruebe; mientras, los creadores ven la versión actual." };
 }
 
 export async function cancelChangeRequestOrg(requestId: string): Promise<Result> {
@@ -287,7 +287,7 @@ export async function cancelChangeRequestOrg(requestId: string): Promise<Result>
   const { data: rows, error } = await admin.from("campaign_change_requests").update({ status: "cancelled", decided_by: g.s.userId, decided_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending").select("id");
   if (error) return fail(dbErrorMessage(error));
   refresh(r.campaign_id);
-  if (!rows?.length) return fail("Viralizamos ya ha decidido esta propuesta. Recarga la página para ver cómo ha quedado.");
+  if (!rows?.length) return fail("Ritmya ya ha decidido esta propuesta. Recarga la página para ver cómo ha quedado.");
   return { ok: true, info: "Propuesta de cambios retirada." };
 }
 
@@ -343,7 +343,7 @@ export async function updateMyOrg(input: { org_id: string; name: string; spotify
   if (!Object.keys(changes).length) return { ok: true, info: "No has cambiado nada." };
   const { error } = await admin.from("organizations").update({ ...next, updated_at: new Date().toISOString() }).eq("id", d.org_id);
   if (error) return fail(dbErrorMessage(error));
-  // Registro de cambios y aviso a Viralizamos si tocan datos de facturación.
+  // Registro de cambios y aviso a Ritmya si tocan datos de facturación.
   await logActivity(g.s.userId, "org.updated_by_member", "organization", d.org_id, { changes });
   if (Object.keys(changes).some((k) => FISCAL_FIELDS.has(k))) {
     await mailAdmins("datos de facturación", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${next.name}: han cambiado ${Object.keys(changes).join(", ")}.\n${Object.entries(changes).map(([k, v]) => `${k}: ${v?.from ?? "—"} → ${v?.to ?? "—"}`).join("\n")}`, `/app/admin/artistas/${d.org_id}`);
@@ -390,13 +390,13 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
       role: "artist",
       invite: true,
       inviteMail: {
-        subject: `Invitación al equipo de ${orgName} en Viralizamos`,
-        text: `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora), acepta la invitación y crea tu contraseña desde Mi cuenta. Si no esperabas este correo, ignóralo.`,
+        subject: `Invitación al equipo de ${orgName} en Ritmya`,
+        text: `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Ritmya. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora), acepta la invitación y crea tu contraseña desde Mi cuenta. Si no esperabas este correo, ignóralo.`,
         label: "Ver la invitación",
         next: "/app/artista",
       },
     });
-    if (r.existed && r.role !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo (creador o Viralizamos). Usa otro email.");
+    if (r.existed && r.role !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo (creador o Ritmya). Usa otro email.");
     userId = r.userId;
     created = !r.existed;
     mailed = !!r.mailed;
@@ -424,7 +424,7 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role, can_review_videos: canReviewVideos, new_account: created });
   if (!created && !mailed) {
     // Ya tenía cuenta (y ya entró alguna vez): un aviso con el enlace a su panel (sin enlace de acceso: entra con su propia sesión).
-    const r = await sendEmail(simpleMail(email, `Invitación al equipo de ${orgName} en Viralizamos`, `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con tu cuenta y acepta la invitación. Si no esperabas este correo, ignóralo.`, { label: "Ver la invitación", href: `${siteUrl()}/app/artista` }));
+    const r = await sendEmail(simpleMail(email, `Invitación al equipo de ${orgName} en Ritmya`, `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Ritmya. Entra con tu cuenta y acepta la invitación. Si no esperabas este correo, ignóralo.`, { label: "Ver la invitación", href: `${siteUrl()}/app/artista` }));
     mailed = r.ok;
   }
   revalidatePath("/app/artista/organizacion");
@@ -539,7 +539,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
     if (cErr) reportError("requestTeammate: mensaje", cErr, { org: p.data.org_id });
     await mailAdmins("invitar al equipo", from, message, `/app/admin/artistas/${p.data.org_id}`);
   }
-  return { ok: true, info: owners.length ? "Pedido. Hemos avisado al responsable de tu organización." : "Pedido. Viralizamos le dará acceso." };
+  return { ok: true, info: owners.length ? "Pedido. Hemos avisado al responsable de tu organización." : "Pedido. Ritmya le dará acceso." };
 }
 
 /* ---------- Propuestas de creadores (#44, #136, #137, #151, #240) ---------- */

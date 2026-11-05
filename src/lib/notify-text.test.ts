@@ -11,7 +11,7 @@ describe("avisos: saludo y mayúsculas", () => {
     expect(lowerStart("La bolsa de «X» se ha agotado.")).toBe("la bolsa de «X» se ha agotado.");
     expect(lowerStart("Ya se ha gastado el 80 %")).toBe("ya se ha gastado el 80 %");
     expect(lowerStart("Un creador ha aceptado")).toBe("un creador ha aceptado");
-    expect(lowerStart("Viralizamos ha aprobado")).toBe("Viralizamos ha aprobado");
+    expect(lowerStart("Ritmya ha aprobado")).toBe("Ritmya ha aprobado");
     expect(lowerStart("Lucía ha subido un vídeo")).toBe("Lucía ha subido un vídeo");
     expect(lowerStart("hemos preparado")).toBe("hemos preparado");
   });

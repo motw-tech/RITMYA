@@ -49,7 +49,7 @@ export async function addEarning(_prev: ActionState, formData: FormData): Promis
   const cents = Math.round(d.amount_eur * 100);
   if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
   if (d.kind === "adjustment" && (d.description ?? "").length < 3) return { error: "En un ajuste el motivo es obligatorio: el creador lo ve en sus movimientos.", fieldErrors: { description: "Obligatorio en ajustes." } };
-  if (d.kind === "bonus" && d.campaign_id && !d.cost_bearer) return { error: "Indica quién paga el bonus: la organización (se le carga) o Viralizamos." };
+  if (d.kind === "bonus" && d.campaign_id && !d.cost_bearer) return { error: "Indica quién paga el bonus: la organización (se le carga) o Ritmya." };
   const admin = createAdminClient();
   const { name } = await userContact(d.creator_id);
   if (!d.confirmed) {

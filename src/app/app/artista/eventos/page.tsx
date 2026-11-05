@@ -35,7 +35,7 @@ export default async function ArtistEvents() {
   return (
     <>
       <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia. No hay pago: ellos ganan la experiencia." action={newBtn} />
-      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Viralizamos lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas. {NO_PAYMENT_TEXT}</Notice></div>
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas. {NO_PAYMENT_TEXT}</Notice></div>
       {events.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {events.map((e) => {
@@ -57,7 +57,7 @@ export default async function ArtistEvents() {
                     <strong className="text-white">{accepted}</strong> de {e.spots} plazas ocupadas · {spotsLeft(e.spots, accepted)} libres
                     {pending ? <> · <span className="text-warn">{pending} solicitud{pending > 1 ? "es" : ""} por responder</span></> : null}
                   </p>
-                  {e.status === "draft" && e.review_note && <p className="text-xs text-warn"><Icon name="alert" size={12} className="inline" /> Viralizamos te pide cambios</p>}
+                  {e.status === "draft" && e.review_note && <p className="text-xs text-warn"><Icon name="alert" size={12} className="inline" /> Ritmya te pide cambios</p>}
                 </div>
               </Link>
             );
