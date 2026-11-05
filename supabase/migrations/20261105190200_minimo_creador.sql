@@ -19,7 +19,19 @@ insert into public.config (key, value, description)
 values ('creator_minimum', '{"min_followers": 10000, "min_avg_views": 10000}', 'Mínimo para entrar como creador (TikTok): seguidores y mediana de views de los últimos 30 días')
 on conflict (key) do nothing;
 
--- ---------- 2. Estado del mínimo ----------
+-- ---------- 2. Excepción registrada al aprobar sin llegar al mínimo ----------
+alter table public.creator_private add column if not exists min_override_note text;
+alter table public.creator_private add column if not exists min_override_at timestamptz;
+alter table public.creator_private add column if not exists min_override_by uuid references public.profiles (id) on delete set null;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'creator_private_min_override') then
+    alter table public.creator_private add constraint creator_private_min_override
+      check (min_override_at is null or (min_override_note is not null and length(btrim(min_override_note)) >= 3));
+  end if;
+end $$;
+
+-- ---------- 3. Estado del mínimo ----------
 create or replace function public.creator_minimum_status(p_creators uuid[])
 returns table (creator_id uuid, status text, handle text, followers integer, median_views integer,
                min_followers integer, min_avg_views integer, override_at timestamptz)
@@ -48,18 +60,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.creator_minimum_status(uuid[]) from public, anon, authenticated;
 grant execute on function public.creator_minimum_status(uuid[]) to service_role;
-
--- ---------- 3. Excepción registrada al aprobar sin llegar al mínimo ----------
-alter table public.creator_private add column if not exists min_override_note text;
-alter table public.creator_private add column if not exists min_override_at timestamptz;
-alter table public.creator_private add column if not exists min_override_by uuid references public.profiles (id) on delete set null;
-do $$
-begin
-  if not exists (select 1 from pg_constraint where conname = 'creator_private_min_override') then
-    alter table public.creator_private add constraint creator_private_min_override
-      check (min_override_at is null or (min_override_note is not null and length(btrim(min_override_note)) >= 3));
-  end if;
-end $$;
 
 -- ---------- 4. FAQ por defecto ----------
 do $$
