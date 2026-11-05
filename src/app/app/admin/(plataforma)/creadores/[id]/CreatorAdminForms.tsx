@@ -29,8 +29,10 @@ export function CreatorReviewForm({ creatorId, status, note, checklist }: { crea
         ))}
       </ul>
       <div>
+        {note && <p className="mb-2 rounded-lg border border-border px-3 py-2 text-xs text-muted"><span className="font-medium">Nota anterior:</span> {note}</p>}
         <label className="label" htmlFor="review-note">Nota para el creador</label>
-        <textarea id="review-note" name="note" className="input min-h-20" defaultValue={note} placeholder="Si pides cambios, explícale qué debe corregir; lo recibirá por email." {...fieldA11y(state, "note")} />
+        {/* Empieza vacía: cada decisión lleva su propia nota (la anterior se ve arriba). */}
+        <textarea id="review-note" name="note" className="input min-h-20" placeholder="Si pides cambios, explícale qué debe corregir; lo recibirá por email." {...fieldA11y(state, "note")} />
         <FieldError state={state} name="note" />
       </div>
       <div className="flex flex-wrap gap-2">
@@ -72,8 +74,11 @@ interface ProfileInput {
   internal_note: string;
 }
 
-/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
-export function CreatorProfileForm({ creatorId, v, readOnly = false }: { creatorId: string; v: ProfileInput; readOnly?: boolean }) {
+/**
+ * `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda).
+ * `canEditEmail`: cambiar el email exige además «Enlaces de acceso» (da acceso a la cuenta).
+ */
+export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmail = true }: { creatorId: string; v: ProfileInput; readOnly?: boolean; canEditEmail?: boolean }) {
   const [state, action, pending] = useActionState(updateCreatorProfile, {} as ActionState);
   const [override, setOverride] = useState(v.suggested_override_eur != null ? String(v.suggested_override_eur) : "");
   const f = (name: string) => ({ id: `cp-${name}`, name, ...fieldA11y(state, name) });
@@ -88,7 +93,9 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false }: { creator
       </div>
       <div>
         <label className="label" htmlFor="cp-email">Email</label>
-        <input {...f("email")} type="email" className="input" defaultValue={v.email} required />
+        {/* Sin el permiso el campo va en solo lectura (no deshabilitado): así se envía el email actual y no cuenta como cambio. */}
+        <input {...f("email")} type="email" className="input" defaultValue={v.email} required readOnly={!canEditEmail} />
+        {!canEditEmail && !readOnly && <p className="help">Solo puedes consultar el email: cambiarlo exige el permiso «Enlaces de acceso».</p>}
         <FieldError state={state} name="email" />
       </div>
       <div>
@@ -127,7 +134,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false }: { creator
       </div>
       <div>
         <label className="label" htmlFor="cp-price_eur">Precio fijado (€)</label>
-        <input {...f("price_eur")} type="number" step="0.01" className="input" defaultValue={v.price_eur ?? ""} min={0} placeholder="Vacío = sin precio" />
+        <input {...f("price_eur")} type="number" step="1" className="input" defaultValue={v.price_eur ?? ""} min={1} max={10000} placeholder="Vacío = sin precio" />
         <FieldError state={state} name="price_eur" />
       </div>
       <div>
@@ -160,7 +167,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
   const id = (n: string) => `acc-${account.id}-${n}`;
   return (
     <div className="space-y-2 py-3">
-      <form action={uAction} className="grid items-end gap-2 sm:grid-cols-[110px_1fr_1fr_1fr_auto]">
+      <form onSubmit={keepOnSubmit(uAction)} className="grid items-end gap-2 sm:grid-cols-[110px_1fr_1fr_1fr_auto]">
         <input type="hidden" name="id" value={creatorId} />
         <input type="hidden" name="account_id" value={account.id} />
         <fieldset disabled={readOnly} className="contents">
@@ -216,7 +223,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
 export function CreatorAccountStatusForm({ creatorId, status }: { creatorId: string; status: AccStatus }) {
   const [state, action, pending] = useActionState(setAccountStatus, {} as ActionState);
   return (
-    <form action={action} className="mt-3 space-y-2">
+    <form onSubmit={keepOnSubmit(action)} className="mt-3 space-y-2">
       <input type="hidden" name="id" value={creatorId} />
       {status === "active" ? (
         <>

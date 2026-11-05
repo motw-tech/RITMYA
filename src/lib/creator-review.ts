@@ -16,7 +16,7 @@ export async function approvalChecklist(creatorId: string): Promise<{ label: str
     { label: "Tiene nombre visible", ok: !!c?.display_name?.trim() },
     { label: "Tiene precio por vídeo", ok: (c?.price_cents ?? 0) > 0 },
     { label: "Tiene una cuenta principal con cifras", ok: !!main },
-    { label: "Su cuenta está vinculada (código en la bio) o verificada", ok: (accounts ?? []).some((a) => a.link_status === "linked" || a.verified) },
+    { label: "Su cuenta está vinculada (código en la bio) o verificada", ok: (accounts ?? []).some((a) => a.link_status === "linked" || (a.verified && a.link_status !== "unlinked")) },
   ];
 }
 

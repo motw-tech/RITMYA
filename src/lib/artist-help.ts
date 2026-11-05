@@ -43,6 +43,21 @@ export function artistPayWhen(payOn?: "approval" | "publication"): string {
 /** Rellena {pay_when} en un texto de la ayuda del artista. */
 export const fillArtistHelp = (text: string, payOn?: "approval" | "publication") => text.replaceAll("{pay_when}", artistPayWhen(payOn));
 
+/**
+ * Lectura estricta para el admin: si la consulta falla, error (no los textos por defecto, que un «Guardar» pisaría).
+ * El panel del artista usa getArtistHelp, que a propósito cae en los de por defecto.
+ */
+export async function readArtistHelp(): Promise<{ ok: true; help: ArtistHelp } | { ok: false; error: string }> {
+  try {
+    const { data, error } = await createAdminClient().from("config").select("value").eq("key", ARTIST_HELP_KEY).maybeSingle();
+    if (error) return { ok: false, error: error.message };
+    const p = artistHelpSchema.safeParse(data?.value);
+    return { ok: true, help: p.success ? p.data : DEFAULT_ARTIST_HELP };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
 export async function getArtistHelp(): Promise<ArtistHelp> {
   const { data } = await createAdminClient().from("config").select("value").eq("key", ARTIST_HELP_KEY).maybeSingle();
   const p = artistHelpSchema.safeParse(data?.value);

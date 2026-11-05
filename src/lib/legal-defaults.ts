@@ -19,7 +19,7 @@ export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sec
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
  * Se pueden sustituir desde Admin → Web → Legal. Variables disponibles (se rellenan al mostrar):
- *   {titular} {email} {comision_servicio} {comision_retirada} {referidos_primera} {referidos_vida} {bonus_bolsa}
+ *   {titular} {email} {comision_servicio} {comision_retirada} {referidos_primera} {referidos_vida} {bonus_bolsa} {cobro_minimo}
  * Describen lo que hace hoy la plataforma; revisarlos con un asesor antes de lanzar.
  */
 export const LEGAL_DEFAULTS: Record<LegalSectionId, string> = {
@@ -79,7 +79,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
   terminos: `- Propones tu precio por vídeo en cada campaña. Si el artista lo acepta, ese es el importe que cobras por cada vídeo aprobado.
 - Antes de publicar subes el vídeo para revisión. Solo lo publicas en tu cuenta cuando el artista lo aprueba; si pide cambios, los haces y lo vuelves a enviar.
 - Una vez aprobado, publícalo y pega el enlace en tu panel dentro del plazo que te indicamos al aprobarlo. Si pasan 7 días desde ese plazo sin publicarlo, la aprobación caduca y ese vídeo no se paga.
-- El importe de cada vídeo se suma a tu saldo cuando se aprueba (o, según la campaña, cuando se verifica la publicación). Para cobrar, lo pides desde tu panel con tus datos fiscales y tu factura cuando tu saldo disponible llega al mínimo de cobro que ves en tu panel (actualmente, 25 €). Al retirar se descuenta un {comision_retirada} % de gestión, que ves antes de confirmar el cobro.
+- El importe de cada vídeo se suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación). Para cobrar, lo pides desde tu panel con tus datos fiscales y tu factura cuando tu saldo disponible llega al mínimo de cobro que ves en tu panel (actualmente, {cobro_minimo}). Al retirar se descuenta un {comision_retirada} % de gestión, que ves antes de confirmar el cobro.
 - Si te das de baja, te pagamos el saldo que tengas (disponible o pendiente); los vídeos aprobados que aún no se te han abonado (sin publicar o con la publicación por verificar) y los bonus en juego ya no se pagan.
 - Los vídeos que destacan pueden recibir un bonus por rendimiento, en las condiciones que se indiquen en cada caso.
 - Si invitas a otros creadores, puedes recibir un {referidos_primera} % de su primera campaña y un {referidos_vida} % de las siguientes, según el programa de referidos vigente.

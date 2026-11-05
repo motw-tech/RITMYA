@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
-import { Pagination, pageRange } from "@/components/app/Pagination";
+import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,11 +35,16 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
   if (f.creador) q = q.eq("creator_id", f.creador);
   if (f.tipo) q = q.eq("kind", f.tipo as EarningKind);
   if (f.estado) q = q.eq("status", f.estado as EarningStatus);
+  // «Desde» posterior a «Hasta»: no hay ningún día en el rango; se dice en lugar de enseñar una lista vacía sin motivo.
+  const badRange = !!f.desde && !!f.hasta && f.desde > f.hasta;
   if (f.desde) q = q.gte("created_at", madridDayStartIso(f.desde)); // días en hora de Madrid (#323)
   if (f.hasta) q = q.lt("created_at", madridDayEndIso(f.hasta));
-  const { rows: earnings, count } = mustCount(await q, "movimientos");
-  const names = await creatorNames([...earnings.flatMap((e) => [e.creator_id, e.source_creator_id ?? ""]), f.creador ?? ""]);
   const params = { creador: f.creador, tipo: f.tipo, estado: f.estado, desde: f.desde, hasta: f.hasta };
+  const res = badRange ? { data: [], error: null, count: 0 } : await q;
+  // Página más allá de la última (filtros cambiados, enlace viejo): a la última con resultados.
+  redirectPastEnd(res, { page, size, base: "/app/admin/dinero/movimientos", params });
+  const { rows: earnings, count } = mustCount(res, "movimientos");
+  const names = await creatorNames([...earnings.flatMap((e) => [e.creator_id, e.source_creator_id ?? ""]), f.creador ?? ""]);
 
   return (
     <>
@@ -83,17 +88,19 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
         </form>
       </Card>
       <Card>
+        {badRange && <p role="alert" className="mb-3 text-sm text-danger">La fecha «Desde» es posterior a «Hasta»: cambia el rango.</p>}
         {earnings.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-xs">
-              <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Creador</th><th>Tipo</th><th>Campaña / sound</th><th>Estado</th><th className="text-right">Importe</th><th></th></tr></thead>
+              <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Creador</th><th>Tipo</th><th>Campaña / sound / motivo</th><th>Estado</th><th className="text-right">Importe</th><th></th></tr></thead>
               <tbody className="divide-y divide-border">
                 {earnings.map((e) => (
                   <tr key={e.id}>
                     <td className="py-1.5">{formatDateEs(e.created_at)}</td>
                     <td><Link href={`/app/admin/creadores/${e.creator_id}`} className="text-brand hover:underline">{names.get(e.creator_id) ?? e.creator_id.slice(0, 8)}</Link></td>
                     <td>{adminEarningKindLabel(e)}{e.kind === "referral" && e.source_creator_id ? ` (de ${names.get(e.source_creator_id) ?? "—"})` : ""}{e.cost_bearer === "org" ? " · cargado a la organización" : e.cost_bearer === "viralizamos" && e.kind === "bonus" ? " · coste Viralizamos" : ""}</td>
-                    <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
+                    {/* El motivo se ve siempre, también en bonus y ajustes ligados a una campaña o a un sound. */}
+                    <td className="text-muted">{[e.campaign_name, e.sound, e.description].filter(Boolean).join(" · ") || "—"}</td>
                     <td>{earningStatusText(e)}</td>
                     <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
                     <td className="text-right">{canAdjust && <EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} />}</td>
@@ -103,7 +110,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
             </table>
           </div>
         ) : (
-          <p className="text-sm text-muted">No hay movimientos con estos filtros.</p>
+          !badRange && <p className="text-sm text-muted">No hay movimientos con estos filtros.</p>
         )}
         <Pagination base="/app/admin/dinero/movimientos" params={params} page={page} size={size} total={count} shown={earnings.length} label="movimientos" />
       </Card>

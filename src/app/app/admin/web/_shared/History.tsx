@@ -1,10 +1,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getDraftKeys } from "@/lib/config";
 import type { SectionKey } from "./sections";
 import { RestoreButton } from "./RestoreButton";
 
 /** Últimas versiones publicadas de una sección (de activity_log), con "Restaurar". */
 export async function History({ sectionKey, limit = 8 }: { sectionKey: SectionKey; limit?: number }) {
   const admin = createAdminClient();
+  // Borrador pendiente y versión de la sección, de la misma lectura que el editor de la página (getDraftKeys).
+  const drafts = await getDraftKeys();
   const { data } = await admin
     .from("activity_log")
     .select("id, created_at, actor_id, action")
@@ -31,7 +34,7 @@ export async function History({ sectionKey, limit = 8 }: { sectionKey: SectionKe
               {r.actor_id && name.get(r.actor_id) ? <span className="text-muted"> · {name.get(r.actor_id)}</span> : null}
               {i === 0 && <span className="badge ml-2 bg-ok/15 text-ok">Publicada</span>}
             </span>
-            {i > 0 && <RestoreButton sectionKey={sectionKey} logId={r.id} />}
+            {i > 0 && <RestoreButton sectionKey={sectionKey} logId={r.id} hasDraft={drafts.has(sectionKey)} version={drafts.version(sectionKey)} />}
           </li>
         ))}
       </ul>

@@ -30,7 +30,9 @@ export default async function AdminRankingPage({ searchParams }: { searchParams:
   const q = (f.t && quarterFromKey(f.t)) || current;
   const closed = q.start.getTime() < current.start.getTime();
   const [rows, panel] = await Promise.all([closed ? closedQuarterRanking(q) : quarterRanking(), getPanelContent()]);
-  const prizes = panel.ranking_prizes.filter(Boolean);
+  // Cada premio va con su puesto: uno vacío en medio deja ese puesto sin premio (no corre los siguientes).
+  const allPrizes = panel.ranking_prizes.map((p) => (p ?? "").trim());
+  const prizes = allPrizes.slice(0, allPrizes.reduce((n, p, i) => (p ? i + 1 : n), 0));
   const winners = rows.slice(0, prizes.length);
   // Premios ya entregados: bonus con el motivo del premio de ese trimestre (no cancelados).
   const delivered = new Map<string, { status: string; amount_cents: number; created_at: string }>();
@@ -100,7 +102,7 @@ export default async function AdminRankingPage({ searchParams }: { searchParams:
         <div className="min-w-0 space-y-4">
           <Card title="Premios del trimestre">
             {prizes.length ? (
-              <ol className="list-decimal space-y-1 pl-5 text-sm">{prizes.map((p, i) => <li key={i}>{p}</li>)}</ol>
+              <ol className="list-decimal space-y-1 pl-5 text-sm">{prizes.map((p, i) => <li key={i}>{p || <span className="text-muted">Sin premio</span>}</li>)}</ol>
             ) : (
               <p className="text-sm text-muted">No hay premios configurados.</p>
             )}

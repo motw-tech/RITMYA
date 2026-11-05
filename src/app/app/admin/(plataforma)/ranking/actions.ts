@@ -55,5 +55,8 @@ export async function awardRankingPrize(_prev: ActionState, formData: FormData):
   // doble envío no lo es.
   if (!r.error && !pending && !r.duplicate) await audit(s.userId, "ranking.prize_awarded", "creator", winner.creator_id, { quarter: q.key, position: p.data.position, cents, points: winner.points });
   revalidatePath("/app/admin/ranking");
-  return r;
+  // El texto dice lo que ha pasado de verdad: abonado ahora, pendiente de la doble aprobación o doble envío.
+  if (r.error || r.duplicate) return r;
+  if (pending) return { ok: true, info: "Premio pendiente de aprobación: supera el importe de doble aprobación y se abonará cuando otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero)." };
+  return { ...r, info: `Premio entregado. ${r.info ?? ""}`.trim() };
 }

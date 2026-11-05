@@ -18,6 +18,19 @@ export interface AuthContent {
   age_note: string; // "Solo pueden cobrar mayores de 18 años."
 }
 
+/** Textos de la pantalla de acceso: nombre del campo en el admin, máximo de caracteres y si es obligatorio (formulario y servidor). */
+export type AuthTextKey = "headline" | "highlight" | "cta_label" | "age_note" | "login_title" | "login_subtitle" | "signup_title" | "signup_subtitle";
+export const AUTH_TEXT_FIELDS: Record<AuthTextKey, { label: string; max: number; required?: boolean }> = {
+  headline: { label: "Titular, primera línea", max: 40 },
+  highlight: { label: "Titular, segunda línea (en color)", max: 40 },
+  cta_label: { label: "Botón grande", max: 30, required: true },
+  age_note: { label: "Nota de edad (pie)", max: 120 },
+  login_title: { label: "Tarjeta de entrar: título", max: 40, required: true },
+  login_subtitle: { label: "Tarjeta de entrar: subtítulo", max: 80 },
+  signup_title: { label: "Tarjeta de registro: título", max: 40, required: true },
+  signup_subtitle: { label: "Tarjeta de registro: subtítulo", max: 80 },
+};
+
 export const OAUTH_PROVIDERS: { id: OAuthProvider; label: string; note: string }[] = [
   { id: "google", label: "Google", note: "El más usado. Gratis; se configura en Google Cloud Console." },
   { id: "discord", label: "Discord", note: "Muy usado por creadores. Se configura en el portal de desarrolladores de Discord." },

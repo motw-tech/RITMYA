@@ -25,20 +25,22 @@ export default async function CreatorMoney() {
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id;
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
-  const minCents = panel.payout_min_eur * 100;
+  const minCents = Math.round(panel.payout_min_eur * 100);
+  // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
+  const minText = formatMoney(minCents);
   const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
   const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
-  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${panel.payout_min_eur} € disponibles.` : undefined;
+  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${minText} disponibles.` : undefined;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pide el cobro cuando tengas ${panel.payout_min_eur} € o más; te pagamos en un máximo de 15 días desde tu factura.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días desde tu factura.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
-        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
+        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${minText} por cobro`} tone="ok" />
         <Tile
           icon="clock"
           label="Pendiente"
@@ -133,7 +135,7 @@ export default async function CreatorMoney() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-subtle">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {panel.payout_min_eur} € disponibles.</p>
+              <p className="text-sm text-subtle">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {minText} disponibles.</p>
             )}
           </Panel>
 
@@ -145,7 +147,7 @@ export default async function CreatorMoney() {
                 flow.pay_on === "publication"
                   ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` }
                   : { n: "1", title: "Vídeo aprobado", text: `Su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` },
-                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${panel.payout_min_eur} € o más. Se descuenta el ${feePct} % de gestión.` },
+                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Se descuenta el ${feePct} % de gestión.` },
                 { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
               ]}

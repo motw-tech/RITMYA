@@ -93,18 +93,19 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
 
 /* ---------- Cobros ---------- */
 /**
- * Cambia el estado de un cobro (máquina de estados de set_payout_status). Pagar exige el permiso «Pagar cobros» y,
- * por encima del umbral, la aprobación de otra persona (#264).
+ * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros» y, para
+ * pagar por encima del umbral, la aprobación de otra persona (#264).
  */
 export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const p = z.object({ id: uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional(), without_invoice: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { note: "Nota" });
-  if (p.data.status === "paid" || p.data.status === "rejected") {
-    const denied = permissionError(s.profile, "money.pay");
-    if (denied) return { error: denied };
-  }
+  // Todo el ciclo del cobro (factura recibida, pedir otra factura, pagar, rechazar) es de quien paga los cobros.
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { error: denied };
   if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
+  // «Pedir otra factura»: el creador recibe la nota por correo para saber qué corregir (set_payout_status también la exige).
+  if (p.data.status === "requested" && (p.data.note ?? "").length < 3) return { error: "Escribe en la nota qué falla en la factura: se la enviamos al creador.", fieldErrors: { note: "Obligatoria para pedir otra factura." } };
   const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
   // Rechazar o devolver a «falta factura» un cobro con un pago pendiente de aprobación dejaría la petición colgando
   // (y al aprobarse pagaría un cobro rechazado): primero hay que decidirla o retirarla.
@@ -255,6 +256,8 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
     return { ok: true, info };
   }
 
+  // Antes de guardar nada: «Aplicar views a la cuenta» marcada sin cifra: se dice en lugar de ignorarla en silencio.
+  if (d.apply_to_account && d.account_median == null) return { error: "Para aplicar las views a la cuenta, escribe las views medias por vídeo.", fieldErrors: { account_median: "Obligatorio si marcas «Aplicar a la cuenta»." } };
   const countries = parseCountryShares(d.countries ?? "");
   if (!countries.ok) return { error: `Países: ${countries.errors.join(" ")}`, fieldErrors: { countries: countries.errors.join(" ") } };
   const total = Object.values(countries.shares).reduce((a, b) => a + b, 0);

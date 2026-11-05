@@ -90,10 +90,29 @@ async function isDraft(): Promise<boolean> {
   }
 }
 
+/**
+ * Vista previa de borradores: Draft Mode activo Y quien mira sigue siendo un admin activo, sin «ver como» y con la
+ * verificación en dos pasos al día (la misma comprobación que /api/vista-previa, #359). La cookie de Draft Mode no
+ * caduca con la sesión: si la sesión ha expirado, se ha cerrado en otro dispositivo o se le ha quitado el rol, la web
+ * vuelve a enseñar solo lo publicado. Solo se mira la sesión con Draft Mode activo (el resto de visitas no cambia).
+ */
+export const canPreviewDrafts = cache(async (): Promise<boolean> => {
+  if (!(await isDraft())) return false;
+  try {
+    // Import dinámico: auth → terms → config sería un ciclo de módulos.
+    const { adminMfaStatus, getSession } = await import("@/lib/auth");
+    const s = await getSession();
+    return !!s && s.profile.role === "admin" && s.profile.status === "active" && !s.viewingAs && (await adminMfaStatus()).ok;
+  } catch (e) {
+    console.error("[config] no se pudo comprobar la vista previa:", e);
+    return false;
+  }
+});
+
 /** Claves públicas tal y como las ve la web (publicadas, o con borradores en la vista previa del admin). */
 const loadSite = cache(async (): Promise<Map<string, Row>> => {
   try {
-    const draft = await isDraft();
+    const draft = await canPreviewDrafts();
     return toMap(draft ? await queryPublic(true) : await cachedPublic(), draft);
   } catch (e) {
     console.error("[config] no se pudo leer la configuración pública:", e);
@@ -264,8 +283,22 @@ export const getPanelContent = async (): Promise<_PanelContent> => {
   // Textos del panel: si la lectura falla se usan los de ejemplo (no hay dinero en juego; el mínimo de cobro lo
   // vuelve a comprobar la función request_payout).
   const v = await getPrivate("app.panel").catch(() => undefined);
-  return v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL;
+  return toPanel(v);
 };
+const toPanel = (v: unknown): _PanelContent => (v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL);
+
+/**
+ * Textos del panel con su versión (updated_at), para Admin → Panel de creador: si la lectura falla, devuelve el error
+ * en lugar de los de ejemplo (la página lo enseña en vez del formulario: un «Guardar» los pisaría).
+ */
+export async function readPanelConfig(): Promise<{ ok: true; panel: _PanelContent; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("app.panel");
+    return { ok: true, panel: toPanel(r.value), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
 
 /* ---------- Claves públicas: cada una se valida al leer; lo mal formado vuelve a su valor por defecto ---------- */
 

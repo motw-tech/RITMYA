@@ -144,6 +144,12 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
   if (!acc) throw new Error("No hay ninguna cuenta con ese email.");
   if (acc.role === "admin" || isAdminEmail(acc.email)) throw new Error("No se generan enlaces de acceso para cuentas de administrador.");
   if (acc.role !== "creator" && acc.role !== "artist") throw new Error("Esa cuenta aún no tiene perfil.");
+  if (acc.role === "creator") {
+    // Una cuenta dada de baja no vuelve a abrirse (misma marca que lee la base de datos).
+    const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: acc.id });
+    if (goneError) throw new Error("No se ha podido comprobar la cuenta. Inténtalo de nuevo.");
+    if (gone) throw new Error("Ese creador dio de baja su cuenta: no se generan enlaces de acceso.");
+  }
   if (acc.role === "artist") {
     const { count } = await admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", acc.id).neq("status", "removed");
     if (!count) throw new Error("Esa cuenta no pertenece a ninguna organización.");

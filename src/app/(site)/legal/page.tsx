@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Container, Hero } from "@/components/site/ui";
 import { MiniMarkdown } from "@/components/site/MiniMarkdown";
-import { fillVars, getCommissions, getLegal, getNav, getPageMeta, LEGAL_SECTIONS } from "@/lib/config";
+import { fillVars, getCommissions, getLegal, getNav, getPageMeta, getPanelContent, LEGAL_SECTIONS } from "@/lib/config";
+import { formatMoney } from "@/lib/pricing";
 import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
 import { formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +20,7 @@ const num = (n: number) => formatPct(n).replace(" %", "");
   Las comisiones salen de Parámetros. Secciones con ancla: #aviso, #privacidad, #cookies, #terminos, #terminos-artistas.
 */
 export default async function LegalPage() {
-  const [legal, nav, commissions, meta] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal")]);
+  const [legal, nav, commissions, meta, panel] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal"), getPanelContent()]);
   const email = legal.holder_email || nav.footer_email;
   const vars = {
     titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
@@ -29,6 +30,8 @@ export default async function LegalPage() {
     referidos_primera: num(commissions.referral_first_pct),
     referidos_vida: num(commissions.referral_lifetime_pct),
     bonus_bolsa: num(commissions.bonus_pool_pct),
+    // Mínimo de cobro real (Admin → Panel de creador), con su formato: «25 €».
+    cobro_minimo: formatMoney(Math.round(panel.payout_min_eur * 100)),
   };
   const holder = [
     ["Titular", legal.holder_name],

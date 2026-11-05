@@ -72,7 +72,8 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
             Creadores con cuentas por verificar <Link href="/app/admin/creadores" className="badge bg-brand-soft text-brand">✕<span className="sr-only"> (quitar filtro)</span></Link>
           </p>
         )}
-        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined }} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
+        {/* Con «?pendiente=» la lista no es la de ningún estado: ninguna píldora se marca como activa. */}
+        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined }} name="estado" value={f.pendiente ? "" : f.estado} options={FILTERS} label="Estado del creador" />
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
           <input type="hidden" name="estado" value={f.estado} />
           <label className="sr-only" htmlFor="buscar-creador">Buscar creadores</label>
@@ -102,13 +103,15 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
               {creators.map((c) => {
                 const main = primaryAccount(accByCreator.get(c.user_id) ?? []);
                 const p = profById.get(c.user_id);
+                // Cuenta dada de baja (anonimizada): sale en «Ocultos», pero etiquetada aparte y sin acciones.
+                const gone = /^baja-.+@usuarios\.viralizamos\.invalid$/.test(emails.get(c.user_id) ?? "");
                 return (
                   <tr key={c.user_id} className="hover:bg-background/60">
                     <td className="px-4 py-3">
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium text-brand hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
-                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" ? " · acceso bloqueado" : ""}</div>
+                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
                     </td>
                     <td className="px-4 py-3">
                       {main ? (
@@ -124,8 +127,8 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
-                    <td className="px-4 py-3">{c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> {canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
+                    <td className="px-4 py-3">{gone ? <span className="badge bg-danger/15 text-danger">Dado de baja</span> : c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{!gone && <ViewAsButton userId={c.user_id} label="Ver panel" />} {!gone && canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
                   </tr>
                 );
               })}

@@ -18,7 +18,12 @@ import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
 
-const sp = z.object({ pagina: z.string().optional(), aviso: z.string().max(500).optional().catch(undefined) });
+// Avisos de la URL con un código cerrado (los genera createOrganization): nunca se pinta texto libre de ?aviso=.
+const AVISOS = {
+  "invitacion-fallida": "Organización creada, pero no se ha podido invitar a la primera persona. Invítala desde «Equipo»: ahí verás el motivo si vuelve a fallar.",
+  "invitada-por-correo": "Organización creada. Hemos añadido a la primera persona al equipo y le hemos enviado el acceso por correo (compruébalo en Correos si no le llega).",
+} as const;
+const sp = z.object({ pagina: z.string().optional(), aviso: z.enum(Object.keys(AVISOS) as [keyof typeof AVISOS]).optional().catch(undefined) });
 
 export default async function AdminOrganizationDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
@@ -75,12 +80,12 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           </div>
         }
       />
-      {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{f.aviso}</p>}
+      {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{AVISOS[f.aviso]}</p>}
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <div className="min-w-0 space-y-6">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>
-            {canTeam ? <InviteMemberForm orgId={org.id} /> : readOnlyNote("Organizaciones y equipos")}
+            {canTeam ? <InviteMemberForm orgId={org.id} hasOwner={members.some((m) => m.role === "owner" && m.status === "active")} /> : readOnlyNote("Organizaciones y equipos")}
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
@@ -164,7 +169,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
 
           <Card title="Datos de la organización">
             {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
-            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} />
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
           </Card>
           {canTeam && (
             <Card title="Zona peligrosa">

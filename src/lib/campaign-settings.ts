@@ -35,6 +35,21 @@ export function parseCampaignFlow(v: unknown): CampaignFlowSettings {
   };
 }
 
+/**
+ * Lectura estricta para Admin → Parámetros: si la consulta falla, error (no los valores por defecto). Así el formulario
+ * no enseña 3 días / día 30 como si fueran los reales y un «Guardar» no los pisa.
+ */
+export async function readCampaignFlow(): Promise<{ ok: true; flow: CampaignFlowSettings } | { ok: false; error: string }> {
+  try {
+    const { data, error } = await createAdminClient().from("config").select("value").eq("key", "campaigns").maybeSingle();
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, flow: parseCampaignFlow(data?.value) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
+/** Para los paneles y avisos: si la lectura falla, los valores por defecto (a propósito: no se rompe la página). */
 export const getCampaignFlow = cache(async (): Promise<CampaignFlowSettings> => {
   try {
     const { data } = await createAdminClient().from("config").select("value").eq("key", "campaigns").maybeSingle();

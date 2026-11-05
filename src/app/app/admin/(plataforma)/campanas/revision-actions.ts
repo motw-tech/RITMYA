@@ -11,6 +11,7 @@ import { todayMadrid } from "@/lib/creator/rules";
 import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
+import { changeRequestError } from "@/lib/campaign-rules";
 import { formatMoney } from "@/lib/pricing";
 
 /**
@@ -20,20 +21,6 @@ import { formatMoney } from "@/lib/pricing";
 type R = { ok: boolean; error?: string; info?: string };
 const uuid = z.string().uuid();
 const note = z.string().trim().max(1000).optional();
-
-/** Coherencia de una campaña tras aplicar los cambios propuestos (las reglas de updateCampaign) (#341). */
-function changeRequestError(
-  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
-  accepted: number,
-  endChanged = false,
-): string | null {
-  if (endChanged && c.end_date && c.end_date < todayMadrid()) return "la fecha de fin ya ha pasado.";
-  if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
-  if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
-  if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
-  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
-  return null;
-}
 
 function refresh(campaignId: string) {
   revalidatePath("/app/admin");

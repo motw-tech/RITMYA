@@ -201,6 +201,8 @@ describe("premios del ranking (#346)", () => {
   it("importe sugerido por el texto del premio", () => {
     expect(prizeAmountEur("Bono de 150 € y campaña destacada")).toBe(150);
     expect(prizeAmountEur("Bono de 37,5 €")).toBe(37.5);
+    expect(prizeAmountEur("Bono de 1.500 €")).toBe(1500);
+    expect(prizeAmountEur("Bono de 1.500,50 €")).toBe(1500.5);
     expect(prizeAmountEur("Campaña destacada")).toBeNull();
   });
 });

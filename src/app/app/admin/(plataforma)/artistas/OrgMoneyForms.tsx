@@ -209,9 +209,18 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
 }
 
 export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, deposits }: { id: string; orgId: string; status: string; number: string; amountLabel: string; deposits: DepositOption[] }) {
-  const [sState, sAction, sPending] = useActionState(setOrgInvoiceStatus, {} as ActionState);
-  const [vState, vAction, vPending] = useActionState(voidOrgInvoice, {} as ActionState);
   const [mode, setMode] = useState<"idle" | "pay" | "void">("idle");
+  // Guardado bien: se vuelve a los botones normales (si no, al volver a «pendiente» saldría el formulario abierto).
+  const [sState, sAction, sPending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await setOrgInvoiceStatus(prev, fd);
+    if (r.ok) setMode("idle");
+    return r;
+  }, {} as ActionState);
+  const [vState, vAction, vPending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await voidOrgInvoice(prev, fd);
+    if (r.ok) setMode("idle");
+    return r;
+  }, {} as ActionState);
   const uid = useId();
   if (status === "void") return null;
   return (

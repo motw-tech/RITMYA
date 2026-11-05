@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LoginForm } from "./LoginForm";
-import { getAuthContent } from "@/lib/config";
+import { canPreviewDrafts, getAuthContent } from "@/lib/config";
 import { getEnabledProviders } from "@/lib/auth-settings";
 import { authCodeEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
@@ -12,8 +12,9 @@ export const metadata: Metadata = { title: "Entrar", robots: { index: false, fol
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next: rawNext, error } = await searchParams;
   const next = safeNext(rawNext);
-  // Con sesión válida, directamente al destino pedido.
-  if (!error && (await getAuthUser())) redirect(next);
+  // Con sesión válida, directamente al destino pedido. Salvo un admin en la vista previa de borradores (Admin → Registro
+  // y acceso → «Vista previa del borrador»): ve la pantalla de acceso con los borradores en vez de volver a su panel.
+  if (!error && (await getAuthUser()) && !(await canPreviewDrafts())) redirect(next);
   const [cfg, enabled] = await Promise.all([getAuthContent(), getEnabledProviders()]);
   // Solo mostramos los proveedores que Supabase tiene activados; si no se puede comprobar, todos.
   const auth = enabled ? { ...cfg, providers: cfg.providers.filter((p) => enabled.has(p)) } : cfg;

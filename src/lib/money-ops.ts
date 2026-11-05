@@ -6,6 +6,7 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { notifyOrg, userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
+import { siteUrl } from "@/lib/env";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
 import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
@@ -164,7 +165,8 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   }
   const r = data as { creator_id: string; amount_cents: number; fee_cents: number; net_cents: number };
   let info: string | undefined;
-  if (d.status === "paid" || d.status === "rejected") {
+  // «Pedir otra factura» (factura recibida → pedido) también avisa: el creador tiene que subir una nueva.
+  if (d.status === "paid" || d.status === "rejected" || d.status === "requested") {
     const { email, name } = await userContact(r.creator_id);
     if (email) {
       const b = payoutBreakdown({ amount_cents: r.amount_cents, fee_cents: r.fee_cents, fee_pct: r.amount_cents ? Math.round((r.fee_cents / r.amount_cents) * 1000) / 10 : 0, net_cents: r.net_cents });
@@ -172,7 +174,9 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
       const mail =
         d.status === "paid"
           ? simpleMail(email, `Pago enviado: ${net}`, `Hola ${name}, hemos hecho la transferencia de ${net} a tu cuenta (${b.text}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid")
-          : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");
+          : d.status === "requested"
+            ? simpleMail(email, `Necesitamos otra factura para tu cobro de ${net}`, `Hola ${name}, no hemos podido aceptar la factura de tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Sube una nueva en Mi dinero y lo pagaremos en cuanto la revisemos.`, { label: "Ir a Mi dinero", href: `${siteUrl()}/app/creador/dinero` }, "payout.invoice_requested")
+            : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");
       info = mailInfo(await sendEmail(mail, { creator_id: r.creator_id, payout_id: d.id }), email);
     }
   }

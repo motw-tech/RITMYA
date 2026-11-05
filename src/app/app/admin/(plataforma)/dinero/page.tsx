@@ -65,7 +65,8 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
-  const { data: batchRows } = batchIds.length ? await admin.from("payout_batches").select("id, reference, status").in("id", batchIds) : { data: [] as { id: string; reference: string; status: string }[] };
+  // Si la lectura falla, la página da error: sin la remesa se ofrecerían botones de pago sobre cobros remesados.
+  const batchRows = batchIds.length ? must(await admin.from("payout_batches").select("id, reference, status").in("id", batchIds), "remesas de los cobros") : [];
   const batchOf = new Map((batchRows ?? []).map((b) => [b.id, b]));
   const tiles: [string, string, string?][] = [
     ["Cobros abiertos", String(totals.open_payouts), totals.open_payouts ? `${formatMoney(totals.open_payouts_net_cents)} netos a pagar` : undefined],
@@ -91,7 +92,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       <IncidenciasPago canResolve={canPay || canAdjust} />
       {/* Diferencias de la conciliación, con enlace a cada cobro, organización, campaña o creador. */}
       <Conciliacion canAdjust={canAdjust} />
-      <Remesas />
+      <Remesas canPay={canPay} />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
           <p className="mb-3 text-xs text-muted">{threshold != null ? `Los pagos y ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>

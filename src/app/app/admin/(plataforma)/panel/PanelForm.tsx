@@ -47,7 +47,7 @@ function useList<T>(initial: T[]) {
   return { items, update, move, remove, add, set: setItems };
 }
 
-export function PanelForm({ initial, defaults }: { initial: PanelContent; defaults: PanelContent }) {
+export function PanelForm({ initial, defaults, version: initialVersion }: { initial: PanelContent; defaults: PanelContent; version: string | null }) {
   const [v, setV] = useState(initial);
   const set = (p: Partial<PanelContent>) => setV((x) => ({ ...x, ...p }));
   // El mínimo se edita como texto y se convierte al guardar: vaciarlo no es 0 € (#167).
@@ -57,12 +57,16 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
   const guides = useList(initial.help_guides);
   const [pending, start] = useTransition();
   const [state, setState] = useState<ActionState>({});
+  // Versión leída: si otra persona guarda antes, el servidor rechaza el guardado en vez de pisarlo.
+  const [version, setVersion] = useState(initialVersion);
   const errors = state.fieldErrors;
 
   const save = () =>
     start(async () => {
       const min = payoutMin.trim() === "" ? null : Number(payoutMin.replace(",", "."));
-      setState(await savePanel({ ...v, payout_min_eur: min, help_rules: rules.items.map((r) => r.t), help_faq: faq.items, help_guides: guides.items }));
+      const r = await savePanel({ ...v, payout_min_eur: min, help_rules: rules.items.map((r) => r.t), help_faq: faq.items, help_guides: guides.items }, version);
+      if (r.ok && r.version !== undefined) setVersion(r.version);
+      setState(r);
     });
 
   const saveBar = (
@@ -92,16 +96,21 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
       <section className="card">
         <h2 className="mb-3 text-base font-semibold">Mi dinero y Estadísticas</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Mínimo para pedir cobro (€)" help="Mayor que 0."><input type="number" min="1" step="1" className="input" value={payoutMin} onChange={(e) => setPayoutMin(e.target.value)} aria-invalid={errors?.payout_min_eur ? true : undefined} /><RowError errors={errors} prefix="payout_min_eur" /></Field>
+          <Field label="Mínimo para pedir cobro (€)" help="En euros enteros, al menos 1 €."><input type="number" min="1" step="1" className="input" value={payoutMin} onChange={(e) => setPayoutMin(e.target.value)} aria-invalid={errors?.payout_min_eur ? true : undefined} /><RowError errors={errors} prefix="payout_min_eur" /></Field>
           <Field label="Cuándo se piden cobros" help="Ya no se usa: el creador pide el cobro cuando quiere, así que en su panel {payout_days} siempre dice «cuando quieras»."><input className="input" value={v.payout_days} onChange={(e) => set({ payout_days: e.target.value })} /></Field>
           <Field label="Texto junto al botón de pedir cobro"><textarea className="input min-h-20" value={v.payout_note} onChange={(e) => set({ payout_note: e.target.value })} /></Field>
           <Field label="Texto sobre la factura"><textarea className="input min-h-20" value={v.invoice_note} onChange={(e) => set({ invoice_note: e.target.value })} /></Field>
           <div className="sm:col-span-2"><Field label="Instrucciones para grabar las estadísticas"><textarea className="input min-h-24" value={v.stats_instructions} onChange={(e) => set({ stats_instructions: e.target.value })} /></Field></div>
-          {[0, 1, 2].map((i) => (
-            <Field key={i} label={`Premio ranking trimestral · ${["1º", "2º", "3º"][i]}`} help={i === 0 ? "Vacío = no se muestra el bloque de premios." : undefined}>
-              <input className="input" value={v.ranking_prizes[i] ?? ""} onChange={(e) => { const arr = [...v.ranking_prizes]; arr[i] = e.target.value; set({ ranking_prizes: arr }); }} />
-            </Field>
-          ))}
+          {[0, 1, 2].map((i) => {
+            // Sin huecos: el 2º solo se escribe con el 1º puesto, y el 3º con el 2º.
+            const blocked = i > 0 && !(v.ranking_prizes[i - 1] ?? "").trim() && !(v.ranking_prizes[i] ?? "").trim();
+            return (
+              <Field key={i} label={`Premio ranking trimestral · ${["1º", "2º", "3º"][i]}`} help={i === 0 ? "Vacío = no se muestra el bloque de premios. Se rellenan en orden." : blocked ? `Escribe antes el ${["1º", "2º"][i - 1]}.` : undefined}>
+                <input className="input" disabled={blocked} value={v.ranking_prizes[i] ?? ""} onChange={(e) => { const arr = Array.from({ length: 3 }, (_, k) => v.ranking_prizes[k] ?? ""); arr[i] = e.target.value; set({ ranking_prizes: arr }); }} aria-invalid={errors?.ranking_prizes ? true : undefined} />
+                {i === 0 && <RowError errors={errors} prefix="ranking_prizes" />}
+              </Field>
+            );
+          })}
         </div>
         {saveBar}
       </section>

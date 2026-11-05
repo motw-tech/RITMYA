@@ -11,7 +11,8 @@ const filtersSchema = z.object({
   actor: z.string().uuid().optional().catch(undefined),
   accion: z.string().regex(/^[a-z_.]{1,60}$/).optional().catch(undefined),
   tipo: z.string().regex(/^[a-z_]{1,40}$/).optional().catch(undefined),
-  objeto: z.string().max(64).regex(/^[\w-]+$/).optional().catch(undefined),
+  // Con punto: claves de config (public.hero, app.panel…), además de uuids.
+  objeto: z.string().max(64).regex(/^[\w.-]+$/).optional().catch(undefined),
   creador: z.string().uuid().optional().catch(undefined),
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
   hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
@@ -56,10 +57,18 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
               {OBJECT_TYPES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
             </select>
           </div>
-          <div>
-            <label className="label" htmlFor="f-objeto">Id del objeto</label>
-            <input id="f-objeto" name="objeto" className="input" defaultValue={f.objeto ?? f.creador ?? ""} placeholder="uuid" />
-          </div>
+          {f.creador ? (
+            // Filtro por creador (desde su ficha): campo propio para no perderlo al volver a filtrar; incluye lo que lo menciona.
+            <div>
+              <label className="label" htmlFor="f-creador">Creador (id)</label>
+              <input id="f-creador" name="creador" className="input" defaultValue={f.creador} placeholder="uuid" />
+            </div>
+          ) : (
+            <div>
+              <label className="label" htmlFor="f-objeto">Id del objeto</label>
+              <input id="f-objeto" name="objeto" className="input" defaultValue={f.objeto ?? ""} placeholder="uuid o clave (public.hero)" />
+            </div>
+          )}
           <div>
             <label className="label" htmlFor="f-desde">Desde</label>
             <input id="f-desde" name="desde" type="date" className="input" defaultValue={f.desde ?? ""} />

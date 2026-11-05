@@ -42,6 +42,7 @@ export async function GET(req: Request) {
   const p = params.safeParse(Object.fromEntries(url.searchParams));
   if (!p.success) return new Response("Parámetros no válidos: tipo, desde y hasta (AAAA-MM-DD).", { status: 400 });
   const { tipo, desde, hasta } = p.data;
+  if (desde > hasta) return new Response("La fecha «desde» es posterior a «hasta»: vuelve atrás y cambia el rango.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   // Límites del rango en hora de Madrid con el desfase real de cada fecha (+01:00 o +02:00) (#322): desde las 00:00
   // del primer día hasta antes de las 00:00 del día siguiente al último.
   const fromTs = madridDayStartIso(desde);
@@ -99,16 +100,25 @@ export async function GET(req: Request) {
     rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
     // Tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta, como en el panel de la organización.
     const kinds = await earningKinds(list.map((x) => x.earning_id));
+    // Cada anulación suma en el tipo del movimiento que anula (un ingreso anulado resta de ingresos), como
+    // org_money_summary. El original puede quedar fuera de las fechas: se lee aparte (también para «Anula a»).
+    const original = new Map<string, { kind: OrgTxKind; created_at: string; amount_cents: number }>(list.map((x) => [x.id, x]));
+    const missing = [...new Set(list.map((x) => x.reversal_of).filter((r): r is string => !!r && !original.has(r)))];
+    if (missing.length) for (const r of await inChunks(missing, (ids) => admin.from("org_transactions").select("id, kind, created_at, amount_cents").in("id", ids))) original.set(r.id, r);
+    const kindOf = new Map<string, OrgTxKind>([...original].map(([id, x]) => [id, x.kind]));
+    // «Campaña» con su nombre y «Anula a» legible (tipo, fecha e importe del movimiento anulado), no ids.
+    const campIds = [...new Set(list.map((x) => x.campaign_id).filter((c): c is string => !!c))];
+    const campName = new Map(campIds.length ? (await inChunks(campIds, (ids) => admin.from("campaigns").select("id, name").in("id", ids))).map((c) => [c.id, c.name]) : []);
+    const reversed = (id: string | null) => {
+      if (!id) return "";
+      const o = original.get(id);
+      return o ? `${ORG_TX_LABEL[o.kind] ?? o.kind} del ${date(o.created_at)} (${eur(o.amount_cents)} €)` : id;
+    };
     for (const x of list) {
       const o = orgs.get(x.org_id);
-      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id, x.reversal_of]);
+      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id ? campName.get(x.campaign_id) ?? x.campaign_id : "", reversed(x.reversal_of)]);
     }
     rows.push([]);
-    // Cada anulación suma en el tipo del movimiento que anula (un ingreso anulado resta de ingresos), como
-    // org_money_summary. El original puede quedar fuera de las fechas: se lee aparte.
-    const kindOf = new Map<string, OrgTxKind>(list.map((x) => [x.id, x.kind]));
-    const missing = [...new Set(list.map((x) => x.reversal_of).filter((r): r is string => !!r && !kindOf.has(r)))];
-    if (missing.length) for (const r of await inChunks(missing, (ids) => admin.from("org_transactions").select("id, kind").in("id", ids))) kindOf.set(r.id, r.kind);
     const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
     for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
       const xs = list.filter((x) => totalKind(x) === k);

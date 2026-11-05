@@ -13,8 +13,14 @@ export const quarterNameEs = (q: Quarter) => q.label.replace(/^Q/, "T");
 /** Motivo del bonus del premio (lo ve el creador en sus movimientos y sirve para saber si ya se entregó). */
 export const prizeDescription = (q: Quarter, position: number) => `Premio ranking ${quarterNameEs(q)} · puesto ${position}`;
 
-/** Importe que sugiere el texto del premio («Bono de 150 € y campaña destacada» → 150). */
+/**
+ * Importe que sugiere el texto del premio («Bono de 150 € y campaña destacada» → 150; «Bono de 1.500 €» → 1500;
+ * «1.500,50 €» → 1500.5). El punto de miles se quita antes de convertir; la coma es el decimal.
+ */
 export function prizeAmountEur(text: string | undefined): number | null {
-  const m = /(\d+(?:[.,]\d+)?)\s*€/.exec(text ?? "");
-  return m ? Number(m[1].replace(",", ".")) : null;
+  const m = /(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*€/.exec(text ?? "");
+  if (!m) return null;
+  const raw = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(m[1]) ? m[1].replace(/\./g, "") : m[1];
+  const n = Number(raw.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
 }

@@ -123,9 +123,11 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
     const name = first.data.member_name || p.data.name;
     const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, name, "owner", false, hasPermission(s.profile, "access.links"));
     // La organización ya existe: a su ficha, con el error, para reintentar desde «Equipo».
-    if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada, pero la invitación falló: ${r.error}. Invita desde «Equipo».`)}`);
+    // Aviso con un código cerrado (la ficha no pinta texto libre de la URL): al reintentar desde «Equipo» se ve el motivo.
+    if (r.error) reportError("createOrganization: invitación de la primera persona", new Error(r.error), { org: org.id });
+    if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=invitacion-fallida`);
     // Sin «Enlaces de acceso» no se enseña el enlace: la invitación va solo por correo (#301).
-    if (!r.link) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada. ${r.mailInfo ?? ""}`.trim())}`);
+    if (!r.link) redirect(`/app/admin/artistas/${org.id}?aviso=invitada-por-correo`);
     return { ok: true, link: r.link, name, email: first.data.member_email, id: org.id, info: r.mailInfo };
   }
   redirect(`/app/admin/artistas/${org.id}`);
@@ -343,6 +345,29 @@ export async function removeMember(_prev: ActionState, formData: FormData): Prom
   return { ok: true, info: mailInfo(r, m.email) };
 }
 
+/**
+ * Cambia el rol de una persona del equipo (Responsable ↔ Miembro). Mismo permiso que invitar y quitar
+ * («Organizaciones y equipos»). El trigger org_members_keep_owner impide dejar la organización sin responsable.
+ */
+export async function setMemberRole(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  const p = z.object({ member_id: uuid(), org_id: uuid(), role: z.enum(["owner", "member"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const admin = createAdminClient();
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  if (m.role === p.data.role) return { ok: true };
+  const { error } = await admin.from("organization_members").update({ role: p.data.role }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return { error: error.hint === "last_owner" ? "La organización tiene que tener al menos un responsable: nombra otro antes." : dbErrorMessage(error) };
+  await audit(s.userId, "org.member_role", "organization", p.data.org_id, { member_id: p.data.member_id, email: m.email, before: { role: m.role }, after: { role: p.data.role } });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: p.data.role === "owner" ? `${m.full_name || m.email} ahora es responsable.` : `${m.full_name || m.email} ahora es miembro.` };
+}
+
 /* ---------- Saldo de la organización ---------- */
 /**
  * Ingreso (con su % de servicio), devolución o ajuste: función transaccional org_transaction. El signo se valida;
@@ -482,7 +507,7 @@ export async function setOrgInvoiceStatus(_prev: ActionState, formData: FormData
   await audit(s.userId, `org.invoice_${p.data.status}`, "organization", p.data.org_id, { invoice: p.data.id, number: inv.number, before: { status: inv.status, deposit_id: inv.deposit_id }, after: { status: p.data.status, deposit_id: deposit ?? null } });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   revalidatePath("/app/artista", "layout");
-  return { ok: true, info: p.data.status === "paid" && !deposit ? "Marcada como pagada. Recuerda registrar el ingreso en «Saldo» para que cuente en el saldo de la organización." : undefined };
+  return { ok: true, info: p.data.status !== "paid" ? undefined : deposit ? `Factura ${inv.number} marcada como pagada y enlazada al ingreso.` : "Marcada como pagada. Recuerda registrar el ingreso en «Saldo» para que cuente en el saldo de la organización." };
 }
 
 /** Anula una factura emitida (no se borra: se conserva el PDF y queda como anulada, con motivo). */

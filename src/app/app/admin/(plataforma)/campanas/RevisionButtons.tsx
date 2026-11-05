@@ -19,13 +19,24 @@ function useRun() {
   return { pending, run, out };
 }
 
-export function CampaignReviewButtons({ id }: { id: string }) {
+/** `warning`: aviso que hay que confirmar antes de publicar (p. ej. la organización está en pausa). */
+export function CampaignReviewButtons({ id, warning }: { id: string; warning?: string }) {
   const { pending, run, out } = useRun();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  if (confirming) {
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="w-full text-xs text-warn">{warning}</span>
+        <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => { setConfirming(false); run(() => approveCampaignReview({ id })); }}>Sí, publicar</button>
+        <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setConfirming(false)}>Cancelar</button>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => run(() => approveCampaignReview({ id }))}>Publicar</button>
+      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => (warning ? setConfirming(true) : run(() => approveCampaignReview({ id })))}>Publicar</button>
       {!open ? (
         <button type="button" className="btn-secondary px-3 text-xs" onClick={() => setOpen(true)}>Pedir cambios</button>
       ) : (
@@ -54,7 +65,8 @@ export function ChangeRequestButtons({ id }: { id: string }) {
   );
 }
 
-export function BudgetRequestButtons({ id }: { id: string }) {
+/** `canApply`: «Aplicar ya» exige «Mover dinero» (decideBudgetRequest); sin él solo se puede anular. */
+export function BudgetRequestButtons({ id, canApply = true }: { id: string; canApply?: boolean }) {
   const { pending, run, out } = useRun();
   const [note, setNote] = useState("");
   // Aviso si, aun con el crédito permitido, no habrá saldo para pagar los vídeos (#316): se aplica solo si se confirma.
@@ -71,7 +83,11 @@ export function BudgetRequestButtons({ id }: { id: string }) {
     });
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(false)} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
+      {canApply ? (
+        <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(false)} title="Aplica la ampliación aunque falte saldo (crédito acordado)">Aplicar ya</button>
+      ) : (
+        <span className="text-xs text-muted">Aplicarla sin el ingreso exige «Mover dinero».</span>
+      )}
       <label className="sr-only" htmlFor={`br-${id}`}>Motivo para la organización si la anulas</label>
       <input id={`br-${id}`} className="input max-w-56 text-xs" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Motivo si la anulas (opcional)" maxLength={1000} />
       <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false, note }))}>Anular</button>

@@ -9,7 +9,7 @@ import type { ActionState } from "@/lib/action-state";
 import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, updateOrganization } from "./actions";
+import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, setMemberRole, updateOrganization } from "./actions";
 
 function Msg({ state }: { state: ActionState }) {
   return <FormMsg state={state.link ? {} : state} okText="Guardado." />;
@@ -34,7 +34,8 @@ export function LinkResult({ link, name, email, info, orgId }: { link: string; n
   );
 }
 
-function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<Organization>; internalNote?: string; state: ActionState; defaultServicePct: number }) {
+/** `canMoney`: el % de servicio exige «Mover dinero»; sin él el campo va desactivado (no se envía y se queda el que había). */
+function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true }: { v?: Partial<Organization>; internalNote?: string; state: ActionState; defaultServicePct: number; canMoney?: boolean }) {
   const field = (name: string) => ({ id: name, name, ...fieldA11y(state, name) });
   const example = Math.round(3000 * (1 - defaultServicePct / 100));
   return (
@@ -103,8 +104,9 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
       </div>
       <div>
         <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
-        <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} />
+        <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} disabled={!canMoney} />
         <FieldError state={state} name="service_pct" />
+        {!canMoney && <p className="help">Solo puedes consultar el % de servicio: cambiarlo exige el permiso «Mover dinero».</p>}
         <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {formatNumber(example)} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
       </div>
       <div className="sm:col-span-2">
@@ -116,15 +118,16 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
 }
 
 /** Alta: el % de servicio por defecto es el de Parámetros (#175); si la invitación falla, se va a la ficha (#169). */
-export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number }) {
+export function NewOrgForm({ defaultServicePct, canMoney = true, canTeam = true }: { defaultServicePct: number; canMoney?: boolean; canTeam?: boolean }) {
   const [state, action, pending] = useActionState(createOrganization, {} as ActionState);
   if (state.link) return <LinkResult link={state.link} name={state.name ?? ""} email={state.email ?? ""} orgId={state.id} />;
   return (
     <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
-      <OrgFields state={state} defaultServicePct={defaultServicePct} />
-      <fieldset className="mt-2 rounded-lg border border-dashed border-border p-4 sm:col-span-2">
+      <OrgFields state={state} defaultServicePct={defaultServicePct} canMoney={canMoney} />
+      {/* Invitar exige «Organizaciones y equipos»: sin él los campos van desactivados (no se envían). */}
+      <fieldset disabled={!canTeam} className="mt-2 rounded-lg border border-dashed border-border p-4 sm:col-span-2">
         <legend className="px-1 text-sm font-semibold">Primera persona del equipo (opcional)</legend>
-        <p className="mb-3 text-xs text-muted">Se crea su cuenta y te damos un enlace de acceso para mandárselo. Luego puedes invitar a más gente desde la organización.</p>
+        <p className="mb-3 text-xs text-muted">{canTeam ? "Se crea su cuenta y te damos un enlace de acceso para mandárselo. Luego puedes invitar a más gente desde la organización." : "Solo puedes consultar: invitar a su equipo exige el permiso «Organizaciones y equipos»."}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="member_name">Nombre y apellidos</label>
@@ -155,13 +158,13 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
 }
 
 /** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
-export function EditOrgForm({ org, internalNote, readOnly = false }: { org: Organization; internalNote: string; readOnly?: boolean }) {
+export function EditOrgForm({ org, internalNote, readOnly = false, canMoney = true }: { org: Organization; internalNote: string; readOnly?: boolean; canMoney?: boolean }) {
   const [state, action, pending] = useActionState(updateOrganization, {} as ActionState);
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" noValidate>
       <input type="hidden" name="id" value={org.id} />
       <fieldset disabled={readOnly} className="contents">
-        <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
+        <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} canMoney={canMoney} />
       </fieldset>
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
@@ -173,19 +176,21 @@ export function EditOrgForm({ org, internalNote, readOnly = false }: { org: Orga
   );
 }
 
-export function InviteMemberForm({ orgId }: { orgId: string }) {
+/** `hasOwner`: sin responsable activo, la invitación propone «Responsable» por defecto (y lo avisa). */
+export function InviteMemberForm({ orgId, hasOwner = true }: { orgId: string; hasOwner?: boolean }) {
   const [state, action, pending] = useActionState(inviteMember, {} as ActionState);
   const uid = useId();
   return (
     <div className="space-y-3">
-      <form action={action} className="grid gap-2 sm:grid-cols-[1fr_1fr_130px_auto]">
+      {!hasOwner && <p role="status" className="rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-xs text-warn">Esta organización no tiene ningún responsable activo: la próxima persona que invites entra como Responsable (puedes cambiarlo).</p>}
+      <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-[1fr_1fr_130px_auto]">
         <input type="hidden" name="org_id" value={orgId} />
         <label className="sr-only" htmlFor={`${uid}-name`}>Nombre y apellidos</label>
         <input id={`${uid}-name`} className="input" name="full_name" placeholder="Nombre y apellidos" required {...fieldA11y(state, "full_name")} />
         <label className="sr-only" htmlFor={`${uid}-email`}>Email</label>
         <input id={`${uid}-email`} className="input" name="email" type="email" placeholder="email@ejemplo.com" required {...fieldA11y(state, "email")} />
         <label className="sr-only" htmlFor={`${uid}-role`}>Rol</label>
-        <select id={`${uid}-role`} className="input" name="role" defaultValue="member">
+        <select id={`${uid}-role`} className="input" name="role" defaultValue={hasOwner ? "member" : "owner"}>
           <option value="member">Miembro</option>
           <option value="owner">Responsable</option>
         </select>
@@ -207,6 +212,8 @@ export function MemberRow({ id, orgId, name, email, role, status, extra, canLink
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
   const [rState, rAction, rPending] = useActionState(removeMember, {} as ActionState);
+  const [roleState, roleAction, rolePending] = useActionState(setMemberRole, {} as ActionState);
+  const nextRole = role === "owner" ? "member" : "owner";
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <div className="min-w-0 flex-1">
@@ -224,6 +231,14 @@ export function MemberRow({ id, orgId, name, email, role, status, extra, canLink
           {pending ? "Generando…" : "Enlace de acceso"}
         </button>
       )}
+      {/* Cambiar el rol: mismo permiso que quitar («Organizaciones y equipos»); la base de datos no deja quedarse sin responsable. */}
+      {canRemove && status === "active" && (
+        <form action={roleAction}>
+          <input type="hidden" name="member_id" value={id} />
+          <input type="hidden" name="org_id" value={orgId} />
+          <ConfirmButton label={nextRole === "owner" ? "Hacer responsable" : "Pasar a miembro"} name="role" value={nextRole} popover className="btn-ghost px-2 text-xs" pending={rolePending} confirmLabel="Sí, cambiar" effect={<>{name || email} pasará a ser {nextRole === "owner" ? "responsable: podrá gestionar el equipo, el dinero y las bolsas de las campañas" : "miembro: dejará de gestionar el equipo, el dinero y las bolsas de las campañas"}.</>} />
+        </form>
+      )}
       {canRemove && (
         <form action={rAction}>
           <input type="hidden" name="member_id" value={id} />
@@ -233,6 +248,7 @@ export function MemberRow({ id, orgId, name, email, role, status, extra, canLink
       )}
       {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
       {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
+      {(roleState.error || roleState.ok) && <FormMsg state={roleState} className="w-full" />}
     </li>
   );
 }

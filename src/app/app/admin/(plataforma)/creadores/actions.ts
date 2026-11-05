@@ -17,6 +17,7 @@ import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation"
 import type { ActionState } from "@/lib/action-state";
 import { formatMoney } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
+import { priceEurSchema } from "@/lib/creator/validation";
 
 const LABELS: Record<string, string> = {
   display_name: "Nombre",
@@ -46,7 +47,16 @@ async function ownedAccount(creatorId: string, accountId: string) {
   const { data, error } = await createAdminClient().from("creator_accounts").select("*").eq("id", accountId).maybeSingle();
   if (error) return { error: dbErrorMessage(error, "No se pudo leer la cuenta.") };
   if (!data || data.creator_id !== creatorId) return { error: "Esa cuenta no es de este creador." };
+  const gone = await deletedCreatorError(creatorId);
+  if (gone) return { error: gone };
   return { account: data };
+}
+
+/** Cuenta dada de baja (anonimizada): la misma marca que lee la base de datos (creator_deleted). Su ficha queda en solo lectura. */
+async function deletedCreatorError(creatorId: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().rpc("creator_deleted", { p_creator: creatorId });
+  if (error) return dbErrorMessage(error);
+  return data ? "Este creador dio de baja su cuenta: su ficha queda en solo lectura." : null;
 }
 
 /** Campañas aceptadas y cobros abiertos del creador (para avisar al admin antes de ocultarlo o bloquearlo) (#265). */
@@ -163,7 +173,12 @@ export async function setAccountStatus(_prev: ActionState, formData: FormData): 
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Usuario no encontrado." };
   if (before.role === "admin") return { error: "No se puede bloquear a un administrador desde aquí." };
-  const after = { status, suspended_reason: status === "suspended" ? reason || null : null };
+  // Una baja no se desbloquea: la cuenta está anonimizada y su acceso cerrado para siempre.
+  if (before.role === "creator") {
+    const gone = await deletedCreatorError(id);
+    if (gone) return { error: gone };
+  }
+  const after ={ status, suspended_reason: status === "suspended" ? reason || null : null };
   const { error } = await admin.from("profiles").update(after).eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
   // La base de datos ya bloquea las escrituras de una cuenta suspendida (is_active); además se banea en Auth para
@@ -197,7 +212,8 @@ const profileSchema = z.object({
   audience_country: z.string().trim().min(2).max(10),
   niches: z.string().optional(),
   suggested_override_eur: optionalNumber(z.number().min(0).max(100_000)),
-  price_eur: optionalNumber(z.number().min(0).max(100_000)),
+  // Mismos límites que el creador en su perfil: euros enteros de 1 a 10.000.
+  price_eur: optionalNumber(priceEurSchema),
   internal_rating: optionalInt(1, 5),
   internal_note: z.string().trim().max(2000).optional(),
 });
@@ -216,6 +232,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   const parsed = profileSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
+  const gone = await deletedCreatorError(d.id);
+  if (gone) return { error: gone };
   const admin = createAdminClient();
   const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
     admin.from("creators").select("display_name, content_language, audience_country, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
@@ -371,6 +389,9 @@ export async function deleteCreator(id: string, confirmBalanceCents?: number): P
   // Solo creadores (#321): la persona de una organización se quita desde «Equipo» de su ficha, que avisa a la organización.
   if (p.role !== "creator" || !c) return { ok: false, error: "Esta cuenta no es de un creador. Si es de una organización, quítala desde «Equipo» en la ficha de la organización." };
   if (memberships) return { ok: false, error: "Esta cuenta también está en el equipo de una organización: quítala antes desde «Equipo» en la ficha de la organización." };
+  const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: id });
+  if (goneError) return { ok: false, error: dbErrorMessage(goneError) };
+  if (gone) return { ok: false, error: "Esta cuenta ya está dada de baja." };
   const [contact, { data: money }] = await Promise.all([userContact(id), admin.rpc("creator_money_summary", { p_creator: id })]);
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");

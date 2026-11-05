@@ -1,22 +1,31 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { CampaignFlowSettings } from "@/lib/campaign-settings";
+import { FLOW_LIMITS } from "@/lib/campaign-flow-limits";
+import { PUBLISH_GRACE_DAYS } from "@/lib/creator/rules";
 import { saveCampaignFlow } from "./flow-actions";
+
+type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day";
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
 export function CampaignFlowForm({ initial, version: initialVersion, apify }: { initial: CampaignFlowSettings; version: string | null; apify: boolean }) {
   const [v, setV] = useState(initial);
+  // Los números se editan como texto y se convierten al guardar: vaciar uno no envía 0.
+  const [nums, setNums] = useState<Record<NumKey, string>>({ publish_days: String(initial.publish_days), publish_grace_hours: String(initial.publish_grace_hours), bonus_day: String(initial.bonus_day) });
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(initialVersion);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const set = (p: Partial<CampaignFlowSettings>) => setV((x) => ({ ...x, ...p }));
-  const num = (k: "publish_days" | "publish_grace_hours" | "bonus_day", label: string, help: string) => (
+  const num = (k: NumKey, label: string, help: string) => (
     <div>
       <label className="label" htmlFor={`flow-${k}`}>{label}</label>
-      <input id={`flow-${k}`} type="number" className="input" value={v[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
+      <input id={`flow-${k}`} type="number" step="1" min={FLOW_LIMITS[k][0]} max={FLOW_LIMITS[k][1]} className="input" value={nums[k]} onChange={(e) => setNums((x) => ({ ...x, [k]: e.target.value }))} aria-invalid={errors[k] ? true : undefined} aria-describedby={errors[k] ? `flow-${k}-err` : undefined} />
+      {errors[k] && <p id={`flow-${k}-err`} role="alert" className="mt-1 text-xs text-danger">{errors[k]}</p>}
       <p className="help">{help}</p>
     </div>
   );
+  const toNumber = (x: string) => (x.trim() === "" ? null : Number(x.replace(",", ".")));
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -28,7 +37,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
           </select>
           <p className="help">Pendiente de decidir (flujo de campaña). Con «al verificar», el precio queda comprometido en la bolsa al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>
         </div>
-        {num("publish_days", "Días para publicar tras la aprobación", "Plazo que ven el creador y el artista. Se avisa 24 h antes y al vencer (sin acciones automáticas).")}
+        {num("publish_days", "Días para publicar tras la aprobación", `Plazo que ven el creador y el artista. Se avisa 24 h antes y al vencer. Pasados ${PUBLISH_GRACE_DAYS} días más sin publicar, si el vídeo no está pagado, la aprobación caduca sola.`)}
         {num("publish_grace_hours", "Margen al verificar la fecha (horas)", "Una publicación un poco tarde no se rechaza sola: pasa a revisión manual.")}
         {num("bonus_day", "Día del cálculo del bonus", "Días desde la publicación. El bonus se paga ese día si el vídeo sigue publicado y llegó al objetivo.")}
         <div>
@@ -47,7 +56,8 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await saveCampaignFlow(v, version);
+              const r = await saveCampaignFlow({ ...v, publish_days: toNumber(nums.publish_days), publish_grace_hours: toNumber(nums.publish_grace_hours), bonus_day: toNumber(nums.bonus_day) }, version);
+              setErrors(r.fieldErrors ?? {});
               if (r.ok && r.version !== undefined) setVersion(r.version);
               setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });
             })

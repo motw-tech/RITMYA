@@ -23,10 +23,26 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
   const ages = a.ages ?? {};
   const countries = a.countries ? Object.entries(a.countries).map(([k, v]) => `${k} ${v}`).join(", ") : "";
   const [apply, setApply] = useState(false);
+  const [median, setMedian] = useState(accountMedian != null ? String(accountMedian) : "");
+  const [localErr, setLocalErr] = useState<string | null>(null);
   const f = (name: string) => ({ id: `${uid}-${name}`, name, ...fieldA11y(state, name) });
   const current = AUDIENCE_COUNTRIES.find(([c]) => c === audienceCountry)?.[1] ?? audienceCountry;
   return (
-    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 text-xs sm:grid-cols-4" noValidate>
+    <form
+      onSubmit={(e) => {
+        // «Aplicar views» marcado con el campo vacío no aplicaría nada sin decirlo: se avisa antes de enviar.
+        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        if (apply && !median.trim() && submitter?.value === "reviewed") {
+          e.preventDefault();
+          setLocalErr("Escribe las views medias por vídeo o desmarca «Aplicar views a la cuenta».");
+          return;
+        }
+        setLocalErr(null);
+        keepOnSubmit(action)(e);
+      }}
+      className="grid gap-2 text-xs sm:grid-cols-4"
+      noValidate
+    >
       <input type="hidden" name="id" value={id} />
       {/* readOnly: admin sin «Gestionar campañas, creadores y vinculaciones» (ve las cifras, no las guarda). */}
       <fieldset disabled={readOnly} className="contents">
@@ -82,8 +98,9 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         {apply && (
           <div className="mt-2 max-w-xs">
             <label className="label" htmlFor={`${uid}-account_median`}>Views medias por vídeo (ahora {accountMedian != null ? formatNumber(accountMedian) : "sin dato"})</label>
-            <input {...f("account_median")} type="number" min={0} step={1} className="input" defaultValue={accountMedian ?? ""} required />
+            <input {...f("account_median")} type="number" min={0} step={1} className="input" value={median} onChange={(e) => setMedian(e.target.value)} required aria-invalid={localErr || state.fieldErrors?.account_median ? true : undefined} />
             <FieldError state={state} name="account_median" />
+            {localErr && <p role="alert" className="mt-1 text-xs text-danger">{localErr}</p>}
           </div>
         )}
       </div>

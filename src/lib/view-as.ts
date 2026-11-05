@@ -35,6 +35,11 @@ export async function startViewAs(formData: FormData) {
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("id, role").eq("id", p.data.user_id).maybeSingle();
   if (!target || target.role === "admin" || target.id === me) redirect("/app/admin");
+  // Un creador dado de baja no se abre en «ver como»: su cuenta está cerrada (misma marca que la base de datos).
+  if (target.role === "creator") {
+    const { data: gone } = await admin.rpc("creator_deleted", { p_creator: target.id });
+    if (gone !== false) redirect(`/app/admin/creadores/${target.id}`);
+  }
   // Sin rastro no se entra en «ver como» (#345).
   if (!(await logActivity(me, "admin.view_as", "profile", target.id))) throw new Error("No se ha podido registrar el acceso «ver como» en la actividad. Inténtalo de nuevo.");
   const store = await cookies();

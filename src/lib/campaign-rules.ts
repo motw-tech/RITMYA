@@ -5,6 +5,7 @@
  * con los mismos criterios. Cada regla devuelve null si se puede, o el motivo en español si no.
  */
 import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
+import { todayMadrid } from "@/lib/creator/rules";
 
 type No = string | null;
 
@@ -135,6 +136,26 @@ export function bonusReserveCents(bonusCents: number | null | undefined, bonusPo
 export function bonusPoolLeft(b: { bonus_pool_cents?: number | null; bonus_charged_cents?: number; bonus_reserved_cents?: number }): number | null {
   if (b.bonus_pool_cents == null) return null;
   return b.bonus_pool_cents - (b.bonus_charged_cents ?? 0) - (b.bonus_reserved_cents ?? 0);
+}
+
+/**
+ * Coherencia de una campaña publicada tras cambiar sus datos (#341): la usan «Aplicar» una propuesta de cambios de la
+ * organización (decideChangeRequest) y la edición directa del admin (updateCampaign). `endChanged`: solo entonces se
+ * mira si la fecha de fin ya ha pasado (una campaña en marcha puede tener la suya en el pasado hasta que la tarea
+ * diaria la termine).
+ */
+export function changeRequestError(
+  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
+  accepted: number,
+  endChanged = false,
+  today = todayMadrid(),
+): No {
+  if (endChanged && c.end_date && c.end_date < today) return "la fecha de fin ya ha pasado.";
+  if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
+  if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
+  if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
+  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
+  return null;
 }
 
 /**

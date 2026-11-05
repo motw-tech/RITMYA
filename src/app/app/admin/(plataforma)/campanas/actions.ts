@@ -7,7 +7,7 @@ import { campaignStatusMail, mailsInfo, sendEmails } from "@/lib/email";
 import { decideApplication, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
-import { checked, dbErrorMessage } from "@/lib/db";
+import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
@@ -16,8 +16,11 @@ import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
-import { permissionError } from "@/lib/admin-permissions";
+import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { briefProblem, hashtagsField, platformsField } from "@/lib/campaign-form";
+import { changeRequestError } from "@/lib/campaign-rules";
+import { todayMadrid } from "@/lib/creator/rules";
+import { madridDayEndIso } from "@/lib/dates";
 
 const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
@@ -100,6 +103,11 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     const noBrief = briefProblem(p.data.brief);
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
   }
+  // Fijar la bolsa es una decisión de dinero: el mismo permiso que cambiarla al editar (updateCampaign).
+  if (p.data.budget_eur != null) {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjala vacía para crearla sin bolsa." } };
+  }
   const admin = createAdminClient();
   const row = { ...clean(p.data), status: p.data.status };
   const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
@@ -136,6 +144,20 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     ]);
     if ((acceptedApps ?? 0) + (charges ?? 0) > 0) return { error: "Esta campaña ya tiene creadores aceptados o cargos: no puede cambiar de organización. Crea una campaña nueva para la otra organización." };
   }
+  // Publicada (o enviada a la organización): las mismas reglas que al aplicar una propuesta de cambios de la
+  // organización (decideChangeRequest) y que al publicarla (approveCampaignReview): brief completo, fin no pasado si
+  // se cambia, fechas y orientaciones coherentes y no menos plazas que creadores aceptados.
+  const published = ["approved", "active", "paused"].includes(before.status);
+  if (published || before.status === "pending_approval") {
+    const noBrief = briefProblem(next.brief);
+    if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
+  }
+  if (published) {
+    const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id.data).eq("status", "accepted");
+    if (countError) return { error: dbErrorMessage(countError) };
+    const bad = changeRequestError(next, accepted ?? 0, next.end_date !== before.end_date);
+    if (bad) return { error: `No se puede guardar: ${bad}` };
+  }
   // Cambiar la bolsa es una decisión de dinero: el mismo permiso que forzar una ampliación (decideBudgetRequest).
   if (next.budget_cents !== before.budget_cents) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
@@ -153,6 +175,13 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   }
   const { error } = await admin.from("campaigns").update(rest).eq("id", id.data);
   if (error) return { error: dbErrorMessage(error) };
+  // Fin adelantado en una campaña publicada: los plazos abiertos de los creadores no pasan del nuevo fin (como
+  // decideChangeRequest y accept_application).
+  if (published && next.end_date && (!before.end_date || next.end_date < before.end_date)) {
+    const endIso = madridDayEndIso(next.end_date);
+    const { error: dlError } = await admin.from("campaign_applications").update({ deadline_at: endIso }).eq("campaign_id", id.data).eq("status", "accepted").gt("deadline_at", endIso);
+    if (dlError) reportError("updateCampaign: recortar plazos", dlError, { campaign: id.data });
+  }
   // Registro con lo que ha cambiado (antes → después), incluidas bolsa y organización (#158).
   await audit(s.userId, "campaign.update", "campaign", id.data, { before, after: next });
   let info: string | undefined;
@@ -203,7 +232,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
-  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief").eq("id", p.data.id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "Campaña no encontrada." };
   const from = c.status as CampaignStatus;
@@ -214,6 +243,9 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
     const noBrief = briefProblem(c.brief);
     if (noBrief) return { error: `${noBrief} Complétalo en «Datos de la campaña».` };
   }
+  // Aprobarla en nombre de la organización: como al publicar una propuesta (approveCampaignReview), con la fecha de
+  // fin ya pasada nadie podría apuntarse.
+  if (to === "approved" && c.end_date && c.end_date < todayMadrid()) return { error: "La fecha de fin ya ha pasado: cámbiala en «Datos de la campaña» antes de aprobarla." };
   const now = new Date().toISOString();
   const closing = to === "cancelled" || to === "finished";
   // Cancelada: no se puede aprobar nada; terminada: se pueden revisar los enviados, pero no reenviar cambios.
@@ -228,11 +260,21 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (appsError || videosError) return { error: dbErrorMessage(appsError ?? videosError) };
   const acceptedIds = (openApps ?? []).filter((a) => a.status === "accepted").map((a) => a.creator_id);
   const pendingCreators = closing ? (openApps ?? []).filter((a) => a.status !== "accepted").map((a) => a.creator_id) : [];
-  const patch: { status: CampaignStatus; org_decided_by?: string; org_decided_at?: string } = { status: to };
-  if (to === "approved") Object.assign(patch, { org_decided_by: s.userId, org_decided_at: now });
-  const { data: rows, error } = await admin.from("campaigns").update(patch).eq("id", c.id).eq("status", from).select("id");
-  if (error) return { error: dbErrorMessage(error) };
-  if (!rows?.length) return { error: "La campaña acaba de cambiar de estado. Recarga la página." };
+  // Pausar y reanudar van por set_campaign_pause, como en el panel de la organización: la pausa queda como «pausada
+  // por Viralizamos» (paused_by = 'admin') y, al reanudar sin creadores aceptados, vuelve a «Aprobada» (no a «En marcha»).
+  const pauseOrResume = to === "paused" || (from === "paused" && to === "active");
+  let applied: CampaignStatus = to;
+  if (pauseOrResume) {
+    const { data: res, error } = await admin.rpc("set_campaign_pause", { p_campaign: c.id, p_actor: s.userId, p_by: "admin", p_pause: to === "paused" });
+    if (error) return { error: dbErrorMessage(error) };
+    applied = ((res as { status?: string } | null)?.status ?? to) as CampaignStatus;
+  } else {
+    const patch: { status: CampaignStatus; org_decided_by?: string; org_decided_at?: string } = { status: to };
+    if (to === "approved") Object.assign(patch, { org_decided_by: s.userId, org_decided_at: now });
+    const { data: rows, error } = await admin.from("campaigns").update(patch).eq("id", c.id).eq("status", from).select("id");
+    if (error) return { error: dbErrorMessage(error) };
+    if (!rows?.length) return { error: "La campaña acaba de cambiar de estado. Recarga la página." };
+  }
 
   // Efectos en propuestas y vídeos (al cancelar ya los ha aplicado el trigger; estas actualizaciones no encuentran nada).
   const effects: Record<string, number> = {};
@@ -246,10 +288,23 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
     checked("estado de campaña: vídeos", { error: e2 });
     effects.videos_rejected = openVideos?.length ?? 0;
   }
-  await audit(s.userId, "campaign.status", "campaign", c.id, { from, to, ...effects });
+  // La pausa y la reanudación ya quedan en el registro por set_campaign_pause.
+  if (!pauseOrResume) await audit(s.userId, "campaign.status", "campaign", c.id, { from, to, ...effects });
 
   // Avisos.
   const info: string[] = [];
+  if (applied !== to) info.push(`Sin creadores aceptados: vuelve a «${CAMPAIGN_STATUS[applied].label}».`);
+  // Organización en pausa: no entra nadie ni corren sus plazos aunque la campaña esté publicada.
+  if (to === "approved" || to === "active" || to === "pending_approval") {
+    const { data: o } = await admin.from("organizations").select("status").eq("id", c.org_id).maybeSingle();
+    if (o?.status === "paused") info.push("Ojo: la organización está en pausa; mientras lo esté, la campaña no admite creadores ni corren sus plazos.");
+  }
+  // Como al publicar una propuesta (approveCampaignReview): si la bolsa supera el saldo libre + el crédito, se avisa.
+  if (to === "approved" && c.budget_cents != null) {
+    const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+    const credit = org?.credit_limit_cents ?? 0;
+    if (!freeError && free != null && Number(free) + credit < 0) info.push(`Ojo: la bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.`);
+  }
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
   } else if (to === "approved") {
@@ -351,14 +406,23 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success) return { error: "Campaña no válida." };
   const admin = createAdminClient();
-  const { data: c } = await admin.from("campaigns").select("*").eq("id", id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("*").eq("id", id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "No encontrada" };
-  const { id: _id, created_at: _ca, updated_at: _ua, org_note: _n, org_decided_at: _da, org_decided_by: _db, ...rest } = c;
-  void _id; void _ca; void _ua; void _n; void _da; void _db;
-  const { data, error } = await admin.from("campaigns").insert({ ...rest, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
+  // La copia empieza de cero: sin decisiones, pausa, revisión, envío ni motivo de cierre de la original.
+  const {
+    id: _id, created_at: _ca, updated_at: _ua, org_note: _n, org_decided_at: _da, org_decided_by: _db,
+    paused_by: _pb, paused_at: _pa, review_note: _rn, submitted_by: _sb, submitted_at: _sa, closed_reason: _cr,
+    ...rest
+  } = c;
+  void _id; void _ca; void _ua; void _n; void _da; void _db; void _pb; void _pa; void _rn; void _sb; void _sa; void _cr;
+  // Fijar la bolsa exige «Mover dinero» (como al crear o editar): sin él, la copia sale sin bolsa.
+  const keepBudget = c.budget_cents == null || hasPermission(s.profile, "money.adjust");
+  const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
-  await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name });
-  redirect(`/app/admin/campanas/${data.id}`);
+  await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name, budget_dropped: !keepBudget });
+  const aviso = keepBudget ? "" : `Copia creada sin bolsa (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
+  redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
 export async function removeCreatorAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {

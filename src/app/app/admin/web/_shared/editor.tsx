@@ -156,7 +156,8 @@ export function SaveBar({ ed, previewPath = "/", busy = false, publishLabel = "P
             </button>
           </>
         )}
-        <a className="btn-ghost text-sm" href={previewPath} target="_blank" rel="noopener">
+        {/* Sale antes de la vista previa: con la cookie de Draft Mode se verían los borradores, no lo publicado. */}
+        <a className="btn-ghost text-sm" href={`/api/vista-previa?salir=1&ruta=${encodeURIComponent(previewPath)}`} target="_blank" rel="noopener">
           Ver publicado ↗
         </a>
         {ed.dirty && <span className="text-xs font-medium text-warn">Cambios sin guardar</span>}

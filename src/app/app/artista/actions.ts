@@ -502,7 +502,12 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   if (owners.length) {
     await sendEmails(owners.map((o) => simpleMail(o.email, `Petición de acceso: ${p.data.name}`, text, { label: "Invitar", href: `${siteUrl()}/app/artista/organizacion` })), { org_id: p.data.org_id });
   } else {
-    await mailAdmins("invitar al equipo", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Organización"} (sin responsable): dar acceso a ${p.data.name} (${p.data.email}).`, `/app/admin/artistas/${p.data.org_id}`);
+    const from = { name: g.s.profile.full_name ?? g.s.email, email: g.s.email };
+    const message = `${org?.name ?? "Organización"} (sin responsable): dar acceso a ${p.data.name} (${p.data.email}).`;
+    // También en Mensajes (y en la bandeja), aunque falte el correo: el formato es el que lee parseTeamRequest.
+    const { error: cErr } = await admin.from("contact_messages").insert({ name: from.name, email: from.email, kind: "invitar al equipo", message });
+    if (cErr) reportError("requestTeammate: mensaje", cErr, { org: p.data.org_id });
+    await mailAdmins("invitar al equipo", from, message, `/app/admin/artistas/${p.data.org_id}`);
   }
   return { ok: true, info: owners.length ? "Pedido. Hemos avisado al responsable de tu organización." : "Pedido. Viralizamos le dará acceso." };
 }

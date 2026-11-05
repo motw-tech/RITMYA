@@ -12,10 +12,13 @@ type R = { ok: boolean; error?: string; info?: string };
  * `canRestore`: marcado como retirado de la red (el admin lo puede restaurar si fue un error).
  * `url` y `status`: el enlace y el estado que se están viendo; la decisión los lleva y no se aplica si han cambiado
  * (el creador pegó otro enlace o alguien decidió antes).
+ * `canMoney` (solo admin): «Publicación correcta», las views y «Restaurar» exigen «Mover dinero» (publication-actions);
+ * sin él se explica en lugar de ofrecerlos. La organización no lo pasa.
  */
-export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null }) {
+export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status, canMoney = true }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null; canMoney?: boolean }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"idle" | "approve" | "reject" | "views" | "restore">("idle");
+  const [mode, setMode] = useState<"idle" | "approve" | "reject" | "views" | "removed" | "restore">("idle");
+  const moneyOk = by === "org" || canMoney;
   const [note, setNote] = useState("");
   const [views, setViews] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -31,6 +34,9 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
     });
   const decide = (ok: boolean) => run(() => (by === "org" ? decidePublicationOrg : decidePublicationAdmin)({ video_id: videoId, ok, note: ok ? undefined : note, expected_url: url ?? null, expected_status: status ?? null }));
   const recheck = () => run(() => (by === "org" ? recheckPublicationOrg : recheckPublicationAdmin)(videoId));
+  // Views: entero de 0 en adelante (record_video_metrics y el CHECK videos_values no admiten otra cosa).
+  const viewsNumber = views.trim() === "" ? null : Number(views);
+  const viewsError = viewsNumber == null ? null : !Number.isInteger(viewsNumber) || viewsNumber < 0 ? "Escribe un número entero de views, de 0 en adelante." : viewsNumber > 10_000_000_000 ? "Demasiadas views: revisa la cifra." : null;
 
   if (!canDecide && !canMeasure && !(by === "admin" && canRestore)) return null;
   return (
@@ -39,13 +45,14 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
         <div className="flex flex-wrap gap-1.5">
           {canDecide && (
             <>
-              <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>
+              {moneyOk && <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>}
               <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("reject")}>No cumple</button>
               {canRecheck && <button className="btn-ghost text-xs" disabled={pending} onClick={recheck}>{pending ? "Comprobando…" : "Comprobar ahora"}</button>}
             </>
           )}
-          {by === "admin" && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}
-          {by === "admin" && canRestore && <button className="btn-ghost text-xs" onClick={() => setMode("restore")}>Restaurar publicación</button>}
+          {by === "admin" && canMoney && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}
+          {by === "admin" && canMoney && canRestore && <button className="btn-ghost text-xs" onClick={() => setMode("restore")}>Restaurar publicación</button>}
+          {!moneyOk && (canDecide || canMeasure || canRestore) && <span className="w-full text-muted">Dar la publicación por correcta, anotar views o restaurarla exige el permiso «Mover dinero» (puede pagar el vídeo o decidir el bonus).</span>}
         </div>
       )}
       {mode === "approve" && (
@@ -64,10 +71,18 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
       )}
       {mode === "views" && (
         <div className="flex flex-wrap items-center gap-2">
-          <input type="number" min={0} className="input max-w-36" placeholder="Views" value={views} onChange={(e) => setViews(e.target.value)} />
-          <button className="btn-secondary text-xs" disabled={pending || views === ""} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: Number(views) }))}>Guardar views</button>
-          <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: null, removed: true }))}>Ya no está publicado</button>
+          <input type="number" min={0} max={10_000_000_000} step={1} inputMode="numeric" className="input max-w-36" placeholder="Views" aria-label="Views" aria-invalid={viewsError ? true : undefined} value={views} onChange={(e) => setViews(e.target.value)} />
+          <button className="btn-secondary text-xs" disabled={pending || viewsNumber == null || !!viewsError} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: viewsNumber }))}>Guardar views</button>
+          <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("removed")}>Ya no está publicado…</button>
           <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
+          {viewsError && <p role="alert" className="w-full text-danger">{viewsError}</p>}
+        </div>
+      )}
+      {mode === "removed" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="w-full">¿Marcar el vídeo como retirado de la red? La publicación queda como «retirada»: el bonus que estuviera en juego se pierde, el pago que esperaba saldo de la organización (si lo hay) ya no se hace y avisamos al creador. Si fue un error, se puede restaurar después.</p>
+          <button className="btn-secondary text-xs text-danger" disabled={pending} aria-busy={pending} onClick={() => run(() => recordViewsAdmin({ video_id: videoId, views: null, removed: true }))}>{pending ? "Guardando…" : "Sí, ya no está publicado"}</button>
+          <button className="btn-ghost text-xs" disabled={pending} onClick={() => setMode("views")}>Cancelar</button>
         </div>
       )}
       {mode === "restore" && (

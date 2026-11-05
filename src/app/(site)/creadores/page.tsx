@@ -40,7 +40,7 @@ export default async function CreadoresPage() {
         <Features
           items={[
             { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por el vídeo aprobado." },
-            { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando se aprueba (o, según la campaña, cuando se verifica la publicación) y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
+            { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación) y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
             { title: "Bonus por rendimiento", text: "Además de tu precio, los vídeos que destacan pueden ganar un bonus por rendimiento. Si no, cobras lo pactado igual." },
             { title: "Revisión antes de publicar", text: "Subes el vídeo para revisión antes de publicarlo. El artista lo aprueba o pide cambios, así tu cuenta no se llena de vídeos que luego se borran." },

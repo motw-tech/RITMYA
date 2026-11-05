@@ -97,10 +97,13 @@ export default async function AdminInbox() {
   const kpiCounts = kpis.map((k, i) => must({ data: k.count, error: k.error }, `indicador ${i + 1}`));
 
   // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
-  const [{ data: sampleCreator }, { data: sampleMember }] = await Promise.all([
-    admin.from("creators").select("user_id, display_name, review_status").order("review_status", { ascending: true }).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+  // (el orden del enum no pone «approved» delante: se pide primero un aprobado y, si no hay, el último que se dio de alta).
+  const [{ data: approvedCreator }, { data: latestCreator }, { data: sampleMember }] = await Promise.all([
+    admin.from("creators").select("user_id, display_name").eq("review_status", "approved").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("creators").select("user_id, display_name").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  const sampleCreator = approvedCreator ?? latestCreator;
   const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id), ...unmeasured.map((v) => v.creator_id), ...unpaid.map((v) => v.creator_id)];
   const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id), ...unmeasured.map((v) => v.campaign_id), ...unpaid.map((v) => v.campaign_id)])];
   const orgIds = [...new Set([...pendingCampaigns.map((c) => c.org_id), ...invoices.map((i) => i.org_id), ...(sampleMember ? [sampleMember.org_id] : [])])];
@@ -366,7 +369,7 @@ export default async function AdminInbox() {
         )}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiTile label="Creadores registrados" value={String(kpiCounts[0] ?? 0)} />
+          <KpiTile label="Creadores registrados" value={String(kpiCounts[0] ?? 0)} hint="Incluye las cuentas dadas de baja." />
           <KpiTile label="Creadores aprobados" value={String(kpiCounts[1] ?? 0)} />
           <KpiTile label="Artistas y sellos" value={String(kpiCounts[2] ?? 0)} />
           <KpiTile label="Campañas abiertas" value={String(kpiCounts[3] ?? 0)} />

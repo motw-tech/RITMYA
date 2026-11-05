@@ -4,7 +4,8 @@ import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/component
 import { fetchAll } from "@/lib/paginate";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
+import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
+import { formatDateEs } from "@/lib/dates";
 import { formatEur } from "@/lib/pricing";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
@@ -36,6 +37,8 @@ const filters = z.object({
 export default async function AdminCampaigns({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "platform.manage");
+  // La papelera, solo con el permiso que exige deleteCampaign.
+  const canDelete = hasPermission(s.profile, "org.delete");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -47,7 +50,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
     : admin.from("campaigns").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
   if (pending) {
     // Sin más filtros: la lista es la de pendientes.
-  } else if (f.estado === "open") q = q.in("status", ["pending_approval", "approved", "active", "paused"]);
+  } else if (f.estado === "open") q = q.in("status", OPEN_CAMPAIGN_STATES); // las mismas «abiertas» que el panel de la organización
   else if (f.estado !== "all") q = q.eq("status", f.estado as CampaignStatus);
   if (f.org && !pending) q = q.eq("org_id", f.org);
   if (f.q && !pending) {
@@ -72,6 +75,17 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
+  // Lista vacía: el texto dice qué filtro la deja vacía.
+  const orgFilter = f.org ? orgName.get(f.org) ?? "esa organización" : null;
+  const emptyTitle = f.pendiente
+    ? `Ninguna campaña con ${PENDING[f.pendiente]}`
+    : f.q || f.org || f.estado !== "all"
+      ? [
+          `Ninguna campaña${f.estado === "open" ? " abierta" : f.estado !== "all" ? ` «${CAMPAIGN_STATUS[f.estado as CampaignStatus]?.label ?? f.estado}»` : ""}`,
+          orgFilter ? ` de ${orgFilter}` : "",
+          f.q ? ` que coincida con «${f.q}»` : "",
+        ].join("")
+      : "Todavía no hay campañas";
 
   return (
     <>
@@ -96,7 +110,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
         </form>
       </div>
       {!campaigns.length ? (
-        <Empty title={f.pendiente ? "Ninguna campaña con estos pendientes" : f.q || f.org || f.estado !== "all" ? "Ninguna campaña con estos filtros" : "Todavía no hay campañas"} text={f.q || f.org || f.estado !== "all" ? undefined : "Crea la primera para un artista o sello."} />
+        <Empty title={emptyTitle} text={f.pendiente ? "No queda nada de esto por hacer." : f.q || f.org || f.estado !== "all" ? "Prueba con otro estado, otra organización u otra búsqueda." : canManage ? "Crea la primera para un artista o sello." : undefined} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
@@ -120,9 +134,9 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                       {st?.videos_submitted ? <div className="text-[11px] text-warn">{st.videos_submitted} vídeo(s) en revisión</div> : null}
                       {f.pendiente && pendingItems.get(c.id) ? <div className="text-[11px] text-warn">{pendingItems.get(c.id)} {PENDING[f.pendiente]}</div> : null}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted">{c.start_date ?? "—"} → {c.end_date ?? "—"}</td>
+                    <td className="px-4 py-3 text-xs text-muted">{formatDateEs(c.start_date)} → {formatDateEs(c.end_date)}</td>
                     <td className="px-4 py-3"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
-                    <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} />}</td>
+                    <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} canDelete={canDelete} />}</td>
                   </tr>
                 );
               })}

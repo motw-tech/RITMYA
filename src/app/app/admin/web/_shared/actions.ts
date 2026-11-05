@@ -151,8 +151,12 @@ export async function discardDraft(key: SectionKey, version?: string): Promise<S
   return { ok: true };
 }
 
-/** Vuelve a publicar una versión anterior (del historial de activity_log), validándola con el esquema actual. */
-export async function restoreVersion(key: SectionKey, logId: number): Promise<SaveResult> {
+/**
+ * Vuelve a publicar una versión anterior (del historial de activity_log), validándola con el esquema actual.
+ * Como publicar: sustituye también al borrador pendiente (la confirmación lo avisa) y, con `version` (la de la sección
+ * al abrir la página), no se restaura si otra persona la ha cambiado mientras tanto (#364).
+ */
+export async function restoreVersion(key: SectionKey, logId: number, version?: string): Promise<SaveResult> {
   const denied = permissionError((await requireRole("admin")).profile, "config.edit");
   if (denied) return { ok: false, error: denied };
   const k = sectionKeySchema.safeParse(key);
@@ -160,7 +164,10 @@ export async function restoreVersion(key: SectionKey, logId: number): Promise<Sa
   if (!k.success || !id.success) return { ok: false, error: "Versión no válida" };
   const { data } = await createAdminClient().from("activity_log").select("details, object_id, action").eq("id", id.data).maybeSingle();
   if (!data || data.object_id !== k.data || !["config.update", "config.draft"].includes(data.action)) return { ok: false, error: "No se encuentra esa versión" };
-  const r = await saveSection(k.data, data.details, "publish", { confirmLowContrast: true });
+  const v = version === undefined ? undefined : z.string().max(200).safeParse(version);
+  if (v && !v.success) return { ok: false, error: "Versión no válida" };
+  const r = await saveSection(k.data, data.details, "publish", { confirmLowContrast: true, version: v?.data });
+  if (!r.ok && r.error === CONFLICT_MSG) return r;
   return r.ok ? r : { ...r, error: `Esa versión ya no es válida con las reglas actuales. ${r.error ?? ""}`.trim() };
 }
 

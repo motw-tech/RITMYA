@@ -11,7 +11,7 @@ export const ADMIN_PERMISSIONS = [
   { id: "config.edit", label: "Cambiar parámetros", help: "Precios, comisiones, textos del panel y recálculo de precios sugeridos." },
   { id: "creator.delete", label: "Dar de baja creadores", help: "Borrar o anonimizar cuentas de creadores y bloquear su acceso." },
   { id: "org.delete", label: "Organizaciones y equipos", help: "Invitar y quitar personas de los equipos y borrar organizaciones y campañas sin actividad." },
-  { id: "access.links", label: "Enlaces de acceso", help: "Generar y ver enlaces de acceso a cuentas de creadores y organizaciones (también al invitar) y cambiar el email de una cuenta." },
+  { id: "access.links", label: "Enlaces de acceso", help: "Generar y ver enlaces de acceso a cuentas de creadores y organizaciones (también al invitar), entrar en su panel con «Ver como» y cambiar el email de una cuenta." },
   { id: "admins.manage", label: "Gestionar admins", help: "Dar y quitar estos permisos y fijar el importe de doble aprobación." },
 ] as const;
 
