@@ -1,4 +1,5 @@
 "use client";
+import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Campaign, CampaignStatus } from "@/lib/database.types";
@@ -62,7 +63,7 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { 
 export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: string }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
       <Fields orgs={orgs} lockOrg={orgId} state={state} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear campaña"}</button>
@@ -74,16 +75,21 @@ export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: st
 }
 
 /** `orgLocked`: la campaña ya tiene propuestas aceptadas o cargos, así que no puede cambiar de organización (#163). */
-export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budgetLocked }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number; budgetLocked?: boolean }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
+export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budgetLocked, readOnly = false }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number; budgetLocked?: boolean; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateCampaign, {} as CampaignState);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={campaign.id} />
-      <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} budgetLocked={budgetLocked} />
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
-        <Msg state={state} />
-      </div>
+      <fieldset disabled={readOnly} className="contents">
+        <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} budgetLocked={budgetLocked} />
+      </fieldset>
+      {!readOnly && (
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
+          <Msg state={state} />
+        </div>
+      )}
     </form>
   );
 }

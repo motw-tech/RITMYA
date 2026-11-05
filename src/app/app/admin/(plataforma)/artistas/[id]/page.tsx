@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
-import { Pagination, pageRange } from "@/components/app/Pagination";
+import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,7 +22,12 @@ const sp = z.object({ pagina: z.string().optional(), aviso: z.string().max(500).
 
 export default async function AdminOrganizationDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
+  // Cada control según el permiso que exige su acción: sin él se ven los datos, no botones que luego fallan.
   const canManage = hasPermission(s.profile, "platform.manage");
+  const canMoney = hasPermission(s.profile, "money.adjust");
+  const canTeam = hasPermission(s.profile, "org.delete");
+  const canLinks = hasPermission(s.profile, "access.links");
+  const readOnlyNote = (perm: string) => <p className="mb-3 text-xs text-muted">Solo puedes consultar: no tienes el permiso «{perm}».</p>;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const f = sp.parse(await searchParams);
@@ -33,7 +38,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
     admin.from("organization_private").select("internal_note").eq("org_id", id).maybeSingle(),
     admin.from("organization_members").select("*").eq("org_id", id).neq("status", "removed").order("invited_at").limit(200),
     admin.from("campaigns").select("*").eq("org_id", id).order("created_at", { ascending: false }).limit(200),
-    admin.from("org_transactions").select("*", { count: "exact" }).eq("org_id", id).order("created_at", { ascending: false }).range(from, to),
+    admin.from("org_transactions").select("*", { count: "exact" }).eq("org_id", id).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
     admin.from("org_invoices").select("*").eq("org_id", id).order("issued_at", { ascending: false }).limit(200),
     // Ingresos para enlazar facturas (no solo los de la página visible).
     admin.from("org_transactions").select("id, amount_cents, created_at, reason").eq("org_id", id).eq("kind", "deposit").order("created_at", { ascending: false }).limit(100),
@@ -41,6 +46,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   ]);
   const org = must(orgRes, "organización");
   if (!org) notFound();
+  redirectPastEnd(txsRes, { page, size, base: `/app/admin/artistas/${org.id}`, params: {} });
   const priv = must(privRes, "nota interna");
   const members = must(membersRes, "equipo") ?? [];
   const campaigns = must(campaignsRes, "campañas") ?? [];
@@ -60,7 +66,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         intro={`${orgTypeLabel(org.type)} · alta el ${formatDateEs(org.created_at)} · saldo ${formatMoney(balance)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>
+            {canManage && <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>}
             <Link href="/app/admin/artistas" className="btn-ghost">← Volver</Link>
           </div>
         }
@@ -70,11 +76,11 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         <div className="min-w-0 space-y-6">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>
-            <InviteMemberForm orgId={org.id} />
+            {canTeam ? <InviteMemberForm orgId={org.id} /> : readOnlyNote("Organizaciones y equipos")}
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
                 ))}
               </ul>
             ) : (
@@ -96,7 +102,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">Sin campañas. Crea la primera con el botón de arriba.</p>
+              <p className="text-sm text-muted">Sin campañas.{canManage ? " Crea la primera con el botón de arriba." : ""}</p>
             )}
             {campaigns.length >= 200 && <Link href={`/app/admin/campanas?org=${org.id}`} className="btn-ghost mt-2 text-xs">Ver todas en Campañas →</Link>}
           </Card>
@@ -112,8 +118,12 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
               {money.adjustments_cents ? ` ${money.adjustments_cents > 0 ? "+" : "−"} ajustes ${formatMoney(Math.abs(money.adjustments_cents))}` : ""} = {formatMoney(balance)}
               {money.credit_limit_cents ? ` · crédito permitido ${formatMoney(money.credit_limit_cents)}` : ""}
             </p>
-            <OrgTransactionForm orgId={org.id} orgName={org.name} servicePct={Number(org.service_pct)} />
-            <OrgCreditForm orgId={org.id} orgName={org.name} creditCents={org.credit_limit_cents} />
+            {canMoney ? (
+              <>
+                <OrgTransactionForm orgId={org.id} orgName={org.name} servicePct={Number(org.service_pct)} />
+                <OrgCreditForm orgId={org.id} orgName={org.name} creditCents={org.credit_limit_cents} />
+              </>
+            ) : readOnlyNote("Mover dinero")}
             {txs.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {txs.map((t) => (
@@ -123,7 +133,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                       <span className="text-muted"> · {formatDateEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
                     </span>
                     <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"} ${reversed.has(t.id) ? "line-through opacity-60" : ""}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
-                    {["deposit", "refund", "adjustment"].includes(t.kind) && !t.reversal_of && !reversed.has(t.id) && <OrgTxReverse id={t.id} orgId={org.id} amountLabel={formatMoney(t.amount_cents)} />}
+                    {canMoney && ["deposit", "refund", "adjustment"].includes(t.kind) && !t.reversal_of && !reversed.has(t.id) && <OrgTxReverse id={t.id} orgId={org.id} amountLabel={formatMoney(t.amount_cents)} />}
                   </li>
                 ))}
               </ul>
@@ -133,14 +143,15 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
 
           <Card title="Facturas a la organización">
             <p className="mb-3 text-xs text-muted">Sube el PDF de cada factura que les emitas; la ven y descargan desde su panel y reciben un aviso por email.</p>
-            <OrgInvoiceUpload orgId={org.id} deposits={deposits} />
+            {/* Sin «Mover dinero» no se ofrece la subida: el PDF se sube antes de guardar y quedaría huérfano. */}
+            {canMoney ? <OrgInvoiceUpload orgId={org.id} deposits={deposits} /> : readOnlyNote("Mover dinero")}
             {invoices.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {invoices.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
                     <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
-                    <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} />
+                    {canMoney && <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} />}
                   </li>
                 ))}
               </ul>
@@ -148,11 +159,14 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           </Card>
 
           <Card title="Datos de la organización">
+            {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
             <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} />
           </Card>
-          <Card title="Zona peligrosa">
-            <DeleteOrgButton id={org.id} name={org.name} />
-          </Card>
+          {canTeam && (
+            <Card title="Zona peligrosa">
+              <DeleteOrgButton id={org.id} name={org.name} />
+            </Card>
+          )}
         </div>
       </div>
     </>

@@ -5,6 +5,7 @@ import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 import { Icon } from "@/components/app/icons";
+import { Notice } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
@@ -60,6 +61,11 @@ export default async function ArtistLayout({ children }: { children: React.React
       }
     >
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
+      {bundle && bundle.org.status !== "active" && (
+        <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
+          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+        </Notice>
+      )}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/app/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { reportError } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 import { PROVIDER_LABEL, type ProviderId } from "@/lib/payments/types";
 import { waitingFor } from "@/lib/admin-labels";
@@ -21,15 +22,25 @@ const KIND: Record<string, string> = {
  * Admin → Cobros: incidencias de la pasarela sin resolver (#309). El dinero ya se ha movido en el banco y el saldo
  * de la organización no se ha cambiado: hay que revisarlo (ajuste o devolución) y marcarlo como resuelto.
  */
-export async function IncidenciasPago() {
-  const { data } = await createAdminClient().from("payment_incidents").select("*").is("resolved_at", null).order("created_at", { ascending: false }).limit(50);
+export async function IncidenciasPago({ canResolve = true }: { canResolve?: boolean }) {
+  const { data, error, count } = await createAdminClient().from("payment_incidents").select("*", { count: "exact" }).is("resolved_at", null).order("created_at", { ascending: false }).limit(50);
+  // Si no se pueden leer, se dice: desaparecer haría creer que no hay incidencias.
+  if (error) {
+    reportError("lectura: incidencias de la pasarela", error);
+    return (
+      <Card title="Incidencias de la pasarela" className="mb-6">
+        <p role="alert" className="text-sm text-danger">No se han podido leer las incidencias de la pasarela ({error.message}). Recarga la página; si sigue fallando, revisa la base de datos.</p>
+      </Card>
+    );
+  }
   const rows = data ?? [];
   if (!rows.length) return null;
+  const total = count ?? rows.length;
   const orgIds = [...new Set(rows.map((r) => r.org_id).filter((x): x is string => !!x))];
   const { data: orgs } = orgIds.length ? await createAdminClient().from("organizations").select("id, name").in("id", orgIds) : { data: [] as { id: string; name: string }[] };
   const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name]));
   return (
-    <Card title={`Incidencias de la pasarela (${rows.length})`} className="mb-6">
+    <Card title={`Incidencias de la pasarela (${total})`} className="mb-6">
       <p className="mb-3 text-xs text-muted">Pagos que el banco ha cobrado pero no se han podido abonar, devoluciones y contracargos. El saldo de la organización no se cambia solo: revisa cada una, haz el ajuste o la devolución que toque y márcala como resuelta.</p>
       <ul className="divide-y divide-border text-sm">
         {rows.map((r) => (
@@ -48,10 +59,11 @@ export async function IncidenciasPago() {
               </p>
               {r.detail && <p className="mt-0.5 text-xs text-muted">{r.detail}</p>}
             </div>
-            <ResolveIncident id={r.id} />
+            {canResolve ? <ResolveIncident id={r.id} /> : <span className="text-xs text-muted">Solo puedes consultar</span>}
           </li>
         ))}
       </ul>
+      {total > rows.length && <p className="mt-2 text-xs text-muted">Se muestran las {rows.length} más recientes de {total}.</p>}
     </Card>
   );
 }

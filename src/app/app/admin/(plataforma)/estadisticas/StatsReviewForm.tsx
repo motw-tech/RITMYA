@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useId, useState } from "react";
+import { keepOnSubmit } from "@/lib/keep-form";
 import { AUDIENCE_COUNTRIES, formatNumber } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -15,7 +16,7 @@ const AGES: [string, string, string][] = [["age_13_17", "13–17 %", "13-17"], [
  * grabación si ya se revisó, si no las de la última revisión del creador y las views de su cuenta), con límites en
  * cada campo; la audiencia principal viene en «no cambiar»; rechazar no toca la audiencia guardada.
  */
-export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, audienceCountry, accountMedian, hasTiktok, period }: { id: string; status: string; adminNote: string; audience: Audience; prefillFrom?: string; audienceCountry: string; accountMedian: number | null; hasTiktok: boolean; period?: { start: string | null; end: string | null } }) {
+export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, audienceCountry, accountMedian, hasTiktok, period, readOnly = false }: { id: string; status: string; adminNote: string; audience: Audience; prefillFrom?: string; audienceCountry: string; accountMedian: number | null; hasTiktok: boolean; period?: { start: string | null; end: string | null }; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(reviewStats, {} as ActionState);
   const uid = useId();
   const a = audience ?? {};
@@ -25,8 +26,10 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
   const f = (name: string) => ({ id: `${uid}-${name}`, name, ...fieldA11y(state, name) });
   const current = AUDIENCE_COUNTRIES.find(([c]) => c === audienceCountry)?.[1] ?? audienceCountry;
   return (
-    <form action={action} className="grid gap-2 text-xs sm:grid-cols-4" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 text-xs sm:grid-cols-4" noValidate>
       <input type="hidden" name="id" value={id} />
+      {/* readOnly: admin sin «Gestionar campañas, creadores y vinculaciones» (ve las cifras, no las guarda). */}
+      <fieldset disabled={readOnly} className="contents">
       {prefillFrom && <p className="rounded-lg bg-brand-soft/60 px-3 py-2 sm:col-span-4">Prerrellenado con {prefillFrom}. Compáralo con la grabación y corrige lo que haya cambiado.</p>}
       <div>
         <label className="label" htmlFor={`${uid}-period_start`}>Periodo: desde</label>
@@ -89,12 +92,17 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         <input {...f("admin_note")} className="input" defaultValue={adminNote} maxLength={300} placeholder="Al revisar es opcional. Para rechazar es obligatoria: dile qué volver a grabar." />
         <FieldError state={state} name="admin_note" />
       </div>
-      <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
-        <button name="status" value="reviewed" className="btn-primary text-xs" disabled={pending}>Guardar y marcar revisado</button>
-        <ConfirmButton label="Rechazar (pedir otra)" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="Le pedimos otra grabación por correo con la nota como motivo (obligatoria). La audiencia guardada no cambia." />
-        {status !== "pending" && <button name="status" value="pending" className="btn-ghost text-xs" disabled={pending}>Volver a pendiente</button>}
-      </div>
-      <FormMsg state={state} className="sm:col-span-4" />
+      </fieldset>
+      {!readOnly && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+            <button name="status" value="reviewed" className="btn-primary text-xs" disabled={pending}>Guardar y marcar revisado</button>
+            <ConfirmButton label="Rechazar (pedir otra)" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="Le pedimos otra grabación por correo con la nota como motivo (obligatoria). La audiencia guardada no cambia." />
+            {status !== "pending" && <button name="status" value="pending" className="btn-ghost text-xs" disabled={pending}>Volver a pendiente</button>}
+          </div>
+          <FormMsg state={state} className="sm:col-span-4" />
+        </>
+      )}
     </form>
   );
 }

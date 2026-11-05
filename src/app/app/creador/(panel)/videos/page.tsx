@@ -6,7 +6,7 @@ import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { countsForMax, uploadState } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
-import { creatorReview } from "@/lib/creator/server";
+import { creatorReview, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { getVideoTotals } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/database.types";
@@ -38,12 +38,15 @@ export default async function CreatorVideos() {
   const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
   const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);
   const running = (campaigns ?? []).filter((c) => (c.status === "active" || c.status === "approved") && appOf(c.id)?.status === "accepted");
-  const past = (campaigns ?? []).filter((c) => !running.includes(c) && videosOf(c.id).length > 0);
+  // Las pausadas en las que sigue dentro también salen aunque aún no tenga vídeos: podrá subir cuando se reanude.
+  const past = (campaigns ?? []).filter((c) => !running.includes(c) && (videosOf(c.id).length > 0 || (c.status === "paused" && appOf(c.id)?.status === "accepted")));
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
     return uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, appOf(c.id), review?.review_status === "approved");
   };
+  // Si no puede subir por su perfil, se lo decimos a él; no es cosa de la campaña.
+  const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos." : undefined;
   const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
   const changes = (videos ?? []).filter((v) => v.status === "changes_requested").length;
 
@@ -60,7 +63,7 @@ export default async function CreatorVideos() {
         <section className="mt-6 space-y-6" aria-labelledby="en-curso">
           <h2 id="en-curso" className="text-sm font-bold uppercase tracking-wide">En curso</h2>
           {running.map((c) => (
-            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable upload={uploadOf(c)} />
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable upload={uploadOf(c)} profileBlock={profileBlock} />
           ))}
         </section>
       ) : !past.length ? (
@@ -85,9 +88,9 @@ export default async function CreatorVideos() {
   );
 }
 
-const CLOSED: Record<string, string> = { paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" };
+const CLOSED: Record<string, string> = { paused: "En pausa", finished: "Terminada", cancelled: "Cancelada" };
 
-function CampaignVideos({ c, app, videos, userId, flow, editable, upload }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean } }) {
+function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean }; profileBlock?: string }) {
   const platform = app?.platform ?? "tiktok";
   const used = videos.filter((v) => countsForMax(v.status)).length;
   const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
@@ -114,7 +117,8 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload }: { c:
         {canSubmit && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
       </div>
       {canSubmit && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
-      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.</p>}
+      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste."}</p>}
+      {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
       {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
       {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} />}

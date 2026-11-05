@@ -46,7 +46,7 @@ export async function setActiveOrg(orgId: string): Promise<Result> {
   const s = await requireRole("artist");
   if (!uuid.safeParse(orgId).success) return fail("Organización no válida.");
   try {
-    await assertMember(s.userId, orgId);
+    await assertMember(s.userId, orgId, { allowPaused: true });
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Sin permiso.");
   }
@@ -241,11 +241,15 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   }
 
   const changes = campaignDiff(c, next, CHANGE_REQUEST_FIELDS);
-  if (!Object.keys(changes).length) return { error: "No has cambiado nada." };
-  // La propuesta nueva sustituye a la pendiente (índice único: una sola abierta por campaña).
-  await admin.from("campaign_change_requests").update({ status: "cancelled", admin_note: "Sustituida por una propuesta nueva" }).eq("campaign_id", c.id).eq("status", "pending");
+  if (!Object.keys(changes).length) return { ok: true, info: "No has cambiado nada." };
+  // La propuesta nueva sustituye a la pendiente (índice único: una sola abierta por campaña). Si no se puede guardar
+  // la nueva, la anterior se restaura: nunca te quedas sin ninguna.
+  const { data: replaced } = await admin.from("campaign_change_requests").update({ status: "cancelled", admin_note: "Sustituida por una propuesta nueva" }).eq("campaign_id", c.id).eq("status", "pending").select("id");
   const { error } = await admin.from("campaign_change_requests").insert({ campaign_id: c.id, org_id: c.org_id, changes: changes as unknown as Json, note: note || null, requested_by: g.s.userId });
-  if (error) return { error: dbErrorMessage(error) };
+  if (error) {
+    if (replaced?.length) await admin.from("campaign_change_requests").update({ status: "pending", admin_note: null }).in("id", replaced.map((x) => x.id)).eq("status", "cancelled");
+    return { error: dbErrorMessage(error) };
+  }
   await log(g.s.userId, "campaign.change_requested", c.id, { changes });
   await mailAdmins("cambios de campaña", who, `«${c.name}»: piden cambiar ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ")}.${note ? `\n\n${note}` : ""}\n\nApruébalos en la bandeja del admin.`);
   refresh(c.id);
@@ -259,9 +263,10 @@ export async function cancelChangeRequestOrg(requestId: string): Promise<Result>
   if (!r) return fail("No encontrada.");
   const g = await orgGuard({ campaignId: r.campaign_id });
   if (!g.ok) return denied(g);
-  const { error } = await admin.from("campaign_change_requests").update({ status: "cancelled", decided_by: g.s.userId, decided_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending");
+  const { data: rows, error } = await admin.from("campaign_change_requests").update({ status: "cancelled", decided_by: g.s.userId, decided_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending").select("id");
   if (error) return fail(dbErrorMessage(error));
   refresh(r.campaign_id);
+  if (!rows?.length) return fail("Viralizamos ya ha decidido esta propuesta. Recarga la página para ver cómo ha quedado.");
   return { ok: true, info: "Propuesta de cambios retirada." };
 }
 
@@ -376,8 +381,8 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   }
   if (error) return fail(dbErrorMessage(error));
   await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role, new_account: created });
-  if (!created) {
-    // Ya tenía cuenta: un aviso con el enlace a su panel (sin enlace de acceso: entra con su propia sesión).
+  if (!created && !mailed) {
+    // Ya tenía cuenta (y ya entró alguna vez): un aviso con el enlace a su panel (sin enlace de acceso: entra con su propia sesión).
     const r = await sendEmail(simpleMail(email, `Invitación al equipo de ${orgName} en Viralizamos`, `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con tu cuenta y acepta la invitación. Si no esperabas este correo, ignóralo.`, { label: "Ver la invitación", href: `${siteUrl()}/app/artista` }));
     mailed = r.ok;
   }
@@ -439,7 +444,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const { data: existing } = await admin.from("organization_members").select("status").eq("org_id", p.data.org_id).eq("email", p.data.email).maybeSingle();
-  if (existing && existing.status !== "removed") return fail(existing.status === "active" ? "Esa persona ya forma parte del equipo." : "Esa persona ya está invitada: solo falta que entre.");
+  if (existing && existing.status !== "removed") return fail(existing.status === "active" ? "Esa persona ya forma parte del equipo." : "Esa persona ya está invitada: solo falta que acepte la invitación.");
   const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
   const { data: prev } = await admin.from("activity_log").select("details").eq("action", "org.access_requested").eq("object_id", p.data.org_id).gte("created_at", since).limit(200);
   if ((prev ?? []).some((x) => (x.details as { email?: string } | null)?.email === p.data.email)) return fail("Ya pediste acceso para ese email esta semana. El responsable lo tiene pendiente.");
@@ -537,7 +542,7 @@ export async function warnCreatorOrg(input: { application_id: string; category: 
 export async function markNotificationsRead(input: { org_id: string; ids?: string[] }): Promise<Result> {
   const p = z.object({ org_id: uuid, ids: z.array(uuid).max(200).optional() }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
-  const g = await orgGuard({ orgId: p.data.org_id });
+  const g = await orgGuard({ orgId: p.data.org_id }, "campaigns", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   let ids = p.data.ids;

@@ -15,7 +15,7 @@ type R = { ok: boolean; error?: string; info?: string };
  */
 export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"idle" | "reject" | "views" | "restore">("idle");
+  const [mode, setMode] = useState<"idle" | "approve" | "reject" | "views" | "restore">("idle");
   const [note, setNote] = useState("");
   const [views, setViews] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -39,13 +39,20 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
         <div className="flex flex-wrap gap-1.5">
           {canDecide && (
             <>
-              <button className="btn-primary text-xs" disabled={pending} onClick={() => decide(true)}>Publicación correcta</button>
+              <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>
               <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("reject")}>No cumple</button>
               {canRecheck && <button className="btn-ghost text-xs" disabled={pending} onClick={recheck}>{pending ? "Comprobando…" : "Comprobar ahora"}</button>}
             </>
           )}
           {by === "admin" && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}
           {by === "admin" && canRestore && <button className="btn-ghost text-xs" onClick={() => setMode("restore")}>Restaurar publicación</button>}
+        </div>
+      )}
+      {mode === "approve" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="w-full">¿Confirmas que la publicación cumple? Si la campaña paga al publicar, en este momento se carga su precio y el creador cobra.</p>
+          <button className="btn-primary text-xs" disabled={pending} aria-busy={pending} onClick={() => decide(true)}>{pending ? "Guardando…" : "Sí, es correcta"}</button>
+          <button className="btn-ghost text-xs" disabled={pending} onClick={() => setMode("idle")}>Cancelar</button>
         </div>
       )}
       {mode === "reject" && (

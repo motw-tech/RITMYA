@@ -45,7 +45,7 @@ export function StatsUploader({ userId }: { userId: string }) {
       if (secs != null && secs > MAX_SECONDS) {
         setFile(null);
         if (input.current) input.current.value = "";
-        return setMsg({ ok: false, text: `La grabación dura ${Math.round(secs / 60)} min: como mucho 2 minutos. Recórtala o vuelve a grabar solo lo que pedimos.` });
+        return setMsg({ ok: false, text: `La grabación dura ${Math.floor(Math.round(secs) / 60)}:${String(Math.round(secs) % 60).padStart(2, "0")} min: como mucho 2 minutos. Recórtala o vuelve a grabar solo lo que pedimos.` });
       }
     }
     setFile(f);

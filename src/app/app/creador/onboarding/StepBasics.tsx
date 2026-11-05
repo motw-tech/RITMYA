@@ -4,7 +4,7 @@ import { COUNTRIES } from "@/lib/niches";
 import { saveBasics } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 
-export function StepBasics({ pending, error, run, go, initial }: StepProps & { initial: { name: string; country: string } }) {
+export function StepBasics({ pending, error, run, go, initial, onSaved }: StepProps & { initial: { name: string; country: string }; onSaved: (v: { name: string; country: string }) => void }) {
   const id = useId();
   const [name, setName] = useState(initial.name);
   const [country, setCountry] = useState(COUNTRIES.some(([c]) => c === initial.country) ? initial.country : "ES");
@@ -22,7 +22,7 @@ export function StepBasics({ pending, error, run, go, initial }: StepProps & { i
         </select>
       </div>
       <StepError error={error} />
-      <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => saveBasics({ display_name: name, country }), () => go(2))}>
+      <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => saveBasics({ display_name: name, country }), () => { onSaved({ name, country }); go(2); })}>
         {pending ? "Guardando…" : "Continuar"}
       </button>
     </div>

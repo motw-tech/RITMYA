@@ -139,9 +139,9 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Puedes anularlo en 48 h mientras el creador no lo publique.</>
+              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} El responsable puede anularlo en 48 h mientras el creador no lo publique.</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} No se puede deshacer desde aquí pasadas 48 h ni cuando el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
           yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}

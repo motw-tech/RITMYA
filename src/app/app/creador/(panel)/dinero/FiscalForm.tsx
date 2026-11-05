@@ -15,7 +15,8 @@ import { saveFiscal } from "./actions";
 export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean }) {
   const router = useRouter();
   const id = useId();
-  const [v, setV] = useState<FiscalInput>({
+  // Lo último guardado: «Cancelar» vuelve a esto y descarta lo que se estaba editando.
+  const [saved, setSaved] = useState<FiscalInput>(() => ({
     fiscal_name: initial?.fiscal_name ?? "",
     tax_id: initial?.tax_id ?? "",
     address: initial?.address ?? "",
@@ -25,7 +26,8 @@ export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Part
     iban: initial?.iban ?? "",
     is_company: initial?.is_company ?? false,
     vat_registered: initial?.vat_registered ?? false,
-  });
+  }));
+  const [v, setV] = useState<FiscalInput>(saved);
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const [field, setField] = useState<string | null>(null);
@@ -61,6 +63,7 @@ export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Part
           setField(r.ok ? null : (r.field ?? null));
           setMsg(r.ok ? { ok: true, text: ibanChanged ? "Datos guardados. Te hemos enviado un email avisando del cambio de IBAN." : "Datos guardados." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
           if (r.ok) {
+            setSaved(v);
             setPassword("");
             setEditing(false);
             router.refresh();
@@ -128,7 +131,7 @@ export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Part
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar datos"}</button>
-        {initial?.tax_id && <button type="button" className="btn-ghost text-xs" onClick={() => setEditing(false)}>Cancelar</button>}
+        {initial?.tax_id && <button type="button" className="btn-ghost text-xs" onClick={() => { setV(saved); setPassword(""); setMsg(null); setField(null); setEditing(false); }}>Cancelar</button>}
         <span id={`${id}-msg`}><FormMessage msg={msg} /></span>
       </div>
     </form>

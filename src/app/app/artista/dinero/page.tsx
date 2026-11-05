@@ -8,15 +8,21 @@ import { formatMoney } from "@/lib/pricing";
 import { orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { fetchAll } from "@/lib/paginate";
+import { must } from "@/lib/must";
 import Link from "next/link";
 import { TopUpSection } from "./TopUpSection";
 
 const PAGE = 30;
 
-export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string; pedido?: string; pago?: string }> }) {
+export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string; pedido?: string; pago?: string; org?: string }> }) {
   const s = await requireRole("artist");
-  const bundle = await getMyOrg(s);
   const sp = await searchParams;
+  // `?org=`: los avisos de saldo y facturas abren la organización del aviso aunque no sea la activa (getMyOrg
+  // comprueba que la persona es miembro; si no, se queda con la activa).
+  const wanted = sp.org && /^[0-9a-f-]{36}$/i.test(sp.org) ? sp.org : undefined;
+  const bundle = await getMyOrg(s, { orgId: wanted });
+  const orgQ = wanted && bundle?.org.id === wanted ? `org=${wanted}&` : "";
   const page = Math.max(1, Number(sp.p) || 1);
   if (!bundle) {
     return (
@@ -27,14 +33,18 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     );
   }
   const supabase = await createClient();
-  const [{ data: txs, count: txTotal }, { data: invoices }, { data: campaigns }, money] = await Promise.all([
+  // Una lectura que falla no puede pasar por «no hay movimientos» o «no hay facturas»: must y fetchAll lanzan (la
+  // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
+  const [txRes, invoices, campaigns, money] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
     supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
-    supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }),
-    supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id),
+    fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
+    fetchAll((from, to) => supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
     orgMoneySummary(bundle.org.id),
   ]);
+  const txs = must(txRes, "movimientos");
+  const txTotal = txRes.count;
   const balance = money.balance_cents;
   const servicePct = Number(bundle.org.service_pct ?? 20);
   // % efectivo = lo cobrado de servicio / lo ingresado (cada ingreso puede llevar su propio %) (#239).
@@ -62,7 +72,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       <TopUpSection orgId={bundle.org.id} servicePct={servicePct} returnRef={sp.pedido} returnHint={sp.pago} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
-          <SectionTitle icon="videos" aside={<a href="/app/artista/dinero/export" className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
+          <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
           {txs?.length ? (
             <ul className="divide-y divide-white/10 text-sm">
               {txs.map((t) => (
@@ -80,9 +90,9 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
           )}
           {pages > 1 && (
             <nav aria-label="Páginas de movimientos" className="mt-4 flex items-center justify-between text-xs text-white/60">
-              {page > 1 ? <Link href={`/app/artista/dinero?p=${page - 1}`} className="btn-ghost min-h-11 text-xs">← Más recientes</Link> : <span />}
+              {page > 1 ? <Link href={`/app/artista/dinero?${orgQ}p=${page - 1}`} className="btn-ghost min-h-11 text-xs">← Más recientes</Link> : <span />}
               <span>Página {page} de {pages}</span>
-              {page < pages ? <Link href={`/app/artista/dinero?p=${page + 1}`} className="btn-ghost min-h-11 text-xs">Anteriores →</Link> : <span />}
+              {page < pages ? <Link href={`/app/artista/dinero?${orgQ}p=${page + 1}`} className="btn-ghost min-h-11 text-xs">Anteriores →</Link> : <span />}
             </nav>
           )}
         </Panel>

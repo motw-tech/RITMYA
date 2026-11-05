@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Empty, PageTitle } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
+import { fetchAll } from "@/lib/paginate";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
@@ -33,12 +34,14 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
     const t = f.q.replace(/[%_,()]/g, " ");
     q = q.or(`name.ilike.%${t}%,artist_name.ilike.%${t}%,song_title.ilike.%${t}%`);
   }
-  const [{ rows: campaigns, count }, orgsRes] = await Promise.all([mustCount(await q, "campañas"), admin.from("organizations").select("id, name").order("name").limit(1000)]);
-  const orgs = must(orgsRes, "organizaciones") ?? [];
+  const params = { estado: f.estado, org: f.org, q: f.q || undefined };
+  // Todas las organizaciones (id y nombre) para el filtro y la columna, sin el corte silencioso de 1000 filas.
+  const [res, orgs] = await Promise.all([q, fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b))]);
+  redirectPastEnd(res, { page, size, base: "/app/admin/campanas", params });
+  const { rows: campaigns, count } = mustCount(res, "campañas");
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
-  const params = { estado: f.estado, org: f.org, q: f.q || undefined };
 
   return (
     <>

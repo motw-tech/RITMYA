@@ -27,16 +27,13 @@ export interface MoneySummary {
 
 const EMPTY: CreatorMoneySummary = { generated_cents: 0, available_cents: 0, reserved_cents: 0, pending_cents: 0, paid_gross_cents: 0, paid_net_cents: 0, requested_net_cents: 0, requested_gross_cents: 0, open_payouts: 0 };
 
-export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
+/** Solo el resumen (creator_money_summary), sin descargar movimientos ni cobros: para Inicio. */
+export async function getMoneySummary(userId: string): Promise<MoneySummary> {
   const supabase = await createClient();
-  const [{ data: earnings }, { data: payouts }, { data: totals, error }] = await Promise.all([
-    supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
-    supabase.from("payouts").select("*").eq("creator_id", userId).order("requested_at", { ascending: false }),
-    supabase.rpc("creator_money_summary", { p_creator: userId }),
-  ]);
+  const { data: totals, error } = await supabase.rpc("creator_money_summary", { p_creator: userId });
   if (error) reportError("creator_money_summary", error, { userId });
   const t = (totals as unknown as CreatorMoneySummary | null) ?? EMPTY;
-  const summary: MoneySummary = {
+  return {
     generated_cents: t.generated_cents,
     available_cents: t.available_cents,
     reserved_cents: t.reserved_cents,
@@ -49,6 +46,15 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
     in_review_cents: t.in_review_cents ?? 0,
     awaiting_publication_cents: t.awaiting_publication_cents ?? 0,
   };
+}
+
+export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
+  const supabase = await createClient();
+  const [{ data: earnings }, { data: payouts }, summary] = await Promise.all([
+    supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
+    supabase.from("payouts").select("*").eq("creator_id", userId).order("requested_at", { ascending: false }),
+    getMoneySummary(userId),
+  ]);
   return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
 }
 

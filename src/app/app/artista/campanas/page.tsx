@@ -8,6 +8,7 @@ import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll, inChunks } from "@/lib/paginate";
 
 export default async function ArtistCampaigns({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const s = await requireRole("artist");
@@ -16,18 +17,19 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   const campaigns = bundle ? await getOrgCampaigns(bundle.org.id) : [];
   const supabase = await createClient();
   const ids = campaigns.map((c) => c.id);
-  // Solo columnas ligeras para contar (#257).
-  const [{ data: apps }, { data: videos }, { data: txs }, { data: pubs }] = ids.length
-    ? await Promise.all([
-        supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", ids).in("status", ["requested", "countered", "accepted"]),
-        supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]),
-        // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
-        supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", ids).not("budget_used_cents", "is", null),
-        // Publicaciones que la verificación automática dejó para revisión manual (#326): mismo criterio que el badge
-        // del menú (orgPendingCounts) y el filtro «Publicación por revisar» de la campaña.
-        supabase.from("campaign_videos").select("campaign_id").in("campaign_id", ids).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
-      ])
-    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string | null; budget_used_cents: number | null }[] }, { data: [] as { campaign_id: string }[] }];
+  // Solo columnas ligeras para contar (#257), por lotes de campañas y paginando: sin el tope de 1000 filas ni URLs
+  // demasiado largas con muchas campañas.
+  const all = <T,>(run: (ids: string[], from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) =>
+    inChunks<T>(ids, (chunkIds) => fetchAll<T>((from, to) => run(chunkIds, from, to)).then((data) => ({ data, error: null })));
+  const [apps, videos, txs, pubs] = await Promise.all([
+    all<{ campaign_id: string; status: string }>((c, a, b) => supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", c).in("status", ["requested", "countered", "accepted"]).order("id").range(a, b)),
+    all<{ campaign_id: string; status: string; views: number | null }>((c, a, b) => supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", c).in("status", ["submitted", "changes_requested", "approved"]).order("id").range(a, b)),
+    // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
+    all<{ campaign_id: string | null; budget_used_cents: number | null }>((c, a, b) => supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", c).not("budget_used_cents", "is", null).order("id").range(a, b)),
+    // Publicaciones que la verificación automática dejó para revisión manual (#326): mismo criterio que el badge
+    // del menú (orgPendingCounts) y el filtro «Publicación por revisar» de la campaña.
+    all<{ campaign_id: string }>((c, a, b) => supabase.from("campaign_videos").select("campaign_id").in("campaign_id", c).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null).order("id").range(a, b)),
+  ]);
   const by = <T extends { campaign_id: string | null }>(xs: T[] | null, id: string): T[] => (xs ?? []).filter((x) => x.campaign_id === id);
   const n = (xs: { status: string }[], st: string) => xs.filter((x) => x.status === st).length;
   const toReview = campaigns

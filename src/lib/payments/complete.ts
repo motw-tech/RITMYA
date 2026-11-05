@@ -62,7 +62,7 @@ export async function completePayment(provider: ProviderId, n: PaymentNotificati
       await sendEmail(
         simpleMail(m.email, "Recarga recibida", `Hemos recibido tu pago de ${formatMoney(r.amount_cents ?? 0)}. Tras el servicio de Viralizamos (${formatMoney(r.fee_cents ?? 0)}), ya tienes ${formatMoney((r.amount_cents ?? 0) - (r.fee_cents ?? 0))} más de saldo para tus campañas.`, {
           label: "Ver mi saldo",
-          href: `${siteUrl()}/app/artista/dinero`,
+          href: `${siteUrl()}/app/artista/dinero?org=${r.org_id}`,
         }),
       );
     }

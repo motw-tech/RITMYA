@@ -5,6 +5,8 @@ import { formatIban, isValidIban, sepaDebtorFromEnv } from "@/lib/payments/sepa"
 import { adyenPayoutsConfig } from "@/lib/payments/adyen-payouts";
 import { RemesaActions, RemesaForm, type RemesaRow } from "./RemesaForms";
 import { formatDateEs } from "@/lib/dates";
+import { fetchAll, inChunks } from "@/lib/paginate";
+import { must } from "@/lib/must";
 
 const BATCH_STATUS: Record<string, { label: string; tone: string }> = {
   generated: { label: "Generada · sin enviar al banco", tone: "bg-border text-muted" },
@@ -19,16 +21,19 @@ export async function Remesas() {
   // Libres = con factura recibida y fuera de cualquier remesa (una remesa anulada los libera). Los que tienen una
   // transferencia de Adyen se muestran, pero no se pueden remesar (#294).
   // Los que tienen un pago pendiente de aprobación tampoco (E1): se muestran sin poder elegirlos.
-  const [{ data: payouts }, { data: batches }, { data: approvals }] = await Promise.all([
-    admin.from("payouts").select("id, creator_id, net_cents, amount_cents, invoice_number, batch_id, transfer_provider_ref").eq("status", "invoice_received").is("batch_id", null).order("requested_at"),
+  // Todas las filas (paginando con orden total) y los creadores por lotes de 200 ids; si algo falla, lanza.
+  const [payouts, batchesRes, approvals] = await Promise.all([
+    fetchAll((from, to) => admin.from("payouts").select("id, creator_id, net_cents, amount_cents, invoice_number, batch_id, transfer_provider_ref").eq("status", "invoice_received").is("batch_id", null).order("requested_at").order("id").range(from, to)),
     admin.from("payout_batches").select("id, reference, status, sent_at, execution_date, total_cents, payouts_count, created_at").order("created_at", { ascending: false }).limit(10),
-    admin.from("money_approvals").select("payload").eq("status", "pending").in("kind", ["payout_paid", "payout_adyen"]),
+    fetchAll((from, to) => admin.from("money_approvals").select("id, payload").eq("status", "pending").in("kind", ["payout_paid", "payout_adyen"]).order("id").range(from, to)),
   ]);
-  const awaiting = new Set((approvals ?? []).map((a) => String((a.payload as { id?: unknown } | null)?.id ?? "")));
-  const free = payouts ?? [];
-  const { data: creators } = free.length ? await admin.from("creators").select("user_id, display_name, fiscal").in("user_id", [...new Set(free.map((p) => p.creator_id))]) : { data: [] as { user_id: string; display_name: string | null; fiscal: unknown }[] };
+  const batches = must(batchesRes, "remesas");
+  const awaiting = new Set(approvals.map((a) => String((a.payload as { id?: unknown } | null)?.id ?? "")));
+  const free = payouts;
+  const creators = await inChunks(free.map((p) => p.creator_id), (ids) => admin.from("creators").select("user_id, display_name, fiscal").in("user_id", ids));
+  const creatorById = new Map(creators.map((x) => [x.user_id, x]));
   const rows: RemesaRow[] = free.map((p) => {
-    const c = creators?.find((x) => x.user_id === p.creator_id);
+    const c = creatorById.get(p.creator_id);
     const f = (c?.fiscal ?? {}) as { fiscal_name?: string; tax_id?: string; iban?: string };
     const net = p.net_cents ?? p.amount_cents;
     return { id: p.id, creator: c?.display_name ?? p.creator_id.slice(0, 8), holder: f.fiscal_name ?? "—", iban: f.iban ? formatIban(f.iban) : "", ibanOk: isValidIban(f.iban), taxId: f.tax_id ?? "", net: formatMoney(net), netCents: net, invoice: p.invoice_number, adyenRef: p.transfer_provider_ref, approvalPending: awaiting.has(p.id) };

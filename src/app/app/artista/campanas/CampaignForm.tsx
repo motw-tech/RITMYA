@@ -1,4 +1,5 @@
 "use client";
+import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { Campaign } from "@/lib/database.types";
@@ -16,7 +17,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, credi
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
   const back = campaign ? `/app/artista/campanas/${campaign.id}` : "/app/artista/campanas";
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2" aria-describedby="campaign-form-help">
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" aria-describedby="campaign-form-help">
       <fieldset disabled={readOnly || pending} className="contents">
         <input type="hidden" name="org_id" value={orgId} />
         {campaign && <input type="hidden" name="id" value={campaign.id} />}

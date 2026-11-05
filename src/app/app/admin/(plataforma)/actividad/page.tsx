@@ -1,5 +1,5 @@
 import { Card, PageTitle } from "@/components/app/ui";
-import { Pagination, pageRange } from "@/components/app/Pagination";
+import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTION_PREFIXES, describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
@@ -29,6 +29,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     admin.from("profiles").select("id, full_name").eq("role", "admin").order("full_name").then((r) => must(r, "admins")),
   ]);
   const params = { actor: f.actor, accion: f.accion, tipo: f.tipo, objeto: f.objeto, creador: f.creador, desde: f.desde, hasta: f.hasta };
+  redirectPastEnd({ data: rows, error: null, count }, { page, size, base: "/app/admin/actividad", params });
 
   return (
     <>

@@ -89,7 +89,7 @@ export function canRejectProposal(app: ApplicationStatus): No {
 /** Aceptar exige que en la bolsa libre quepa un vídeo a ese precio (igual que accept_application). */
 export function acceptBudgetProblem(freeCents: number | null, priceCents: number | null): No {
   if (freeCents == null || priceCents == null) return null;
-  return priceCents > freeCents ? "No cabe en la bolsa libre: amplía la bolsa o haz una contraoferta más baja." : null;
+  return priceCents > freeCents ? "No cabe en la bolsa libre: amplía la bolsa (o pídeselo al responsable) o haz una contraoferta más baja." : null;
 }
 
 /** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
@@ -97,7 +97,7 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
   if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
   if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
   if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
-  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa o baja la contraoferta.";
+  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa (o pídeselo al responsable) o baja la contraoferta.";
   return null;
 }
 

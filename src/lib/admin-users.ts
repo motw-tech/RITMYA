@@ -61,7 +61,22 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
   if (isAdminEmail(email)) throw new Error(RESERVED);
 
   const existing = await findAccountByEmail(email);
-  if (existing) return { userId: existing.id, existed: true, role: existing.role };
+  if (existing) {
+    // Invitación repetida a alguien que nunca llegó a entrar (el enlace anterior caducó): sin un enlace nuevo no
+    // tendría forma de entrar, porque la cuenta no tiene contraseña. Se le manda uno de un solo uso.
+    if (opts.invite && opts.inviteMail && existing.role === opts.role) {
+      const { data: u } = await admin.auth.admin.getUserById(existing.id);
+      if (u.user && !u.user.email_confirmed_at && !u.user.last_sign_in_at) {
+        const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+        if (!error && data.properties?.hashed_token) {
+          const m = opts.inviteMail;
+          const r = await sendEmail(simpleMail(email, m.subject, m.text, { label: m.label, href: confirmLink(data.properties.hashed_token, data.properties.verification_type, m.next, email) }));
+          return { userId: existing.id, existed: true, role: existing.role, mailed: r.ok };
+        }
+      }
+    }
+    return { userId: existing.id, existed: true, role: existing.role };
+  }
 
   if (opts.invite) {
     const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: opts.fullName } } });

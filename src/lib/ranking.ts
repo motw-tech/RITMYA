@@ -31,18 +31,21 @@ async function compute(campaignId: string | null, since: string | null, until: s
   return data.map((r) => scoreRow(r)).sort((a, b) => b.points - a.points || b.videos - a.videos);
 }
 
-/** Caché de 5 minutos con la etiqueta "ranking" (revalidateTag("ranking") al aprobar vídeos o poner avisos). */
-const cached = unstable_cache(
-  async (campaignId: string | null, since: string | null, until: string | null) => {
-    try {
-      return await compute(campaignId, since, until);
-    } catch {
-      return [];
-    }
-  },
-  ["creator-ranking-v2"],
-  { revalidate: 300, tags: ["ranking"] },
-);
+/**
+ * Caché de 5 minutos con la etiqueta "ranking" (revalidateTag("ranking") al aprobar vídeos o poner avisos). Un fallo
+ * se lanza dentro de la caché para no guardarlo 5 minutos como una clasificación vacía: quien lo pinta usa
+ * `rankingOrNull` y enseña un aviso.
+ */
+const cached = unstable_cache((campaignId: string | null, since: string | null, until: string | null) => compute(campaignId, since, until), ["creator-ranking-v3"], { revalidate: 300, tags: ["ranking"] });
+
+/** El ranking o null si no se ha podido calcular (para enseñar un aviso en vez de una clasificación vacía). */
+export async function rankingOrNull(p: Promise<RankRow[]>): Promise<RankRow[] | null> {
+  try {
+    return await p;
+  } catch {
+    return null;
+  }
+}
 
 export const campaignRanking = (campaignId: string) => cached(campaignId, null, null);
 export const quarterRanking = () => cached(null, madridQuarter().start.toISOString(), null);

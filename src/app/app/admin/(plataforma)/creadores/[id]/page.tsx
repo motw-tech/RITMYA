@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
-import { requireRole } from "@/lib/auth";
+import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { must } from "@/lib/must";
+import { fetchAll } from "@/lib/paginate";
 import { getPricingVersion } from "@/lib/config";
 import { approvalChecklist } from "@/lib/creator-review";
 import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusLabel, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
@@ -27,11 +28,15 @@ const fmtDate = (iso: string | null) => (iso ? formatDateEs(iso) : null);
 /** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("admin");
+  // Cada control según el permiso que exige su acción: sin él se ven los datos, no botones que luego fallan.
   const canManage = hasPermission(s.profile, "platform.manage");
+  const canAdjust = hasPermission(s.profile, "money.adjust");
+  const canDelete = hasPermission(s.profile, "creator.delete");
+  const canLinks = hasPermission(s.profile, "access.links");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
-  const [creatorRes, profileRes, accountsRes, historyRes, { data: userRes }, earningsRes, payoutsRes, statsRes, referredRes, strikesRes, privRes, moneyRes, campaignsRes, pricingVersion, checklist] = await Promise.all([
+  const [creatorRes, profileRes, accountsRes, historyRes, { data: userRes }, earningsRes, payoutsRes, statsRes, referredRes, strikesRes, privRes, moneyRes, campaigns, pricingVersion, checklist] = await Promise.all([
     admin.from("creators").select("*").eq("user_id", id).maybeSingle(),
     admin.from("profiles").select("*").eq("id", id).maybeSingle(),
     admin.from("creator_accounts").select("*").eq("creator_id", id).order("created_at"),
@@ -40,11 +45,12 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("earnings").select("*", { count: "exact" }).eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
     admin.from("payouts").select("*").eq("creator_id", id).order("requested_at", { ascending: false }).limit(50),
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
-    admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", id).limit(100),
+    admin.from("creators").select("user_id, display_name, review_status, referred_at", { count: "exact" }).eq("referred_by", id).limit(100),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
     admin.from("creator_private").select("internal_note, internal_rating").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
-    admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).limit(300),
+    // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
+    canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
     getPricingVersion(),
     approvalChecklist(id),
   ]);
@@ -60,7 +66,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const strikes = must(strikesRes, "avisos") ?? [];
   const priv = must(privRes, "notas internas");
   const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
-  const campaigns = must(campaignsRes, "campañas") ?? [];
   const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle() : null;
   const referrer: { user_id: string; display_name: string | null } | null = referrerRes ? must(referrerRes, "padrino") : null;
   const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
@@ -81,10 +86,10 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-border">{creator.review_status === "rejected" && !creator.rejected_final ? "Cambios pedidos" : reviewStatusLabel[creator.review_status]}</span>
-            <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />
+            {hasPermission(s.profile, VIEW_AS_PERMISSION) && <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />}
             {/* Enlace de acceso de un solo uso para este creador. */}
-            <AccessLinkButton email={email} name={creator.display_name || ""} />
-            <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />
+            {canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
+            {canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
             <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>
           </div>
         }
@@ -107,9 +112,11 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
-          <Card title="Ficha (editable)">
+          <Card title={canManage ? "Ficha (editable)" : "Ficha"}>
+            {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
             <CreatorProfileForm
               creatorId={id}
+              readOnly={!canManage}
               v={{
                 display_name: creator.display_name ?? profile.full_name ?? "",
                 email,
@@ -128,12 +135,12 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             />
           </Card>
 
-          <Card title="Cuentas y cifras (editables)">
+          <Card title={canManage ? "Cuentas y cifras (editables)" : "Cuentas y cifras"}>
             {accounts.length ? (
               <div className="divide-y divide-border">
                 {accounts.map((a) => (
                   <div key={a.id}>
-                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} />
+                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} readOnly={!canManage} />
                     <div className="flex flex-wrap items-center gap-2 pb-3 text-xs">
                       <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{linkStatusLabel[a.link_status]}</span>
                       {a.id === main?.id && <span className="badge bg-brand-soft text-brand">Principal</span>}
@@ -154,9 +161,13 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 <div key={l} className="rounded-lg border border-border px-3 py-2"><p className="text-muted">{l}</p><p className="text-base font-bold">{formatMoney(v)}</p><p className="text-[11px] text-muted">{hint}</p></div>
               ))}
             </div>
-            <p className="label">Añadir bonus o ajuste</p>
-            <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
-            {creator.referred_by && <p className="help">Tiene padrino: al añadir un bonus se genera sola la comisión de referido.</p>}
+            {canAdjust && (
+              <>
+                <p className="label">Añadir bonus o ajuste</p>
+                <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
+                {creator.referred_by && <p className="help">Tiene padrino: al añadir un bonus se genera sola la comisión de referido.</p>}
+              </>
+            )}
             {earnings.length ? (
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[640px] text-xs">
@@ -169,7 +180,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                         <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
                         <td>{earningStatusText(e)}</td>
                         <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
-                        <td className="text-right"><EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} /></td>
+                        <td className="text-right">{canAdjust ? <EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} /> : e.payout_id ? <span className="text-xs text-muted">en cobro</span> : null}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -267,7 +278,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {strikes.length ? (
               <ul className="mt-3 divide-y divide-border text-xs">
                 {strikes.map((st) => (
-                  <li key={st.id} className="py-1.5"><span className={`badge ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `−${((st.amount_cents ?? 0) / -100).toFixed(2)} €` : "Aviso"}</span> {st.reason} <span className="text-muted">· {fmtDate(st.created_at)} · {st.issued_by_role === "org" ? "artista" : "admin"}</span></li>
+                  <li key={st.id} className="py-1.5"><span className={`badge ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `−${formatMoney(Math.abs(st.amount_cents ?? 0))}` : "Aviso"}</span> {st.reason} <span className="text-muted">· {fmtDate(st.created_at)} · {st.issued_by_role === "org" ? "artista" : "admin"}</span></li>
                 ))}
               </ul>
             ) : (
@@ -279,7 +290,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             <p className="text-sm">Código: <code className="font-mono">{creator.referral_code ?? "—"}</code></p>
             {creator.referral_code && <p className="mt-1 break-all text-xs text-muted">{referralLink(creator.referral_code)}</p>}
             <p className="mt-2 text-sm">Invitado por: {referrer ? <Link href={`/app/admin/creadores/${referrer.user_id}`} className="text-brand hover:underline">{referrer.display_name || "creador"}</Link> : <span className="text-muted">nadie</span>}</p>
-            <p className="mt-2 text-sm">Ha invitado a {referred.length}:</p>
+            <p className="mt-2 text-sm">Ha invitado a {referredRes.count ?? referred.length}{(referredRes.count ?? 0) > referred.length ? ` (se muestran ${referred.length})` : ""}:</p>
             {referred.length ? (
               <ul className="mt-1 space-y-1 text-xs">
                 {referred.map((r) => (
@@ -290,7 +301,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           </Card>
           <Card title="Acceso a la cuenta">
             <p className="text-sm text-muted">Estado: {accountStatusLabel[profile.status]}{profile.status === "suspended" && profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}</p>
-            <CreatorAccountStatusForm creatorId={id} status={profile.status} />
+            {canDelete ? <CreatorAccountStatusForm creatorId={id} status={profile.status} /> : <p className="mt-2 text-xs text-muted">Solo puedes consultar: no tienes el permiso «Dar de baja creadores».</p>}
           </Card>
           <History creatorId={id} />
         </div>

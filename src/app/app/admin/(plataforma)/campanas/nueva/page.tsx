@@ -3,7 +3,7 @@ import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NewCampaignForm } from "../CampaignForms";
-import { must } from "@/lib/must";
+import { fetchAll } from "@/lib/paginate";
 import { hasPermission } from "@/lib/admin-permissions";
 
 export default async function NewCampaignPage({ searchParams }: { searchParams: Promise<{ org?: string }> }) {
@@ -18,7 +18,8 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
   }
   const { org } = await searchParams;
   const admin = createAdminClient();
-  const orgs = must(await admin.from("organizations").select("id, name").order("name").limit(1000), "organizaciones");
+  // Todas (por páginas): con más de 1000 organizaciones, las últimas no desaparecen del selector.
+  const orgs = await fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b));
   if (!orgs?.length) {
     return (
       <>

@@ -32,6 +32,17 @@ async function uploadableCampaigns(userId: string, campaignIds: string[]): Promi
   return out;
 }
 
+/** Campañas (de entre `campaignIds`) que siguen abiertas: solo ahí se puede aceptar o responder una contraoferta. */
+async function openCampaigns(campaignIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!campaignIds.length) return out;
+  const { data: camps, error } = await createAdminClient().from("campaigns").select("id, status, end_date, budget_cents, max_creators").in("id", campaignIds);
+  if (error) reportError("creatorTodo: contraofertas abiertas", error);
+  const avail = await availabilityOf(camps ?? []);
+  for (const c of camps ?? []) if (avail.get(c.id)?.availability === "abierta") out.add(c.id);
+  return out;
+}
+
 export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed";
 
 export interface CreatorTodoItem {
@@ -50,15 +61,20 @@ export interface CreatorTodoItem {
 /** Contadores del menú: «Campañas» (contraofertas) y «Mis vídeos» (cambios pedidos y publicaciones pendientes). */
 export async function creatorPendingCounts(userId: string): Promise<{ campaigns: number; videos: number }> {
   const admin = createAdminClient();
-  const [{ count: counters, error: e1 }, { data: changeRows, error: e2 }, { count: publish, error: e3 }] = await Promise.all([
-    admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("creator_id", userId).eq("status", "countered"),
+  const [{ data: counterRows, error: e1 }, { data: changeRows, error: e2 }, { count: publish, error: e3 }] = await Promise.all([
+    admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "countered").limit(200),
     admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).eq("status", "changes_requested").limit(200),
     admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("creator_id", userId).eq("status", "approved").in("publication_status", ["pending", "failed"]),
   ]);
   for (const e of [e1, e2, e3]) if (e) reportError("creatorPendingCounts", e, { userId });
-  const open = await uploadableCampaigns(userId, [...new Set((changeRows ?? []).map((v) => v.campaign_id))]);
+  // Las contraofertas de campañas que ya no están abiertas (pausadas, llenas, terminadas…) no se pueden aceptar: no cuentan.
+  const [open, openCounters] = await Promise.all([
+    uploadableCampaigns(userId, [...new Set((changeRows ?? []).map((v) => v.campaign_id))]),
+    openCampaigns([...new Set((counterRows ?? []).map((a) => a.campaign_id))]),
+  ]);
   const changes = (changeRows ?? []).filter((v) => open.has(v.campaign_id)).length;
-  return { campaigns: counters ?? 0, videos: changes + (publish ?? 0) };
+  const counters = (counterRows ?? []).filter((a) => openCounters.has(a.campaign_id)).length;
+  return { campaigns: counters, videos: changes + (publish ?? 0) };
 }
 
 /** Lista de pendientes para el Inicio, lo más urgente primero (publicaciones con plazo y enlaces rechazados). */
@@ -79,13 +95,16 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id)])];
   const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name").in("id", ids) : { data: [] as { id: string; name: string }[] };
   const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
-  const open = await uploadableCampaigns(userId, [...new Set((vids ?? []).filter((v) => v.status === "changes_requested").map((v) => v.campaign_id))]);
+  const [open, openCounters] = await Promise.all([
+    uploadableCampaigns(userId, [...new Set((vids ?? []).filter((v) => v.status === "changes_requested").map((v) => v.campaign_id))]),
+    openCampaigns([...new Set((apps ?? []).map((a) => a.campaign_id))]),
+  ]);
   const items: CreatorTodoItem[] = [
     ...(vids ?? [])
       .filter((v) => v.status === "approved")
       .map((v) => ({ id: v.id, kind: (v.publication_status === "failed" ? "failed" : "publish") as CreatorTodoKind, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: v.publish_deadline_at, since: v.decided_at }))
       .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
-    ...(apps ?? []).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: a.counter_cents, deadline: null, since: a.decided_at })),
+    ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: a.counter_cents, deadline: null, since: a.decided_at })),
     ...(vids ?? [])
       .filter((v) => v.status === "changes_requested" && open.has(v.campaign_id))
       .map((v) => ({ id: v.id, kind: "changes" as const, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: null, since: v.decided_at })),

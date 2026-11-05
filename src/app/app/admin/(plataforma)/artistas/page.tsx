@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Empty, PageTitle } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,7 +32,9 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
     const t = f.q.replace(/[%_,()]/g, " ");
     q = q.or(`name.ilike.%${t}%,contact_email.ilike.%${t}%,fiscal_name.ilike.%${t}%,fiscal_id.ilike.%${t}%`);
   }
-  const { rows: orgs, count } = mustCount(await q, "organizaciones");
+  const res = await q;
+  redirectPastEnd(res, { page, size, base: "/app/admin/artistas", params: { tipo: f.tipo, estado: f.estado, q: f.q || undefined } });
+  const { rows: orgs, count } = mustCount(res, "organizaciones");
   const stats = orgs.length ? must(await admin.rpc("admin_org_stats", { p_ids: orgs.map((o) => o.id) }), "equipo y campañas") ?? [] : [];
   const byOrg = new Map(stats.map((x) => [x.org_id, x]));
   const params = { tipo: f.tipo, estado: f.estado, q: f.q || undefined };

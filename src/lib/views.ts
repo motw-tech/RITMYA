@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminEmails, mailDone, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
@@ -12,6 +13,7 @@ import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
 import { campaignBudget, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance } from "@/lib/campaign-flow";
 import { sendOnce } from "@/lib/cron/run";
 import { deliverableEmail, userEmail } from "@/lib/notify";
+import { fetchAll } from "@/lib/paginate";
 
 /**
  * Vídeos publicados: verificación del enlace (#291), medición de views (#146, #117) y bonus a 30 días (#289).
@@ -35,11 +37,29 @@ const listDone = (r: { sent: number; total: number; skipped: number }) => !r.tot
 export type VerifyResult = { result: "verified" | "failed" | "review" | "waiting" | "skipped" | "error"; notes: string[] };
 
 /**
+ * Avisos de la verificación: con `background` (tarea programada) salen después de responder (after), fuera del
+ * presupuesto de tiempo de la tarea; si no, se esperan (acción del creador o de la organización).
+ */
+type NoticeMode = { background?: boolean };
+
+async function runNotice(mode: NoticeMode, context: string, videoId: string, fn: () => Promise<void>) {
+  const safe = async () => {
+    try {
+      await fn();
+    } catch (e) {
+      reportError(context, e, { videoId });
+    }
+  };
+  if (mode.background) after(safe);
+  else await safe();
+}
+
+/**
  * Verifica automáticamente el enlace de un vídeo en estado "submitted". Si la red no da datos suficientes o hay
  * dudas, lo deja para revisión manual (la organización o el admin lo verifican desde la campaña).
  */
-export async function verifyPublication(videoId: string, prefetched?: PostStats, fetchedUrl?: string): Promise<VerifyResult> {
-  const r = await checkPublicationLink(videoId, prefetched, fetchedUrl);
+export async function verifyPublication(videoId: string, prefetched?: PostStats, fetchedUrl?: string, mode: NoticeMode = {}): Promise<VerifyResult> {
+  const r = await checkPublicationLink(videoId, prefetched, fetchedUrl, mode);
   // Lo que sigue pendiente no se vuelve a intentar enseguida (#298): en revisión manual, cada 3 días; esperando a
   // que la red lo muestre o con error de Apify, en 6 h. Así no bloquea a los enlaces nuevos ni se paga Apify en bucle.
   const retryH = r.result === "review" ? 72 : r.result === "waiting" || r.result === "error" ? 6 : null;
@@ -47,12 +67,10 @@ export async function verifyPublication(videoId: string, prefetched?: PostStats,
   // Revisión manual (#326): la organización recibe UN aviso por enlace, salga al pegarlo, en la tarea diaria o al
   // volver a comprobarlo.
   if (verifyNotice(r.result) === "org_review") {
-    try {
+    await runNotice(mode, "verifyPublication: aviso de revisión", videoId, async () => {
       const { data: v } = await db().from("campaign_videos").select("publication_submitted_at").eq("id", videoId).maybeSingle();
       await sendOnce(reviewNoticeKey(videoId, v?.publication_submitted_at ?? null), () => notifyPublicationForReview(videoId, r.notes));
-    } catch (e) {
-      reportError("verifyPublication: aviso de revisión", e, { videoId });
-    }
+    });
   }
   return r;
 }
@@ -74,7 +92,7 @@ async function deferCheck(videoId: string, hours: number) {
   if (error) reportError("verifyPublication: siguiente intento", error, { videoId });
 }
 
-async function checkPublicationLink(videoId: string, prefetched?: PostStats, fetchedUrl?: string): Promise<VerifyResult> {
+async function checkPublicationLink(videoId: string, prefetched?: PostStats, fetchedUrl?: string, mode: NoticeMode = {}): Promise<VerifyResult> {
   const admin = db();
   const { data: v } = await admin
     .from("campaign_videos")
@@ -159,30 +177,33 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   // Con pay_on = 'publication' verificar = cargar: aviso del cargo y de la bolsa a la organización (#304).
   const r = (data ?? {}) as { paid?: boolean; price_cents?: number; no_balance?: boolean };
   const paid = !!r.paid;
-  if (ok && paid) {
-    try {
-      await notifyPublicationCharge(v.campaign_id, r.price_cents ?? 0, "system", { wait: true });
-    } catch (e) {
-      reportError("verifyPublication: aviso del cargo", e, { videoId });
-    }
-  }
-  // Verificada pero sin saldo de la organización: el pago queda pendiente (aviso a la organización y a Viralizamos, una vez).
-  if (ok && r.no_balance) await notifyPublicationWithoutBalance(v.id);
   if (ok && post.views != null) {
     const { error: mError } = await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
     if (mError) reportError("verifyPublication: primera medición", mError, { videoId });
   }
-  const email = await userEmail(v.creator_id).catch((e) => {
-    reportError("verifyPublication: email del creador", e, { videoId });
-    return null;
+  await runNotice(mode, "verifyPublication: avisos", videoId, async () => {
+    // Con pay_on = 'publication' verificar = cargar: aviso del cargo y de la bolsa a la organización (#304).
+    if (ok && paid) {
+      try {
+        await notifyPublicationCharge(v.campaign_id, r.price_cents ?? 0, "system", { wait: true });
+      } catch (e) {
+        reportError("verifyPublication: aviso del cargo", e, { videoId });
+      }
+    }
+    // Verificada pero sin saldo de la organización: el pago queda pendiente (aviso a la organización y a Viralizamos, una vez).
+    if (ok && r.no_balance) await notifyPublicationWithoutBalance(v.id);
+    const email = await userEmail(v.creator_id).catch((e) => {
+      reportError("verifyPublication: email del creador", e, { videoId });
+      return null;
+    });
+    if (email) {
+      await sendEmail(
+        ok
+          ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+      );
+    }
   });
-  if (email) {
-    await sendEmail(
-      ok
-        ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-        : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
-    );
-  }
   return { result: ok ? "verified" : "failed", notes: verdict.notes };
 }
 
@@ -193,7 +214,8 @@ const CRON_BUDGET_MS = 240_000;
  * Verifica los enlaces pendientes (tarea programada, #298): primero los que nunca se han intentado y después por
  * fecha de siguiente intento (los de revisión manual esperan 3 días y no bloquean a los nuevos). Agrupa los
  * enlaces por red en una sola ejecución de Apify por lote y se para antes de agotar el tiempo de la función:
- * lo que no cabe queda para la siguiente pasada.
+ * lo que no cabe queda para la siguiente pasada. La hora límite se comprueba por vídeo y los avisos salen después
+ * de responder (after), sin gastar el presupuesto de la tarea.
  */
 export async function verifyPendingPublications(opts: { limit?: number; batch?: number; budgetMs?: number; deadline?: number } = {}) {
   const started = Date.now();
@@ -238,7 +260,13 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
     }
     if (!chunk.platform) {
       // Sin verificación automática o enlace que no sabemos leer: revisión manual (sin llamar a Apify).
-      for (const x of chunk.items) count(await verifyPublication(x.id));
+      for (const x of chunk.items) {
+        if (Date.now() > deadline - 15_000) {
+          deferred++;
+          continue;
+        }
+        count(await verifyPublication(x.id, undefined, undefined, { background: true }));
+      }
       continue;
     }
     let posts: Map<string, PostStats> | null = null;
@@ -253,8 +281,13 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
         await deferCheck(x.id, 6);
         continue;
       }
+      // Cada vídeo hace varias escrituras: se para con margen aunque el lote ya esté leído (lo que falta, mañana).
+      if (Date.now() > deadline - 15_000) {
+        deferred++;
+        continue;
+      }
       // Con el enlace leído: si el creador lo ha cambiado mientras tanto, no se decide sobre el nuevo (G1).
-      count(await verifyPublication(x.id, posts.get(x.link!.url) ?? { found: false }, x.url ?? undefined));
+      count(await verifyPublication(x.id, posts.get(x.link!.url) ?? { found: false }, x.url ?? undefined, { background: true }));
     }
   }
   // errors: lo que lee el registro de tareas (itemErrors) para marcar la ejecución «con errores» (#313).
@@ -265,10 +298,10 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
  * Mide las views de los vídeos publicados y verificados (tarea diaria):
  *  · a diario los de los últimos 35 días y los que tienen un bonus en juego;
  *  · una vez por semana los de hasta 120 días.
- * Agrupa los enlaces por red para hacer una sola ejecución de Apify por lote, en orden de prioridad. Si se marca
- * alguno como retirado, avisa al creador (una vez por retirada).
+ * Agrupa los enlaces por red para hacer una sola ejecución de Apify por lote, en orden de prioridad, con varios lotes
+ * a la vez (`parallel`, 3 por defecto). Si se marca alguno como retirado, avisa al creador (una vez por retirada).
  */
-export async function measurePublishedVideos(opts: { max?: number; batch?: number; budgetMs?: number; pageSize?: number } = {}) {
+export async function measurePublishedVideos(opts: { max?: number; batch?: number; budgetMs?: number; pageSize?: number; parallel?: number } = {}) {
   const started = Date.now();
   const deadline = started + (opts.budgetMs ?? CRON_BUDGET_MS);
   const max = opts.max ?? 5000;
@@ -296,12 +329,15 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   let removed = 0;
   let errors = 0;
   let deferred = 0;
-  for (const { platform, items: chunk } of priorityBatches(items, batch)) {
+  const batches = priorityBatches(items, batch);
+  let next = 0;
+  // Cada trabajador toma el siguiente lote por orden de prioridad (los primeros lotes se lanzan a la vez).
+  const measureBatch = async ({ platform, items: chunk }: (typeof batches)[number]) => {
     // Se para antes de agotar el tiempo de la función (#298): lo que falta se mide en la siguiente pasada.
     const left = deadline - Date.now();
     if (left < 45_000) {
       deferred += chunk.length;
-      continue;
+      return;
     }
     let res: Map<string, PostStats>;
     try {
@@ -309,7 +345,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
     } catch (e) {
       errors += chunk.length;
       reportError("measurePublishedVideos: Apify", e, { platform, n: chunk.length });
-      continue;
+      return;
     }
     for (const x of chunk) {
       const p: PostStats = res.get(x.link.url) ?? { found: false };
@@ -346,7 +382,11 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
         await notifyPublicationRemoved(x.id, rm);
       }
     }
-  }
+  };
+  const worker = async () => {
+    while (next < batches.length) await measureBatch(batches[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, opts.parallel ?? 3), batches.length) }, worker));
   return { due: due.length, measured, not_found: notFound, found_without_views: noViews, removed, errors, deferred, ms: Date.now() - started };
 }
 
@@ -359,21 +399,10 @@ export async function evaluateBonuses(opts: { budgetMs?: number; pageSize?: numb
   const started = Date.now();
   const deadline = started + (opts.budgetMs ?? CRON_BUDGET_MS);
   const admin = db();
-  // Todos los bonus en juego, por páginas con orden estable (id), leídos ANTES de evaluar: evaluar cambia
-  // bonus_status y movería las páginas (G2). PostgREST corta cada consulta en 1000 filas.
-  const pageSize = opts.pageSize ?? 1000;
-  const data: { id: string; campaign_id: string; creator_id: string; bonus_reserved_cents: number | null; bonus_target_views: number | null; views: number | null }[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data: page, error: listError } = await admin
-      .from("campaign_videos")
-      .select("id, campaign_id, creator_id, bonus_reserved_cents, bonus_target_views, views")
-      .in("bonus_status", ["reserved", "pending"])
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-    if (listError) throw new Error(listError.message);
-    data.push(...(page ?? []));
-    if ((page ?? []).length < pageSize) break;
-  }
+  // Todos los bonus en juego, leídos ANTES de evaluar (evaluar cambia bonus_status y movería las páginas, G2), por
+  // páginas (PostgREST corta en 1000). El orden lo decide SQL (bonuses_to_evaluate): primero los que se deciden hoy y
+  // después por fecha base, así con la hora límite no se quedan siempre los mismos sin evaluar.
+  const data = await fetchAll((from, to) => admin.rpc("bonuses_to_evaluate").range(from, to), opts.pageSize);
   const { bonus_day: bonusDay } = await getCampaignFlow();
   const counts: Record<string, number> = {};
   let errors = 0;
@@ -438,7 +467,7 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   const admins = await sendOnce(`bonus-no-balance:${videoId}:admins`, async () => listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
   // El aviso a la organización (panel + email) no se repite aunque falle algún correo: queda en la bandeja de correos.
   const org = await sendOnce(`bonus-no-balance:${videoId}:org`, async () => {
-    await notifyOrg(c.org_id, `Bonus pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero`, { kind: "budget", onlyOwners: true, wait: true });
+    await notifyOrg(c.org_id, `Bonus pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
     return true;
   });
   return admins && org;
@@ -472,7 +501,7 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       // Viralizamos y la organización por separado: al reintentar, la parte que ya salió no se repite.
       const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
-        await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero`, { kind: "budget", onlyOwners: true, wait: true });
+        await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
         return true;
       });
       return admins && org;

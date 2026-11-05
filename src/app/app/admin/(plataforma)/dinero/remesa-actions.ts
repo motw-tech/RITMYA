@@ -4,13 +4,14 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
-import { dbErrorMessage } from "@/lib/db";
+import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
 import { userContact } from "@/lib/notify";
 import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
+import { inChunks } from "@/lib/paginate";
 
 /**
  * Remesas SEPA de cobros a creadores (#56): se genera el XML pain.001 con los cobros con factura recibida, se sube
@@ -37,15 +38,27 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   if (!debtor) return { ok: false, error: "Falta la cuenta de Viralizamos para las remesas (SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN)." };
   const admin = createAdminClient();
   const ids = [...new Set(p.data.payout_ids)];
-  const { data: payouts } = await admin.from("payouts").select("id, creator_id, status, amount_cents, net_cents, invoice_number, batch_id, transfer_provider_ref").in("id", ids);
-  if ((payouts ?? []).length !== ids.length) return { ok: false, error: "Algún cobro ya no existe. Recarga la página." };
-  if ((payouts ?? []).some((x) => x.status !== "invoice_received")) return { ok: false, error: "Solo se remesan cobros con la factura recibida." };
-  if ((payouts ?? []).some((x) => x.transfer_provider_ref)) return { ok: false, error: "Algún cobro ya tiene una transferencia de Adyen iniciada: no se puede remesar. Recarga la página." };
-  if ((payouts ?? []).some((x) => x.batch_id)) return { ok: false, error: "Algún cobro ya está en otra remesa. Recarga la página." };
-  const { data: creators } = await admin.from("creators").select("user_id, display_name, fiscal").in("user_id", [...new Set(payouts!.map((x) => x.creator_id))]);
-  const fiscal = (id: string) => ((creators?.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
-  const bad = payouts!.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
-  if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators?.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi dinero.` };
+  // Hasta 500 cobros: por lotes de 200 ids (un .in() con cientos de UUID no cabe en la URL). Una lectura que falla no
+  // puede pasar por «algún cobro ya no existe» ni dejar a alguien sin datos fiscales.
+  const read = await (async () => {
+    try {
+      const payouts = await inChunks(ids, (chunk) => admin.from("payouts").select("id, creator_id, status, amount_cents, net_cents, invoice_number, batch_id, transfer_provider_ref").in("id", chunk));
+      const creators = await inChunks(payouts.map((x) => x.creator_id), (chunk) => admin.from("creators").select("user_id, display_name, fiscal").in("user_id", chunk));
+      return { payouts, creators };
+    } catch (e) {
+      reportError("remesa: leer cobros", e, { n: ids.length });
+      return null;
+    }
+  })();
+  if (!read) return { ok: false, error: "No se han podido leer los cobros. Inténtalo de nuevo." };
+  const { payouts, creators } = read;
+  if (payouts.length !== ids.length) return { ok: false, error: "Algún cobro ya no existe. Recarga la página." };
+  if (payouts.some((x) => x.status !== "invoice_received")) return { ok: false, error: "Solo se remesan cobros con la factura recibida." };
+  if (payouts.some((x) => x.transfer_provider_ref)) return { ok: false, error: "Algún cobro ya tiene una transferencia de Adyen iniciada: no se puede remesar. Recarga la página." };
+  if (payouts.some((x) => x.batch_id)) return { ok: false, error: "Algún cobro ya está en otra remesa. Recarga la página." };
+  const fiscal = (id: string) => ((creators.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
+  const bad = payouts.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
+  if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi dinero.` };
 
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
   const reference = `VZ${stamp}`;
@@ -56,12 +69,12 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
       createdAt: new Date(),
       executionDate: p.data.execution_date,
       debtor,
-      transfers: payouts!.map((x) => {
+      transfers: payouts.map((x) => {
         const f = fiscal(x.creator_id);
         return {
           endToEndId: `VZ-${x.id.replace(/-/g, "").slice(0, 24)}`,
           amountCents: x.net_cents ?? x.amount_cents,
-          creditorName: f.fiscal_name || creators?.find((c) => c.user_id === x.creator_id)?.display_name || "Creador",
+          creditorName: f.fiscal_name || creators.find((c) => c.user_id === x.creator_id)?.display_name || "Creador",
           creditorIban: normalizeIban(f.iban ?? ""),
           creditorBic: f.bic ?? null,
           remittance: `Viralizamos · cobro ${x.invoice_number ? `factura ${x.invoice_number}` : x.id.slice(0, 8)}`,
@@ -71,7 +84,7 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo generar la remesa." };
   }
-  const total = payouts!.reduce((a, x) => a + (x.net_cents ?? x.amount_cents), 0);
+  const total = payouts.reduce((a, x) => a + (x.net_cents ?? x.amount_cents), 0);
   const { error } = await admin.rpc("create_payout_batch", { p_payouts: ids, p_reference: reference, p_execution_date: p.data.execution_date, p_expected_total: total, p_xml: xml, p_debtor_iban: debtor.iban, p_actor: s.userId });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   revalidatePath("/app/admin/dinero");

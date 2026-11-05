@@ -75,7 +75,9 @@ export function InvoiceUpload({ payoutId, userId, replacing }: { payoutId: strin
             setMsg(r.ok ? { ok: true, text: replacing ? "Factura sustituida." : "Factura recibida. Te pagamos en un máximo de 15 días." } : { ok: false, text: r.error ?? "No se ha podido subir." });
             if (r.ok) {
               setFile(null);
-              if (replacing) setOpen(false);
+              setNumber("");
+              // Subida o sustitución: se cierra el formulario y queda el aviso con la opción de sustituirla.
+              setOpen(false);
               router.refresh();
             }
           })

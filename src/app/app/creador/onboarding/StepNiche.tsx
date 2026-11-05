@@ -5,7 +5,7 @@ import { saveNiche } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 
 /** Paso 3: tipo de contenido e idioma (listas cerradas, #115). */
-export function StepNiche({ pending, error, run, go, initial }: StepProps & { initial: { niches: string[]; lang: string } }) {
+export function StepNiche({ pending, error, run, go, initial, onSaved }: StepProps & { initial: { niches: string[]; lang: string }; onSaved: (v: { niches: string[]; lang: string }) => void }) {
   const id = useId();
   // Solo contamos nichos de la lista actual (los antiguos no se ven y bloqueaban el límite de 3).
   const [niches, setNiches] = useState<string[]>(knownNiches(initial.niches));
@@ -41,7 +41,7 @@ export function StepNiche({ pending, error, run, go, initial }: StepProps & { in
       <StepError error={error} />
       <div className="flex gap-2">
         <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(2)}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || niches.length === 0} onClick={() => run(() => saveNiche({ niches, content_language: lang }), () => go(4))}>
+        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || niches.length === 0} onClick={() => run(() => saveNiche({ niches, content_language: lang }), () => { onSaved({ niches, lang }); go(4); })}>
           Continuar
         </button>
       </div>

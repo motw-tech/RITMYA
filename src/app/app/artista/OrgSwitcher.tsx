@@ -1,12 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { setActiveOrg } from "./actions";
 
 /** Selector de organización para quien pertenece a varias (#147). */
 export function OrgSwitcher({ orgs, current, readOnly }: { orgs: { id: string; name: string }[]; current: string; readOnly: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   if (orgs.length < 2) return null;
   return (
     <div>
@@ -19,7 +20,9 @@ export function OrgSwitcher({ orgs, current, readOnly }: { orgs: { id: string; n
         title={readOnly ? "Solo lectura (modo vista)" : undefined}
         onChange={(e) =>
           start(async () => {
+            setError(null);
             const r = await setActiveOrg(e.target.value);
+            if (!r.ok) setError(r.error ?? "No se ha podido cambiar de organización.");
             if (r.ok) {
               router.push("/app/artista");
               router.refresh();
@@ -31,6 +34,7 @@ export function OrgSwitcher({ orgs, current, readOnly }: { orgs: { id: string; n
           <option key={o.id} value={o.id}>{o.name}</option>
         ))}
       </select>
+      {error && <p role="alert" className="mt-1 px-1 text-xs text-danger">{error}</p>}
     </div>
   );
 }

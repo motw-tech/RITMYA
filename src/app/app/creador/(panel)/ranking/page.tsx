@@ -1,15 +1,17 @@
-import { Banner, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
+import { Banner, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { QuarterLeaderboard } from "@/components/app/creator/Leaderboard";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { RULES, quarterLabel, quarterRanking } from "@/lib/ranking";
+import { RULES, quarterLabel, quarterRanking, rankingOrNull } from "@/lib/ranking";
 import { quarterEndLabel } from "@/lib/ranking-rules";
 
 export const metadata = { title: "Ranking" };
 
 export default async function CreatorRanking() {
   const s = await requireRole("creator");
-  const [rows, panel] = await Promise.all([quarterRanking(), getPanelContent()]);
+  const [ranking, panel] = await Promise.all([rankingOrNull(quarterRanking()), getPanelContent()]);
+  const failed = ranking === null;
+  const rows = ranking ?? [];
   const me = rows.find((r) => r.creator_id === s.userId);
   const pos = rows.findIndex((r) => r.creator_id === s.userId);
   const prizes = panel.ranking_prizes.filter(Boolean);
@@ -17,14 +19,14 @@ export default async function CreatorRanking() {
     <>
       <Banner icon="sparkles" title="Ranking" highlight={quarterLabel()} subtitle="Premiamos hacer bien el trabajo: vídeos aprobados, entregar a tiempo y superar tu propia media de views. No gana el que más seguidores tiene." />
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon="sparkles" label="Tus puntos este trimestre" value={me?.points ?? 0} hint={pos >= 0 ? `Puesto ${pos + 1} de ${rows.length}` : "Aún sin puntos este trimestre"} tone="brand" />
+        <Tile icon="sparkles" label="Tus puntos este trimestre" value={me?.points ?? 0} hint={failed ? "No disponible ahora mismo" : pos >= 0 ? `Puesto ${pos + 1} de ${rows.length}` : "Aún sin puntos este trimestre"} tone="brand" />
         <Tile icon="check" label="Vídeos aprobados este trimestre" value={me?.videos ?? 0} hint={`${me?.on_time ?? 0} campañas entregadas a tiempo`} tone="ok" />
         <Tile icon="clock" label="Cierra" value={quarterEnd()} hint="Los puntos vuelven a cero cada trimestre" />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <Panel>
-          <SectionTitle icon="referrals" aside={`${rows.length} creadores`}>Clasificación</SectionTitle>
-          <QuarterLeaderboard rows={rows} meId={s.userId} />
+          <SectionTitle icon="referrals" aside={failed ? undefined : `${rows.length} creadores`}>Clasificación</SectionTitle>
+          {failed ? <Notice tone="warn" title="No hemos podido cargar el ranking">Inténtalo de nuevo en unos minutos.</Notice> : <QuarterLeaderboard rows={rows} meId={s.userId} />}
           <p className="mt-3 text-[11px] text-dim">Del resto de creadores solo se ven el puesto, el nombre y los puntos. Tu desglose solo lo ves tú.</p>
         </Panel>
         <div className="space-y-6">

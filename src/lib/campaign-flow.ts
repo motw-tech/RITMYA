@@ -377,9 +377,10 @@ async function mailCreatorNow(creatorId: string, m: CreatorMail): Promise<boolea
  * Aviso a un creador: desde una acción, tras responder (mailCreator); desde la tarea diaria, una sola vez por clave y
  * reintentable (sendOnce).
  */
-async function tellCreator(creatorId: string, m: CreatorMail, context: string, onceKey: string | null) {
-  if (onceKey) await sendOnce(onceKey, () => mailCreatorNow(creatorId, m));
-  else mailCreator(creatorId, () => m, context);
+async function tellCreator(creatorId: string, m: CreatorMail, context: string, onceKey: string | null): Promise<boolean> {
+  if (onceKey) return sendOnce(onceKey, () => mailCreatorNow(creatorId, m));
+  mailCreator(creatorId, () => m, context);
+  return true;
 }
 
 /**
@@ -387,21 +388,24 @@ async function tellCreator(creatorId: string, m: CreatorMail, context: string, o
  * la termina la fecha de fin, al equipo de la organización por email. La notificación del panel la crea el trigger
  * campaigns_on_status (aquí panel: false). Mismos textos que cuando la termina el admin desde su ficha.
  */
-async function notifyCampaignFinished(r: Finished, by: "org" | "system") {
+async function notifyCampaignFinished(r: Finished, by: "org" | "system"): Promise<{ count: number; done: boolean }> {
   const inside = new Set(r.creators ?? []);
   const creators = [...new Set([...inside, ...(r.pending_creators ?? [])])];
+  // done: todos los avisos han salido (o ya habían salido en otra pasada); si no, la cola lo reintenta.
+  let done = true;
   for (const id of creators) {
     // Quien solo tenía una propuesta (ya cerrada) no ha enviado vídeos: recibe un texto sin ellos (como desde el admin).
     const text = inside.has(id) ? `La campaña «${r.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados se mantienen.` : `La campaña «${r.name}» ha terminado y tu propuesta ya no sigue adelante. Sigue atento: hay campañas nuevas cada semana.`;
-    await tellCreator(id, { subject: `Campaña terminada · ${r.name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }, `campaign:${r.campaign_id}`, by === "system" ? `campaign-finished:${r.campaign_id}:${id}` : null);
+    if (!(await tellCreator(id, { subject: `Campaña terminada · ${r.name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }, `campaign:${r.campaign_id}`, by === "system" ? `campaign-finished:${r.campaign_id}:${id}` : null))) done = false;
   }
   if (by === "system") {
-    await sendOnce(`campaign-finished:${r.campaign_id}:org`, async () => {
+    const org = await sendOnce(`campaign-finished:${r.campaign_id}:org`, async () => {
       const n = await notifyOrg(r.org_id, `Campaña «${r.name}»: terminada`, `la campaña «${r.name}» ha terminado: ha llegado su fecha de fin. Aún podéis revisar los vídeos que estaban enviados.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "campaign_status", panel: false, wait: true });
       return n.failed === 0 && !n.errors.length;
     });
+    if (!org) done = false;
   }
-  return creators.length;
+  return { count: creators.length, done };
 }
 
 /** La organización (responsable) termina la campaña antes de tiempo (#F3). Mismos efectos que el admin o la fecha de fin. */
@@ -410,18 +414,20 @@ export async function finishCampaign(actor: { id: string; name: string; email: s
   const { data, error } = await admin.rpc("finish_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: "org" });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as unknown as Finished;
-  const n = await notifyCampaignFinished(r, "org");
+  const { count: n } = await notifyCampaignFinished(r, "org");
   mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`);
   return { ok: true, info: `Campaña terminada. Hemos avisado a ${n} creador(es). Aún puedes revisar los vídeos que estaban enviados.` };
 }
 
-/** Tarea diaria: termina las campañas cuya fecha de fin ya pasó (finish_due_campaigns) y avisa a creadores y organización. */
+/**
+ * Tarea diaria: termina las campañas cuya fecha de fin ya pasó. Los avisos a creadores y organización quedan en la
+ * cola cron_notice_queue en la misma transacción (finish_due_campaigns_queued) y los envía drainCronNotices: si la
+ * función se corta, lo que falta sale en la siguiente pasada.
+ */
 export async function finishDueCampaigns(): Promise<{ finished: number }> {
-  const { data, error } = await createAdminClient().rpc("finish_due_campaigns");
+  const { data, error } = await createAdminClient().rpc("finish_due_campaigns_queued");
   if (error) throw new Error(error.message);
-  const rows = (data as unknown as Finished[] | null) ?? [];
-  for (const r of rows) await notifyCampaignFinished(r, "system");
-  return { finished: rows.length };
+  return { finished: Number(data ?? 0) };
 }
 
 type Released = { video_id: string; creator_id: string; campaign_id: string; campaign_name: string; org_id: string; price_cents: number };
@@ -430,10 +436,10 @@ type Released = { video_id: string; creator_id: string; campaign_id: string; cam
  * Avisos de un vídeo aprobado que se libera sin publicar: al creador (que no lo publique) y a la organización (panel
  * y email; no hay trigger que cree este aviso). Desde la tarea diaria, cada correo una sola vez (sendOnce).
  */
-async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "system") {
+async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "system"): Promise<boolean> {
   const why = /[.!?]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
   const once = by === "system" ? `video-released:${r.video_id}` : null;
-  await tellCreator(
+  const creator = await tellCreator(
     r.creator_id,
     {
       subject: by === "system" ? `Aprobación caducada · ${r.campaign_name}` : `Aprobación liberada · ${r.campaign_name}`,
@@ -448,14 +454,18 @@ async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "s
   const href = `/app/artista/campanas/${r.campaign_id}?t=videos`;
   if (!once) {
     await notifyOrg(r.org_id, subject, text, href, { kind: "video_released" });
-    return;
+    return true;
   }
-  // Panel una vez (el vídeo ya no vuelve a salir en la tarea); el correo, reintentable.
-  await notifyOrg(r.org_id, subject, text, href, { kind: "video_released", email: false });
-  await sendOnce(`${once}:org`, async () => {
+  // Panel una vez (también si la cola reintenta el aviso tras un corte); el correo, reintentable.
+  await sendOnce(`${once}:panel`, async () => {
+    await notifyOrg(r.org_id, subject, text, href, { kind: "video_released", email: false });
+    return true;
+  });
+  const org = await sendOnce(`${once}:org`, async () => {
     const n = await notifyOrg(r.org_id, subject, text, href, { kind: "video_released", panel: false, wait: true });
     return n.failed === 0 && !n.errors.length;
   });
+  return creator && org;
 }
 
 /**
@@ -470,13 +480,61 @@ export async function releaseApprovedVideo(actorId: string, videoId: string, rea
   return { ok: true, info: `Compromiso liberado: ${formatMoney(r.price_cents)} vuelven a estar libres en la bolsa. Avisamos al creador y a la organización.` };
 }
 
-/** Tarea diaria: caduca los aprobados sin publicar con el plazo de publicación vencido hace más de `days` días. */
+/**
+ * Tarea diaria: caduca los aprobados sin publicar con el plazo de publicación vencido hace más de `days` días. Los
+ * avisos quedan en la cola (expire_unpublished_approvals_queued) y los envía drainCronNotices.
+ */
 export async function expireUnpublishedApprovals(days = 7): Promise<{ expired: number }> {
-  const { data, error } = await createAdminClient().rpc("expire_unpublished_approvals", { p_days: days });
+  const { data, error } = await createAdminClient().rpc("expire_unpublished_approvals_queued", { p_days: days });
   if (error) throw new Error(error.message);
-  const rows = (data as unknown as Released[] | null) ?? [];
-  for (const r of rows) await notifyReleasedVideo(r, `No se publicó en los ${days} días siguientes al plazo de publicación.`, "system");
-  return { expired: rows.length };
+  return { expired: Number(data ?? 0) };
+}
+
+/** Intentos por aviso de la cola: pasados, se da por cerrado (queda en el registro de errores). */
+const QUEUE_MAX_ATTEMPTS = 5;
+
+/**
+ * Envía los avisos pendientes de la cola cron_notice_queue (campañas terminadas por fecha y aprobados caducados) con
+ * hora límite: lo que no cabe, o falla, se reintenta en la siguiente pasada. Cada correo va con sendOnce, así que
+ * repetir un aviso a medias (tras un corte) no duplica lo que ya salió.
+ */
+export async function drainCronNotices(opts: { deadline: number; limit?: number }) {
+  const admin = createAdminClient();
+  // Limpieza: los avisos hechos hace más de 30 días ya no sirven.
+  const { error: cleanError } = await admin.from("cron_notice_queue").delete().not("done_at", "is", null).lt("done_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
+  if (cleanError) reportError("cola de avisos: limpieza", cleanError);
+  const { data, error } = await admin.from("cron_notice_queue").select("id, kind, payload, attempts").is("done_at", null).order("id", { ascending: true }).limit(opts.limit ?? 500);
+  if (error) throw new Error(error.message);
+  let sent = 0;
+  let retry = 0;
+  let deferred = 0;
+  let errors = 0;
+  for (const q of data ?? []) {
+    if (Date.now() > opts.deadline - 15_000) {
+      deferred++;
+      continue;
+    }
+    let done = false;
+    try {
+      if (q.kind === "campaign_finished") done = (await notifyCampaignFinished(q.payload as unknown as Finished, "system")).done;
+      else if (q.kind === "video_released") {
+        const r = q.payload as unknown as Released & { days?: number };
+        done = await notifyReleasedVideo(r, `No se publicó en los ${r.days ?? 7} días siguientes al plazo de publicación.`, "system");
+      } else done = true;
+    } catch (e) {
+      reportError("cola de avisos", e, { id: q.id, kind: q.kind });
+    }
+    const attempts = q.attempts + 1;
+    const close = done || attempts >= QUEUE_MAX_ATTEMPTS;
+    if (done) sent++;
+    else if (close) {
+      errors++;
+      reportError("cola de avisos: sin enviar tras varios intentos", new Error(q.kind), { id: q.id });
+    } else retry++;
+    const { error: uError } = await admin.from("cron_notice_queue").update({ attempts, done_at: close ? new Date().toISOString() : null }).eq("id", q.id);
+    if (uError) reportError("cola de avisos: marcar", uError, { id: q.id });
+  }
+  return { queued_notices: data?.length ?? 0, notices_done: sent, notices_retry: retry, notices_deferred: deferred, errors };
 }
 
 /* ---------- Creadores dentro ---------- */

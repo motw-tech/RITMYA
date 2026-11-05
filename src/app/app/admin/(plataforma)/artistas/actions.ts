@@ -396,7 +396,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
   ]);
   const sent = await sendEmails(
-    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero` }, "org.invoice")),
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
     { org_id: d.org_id },
   );
   revalidatePath(`/app/admin/artistas/${d.org_id}`);

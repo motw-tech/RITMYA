@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
+import { keepOnSubmit } from "@/lib/keep-form";
 import type { AccountStatus as AccStatus, CreatorAccount, ReviewStatus } from "@/lib/database.types";
 import { AUDIENCE_COUNTRIES, formatEur } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
@@ -17,7 +18,7 @@ export function CreatorReviewForm({ creatorId, status, note, checklist }: { crea
   const [state, action, pending] = useActionState(setReviewStatus, {} as ActionState);
   const missing = checklist.filter((c) => !c.ok);
   return (
-    <form action={action} className="space-y-3" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="space-y-3" noValidate>
       <input type="hidden" name="id" value={creatorId} />
       <ul className="space-y-1 text-xs" aria-label="Requisitos para aprobar">
         {checklist.map((c) => (
@@ -71,13 +72,15 @@ interface ProfileInput {
   internal_note: string;
 }
 
-export function CreatorProfileForm({ creatorId, v }: { creatorId: string; v: ProfileInput }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
+export function CreatorProfileForm({ creatorId, v, readOnly = false }: { creatorId: string; v: ProfileInput; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateCreatorProfile, {} as ActionState);
   const [override, setOverride] = useState(v.suggested_override_eur != null ? String(v.suggested_override_eur) : "");
   const f = (name: string) => ({ id: `cp-${name}`, name, ...fieldA11y(state, name) });
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="id" value={creatorId} />
+      <fieldset disabled={readOnly} className="contents">
       <div>
         <label className="label" htmlFor="cp-display_name">Nombre</label>
         <input {...f("display_name")} className="input" defaultValue={v.display_name} required />
@@ -138,15 +141,19 @@ export function CreatorProfileForm({ creatorId, v }: { creatorId: string; v: Pro
         <label className="label" htmlFor="cp-internal_note">Nota interna (no la ve el creador)</label>
         <input {...f("internal_note")} className="input" defaultValue={v.internal_note} />
       </div>
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar ficha"}</button>
-        <FormMsg state={state} okText="Guardado." />
-      </div>
+      </fieldset>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar ficha"}</button>
+          <FormMsg state={state} okText="Guardado." />
+        </div>
+      )}
     </form>
   );
 }
 
-export function CreatorAccountRow({ creatorId, account, scrapingEnabled }: { creatorId: string; account: CreatorAccount; scrapingEnabled: boolean }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve las cifras, no las cambia). */
+export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnly = false }: { creatorId: string; account: CreatorAccount; scrapingEnabled: boolean; readOnly?: boolean }) {
   const [uState, uAction, uPending] = useActionState(updateAccountAdmin, {} as ActionState);
   const [rState, rAction, rPending] = useActionState(refreshMetrics, {} as ActionState);
   const [dState, dAction, dPending] = useActionState(deleteAccountAdmin, {} as ActionState);
@@ -156,6 +163,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled }: { cre
       <form action={uAction} className="grid items-end gap-2 sm:grid-cols-[110px_1fr_1fr_1fr_auto]">
         <input type="hidden" name="id" value={creatorId} />
         <input type="hidden" name="account_id" value={account.id} />
+        <fieldset disabled={readOnly} className="contents">
         <div>
           <span className="label">Red</span>
           <p className="py-2 text-sm font-medium capitalize">{account.platform}</p>
@@ -176,25 +184,28 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled }: { cre
           <label className="flex items-center gap-1.5 text-xs" htmlFor={id("verified")}>
             <input id={id("verified")} type="checkbox" name="verified" value="1" defaultChecked={account.verified} /> Verificado
           </label>
-          <button className="btn-secondary text-xs" disabled={uPending}>{uPending ? "Guardando…" : "Guardar"}</button>
+          {!readOnly && <button className="btn-secondary text-xs" disabled={uPending}>{uPending ? "Guardando…" : "Guardar"}</button>}
         </div>
+        </fieldset>
       </form>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {account.url && <a className="text-brand hover:underline" href={account.url} target="_blank" rel="noreferrer">Abrir perfil</a>}
         {account.measured_at && <span>· medido {formatDateTimeEs(account.measured_at)}</span>}
         {account.videos_30d != null && <span>· {account.videos_30d} vídeos en 30 días</span>}
-        {scrapingEnabled && (
+        {scrapingEnabled && !readOnly && (
           <form action={rAction} className="inline">
             <input type="hidden" name="id" value={creatorId} />
             <input type="hidden" name="account_id" value={account.id} />
             <button className="btn-ghost px-2 text-xs" disabled={rPending}>{rPending ? "Leyendo…" : "· Releer con Apify"}</button>
           </form>
         )}
-        <form action={dAction} className="inline-flex">
-          <input type="hidden" name="id" value={creatorId} />
-          <input type="hidden" name="account_id" value={account.id} />
-          <ConfirmButton label="· Quitar cuenta" danger className="btn-ghost px-2 text-xs" pending={dPending} confirmLabel="Sí, quitar" effect={`Se borra la cuenta ${account.platform} @${account.handle} y todo su historial de mediciones; el sugerido se recalcula con las demás.`} />
-        </form>
+        {!readOnly && (
+          <form action={dAction} className="inline-flex">
+            <input type="hidden" name="id" value={creatorId} />
+            <input type="hidden" name="account_id" value={account.id} />
+            <ConfirmButton label="· Quitar cuenta" danger className="btn-ghost px-2 text-xs" pending={dPending} confirmLabel="Sí, quitar" effect={`Se borra la cuenta ${account.platform} @${account.handle} y todo su historial de mediciones; el sugerido se recalcula con las demás.`} />
+          </form>
+        )}
       </div>
       <FormMsg state={uState.error || uState.ok ? uState : rState.error || rState.ok ? rState : dState} />
     </div>

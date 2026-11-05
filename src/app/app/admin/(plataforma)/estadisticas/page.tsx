@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,10 +27,13 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
   const f = filters.parse(await searchParams);
   const { page, from, to, size } = pageRange(f.pagina, 20);
   const admin = createAdminClient();
-  let q = admin.from("stats_uploads").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
+  // Pendientes: la más antigua primero (cola de trabajo); el resto, la más reciente primero.
+  let q = admin.from("stats_uploads").select("*", { count: "exact" }).order("created_at", { ascending: !f.id && f.estado === "pending" }).range(from, to);
   if (f.id) q = q.eq("id", f.id);
   else if (f.estado !== "all") q = q.eq("status", f.estado);
-  const { rows: uploads, count } = mustCount(await q, "estadísticas");
+  const res = await q;
+  redirectPastEnd(res, { page, size, base: "/app/admin/estadisticas", params: { estado: f.estado, id: f.id } });
+  const { rows: uploads, count } = mustCount(res, "estadísticas");
   // Solo los creadores de esta página (sin descargar la tabla entera) (#189).
   const ids = [...new Set(uploads.map((u) => u.creator_id))];
   const [creatorsRes, accountsRes, previousRes] = ids.length
@@ -71,7 +74,8 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
                   <span className="text-xs text-muted">· enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · "${u.note}"` : ""}</span>
                   <span className="ml-auto text-xs"><PrivateFileLink path={u.video_path} label="▶ Ver grabación" /></span>
                 </div>
-                {canManage ? <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
+                {!canManage && <p className="mb-2 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
+                <StatsReviewForm id={u.id} status={u.status} adminNote={u.admin_note ?? ""} audience={prefill} prefillFrom={prefillFrom} audienceCountry={c?.audience_country ?? ""} accountMedian={acc?.median_views_30d ?? null} hasTiktok={!!acc} period={{ start: u.period_start, end: u.period_end }} readOnly={!canManage} />
               </Card>
             );
           })}

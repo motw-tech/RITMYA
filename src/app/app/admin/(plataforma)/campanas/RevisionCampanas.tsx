@@ -25,17 +25,21 @@ export async function CampaignReviewInbox() {
   const canManage = hasPermission((await requireRole("admin")).profile, "platform.manage");
   const admin = createAdminClient();
   // Si una consulta falla se enseña el error de la página, no un bloque vacío (#171, #324).
-  const [inReviewRes, changesRes, budgetsRes] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, budget_cents, submitted_at, review_note").eq("status", "pending_review").order("submitted_at", { ascending: true }).limit(30),
+  // Dos consultas: las devueltas con comentarios (esperan a la organización) no ocupan el hueco de las nuevas por
+  // revisar; con una sola lista limitada a 30, muchas devueltas dejaban fuera una campaña recién enviada.
+  const sel = "id, name, org_id, budget_cents, submitted_at, review_note";
+  const [inReviewRes, returnedRes, changesRes, budgetsRes] = await Promise.all([
+    admin.from("campaigns").select(sel).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(30),
+    admin.from("campaigns").select(sel).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(30),
     admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at").eq("status", "pending").order("created_at").limit(30),
     admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at").eq("status", "pending").order("created_at").limit(30),
   ]);
-  const all = must(inReviewRes, "campañas en revisión") ?? [];
+  const inReview = must(inReviewRes, "campañas en revisión") ?? [];
+  // Las devueltas con comentarios esperan a la organización (no cuentan en la bandeja): van aparte.
+  const returned = must(returnedRes, "campañas devueltas") ?? [];
+  const all = [...inReview, ...returned];
   const changes = must(changesRes, "cambios en campañas publicadas") ?? [];
   const budgets = must(budgetsRes, "ampliaciones de bolsa") ?? [];
-  // Las devueltas con comentarios esperan a la organización (no cuentan en la bandeja): van aparte.
-  const inReview = all.filter((c) => !c.review_note);
-  const returned = all.filter((c) => !!c.review_note);
   if (!all.length && !changes.length && !budgets.length) return null;
   const orgIds = [...new Set([...all, ...changes, ...budgets].map((x) => x.org_id))];
   const campIds = [...new Set([...changes, ...budgets].map((x) => x.campaign_id))];

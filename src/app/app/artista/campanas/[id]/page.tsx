@@ -131,15 +131,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134). Los bonus se cargan
   // sin vídeo: se atribuyen al creador por su movimiento, y sus anulaciones (reversal_of) también restan (#329).
+  const creatorOfVideo = new Map(lite.map((v) => [v.id, v.creator_id] as const));
+  const earningById = new Map(earningRows.map((x) => [x.id, x] as const));
   const charged = new Map<string, number>();
   const bonusOf = new Map<string, number>();
   let otherCharges = 0;
   for (const t of txs) {
     // Ajustes a mano de Viralizamos sin vídeo ni cargo de origen: no son de ningún creador (salen en Saldo y facturas).
     if (t.kind === "adjustment" && !t.video_id && !t.reversal_of && !t.earning_id) continue;
-    const e = !t.video_id && t.earning_id ? earningRows.find((x) => x.id === t.earning_id) : null;
+    const e = !t.video_id && t.earning_id ? earningById.get(t.earning_id) : null;
     const vid = t.video_id ?? e?.video_id ?? null;
-    const uid = e?.kind === "bonus" && vid ? lite.find((v) => v.id === vid)?.creator_id : undefined;
+    const uid = e?.kind === "bonus" && vid ? creatorOfVideo.get(vid) : undefined;
     if (t.video_id) charged.set(t.video_id, (charged.get(t.video_id) ?? 0) - t.amount_cents);
     else if (uid) bonusOf.set(uid, (bonusOf.get(uid) ?? 0) - t.amount_cents);
     else otherCharges -= t.amount_cents;
@@ -148,6 +150,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
+  // Cobrado por creador en una pasada (antes: creadores × cargos × vídeos en cada render).
+  const chargedByCreator = new Map<string, number>();
+  for (const [vid, n] of charged) {
+    const uid = creatorOfVideo.get(vid);
+    if (uid) chargedByCreator.set(uid, (chargedByCreator.get(uid) ?? 0) + n);
+  }
   const overdueOf = (a: (typeof all)[number]) => isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
   const overdue = accepted.filter(overdueOf);
   const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
@@ -435,7 +443,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         {[...new Set([...accepted.map((a) => a.creator_id), ...lite.filter((v) => v.status === "approved").map((v) => v.creator_id), ...bonusOf.keys()])].map((uid) => {
                           const app = all.find((a) => a.creator_id === uid && a.status === "accepted") ?? all.find((a) => a.creator_id === uid);
                           const bonus = bonusOf.get(uid) ?? 0;
-                          const total = [...charged.entries()].reduce((x, [vid, n]) => x + (lite.find((v) => v.id === vid)?.creator_id === uid ? n : 0), 0) + bonus;
+                          const total = (chargedByCreator.get(uid) ?? 0) + bonus;
                           return (
                             <tr key={uid}>
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>

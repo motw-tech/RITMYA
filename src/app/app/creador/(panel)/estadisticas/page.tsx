@@ -9,6 +9,7 @@ import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { DeleteUploadButton, StatsUploader } from "./StatsUploader";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { isRejectedFinal, REJECTED_TEXT, SUSPENDED_TEXT } from "@/lib/creator/server";
 
 const statusLabel = { pending: ["En revisión", "bg-warn/15 text-warn"], reviewed: ["Revisado", "bg-ok/15 text-ok"], rejected: ["No válido", "bg-danger/15 text-danger"] } as const;
 
@@ -34,6 +35,9 @@ export default async function CreatorStats() {
   const stale = audienceDate ? olderThan(audienceDate, 60) : false;
   const audienceLabel = AUDIENCE_COUNTRIES.find(([c]) => c === bundle?.creator.audience_country)?.[1] ?? bundle?.creator.audience_country;
   const pendingCount = (uploads ?? []).filter((u) => u.status === "pending").length;
+  // Suspendido o rechazado definitivamente no puede subir grabaciones: se le explica, como en «Cuentas vinculadas».
+  const rejectedFinal = isRejectedFinal(bundle?.creator);
+  const blocked = bundle?.creator.review_status === "suspended" || rejectedFinal;
 
   return (
     <>
@@ -58,7 +62,7 @@ export default async function CreatorStats() {
               </li>
             ))}
           </ol>
-          {pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />}
+          {blocked ? (rejectedFinal ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">{REJECTED_TEXT}</Notice> : <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>) : pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />}
         </Panel>
 
         <Panel>

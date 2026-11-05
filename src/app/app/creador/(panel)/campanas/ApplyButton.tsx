@@ -89,6 +89,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
           </button>
           <button type="button" className="btn-secondary text-xs" disabled={!canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
+        {!canApply && reason ? <p className="text-[11px] text-dim">{reason}</p> : null}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );

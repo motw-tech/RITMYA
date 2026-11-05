@@ -1,5 +1,5 @@
 import { Card, Empty, PageTitle } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -34,7 +34,9 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
     const t = f.q.replace(/[%_,()]/g, " ");
     q = q.or(`name.ilike.%${t}%,email.ilike.%${t}%,message.ilike.%${t}%`);
   }
-  const { rows: msgs, count } = mustCount(await q, "mensajes");
+  const res = await q;
+  redirectPastEnd(res, { page, size, base: "/app/admin/mensajes", params: { estado: f.estado, tipo: f.tipo, q: f.q || undefined } });
+  const { rows: msgs, count } = mustCount(res, "mensajes");
   const ids = msgs.map((m) => m.id);
   const replies = ids.length ? must(await admin.from("contact_replies").select("*").in("message_id", ids).order("created_at"), "respuestas") ?? [] : [];
   const byMessage = new Map<string, ContactReply[]>();
@@ -83,7 +85,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                   ))}
                   {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {team && !m.handled && <InviteFromMessage id={m.id} who={team} />}
+                    {team && !m.handled && hasPermission(s.profile, "org.delete") && <InviteFromMessage id={m.id} who={team} />}
                     {canManage && <ReplyForm id={m.id} name={m.name} />}
                     <a className="btn-ghost text-xs" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: tu mensaje a Viralizamos")}`}>Abrir en mi correo</a>
                     {canManage && <HandledButton id={m.id} handled={m.handled} />}

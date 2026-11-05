@@ -9,9 +9,9 @@ import { sendOnce } from "@/lib/cron/run";
 import { deliverableEmail, userEmail } from "@/lib/notify";
 import { alertCronProblems } from "@/lib/cron/status";
 import { reportError } from "@/lib/db";
-import { inChunks } from "@/lib/paginate";
+import { fetchAll, inChunks } from "@/lib/paginate";
 import { todayMadrid } from "@/lib/creator/rules";
-import { expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
+import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -34,26 +34,34 @@ const listDone = (r: { sent: number; total: number; skipped: number }) => !r.tot
 
 const when = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
-/** Avisos de plazos: subir el borrador (deadline_at de la propuesta) y publicar tras la aprobación (publish_deadline_at). */
-export async function deadlineNotices() {
+/**
+ * Avisos de plazos: subir el borrador (deadline_at de la propuesta) y publicar tras la aprobación (publish_deadline_at).
+ * Con hora límite: lo que no cabe se avisa en la siguiente pasada (cada aviso va con sendOnce).
+ */
+export async function deadlineNotices(opts: { deadline?: number } = {}) {
   const admin = db();
   const now = Date.now();
+  const deadline = opts.deadline ?? now + 240_000;
   const soon = new Date(now + 24 * HOUR).toISOString();
   const weekAgo = new Date(now - 7 * 24 * HOUR).toISOString();
   let sent = 0;
+  let deferred = 0;
+  const outOfTime = () => Date.now() > deadline - 15_000;
 
-  // 1. Borrador: propuestas aceptadas sin ningún vídeo que cuente (los rechazados y anulados no cuentan, #330).
-  const { data: apps, error: appsError } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, deadline_at").eq("status", "accepted").not("deadline_at", "is", null).lte("deadline_at", soon).gte("deadline_at", weekAgo).limit(1000);
-  // Una consulta que falla no puede pasar por «nada que avisar»: la tarea queda como fallida.
-  if (appsError) throw new Error(appsError.message);
-  const appIds = (apps ?? []).map((a) => a.id);
+  // 1. Borrador: propuestas aceptadas de campañas en curso sin ningún vídeo que cuente (los rechazados y anulados no
+  // cuentan, #330). El filtro lo hace SQL (draft_deadline_applications) y se lee todo, por páginas con orden total.
+  // Una consulta que falla no puede pasar por «nada que avisar»: fetchAll lanza y la tarea queda como fallida.
+  const apps = await fetchAll((from, to) => admin.rpc("draft_deadline_applications", { p_from: weekAgo, p_to: soon }).range(from, to));
   // Por lotes de 200 ids (#auditoría I8): un .in() con cientos de UUID no cabe en la URL. Lanza si falla.
-  const withVideo = await inChunks(appIds, (ids) => admin.from("campaign_videos").select("application_id").in("application_id", ids).not("status", "in", "(rejected,cancelled)"));
-  const has = new Set(withVideo.map((v) => v.application_id));
-  const camps = await inChunks((apps ?? []).map((a) => a.campaign_id), (ids) => admin.from("campaigns").select("id, name, org_id, status, end_date").in("id", ids));
-  for (const a of apps ?? []) {
-    const c = camps.find((x) => x.id === a.campaign_id);
-    if (!c || has.has(a.id) || !["approved", "active"].includes(c.status) || !a.deadline_at) continue;
+  const camps = await inChunks(apps.map((a) => a.campaign_id), (ids) => admin.from("campaigns").select("id, name, org_id, status, end_date").in("id", ids));
+  const campById = new Map(camps.map((c) => [c.id, c]));
+  for (const a of apps) {
+    const c = campById.get(a.campaign_id);
+    if (!c || !["approved", "active"].includes(c.status) || !a.deadline_at) continue;
+    if (outOfTime()) {
+      deferred++;
+      continue;
+    }
     const late = new Date(a.deadline_at).getTime() < now;
     const key = `${late ? "draft-late" : "draft-24h"}:${a.id}`;
     const due = when(a.deadline_at);
@@ -78,14 +86,19 @@ export async function deadlineNotices() {
     });
   }
 
-  // 2. Publicación: borradores aprobados sin enlace (o con un enlace no válido) cerca o fuera del plazo.
-  const { data: vids, error: vidsError } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, publish_deadline_at").eq("status", "approved").in("publication_status", ["pending", "failed"]).not("publish_deadline_at", "is", null).lte("publish_deadline_at", soon).gte("publish_deadline_at", weekAgo).limit(1000);
-  if (vidsError) throw new Error(vidsError.message);
-  const vCampaignIds = [...new Set((vids ?? []).map((v) => v.campaign_id))];
-  const { data: vCamps } = vCampaignIds.length ? await admin.from("campaigns").select("id, name, org_id").in("id", vCampaignIds) : { data: [] as { id: string; name: string; org_id: string }[] };
-  for (const v of vids ?? []) {
-    const c = vCamps?.find((x) => x.id === v.campaign_id);
+  // 2. Publicación: borradores aprobados sin enlace (o con un enlace no válido) cerca o fuera del plazo. Todos, por
+  // páginas con orden total (plazo, id); las campañas por lotes de 200 ids. Lanza si algo falla.
+  const vids = await fetchAll((from, to) =>
+    admin.from("campaign_videos").select("id, campaign_id, creator_id, publish_deadline_at").eq("status", "approved").in("publication_status", ["pending", "failed"]).not("publish_deadline_at", "is", null).lte("publish_deadline_at", soon).gte("publish_deadline_at", weekAgo).order("publish_deadline_at").order("id").range(from, to),
+  );
+  const vCamps = new Map((await inChunks(vids.map((v) => v.campaign_id), (ids) => admin.from("campaigns").select("id, name, org_id").in("id", ids))).map((c) => [c.id, c]));
+  for (const v of vids) {
+    const c = vCamps.get(v.campaign_id);
     if (!c || !v.publish_deadline_at) continue;
+    if (outOfTime()) {
+      deferred++;
+      continue;
+    }
     const late = new Date(v.publish_deadline_at).getTime() < now;
     const key = `${late ? "pub-late" : "pub-24h"}:${v.id}`;
     const due = when(v.publish_deadline_at);
@@ -106,7 +119,7 @@ export async function deadlineNotices() {
       return creatorDone && orgDone;
     });
   }
-  return { sent, drafts_checked: apps?.length ?? 0, publications_checked: vids?.length ?? 0 };
+  return { sent, drafts_checked: apps.length, publications_checked: vids.length, deadline_deferred: deferred };
 }
 
 /** Conciliación diaria de saldos, cargos y cobros. Si algo no cuadra, avisa a los admins (una vez al día). */
@@ -179,11 +192,12 @@ export async function cleanPrivateStorage(opts: { orphanDays?: number; oldDays?:
   return { candidates: rows.length, removed, errors, ...by };
 }
 
-/** Resumen de saldo pendiente de pago al cierre (para el registro de la ejecución). */
+/** Resumen de los bonus pendientes al cierre (para el registro de la ejecución), calculado en SQL sin tope de filas. */
 async function pendingBonusSummary() {
-  const { data } = await db().from("earnings").select("amount_cents").eq("kind", "bonus").eq("status", "pending");
-  const total = (data ?? []).reduce((a, e) => a + e.amount_cents, 0);
-  return { pending_bonus: data?.length ?? 0, pending_bonus_eur: formatMoney(total) };
+  const { data, error } = await db().rpc("pending_bonus_totals");
+  if (error) throw new Error(error.message);
+  const t = (data ?? {}) as { count?: number; cents?: number };
+  return { pending_bonus: Number(t.count ?? 0), pending_bonus_eur: formatMoney(Number(t.cents ?? 0)) };
 }
 
 export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> = {
@@ -204,9 +218,18 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   bonus: async () => ({ ...(await evaluateBonuses()), ...(await pendingBonusSummary()) }),
   /**
    * Diario: avisos de plazos y, además (#F2, #F3), termina las campañas con la fecha de fin pasada y caduca los vídeos
-   * aprobados sin publicar 7 días después de su plazo de publicación (liberando lo comprometido en la bolsa).
+   * aprobados sin publicar 7 días después de su plazo de publicación (liberando lo comprometido en la bolsa). Los
+   * avisos de esos cambios quedan en una cola en la misma transacción y se envían con hora límite (drainCronNotices):
+   * si la función se corta, lo que falta sale en la siguiente pasada.
    */
-  plazos: async () => ({ ...(await finishDueCampaigns()), ...(await expireUnpublishedApprovals(7)), ...(await deadlineNotices()) }),
+  plazos: async () => {
+    const deadline = Date.now() + 240_000;
+    const finished = await finishDueCampaigns();
+    const expired = await expireUnpublishedApprovals(7);
+    const queue = await drainCronNotices({ deadline });
+    const notices = await deadlineNotices({ deadline });
+    return { ...finished, ...expired, ...queue, ...notices };
+  },
   /**
    * Diario: caduca los pedidos de recarga abandonados (#339), concilia saldos y cobros, guarda la foto del ranking al
    * cerrar cada trimestre y revisa que las demás tareas se ejecuten (#313).

@@ -28,7 +28,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
   const f = filters.parse(await searchParams);
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
-  let q = admin.from("earnings").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
+  let q = admin.from("earnings").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
   if (f.creador) q = q.eq("creator_id", f.creador);
   if (f.tipo) q = q.eq("kind", f.tipo as EarningKind);
   if (f.estado) q = q.eq("status", f.estado as EarningStatus);

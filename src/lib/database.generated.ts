@@ -1083,6 +1083,33 @@ export type Database = {
           },
         ]
       }
+      cron_notice_queue: {
+        Row: {
+          attempts: number
+          created_at: string
+          done_at: string | null
+          id: number
+          kind: string
+          payload: Json
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          done_at?: string | null
+          id?: number
+          kind: string
+          payload: Json
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          done_at?: string | null
+          id?: number
+          kind?: string
+          payload?: Json
+        }
+        Relationships: []
+      }
       cron_runs: {
         Row: {
           error: string | null
@@ -2329,6 +2356,17 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_bonus_unmeasured: {
+        Args: { p_limit?: number }
+        Returns: {
+          base_at: string
+          bonus_reserved_cents: number
+          campaign_id: string
+          creator_id: string
+          id: string
+          views_measured_at: string
+        }[]
+      }
       admin_campaign_stats: {
         Args: { p_ids: string[] }
         Returns: {
@@ -2441,6 +2479,17 @@ export type Database = {
           provider: string
         }[]
       }
+      bonuses_to_evaluate: {
+        Args: never
+        Returns: {
+          bonus_reserved_cents: number
+          bonus_target_views: number
+          campaign_id: string
+          creator_id: string
+          id: string
+          views: number
+        }[]
+      }
       campaign_availability: { Args: { p_campaign: string }; Returns: string }
       campaign_bonus_charged: { Args: { p_campaign: string }; Returns: number }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
@@ -2454,6 +2503,14 @@ export type Database = {
         Returns: string
       }
       campaign_spent: { Args: { p_campaign: string }; Returns: number }
+      campaigns_availability: {
+        Args: { p_ids: string[] }
+        Returns: {
+          campaign_id: string
+          creators_in: number
+          free_cents: number
+        }[]
+      }
       cancel_budget_request: {
         Args: { p_actor: string; p_request: string }
         Returns: undefined
@@ -2613,6 +2670,15 @@ export type Database = {
         }
         Returns: Json
       }
+      draft_deadline_applications: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          campaign_id: string
+          creator_id: string
+          deadline_at: string
+          id: string
+        }[]
+      }
       drop_oauth_identities: { Args: { p_user: string }; Returns: number }
       evaluate_video_bonus: {
         Args: { p_actor?: string; p_video: string }
@@ -2620,6 +2686,10 @@ export type Database = {
       }
       expire_payment_orders: { Args: { p_hours?: number }; Returns: number }
       expire_unpublished_approvals: { Args: { p_days?: number }; Returns: Json }
+      expire_unpublished_approvals_queued: {
+        Args: { p_days?: number }
+        Returns: number
+      }
       extend_campaign_budget: {
         Args: {
           p_actor: string
@@ -2645,6 +2715,7 @@ export type Database = {
         Returns: Json
       }
       finish_due_campaigns: { Args: never; Returns: Json }
+      finish_due_campaigns_queued: { Args: never; Returns: number }
       finish_payout_transfer: {
         Args: {
           p_actor: string
@@ -2753,6 +2824,7 @@ export type Database = {
         Returns: Json
       }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
+      pending_bonus_totals: { Args: never; Returns: Json }
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }
         Returns: string

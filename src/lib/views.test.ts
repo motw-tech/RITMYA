@@ -28,7 +28,8 @@ function query(table: string) {
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (t: string) => query(t),
-    rpc: async (_name: string, args: { p_video: string }) => rpcResults[args.p_video] ?? { data: { result: "waiting" }, error: null },
+    // bonuses_to_evaluate (lista de bonus en juego, paginada con .range); el resto, por vídeo.
+    rpc: (name: string, args: { p_video: string }) => (name === "bonuses_to_evaluate" ? query("campaign_videos") : Promise.resolve(rpcResults[args.p_video] ?? { data: { result: "waiting" }, error: null })),
     auth: { admin: { getUserById: async () => ({ data: { user: { email: "creadora@test.local" } } }) } },
   }),
 }));

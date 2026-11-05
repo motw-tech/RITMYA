@@ -34,9 +34,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const { aviso } = await searchParams;
   const admin = createAdminClient();
   // Todas las filas (paginando, #auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
-  const [cRes, orgs, apps, videos] = await Promise.all([
+  const [cRes, apps, videos] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
-    fetchAll((from, to) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(from, to)),
     fetchAll((from, to) => admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
     fetchAll((from, to) => admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).order("id").range(from, to)),
   ]);
@@ -48,10 +47,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
   ]);
-  const [budget, balancesRes, flow] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances"), getCampaignFlow()]);
-  const balances = new Map((must(balancesRes, "saldos") ?? []).map((b) => [b.org_id, Number(b.balance_cents ?? 0)]));
-  const orgOptions = orgs.map((o) => ({ id: o.id, name: o.name, balance_cents: balances.get(o.id) ?? 0 }));
+  // Solo el saldo de la organización de la campaña (no org_balances() de todas).
+  const [budget, orgRes, balanceRes, flow] = await Promise.all([
+    campaignBudget(c.id),
+    admin.from("organizations").select("id, name, service_pct").eq("id", c.org_id).maybeSingle(),
+    admin.rpc("org_balance", { p_org: c.org_id }),
+    getCampaignFlow(),
+  ]);
+  const org = must(orgRes, "organización");
+  const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
+  // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
+  const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name").order("name").order("id").range(from, to));
+  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, balance_cents: o.id === c.org_id ? balance : undefined }));
   const st = CAMPAIGN_STATUS[c.status];
   const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
@@ -59,7 +67,6 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const appById = new Map(apps.map((a) => [a.id, a]));
   const appsWithVideo = new Set(videos.map((v) => v.application_id));
   const cr = (uid: string) => creators.get(uid);
-  const org = orgs.find((o) => o.id === c.org_id);
 
 
   return (
@@ -193,12 +200,16 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             </ol>
           </Card>
           <Card title="Datos de la campaña">
-            {canManage ? <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} budgetLocked={!canMoney} /> : <p className="text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
+            {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
+            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} budgetLocked={!canMoney} readOnly={!canManage} />
           </Card>
           <History type="campaign" id={c.id} />
-          <Card title="Zona peligrosa">
-            <DeleteCampaignButton id={c.id} name={c.name} />
-          </Card>
+          {/* Borrar exige «Organizaciones y equipos» (deleteCampaign): sin él no se enseña un botón que falla. */}
+          {hasPermission(s.profile, "org.delete") && (
+            <Card title="Zona peligrosa">
+              <DeleteCampaignButton id={c.id} name={c.name} />
+            </Card>
+          )}
         </div>
       </div>
     </>

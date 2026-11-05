@@ -23,6 +23,12 @@ export default async function ArtistNotifications() {
   const { data: reads } = items?.length ? await admin.from("org_notification_reads").select("notification_id").eq("user_id", s.userId).in("notification_id", items.map((n) => n.id)) : { data: [] as { notification_id: string }[] };
   const seen = new Set((reads ?? []).map((r) => r.notification_id));
   const unread = (items ?? []).filter((n) => !seen.has(n.id)).length;
+  // Al abrir Avisos, los mostrados quedan leídos (siguen marcados como «Nuevo» en esta visita y el contador del menú
+  // baja en la siguiente). En modo vista no se escribe nada en nombre de la persona.
+  if (unread && !s.viewingAs) {
+    const fresh = (items ?? []).filter((n) => !seen.has(n.id)).map((n) => ({ notification_id: n.id, user_id: s.userId }));
+    await admin.from("org_notification_reads").upsert(fresh, { onConflict: "notification_id,user_id", ignoreDuplicates: true });
+  }
   return (
     <>
       <Banner icon="bell" title="Avisos" highlight={unread ? `${unread} sin leer` : undefined} subtitle={`Lo que ha pasado en ${bundle.org.name}: propuestas, vídeos, cargos, decisiones de tu equipo y de Viralizamos.`} action={unread ? <MarkAllRead orgId={bundle.org.id} /> : undefined} />

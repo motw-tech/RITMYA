@@ -1,4 +1,5 @@
 "use client";
+import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
 import type { MemberStatus, Organization } from "@/lib/database.types";
@@ -119,7 +120,7 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
   const [state, action, pending] = useActionState(createOrganization, {} as ActionState);
   if (state.link) return <LinkResult link={state.link} name={state.name ?? ""} email={state.email ?? ""} orgId={state.id} />;
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
       <OrgFields state={state} defaultServicePct={defaultServicePct} />
       <fieldset className="mt-2 rounded-lg border border-dashed border-border p-4 sm:col-span-2">
         <legend className="px-1 text-sm font-semibold">Primera persona del equipo (opcional)</legend>
@@ -139,8 +140,9 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
       {state.confirm && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-sm sm:col-span-2">
           <span className="text-warn">{state.confirm}</span>
-          <input type="hidden" name="confirm_duplicate" value="1" />
-          <button className="btn-primary text-xs" disabled={pending}>Sí, crearla</button>
+          {/* La confirmación viaja con este botón (keepOnSubmit incluye el botón pulsado): si cambias el nombre y
+              pulsas «Crear organización», se vuelve a comprobar el duplicado. */}
+          <button className="btn-primary text-xs" name="confirm_duplicate" value="1" disabled={pending}>Sí, crearla</button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
@@ -156,7 +158,7 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
 export function EditOrgForm({ org, internalNote, readOnly = false }: { org: Organization; internalNote: string; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateOrganization, {} as ActionState);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" noValidate>
       <input type="hidden" name="id" value={org.id} />
       <fieldset disabled={readOnly} className="contents">
         <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
@@ -198,7 +200,8 @@ export function InviteMemberForm({ orgId }: { orgId: string }) {
   );
 }
 
-export function MemberRow({ id, orgId, name, email, role, status, extra }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode }) {
+/** `canLink` («Enlaces de acceso») y `canRemove` («Organizaciones y equipos»): sin el permiso no se enseña el botón. */
+export function MemberRow({ id, orgId, name, email, role, status, extra, canLink = true, canRemove = true }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode; canLink?: boolean; canRemove?: boolean }) {
   const [link, setLink] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -216,16 +219,18 @@ export function MemberRow({ id, orgId, name, email, role, status, extra }: { id:
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
           <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         </>
-      ) : (
+      ) : canLink && (
         <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
           {pending ? "Generando…" : "Enlace de acceso"}
         </button>
       )}
-      <form action={rAction}>
-        <input type="hidden" name="member_id" value={id} />
-        <input type="hidden" name="org_id" value={orgId} />
-        <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
-      </form>
+      {canRemove && (
+        <form action={rAction}>
+          <input type="hidden" name="member_id" value={id} />
+          <input type="hidden" name="org_id" value={orgId} />
+          <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
+        </form>
+      )}
       {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
       {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
     </li>

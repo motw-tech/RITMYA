@@ -5,7 +5,7 @@ import { Banner, LinkRow, Notice, Panel, SectionTitle, StatusPill, Tile } from "
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
-import { getMyEarnings, getVideoTotals } from "@/lib/money";
+import { getMoneySummary, getVideoTotals } from "@/lib/money";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel, platformList, PLATFORM_VALUES } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +25,7 @@ export default async function CreatorHome() {
   const supabase = await createClient();
   const [todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
     creatorTodo(s.userId),
-    getMyEarnings(s.userId),
+    getMoneySummary(s.userId),
     getVideoTotals(s.userId),
     supabase.from("stats_uploads").select("status").eq("creator_id", s.userId),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
@@ -135,7 +135,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Punto de partida de tus propuestas · sugerido ${formatEur(creator.suggested_price_cents)}` : "Punto de partida de tus propuestas"} tone="brand" />
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados en todas tus campañas`} />
-        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.summary.available_cents)} hint={money.summary.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.summary.pending_cents ? `${formatMoney(money.summary.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
+        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
