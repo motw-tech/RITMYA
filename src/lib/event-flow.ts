@@ -77,14 +77,35 @@ export async function cancelEvent(actorId: string, by: "org" | "admin", eventId:
   return { ok: true, info: n ? `Evento cancelado. Avisamos por email a ${n} creador${n === 1 ? "" : "es"} aceptado${n === 1 ? "" : "s"}.` : "Evento cancelado." };
 }
 
-/** Cierra un evento publicado: las solicitudes pendientes se cierran y se avisa a esos creadores. */
-export async function closeEvent(actorId: string, eventId: string): Promise<Res> {
+/**
+ * Cierra un evento publicado: las solicitudes pendientes se cierran y se avisa a esos creadores.
+ * `actorId` null = el sistema (cron diario, cuando el evento ya se ha celebrado).
+ */
+export async function closeEvent(actorId: string | null, eventId: string): Promise<Res> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("event_close", { p_event: eventId, p_actor: actorId });
+  // p_actor admite null en SQL (closed_by/decided_by quedan vacíos); el tipo generado no lo refleja.
+  const { data, error } = await admin.rpc("event_close", { p_event: eventId, p_actor: actorId as string });
   if (error) return { ok: false, error: eventError(error, "event_close") };
   const r = data as { title: string; pending: string[] };
   mailCreators(r.pending ?? [], () => ({ subject: `${r.title}: solicitudes cerradas`, text: `«${r.title}» ya no admite más creadores y tu solicitud queda cerrada. Gracias por apuntarte: sigue atento, hay eventos nuevos a menudo.`, cta: { label: "Ver eventos", href: `${siteUrl()}/app/creador/eventos` } }), `event:${eventId}:close`);
   return { ok: true, info: "Evento cerrado." };
+}
+
+/** Cierra los eventos publicados que ya se han celebrado (cron diario de limpieza). */
+export async function closePastEvents(): Promise<{ closed: number; errors: number }> {
+  const { data, error } = await createAdminClient().from("events").select("id").eq("status", "published").lt("starts_at", new Date().toISOString()).limit(200);
+  if (error) throw new Error(error.message);
+  let closed = 0;
+  let errors = 0;
+  for (const e of data ?? []) {
+    const r = await closeEvent(null, e.id);
+    if (r.ok) closed++;
+    else {
+      errors++;
+      reportError("closePastEvents", new Error(r.error ?? "event_close"), { eventId: e.id });
+    }
+  }
+  return { closed, errors };
 }
 
 /**

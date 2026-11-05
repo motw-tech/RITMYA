@@ -12,6 +12,7 @@ import { reportError } from "@/lib/db";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { PUBLISH_GRACE_DAYS, publishCutoff, todayMadrid } from "@/lib/creator/rules";
 import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
+import { closePastEvents } from "@/lib/event-flow";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -283,6 +284,10 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
       ["tareas programadas", async () => ({ cron: await alertCronProblems() })],
     ]);
   },
-  /** Diario: limpieza de archivos abandonados del bucket privado (#312). */
-  limpieza: () => cleanPrivateStorage(),
+  /** Diario: limpieza de archivos abandonados del bucket privado (#312) y cierre de los eventos ya celebrados. */
+  limpieza: async () => {
+    const files = await cleanPrivateStorage();
+    const events = await closePastEvents();
+    return { ...files, events_closed: events.closed, errors: (Number(files.errors) || 0) + events.errors };
+  },
 };
