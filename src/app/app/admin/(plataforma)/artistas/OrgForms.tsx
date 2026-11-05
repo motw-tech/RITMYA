@@ -9,7 +9,7 @@ import type { ActionState } from "@/lib/action-state";
 import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, setMemberRole, updateOrganization } from "./actions";
+import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, setMemberRole, setMemberVideoPermission, updateOrganization } from "./actions";
 
 function Msg({ state }: { state: ActionState }) {
   return <FormMsg state={state.link ? {} : state} okText="Guardado." />;
@@ -196,6 +196,9 @@ export function InviteMemberForm({ orgId, hasOwner = true }: { orgId: string; ha
         </select>
         <button className="btn-primary text-xs" disabled={pending}>{pending ? "…" : "Invitar"}</button>
         <label className="flex items-center gap-2 text-xs text-muted sm:col-span-4">
+          <input type="checkbox" name="can_review_videos" value="1" /> Puede aprobar vídeos (solo para un miembro: el responsable siempre puede; aprobar paga al creador con la bolsa)
+        </label>
+        <label className="flex items-center gap-2 text-xs text-muted sm:col-span-4">
           <input type="checkbox" name="send_mail" value="1" /> Enviarle también el enlace por email (necesita Resend configurado)
         </label>
       </form>
@@ -206,18 +209,19 @@ export function InviteMemberForm({ orgId, hasOwner = true }: { orgId: string; ha
 }
 
 /** `canLink` («Enlaces de acceso») y `canRemove` («Organizaciones y equipos»): sin el permiso no se enseña el botón. */
-export function MemberRow({ id, orgId, name, email, role, status, extra, canLink = true, canRemove = true }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode; canLink?: boolean; canRemove?: boolean }) {
+export function MemberRow({ id, orgId, name, email, role, status, canReviewVideos = false, extra, canLink = true, canRemove = true }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; canReviewVideos?: boolean; extra?: React.ReactNode; canLink?: boolean; canRemove?: boolean }) {
   const [link, setLink] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
   const [rState, rAction, rPending] = useActionState(removeMember, {} as ActionState);
   const [roleState, roleAction, rolePending] = useActionState(setMemberRole, {} as ActionState);
+  const [videoState, videoAction, videoPending] = useActionState(setMemberVideoPermission, {} as ActionState);
   const nextRole = role === "owner" ? "member" : "owner";
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{memberStatusLabel[status]}</span>}</p>
+        <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{memberStatusLabel[status]}</span>}{role === "owner" || canReviewVideos ? <span className="badge ml-1 bg-border text-xs">Aprueba vídeos</span> : <span className="badge ml-1 bg-border text-xs text-muted">No aprueba vídeos</span>}</p>
         <p className="text-xs text-muted">{email}</p>
       </div>
       {extra}
@@ -239,6 +243,14 @@ export function MemberRow({ id, orgId, name, email, role, status, extra, canLink
           <ConfirmButton label={nextRole === "owner" ? "Hacer responsable" : "Pasar a miembro"} name="role" value={nextRole} popover className="btn-ghost px-2 text-xs" pending={rolePending} confirmLabel="Sí, cambiar" effect={<>{name || email} pasará a ser {nextRole === "owner" ? "responsable: podrá gestionar el equipo, el dinero y las bolsas de las campañas" : "miembro: dejará de gestionar el equipo, el dinero y las bolsas de las campañas"}.</>} />
         </form>
       )}
+      {/* Permiso de aprobar vídeos (S3-4): solo para miembros (el responsable siempre puede); mismo permiso de admin que el rol. */}
+      {canRemove && role !== "owner" && status !== "removed" && (
+        <form action={videoAction}>
+          <input type="hidden" name="member_id" value={id} />
+          <input type="hidden" name="org_id" value={orgId} />
+          <ConfirmButton label={canReviewVideos ? "Quitar permiso de vídeos" : "Dejar aprobar vídeos"} name="can_review_videos" value={canReviewVideos ? "0" : "1"} popover className="btn-ghost px-2 text-xs" pending={videoPending} confirmLabel="Sí, cambiar" effect={<>{name || email} {canReviewVideos ? "dejará de poder aprobar, pedir cambios o rechazar vídeos y decidir publicaciones" : "podrá aprobar, pedir cambios o rechazar vídeos y decidir publicaciones: aprobar paga al creador con la bolsa de la campaña"}.</>} />
+        </form>
+      )}
       {canRemove && (
         <form action={rAction}>
           <input type="hidden" name="member_id" value={id} />
@@ -249,6 +261,7 @@ export function MemberRow({ id, orgId, name, email, role, status, extra, canLink
       {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
       {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
       {(roleState.error || roleState.ok) && <FormMsg state={roleState} className="w-full" />}
+      {(videoState.error || videoState.ok) && <FormMsg state={videoState} className="w-full" />}
     </li>
   );
 }

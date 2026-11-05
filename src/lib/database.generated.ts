@@ -1658,6 +1658,7 @@ export type Database = {
       }
       organization_members: {
         Row: {
+          can_review_videos: boolean
           email: string
           full_name: string | null
           id: string
@@ -1670,6 +1671,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          can_review_videos?: boolean
           email: string
           full_name?: string | null
           id?: string
@@ -1682,6 +1684,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          can_review_videos?: boolean
           email?: string
           full_name?: string | null
           id?: string
@@ -2835,6 +2838,10 @@ export type Database = {
       org_campaign_budgets: {
         Args: { p_campaigns: string[]; p_org: string }
         Returns: Json
+      }
+      org_can_review_videos: {
+        Args: { p_org: string; p_user: string }
+        Returns: boolean
       }
       org_balances: {
         Args: never

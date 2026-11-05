@@ -179,7 +179,7 @@ export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns", 
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sin permiso." };
   }
-  if (!memberCan(member.role, perm)) return { ok: false, error: PERMISSION_DENIED[perm] };
+  if (!memberCan(member, perm)) return { ok: false, error: PERMISSION_DENIED[perm] };
   return { ok: true, s, member, orgId: r.orgId, campaignId: r.campaignId };
 }
 

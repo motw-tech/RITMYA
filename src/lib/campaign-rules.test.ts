@@ -155,6 +155,19 @@ describe("roles del equipo (#148)", () => {
     expect(memberCan("member", "money")).toBe(false);
     expect(memberCan("member", "campaigns")).toBe(true);
   });
+
+  it("S3-4 aprobar vídeos: el responsable siempre; el miembro solo con el permiso", () => {
+    expect(memberCan("owner", "videos")).toBe(true);
+    expect(memberCan({ role: "owner", can_review_videos: false }, "videos")).toBe(true);
+    expect(memberCan("member", "videos")).toBe(false);
+    expect(memberCan({ role: "member", can_review_videos: false }, "videos")).toBe(false);
+    expect(memberCan({ role: "member", can_review_videos: null }, "videos")).toBe(false);
+    expect(memberCan({ role: "member", can_review_videos: true }, "videos")).toBe(true);
+    // El permiso de vídeos no da nada más.
+    expect(memberCan({ role: "member", can_review_videos: true }, "money")).toBe(false);
+    expect(memberCan({ role: "member", can_review_videos: true }, "team")).toBe(false);
+    expect(memberCan({ role: "member", can_review_videos: false }, "campaigns")).toBe(true);
+  });
 });
 
 describe("formulario de campaña", () => {

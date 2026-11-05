@@ -89,7 +89,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
                 ))}
               </ul>
             ) : (

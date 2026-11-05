@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
-import { bonusReserveCents, counterOfferProblem, MIN_REVIEW_COMMENT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { bonusReserveCents, counterOfferProblem, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { decideProposal, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
@@ -117,7 +117,8 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
  * `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede
  * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
  */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, blocked, changesBlocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string }) {
+/** `canDecide`: el responsable o un miembro con el permiso de aprobar vídeos (S3-4); si no, se explica a quién pedirlo. */
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, blocked, changesBlocked, canDecide = true }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -125,6 +126,7 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   const id = useId();
   if (status !== "submitted" && status !== "changes_requested") return null;
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (!canDecide) return <p className="text-xs text-white/60">{VIDEO_PERMISSION_HINT}</p>;
   const needsComment = (st: "changes_requested" | "rejected") => {
     if (comment.trim().length >= MIN_REVIEW_COMMENT) return false;
     setMsg({ ok: false, text: st === "changes_requested" ? "Escribe qué tiene que cambiar (mínimo 5 caracteres)." : "Explica por qué no lo apruebas (mínimo 5 caracteres)." });

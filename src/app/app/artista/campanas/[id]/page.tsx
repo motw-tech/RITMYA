@@ -75,6 +75,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
   const isOwner = memberCan(bundle.membership.role, "money");
+  // Aprobar, pedir cambios o rechazar vídeos y decidir publicaciones: el responsable o quien tenga el permiso (S3-4).
+  const canVideos = memberCan(bundle.membership, "videos");
   const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
   const page = Math.max(1, Number(sp.p) || 1);
 
@@ -437,10 +439,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
                             {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
                           </p>
-                          <PublicationPanel v={v} by="org" showStatus={false} readOnly={!!s.viewingAs} />
+                          <PublicationPanel v={v} by="org" showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos} />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} bonusCents={app?.bonus_target_views != null ? app.bonus_cents : null} bonusPoolLeftCents={poolLeft} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} bonusCents={app?.bonus_target_views != null ? app.bonus_cents : null} bonusPoolLeftCents={poolLeft} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
                             </div>
                           )}
                           {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} paid={!unpaid} /></div>}

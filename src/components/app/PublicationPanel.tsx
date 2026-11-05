@@ -15,7 +15,7 @@ const CHECK_ICON: Record<string, string> = { ok: "✓", fail: "✗", unknown: "?
  * cuando la fila ya enseña la etapa (videoStage), para no repetir la misma etiqueta.
  */
 /** `canMoney` (admin): sin «Mover dinero», los controles que pagan o deciden el bonus se explican en vez de ofrecerse. */
-export function PublicationPanel({ v, by, light = false, showStatus = true, readOnly = false, canMoney = true }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean; readOnly?: boolean; canMoney?: boolean }) {
+export function PublicationPanel({ v, by, light = false, showStatus = true, readOnly = false, canMoney = true, canReview = true }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean; readOnly?: boolean; canMoney?: boolean; canReview?: boolean }) {
   if (v.status !== "approved" && v.status !== "cancelled") return null;
   const ps = (v.publication_status ?? "pending") as PublicationStatus;
   if (v.status === "cancelled") {
@@ -78,7 +78,7 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
         </p>
       ) : null}
       {v.status === "approved" && !readOnly && (
-        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} canRestore={ps === "removed"} url={v.published_url} status={ps === "submitted" || ps === "failed" ? ps : null} canMoney={canMoney} />
+        <PublicationControls videoId={v.id} by={by} canDecide={(ps === "submitted" || ps === "failed") && !!v.published_url} canRecheck={ps === "submitted"} canMeasure={ps === "verified"} canRestore={ps === "removed"} url={v.published_url} status={ps === "submitted" || ps === "failed" ? ps : null} canMoney={canMoney} canReview={canReview} />
       )}
     </div>
   );

@@ -240,7 +240,7 @@ export async function deleteOrganization(id: string): Promise<ActionState> {
  * permiso «Enlaces de acceso»; si no, se envía por correo a la persona. Si el email ya tenía cuenta (por ejemplo,
  * de otra organización), se le avisa siempre por correo de que tiene acceso a esta.
  */
-async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMailRequested: boolean, canSeeLink: boolean): Promise<{ link?: string; error?: string; mailInfo?: string }> {
+async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMailRequested: boolean, canSeeLink: boolean, canReviewVideos = false): Promise<{ link?: string; error?: string; mailInfo?: string }> {
   const admin = createAdminClient();
   const email = emailRaw.trim().toLowerCase();
   let userId: string;
@@ -260,7 +260,8 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
 
   // Una fila por persona y organización (único org_id + user_id): si ya estaba con otra fila (p. ej. con el email
   // anterior a un cambio), se reutiliza esa en vez de chocar con el único al insertar otra por email.
-  const member = { org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active" as const, invited_by: actorId, joined_at: new Date().toISOString() };
+  // Permiso de aprobar vídeos (S3-4): solo para un miembro; el responsable siempre puede.
+  const member = { org_id: orgId, user_id: userId, email, full_name: fullName, role, can_review_videos: role === "member" && canReviewVideos, status: "active" as const, invited_by: actorId, joined_at: new Date().toISOString() };
   const { data: byUser, error: byUserError } = await admin.from("organization_members").select("id").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
   if (byUserError) return { error: dbErrorMessage(byUserError) };
   let error;
@@ -273,7 +274,7 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   }
   if (error) return { error: dbErrorMessage(error) };
   const sendMail = sendMailRequested || !canSeeLink || existed;
-  await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });
+  await audit(actorId, "org.invite", "organization", orgId, { email, role, can_review_videos: role === "member" && canReviewVideos, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });
 
   let link: string;
   try {
@@ -300,9 +301,9 @@ export async function inviteMember(_prev: ActionState, formData: FormData): Prom
     await audit(s.userId, "org.invite_denied", "organization", String(formData.get("org_id") ?? ""), { email: String(formData.get("email") ?? "") });
     return { error: denied };
   }
-  const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional(), can_review_videos: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
-  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail, hasPermission(s.profile, "access.links"));
+  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail, hasPermission(s.profile, "access.links"), !!p.data.can_review_videos);
   if (r.error) return { error: r.error };
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.link ? r.mailInfo : `${p.data.full_name} añadido al equipo. ${r.mailInfo ?? ""}`.trim() };
@@ -366,6 +367,32 @@ export async function setMemberRole(_prev: ActionState, formData: FormData): Pro
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: p.data.role === "owner" ? `${m.full_name || m.email} ahora es responsable.` : `${m.full_name || m.email} ahora es miembro.` };
+}
+
+/**
+ * Activa o quita a un miembro el permiso de aprobar vídeos de su organización (S3-4): aprobar, pedir cambios o
+ * rechazar borradores y decidir publicaciones, que paga al creador con la bolsa. El responsable siempre puede.
+ * Mismo permiso de admin que cambiar el rol («Organizaciones y equipos»).
+ */
+export async function setMemberVideoPermission(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  const p = z.object({ member_id: uuid(), org_id: uuid(), can_review_videos: z.enum(["0", "1"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const next = p.data.can_review_videos === "1";
+  const admin = createAdminClient();
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status, can_review_videos").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  if (m.role === "owner") return { error: "El responsable siempre puede aprobar vídeos." };
+  if (m.can_review_videos === next) return { ok: true };
+  const { error } = await admin.from("organization_members").update({ can_review_videos: next }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "org.member_video_permission", "organization", p.data.org_id, { member_id: p.data.member_id, email: m.email, before: { can_review_videos: m.can_review_videos }, after: { can_review_videos: next } });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: next ? `${m.full_name || m.email} ya puede aprobar vídeos.` : `${m.full_name || m.email} ya no puede aprobar vídeos.` };
 }
 
 /* ---------- Saldo de la organización ---------- */

@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Organization } from "@/lib/database.types";
-import { inviteTeammate, removeTeammate, requestTeammate, setTeammateRole, updateMyOrg } from "../actions";
+import { inviteTeammate, removeTeammate, requestTeammate, setTeammateRole, setTeammateVideoPermission, updateMyOrg } from "../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../PanelContext";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -81,10 +81,12 @@ export interface TeamMember {
   full_name: string | null;
   role: "owner" | "member";
   status: "invited" | "active" | "removed";
+  /** Permiso de aprobar vídeos (S3-4); el responsable siempre puede. */
+  can_review_videos: boolean;
   isMe: boolean;
 }
 
-/** Lista del equipo; el responsable cambia roles y quita a quien se ha ido (#148). */
+/** Lista del equipo; el responsable cambia roles, activa el permiso de aprobar vídeos y quita a quien se ha ido (#148, S3-4). */
 export function TeamList({ orgId, members, canManage }: { orgId: string; members: TeamMember[]; canManage: boolean }) {
   const { readOnly, flash } = usePanel();
   const [arm, setArm] = useState<string | null>(null);
@@ -109,6 +111,14 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
             <div className="min-w-0 flex-1">
               <p className="font-medium">{m.full_name ?? m.email}{m.isMe ? <span className="ml-1 text-xs text-white/60">(tú)</span> : null}</p>
               <p className="truncate text-xs text-white/60">{m.email}</p>
+              {m.role === "member" && (manage && !m.isMe ? (
+                <label className="mt-1 flex min-h-11 items-center gap-2 text-xs text-white/80">
+                  <input type="checkbox" className="accent-[var(--brand)]" checked={m.can_review_videos} disabled={pending} onChange={(e) => { const on = e.target.checked; run(() => setTeammateVideoPermission({ org_id: orgId, member_id: m.id, can_review_videos: on })); }} />
+                  Puede aprobar vídeos<span className="sr-only"> ({m.full_name ?? m.email})</span>
+                </label>
+              ) : (
+                <p className="mt-0.5 text-xs text-white/60">{m.can_review_videos ? "Puede aprobar vídeos" : "No aprueba vídeos"}</p>
+              ))}
             </div>
             {m.status === "invited" && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn">Invitación pendiente</span>}
             {manage && !m.isMe ? (
@@ -145,6 +155,7 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"member" | "owner">("member");
+  const [canReviewVideos, setCanReviewVideos] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
@@ -154,12 +165,13 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = canInvite ? await inviteTeammate({ org_id: orgId, name, email, role }) : await requestTeammate({ org_id: orgId, name, email });
+          const r = canInvite ? await inviteTeammate({ org_id: orgId, name, email, role, can_review_videos: role === "member" && canReviewVideos }) : await requestTeammate({ org_id: orgId, name, email });
           if (r.ok) {
             setMsg(null);
             flash({ ok: true, text: r.info ?? "Hecho." });
             setName("");
             setEmail("");
+            setCanReviewVideos(false);
             // inviteTeammate ya revalida (re-render en la misma respuesta); requestTeammate no, así que ahí se refresca.
             if (!canInvite) router.refresh();
           } else setMsg({ ok: false, text: r.error ?? "Error" });
@@ -175,9 +187,15 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
         <div className="sm:col-span-3">
           <label className="sr-only" htmlFor="tm-role">Rol</label>
           <select id="tm-role" className="input min-h-11 max-w-xs text-xs" value={role} onChange={(e) => setRole(e.target.value as "member" | "owner")}>
-            <option value="member">Miembro: campañas, propuestas y vídeos</option>
-            <option value="owner">Responsable: además equipo, datos y dinero</option>
+            <option value="member">Miembro: campañas y propuestas</option>
+            <option value="owner">Responsable: además vídeos, equipo, datos y dinero</option>
           </select>
+          {role === "member" && (
+            <label className="mt-2 flex min-h-11 items-center gap-2 text-xs text-white/80">
+              <input type="checkbox" className="accent-[var(--brand)]" checked={canReviewVideos} onChange={(e) => setCanReviewVideos(e.target.checked)} />
+              Puede aprobar vídeos (aprobar un vídeo paga al creador con la bolsa)
+            </label>
+          )}
         </div>
       )}
       <ResultMsg msg={msg} className="sm:col-span-3" />

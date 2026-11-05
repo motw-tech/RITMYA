@@ -92,6 +92,7 @@ const LABELS: [RegExp, string][] = [
   [/^org\.invite_denied$/, "Invitación denegada (sin permiso)"],
   [/^org\.(member_removed|member_removed_by_owner)$/, "Persona quitada del equipo"],
   [/^org\.member_role$/, "Rol en el equipo cambiado"],
+  [/^org\.member_video_permission$/, "Permiso de aprobar vídeos cambiado"],
   [/^org\.credit_limit$/, "Crédito permitido cambiado"],
   [/^org\.access_requested$/, "Acceso a una organización pedido"],
   [/^org\.file_access$/, "Documento de la organización consultado"],

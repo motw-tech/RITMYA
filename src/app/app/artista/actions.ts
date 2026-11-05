@@ -355,13 +355,15 @@ const INVITES_PER_DAY = 10;
  * cuenta, se crea como invitación de Auth (queda sin confirmar hasta que la persona abre el enlace de SU correo) y,
  * en cualquier caso, la membresía queda «invited» hasta que la persona pulsa «Aceptar» en su panel.
  */
-export async function inviteTeammate(input: { org_id: string; name: string; email: string; role: "owner" | "member" }): Promise<Result> {
-  const p = z.object({ org_id: uuid, name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120, "Nombre: máximo 120 caracteres"), email: z.string().trim().toLowerCase().email("Email no válido"), role: z.enum(["owner", "member"]) }).safeParse(input);
+export async function inviteTeammate(input: { org_id: string; name: string; email: string; role: "owner" | "member"; can_review_videos?: boolean }): Promise<Result> {
+  const p = z.object({ org_id: uuid, name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120, "Nombre: máximo 120 caracteres"), email: z.string().trim().toLowerCase().email("Email no válido"), role: z.enum(["owner", "member"]), can_review_videos: z.boolean().default(false) }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ orgId: p.data.org_id }, "team", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const { org_id: orgId, email, name, role } = p.data;
+  // Permiso de aprobar vídeos (S3-4): solo tiene sentido para un miembro; el responsable siempre puede.
+  const canReviewVideos = role === "member" && p.data.can_review_videos;
   const { data: existing } = await admin.from("organization_members").select("id, user_id, status").eq("org_id", orgId).eq("email", email).maybeSingle();
   if (existing?.status === "active") return fail("Esa persona ya forma parte del equipo.");
   const since = new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -403,7 +405,7 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   const { data: byUser } = await admin.from("organization_members").select("id, status").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
   if (byUser?.status === "active") return fail("Esa persona ya forma parte del equipo.");
   // «invited» hasta que la persona acepte la invitación en su panel (acceptInvitation; ya no se activa sola, S3-3).
-  const invite = { org_id: orgId, user_id: userId, email, full_name: name, role, status: "invited" as const, invited_by: g.s.userId, invited_at: new Date().toISOString(), joined_at: null };
+  const invite = { org_id: orgId, user_id: userId, email, full_name: name, role, can_review_videos: canReviewVideos, status: "invited" as const, invited_by: g.s.userId, invited_at: new Date().toISOString(), joined_at: null };
   let error;
   if (byUser) {
     // Reinvitación de alguien quitado o pendiente: se reutiliza su fila. Si además había otra fila con este email
@@ -414,7 +416,7 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
     ({ error } = await admin.from("organization_members").upsert(invite, { onConflict: "org_id,email" }));
   }
   if (error) return fail(dbErrorMessage(error));
-  await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role, new_account: created });
+  await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role, can_review_videos: canReviewVideos, new_account: created });
   if (!created && !mailed) {
     // Ya tenía cuenta (y ya entró alguna vez): un aviso con el enlace a su panel (sin enlace de acceso: entra con su propia sesión).
     const r = await sendEmail(simpleMail(email, `Invitación al equipo de ${orgName} en Viralizamos`, `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con tu cuenta y acepta la invitación. Si no esperabas este correo, ignóralo.`, { label: "Ver la invitación", href: `${siteUrl()}/app/artista` }));
@@ -474,6 +476,29 @@ export async function setTeammateRole(input: { org_id: string; member_id: string
   await logActivity(g.s.userId, "org.member_role", "organization", p.data.org_id, { member_id: p.data.member_id, role: p.data.role });
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: "Rol actualizado." };
+}
+
+/**
+ * El responsable activa o quita a un miembro el permiso de aprobar vídeos (S3-4): aprobar, pedir cambios o rechazar
+ * borradores y decidir publicaciones, que mueve dinero de la bolsa al creador. El responsable siempre puede.
+ */
+export async function setTeammateVideoPermission(input: { org_id: string; member_id: string; can_review_videos: boolean }): Promise<Result> {
+  const p = z.object({ org_id: uuid, member_id: uuid, can_review_videos: z.boolean() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const g = await orgGuard({ orgId: p.data.org_id }, "team", { allowPaused: true });
+  if (!g.ok) return denied(g);
+  const admin = createAdminClient();
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, can_review_videos").eq("id", p.data.member_id).eq("org_id", p.data.org_id).neq("status", "removed").maybeSingle();
+  if (readError) return fail(dbErrorMessage(readError));
+  if (!m) return fail("No encontrado.");
+  if (m.role === "owner") return fail("El responsable siempre puede aprobar vídeos.");
+  const who = m.full_name || m.email;
+  if (m.can_review_videos === p.data.can_review_videos) return { ok: true, info: "No has cambiado nada." };
+  const { error } = await admin.from("organization_members").update({ can_review_videos: p.data.can_review_videos }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return fail(dbErrorMessage(error));
+  await logActivity(g.s.userId, "org.member_video_permission", "organization", p.data.org_id, { member_id: p.data.member_id, email: m.email, before: { can_review_videos: m.can_review_videos }, after: { can_review_videos: p.data.can_review_videos } });
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: p.data.can_review_videos ? `${who} ya puede aprobar vídeos.` : `${who} ya no puede aprobar vídeos.` };
 }
 
 /** Un miembro (no responsable) pide acceso para alguien: avisa a los responsables, sin duplicados (#244). */
@@ -539,7 +564,8 @@ export async function reviewVideoOrg(input: { video_id: string; status: "approve
     .refine((d) => d.status === "approved" || (d.comment ?? "").length >= MIN_REVIEW_COMMENT, { message: `Explica al creador qué cambiar o por qué no (mínimo ${MIN_REVIEW_COMMENT} caracteres).`, path: ["comment"] })
     .safeParse(input);
   if (!p.success) return fail(firstIssue(p.error, "Datos no válidos."));
-  const g = await orgGuard({ videoId: p.data.video_id });
+  // Decidir un vídeo mueve dinero de la bolsa: el responsable o un miembro con el permiso (S3-4).
+  const g = await orgGuard({ videoId: p.data.video_id }, "videos");
   if (!g.ok) return denied(g);
   const r = await reviewVideo(g.s.userId, "org", p.data.video_id, p.data.status, p.data.comment);
   if (!r.ok) return fail(r.error ?? "Error");

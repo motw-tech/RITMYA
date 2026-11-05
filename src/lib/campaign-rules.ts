@@ -240,23 +240,33 @@ export function canReverseApproval(video: VideoStatus, decidedAt: string | null,
 
 /* ---------- Roles del equipo (#148) ---------- */
 
+/** Explicación para quien no puede decidir vídeos (botones, acción de servidor y trigger dicen lo mismo). */
+export const VIDEO_PERMISSION_HINT = "No tienes permiso para aprobar ni rechazar vídeos en esta organización. Pídele al responsable que te lo active en Datos y equipo.";
+
 /**
  * Responsable (owner): equipo, datos de la organización y dinero (ampliar bolsa, cancelar campañas, anular
- * aprobaciones). Miembro: el día a día de las campañas (proponer y editar campañas, decidir propuestas,
- * revisar vídeos, avisos y bajas).
+ * aprobaciones), y siempre puede decidir vídeos. Miembro: el día a día de las campañas (proponer y editar campañas,
+ * decidir propuestas, avisos y bajas). Decidir vídeos («videos»: aprobar, pedir cambios o rechazar el borrador y dar
+ * por buena o no su publicación) mueve dinero de la bolsa al creador: un miembro solo puede si el responsable le ha
+ * activado el permiso (`can_review_videos`, S3-4). Lo mismo comprueba la base de datos (org_can_review_videos y el
+ * función de trigger campaign_videos_reviewer_check, 20261105190100).
  */
-export type OrgPermission = "team" | "org_data" | "money" | "campaigns";
-export function memberCan(role: MemberRole, perm: OrgPermission): boolean {
-  // TODO(decisión de producto pendiente, S3-4): hoy un miembro normal («campaigns») aprueba vídeos, y aprobar un
-  // vídeo mueve dinero de la bolsa al creador. No se cambia sin decidir si eso debe quedar solo para el responsable.
+export type OrgPermission = "team" | "org_data" | "money" | "campaigns" | "videos";
+/** Rol y permisos de una persona del equipo (fila de organization_members o solo su rol). */
+export type MemberPerms = MemberRole | { role: MemberRole | string; can_review_videos?: boolean | null };
+export function memberCan(member: MemberPerms, perm: OrgPermission): boolean {
+  const role = typeof member === "string" ? member : member.role;
+  if (role === "owner") return true;
   if (perm === "campaigns") return true;
-  return role === "owner";
+  if (perm === "videos") return typeof member !== "string" && member.can_review_videos === true;
+  return false;
 }
 export const PERMISSION_DENIED: Record<OrgPermission, string> = {
   team: "Solo el responsable de la organización gestiona el equipo.",
   org_data: "Solo el responsable de la organización cambia sus datos.",
   money: "Solo el responsable de la organización puede hacer esto (mueve dinero).",
   campaigns: "Sin permiso.",
+  videos: VIDEO_PERMISSION_HINT,
 };
 
 /* ---------- Avisos de bolsa (#143) ---------- */

@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { decidePublicationOrg, recheckPublicationOrg } from "@/app/app/artista/publication-actions";
 import { decidePublicationAdmin, recheckPublicationAdmin, recordViewsAdmin, restorePublicationAdmin } from "@/app/app/admin/(plataforma)/campanas/publication-actions";
+import { VIDEO_PERMISSION_HINT } from "@/lib/campaign-rules";
 
 type R = { ok: boolean; error?: string; info?: string };
 
@@ -14,11 +15,14 @@ type R = { ok: boolean; error?: string; info?: string };
  * (el creador pegó otro enlace o alguien decidió antes).
  * `canMoney` (solo admin): «Publicación correcta», las views y «Restaurar» exigen «Mover dinero» (publication-actions);
  * sin él se explica en lugar de ofrecerlos. La organización no lo pasa.
+ * `canReview` (solo organización): permiso de aprobar vídeos (S3-4); sin él solo puede pedir otra comprobación.
  */
-export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status, canMoney = true }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null; canMoney?: boolean }) {
+export function PublicationControls({ videoId, by, canDecide, canRecheck, canMeasure, canRestore, url, status, canMoney = true, canReview = true }: { videoId: string; by: "org" | "admin"; canDecide: boolean; canRecheck: boolean; canMeasure?: boolean; canRestore?: boolean; url?: string | null; status?: string | null; canMoney?: boolean; canReview?: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<"idle" | "approve" | "reject" | "views" | "removed" | "restore">("idle");
   const moneyOk = by === "org" || canMoney;
+  // Organización: dar la publicación por buena o no es decidir el vídeo (puede pagarlo): permiso de aprobar vídeos (S3-4).
+  const reviewOk = by === "admin" || canReview;
   const [note, setNote] = useState("");
   const [views, setViews] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -45,9 +49,10 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
         <div className="flex flex-wrap gap-1.5">
           {canDecide && (
             <>
-              {moneyOk && <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>}
-              <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("reject")}>No cumple</button>
+              {reviewOk && moneyOk && <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>}
+              {reviewOk && <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("reject")}>No cumple</button>}
               {canRecheck && <button className="btn-ghost text-xs" disabled={pending} onClick={recheck}>{pending ? "Comprobando…" : "Comprobar ahora"}</button>}
+              {!reviewOk && <span className="w-full text-white/60">{VIDEO_PERMISSION_HINT}</span>}
             </>
           )}
           {by === "admin" && canMoney && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}
