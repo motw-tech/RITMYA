@@ -11,6 +11,7 @@ import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
 import { activeProvider } from "@/lib/payments";
+import { orgEventPendingCount } from "@/lib/event-flow";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
@@ -18,7 +19,7 @@ import { PendingInvites } from "./PendingInvites";
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
   const [bundle, theme, panel, invites] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId)]);
-  const counts = bundle ? await orgPendingCounts(bundle.org.id, s.userId) : { todo: 0, unread: 0 };
+  const [counts, eventsTodo] = bundle ? await Promise.all([orgPendingCounts(bundle.org.id, s.userId), orgEventPendingCount(bundle.org.id)]) : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
     {
@@ -26,6 +27,8 @@ export default async function ArtistLayout({ children }: { children: React.React
       items: [
         // Total pendiente de decidir en el menú (#152).
         { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
+        // Eventos y conciertos (sin pago): solicitudes por responder en el menú.
+        { href: "/app/artista/eventos", label: "Eventos", icon: "ticket", badge: eventsTodo ? String(eventsTodo) : undefined },
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
       ],
     },

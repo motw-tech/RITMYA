@@ -1368,6 +1368,143 @@ export type Database = {
         }
         Relationships: []
       }
+      event_applications: {
+        Row: {
+          created_at: string
+          creator_id: string
+          decided_at: string | null
+          decided_by: string | null
+          event_id: string
+          id: string
+          message: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          creator_id: string
+          decided_at?: string | null
+          decided_by?: string | null
+          event_id: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          event_id?: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_applications_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "event_applications_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      events: {
+        Row: {
+          apply_by: string
+          cancel_reason: string | null
+          city: string
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          image_url: string | null
+          kind: string
+          org_id: string
+          published_at: string | null
+          published_by: string | null
+          requirements: string | null
+          review_note: string | null
+          spots: number
+          starts_at: string
+          status: string
+          submitted_at: string | null
+          title: string
+          updated_at: string
+          venue: string
+        }
+        Insert: {
+          apply_by: string
+          cancel_reason?: string | null
+          city: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          image_url?: string | null
+          kind?: string
+          org_id: string
+          published_at?: string | null
+          published_by?: string | null
+          requirements?: string | null
+          review_note?: string | null
+          spots: number
+          starts_at: string
+          status?: string
+          submitted_at?: string | null
+          title: string
+          updated_at?: string
+          venue: string
+        }
+        Update: {
+          apply_by?: string
+          cancel_reason?: string | null
+          city?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          image_url?: string | null
+          kind?: string
+          org_id?: string
+          published_at?: string | null
+          published_by?: string | null
+          requirements?: string | null
+          review_note?: string | null
+          spots?: number
+          starts_at?: string
+          status?: string
+          submitted_at?: string | null
+          title?: string
+          updated_at?: string
+          venue?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       money_approvals: {
         Row: {
           amount_cents: number
@@ -2761,6 +2898,23 @@ export type Database = {
       drop_oauth_identities: { Args: { p_user: string }; Returns: number }
       evaluate_video_bonus: {
         Args: { p_actor?: string; p_video: string }
+        Returns: Json
+      }
+      event_apply: {
+        Args: { p_creator: string; p_event: string; p_message?: string }
+        Returns: Json
+      }
+      event_cancel: {
+        Args: { p_actor: string; p_event: string; p_reason: string }
+        Returns: Json
+      }
+      event_close: { Args: { p_actor: string; p_event: string }; Returns: Json }
+      event_decide: {
+        Args: { p_accept: boolean; p_actor: string; p_app: string }
+        Returns: Json
+      }
+      event_withdraw: {
+        Args: { p_creator: string; p_event: string }
         Returns: Json
       }
       expire_payment_orders: { Args: { p_hours?: number }; Returns: number }

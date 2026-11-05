@@ -5,7 +5,7 @@ export type IconName =
   | "home" | "campaigns" | "videos" | "stats" | "money" | "referrals" | "user" | "link" | "help"
   | "upload" | "check" | "clock" | "alert" | "copy" | "whatsapp" | "logout" | "menu" | "close"
   | "search" | "chevron" | "external" | "invoice" | "shield" | "bell" | "sparkles" | "refresh" | "trash"
-  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play";
+  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
@@ -42,6 +42,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   pause: <><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></>,
   play: <path d="M7 5v14l11-7z" />,
+  ticket: <><path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1z" /><path d="M14 6v2M14 11v2M14 16v2" /></>,
 };
 
 export function Icon({ name, size = 20, className = "", ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
