@@ -1,8 +1,10 @@
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { adminEarningKindLabel, adminPayoutStatusLabel } from "@/lib/admin-labels";
-import { ORG_TX_LABEL } from "@/lib/economics";
+import { ORG_TX_LABEL, orgTxLabel } from "@/lib/economics";
+import { earningKinds } from "@/lib/campaign-flow";
 import { earningStatusText } from "@/lib/money";
 import { formatDateEs, madridDayEndIso, madridDayStartIso, madridYmd } from "@/lib/dates";
 import { z } from "@/lib/validation";
@@ -11,10 +13,9 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 
 /**
  * Exportación contable en CSV (#182): cobros, movimientos de creadores, movimientos de organizaciones y facturas,
- * por rango de fechas, con los totales por concepto al final. Solo admins; cada descarga queda registrada.
+ * por rango de fechas, con los totales por concepto al final. Solo admins con permiso de dinero («Pagar cobros» o
+ * «Mover dinero»): lleva datos fiscales y personales. Cada descarga queda registrada.
  * Formato pensado para Excel en español: separador «;», importes con coma decimal y BOM UTF-8.
- * TODO(decisión de producto pendiente, S3-4): cualquier admin, también uno de solo lectura, puede descargar estos
- * datos contables y personales. No se exige ningún permiso hasta decidir cuál (p. ej. «Mover dinero»).
  */
 export const dynamic = "force-dynamic";
 
@@ -37,10 +38,13 @@ const toCsv = (rows: Cell[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(";
 
 export async function GET(req: Request) {
   const s = await requireRole("admin");
+  if (!hasPermission(s.profile, "money.pay") && !hasPermission(s.profile, "money.adjust"))
+    return new Response("Para descargar la exportación contable necesitas el permiso «Pagar cobros» o «Mover dinero».", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const url = new URL(req.url);
   const p = params.safeParse(Object.fromEntries(url.searchParams));
   if (!p.success) return new Response("Parámetros no válidos: tipo, desde y hasta (AAAA-MM-DD).", { status: 400 });
   const { tipo, desde, hasta } = p.data;
+  if (desde > hasta) return new Response("La fecha «desde» es posterior a «hasta»: vuelve atrás y cambia el rango.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   // Límites del rango en hora de Madrid con el desfase real de cada fecha (+01:00 o +02:00) (#322): desde las 00:00
   // del primer día hasta antes de las 00:00 del día siguiente al último.
   const fromTs = madridDayStartIso(desde);
@@ -70,7 +74,7 @@ export async function GET(req: Request) {
       admin.from("payouts").select("*").or(`and(requested_at.gte.${fromTs},requested_at.lt.${toTs}),and(paid_at.gte.${fromTs},paid_at.lt.${toTs})`).order("requested_at").order("id").range(a, b),
     );
     const info = await creatorInfo(list.map((x) => x.creator_id));
-    rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Viralizamos (€)", "Neto transferido (€)"]);
+    rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Ritmya (€)", "Neto transferido (€)"]);
     for (const x of list) {
       const c = info.get(x.creator_id);
       rows.push([x.id, c?.name, c?.email, c?.fiscal_name, c?.tax_id, adminPayoutStatusLabel[x.status], date(x.requested_at), date(x.paid_at), x.invoice_number, eur(x.amount_cents), String(x.fee_pct).replace(".", ","), eur(x.fee_cents), eur(x.net_cents ?? x.amount_cents - x.fee_cents)]);
@@ -83,7 +87,7 @@ export async function GET(req: Request) {
     rows.push(["Id", "Fecha", "Creador", "Email", "Tipo", "Estado", "Campaña", "Sound", "Descripción", "Lo paga", "Importe (€)", "Id del cobro"]);
     for (const x of list) {
       const c = info.get(x.creator_id);
-      rows.push([x.id, date(x.created_at), c?.name, c?.email, adminEarningKindLabel(x), earningStatusText(x), x.campaign_name, x.sound, x.description, x.cost_bearer === "org" ? "Organización" : x.cost_bearer === "viralizamos" ? "Viralizamos" : "", eur(x.amount_cents), x.payout_id]);
+      rows.push([x.id, date(x.created_at), c?.name, c?.email, adminEarningKindLabel(x), earningStatusText(x), x.campaign_name, x.sound, x.description, x.cost_bearer === "org" ? "Organización" : x.cost_bearer === "viralizamos" ? "Ritmya" : "", eur(x.amount_cents), x.payout_id]);
     }
     rows.push([]);
     const live = list.filter((x) => x.status !== "cancelled");
@@ -96,13 +100,30 @@ export async function GET(req: Request) {
     const list = await fetchAll((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").order("id").range(a, b));
     const orgs = await orgInfo();
     rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
+    // Tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta, como en el panel de la organización.
+    const kinds = await earningKinds(list.map((x) => x.earning_id));
+    // Cada anulación suma en el tipo del movimiento que anula (un ingreso anulado resta de ingresos), como
+    // org_money_summary. El original puede quedar fuera de las fechas: se lee aparte (también para «Anula a»).
+    const original = new Map<string, { kind: OrgTxKind; created_at: string; amount_cents: number }>(list.map((x) => [x.id, x]));
+    const missing = [...new Set(list.map((x) => x.reversal_of).filter((r): r is string => !!r && !original.has(r)))];
+    if (missing.length) for (const r of await inChunks(missing, (ids) => admin.from("org_transactions").select("id, kind, created_at, amount_cents").in("id", ids))) original.set(r.id, r);
+    const kindOf = new Map<string, OrgTxKind>([...original].map(([id, x]) => [id, x.kind]));
+    // «Campaña» con su nombre y «Anula a» legible (tipo, fecha e importe del movimiento anulado), no ids.
+    const campIds = [...new Set(list.map((x) => x.campaign_id).filter((c): c is string => !!c))];
+    const campName = new Map(campIds.length ? (await inChunks(campIds, (ids) => admin.from("campaigns").select("id, name").in("id", ids))).map((c) => [c.id, c.name]) : []);
+    const reversed = (id: string | null) => {
+      if (!id) return "";
+      const o = original.get(id);
+      return o ? `${ORG_TX_LABEL[o.kind] ?? o.kind} del ${date(o.created_at)} (${eur(o.amount_cents)} €)` : id;
+    };
     for (const x of list) {
       const o = orgs.get(x.org_id);
-      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, ORG_TX_LABEL[x.kind], x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id, x.reversal_of]);
+      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id ? campName.get(x.campaign_id) ?? x.campaign_id : "", reversed(x.reversal_of)]);
     }
     rows.push([]);
+    const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
     for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
-      const xs = list.filter((x) => x.kind === k);
+      const xs = list.filter((x) => totalKind(x) === k);
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }
   } else {

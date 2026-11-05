@@ -21,7 +21,7 @@ function Msg({ state }: { state: CampaignState }) {
 
 type OrgOption = { id: string; name: string; balance_cents?: number };
 
-function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number }; state?: CampaignState; budgetLocked?: boolean }) {
+function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { used_cents: number }; state?: CampaignState; budgetLocked?: boolean }) {
   const [orgId, setOrgId] = useState(lockOrg ?? v?.org_id ?? "");
   const balance = orgs.find((o) => o.id === orgId)?.balance_cents;
   return (
@@ -43,9 +43,9 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { 
         {balance != null && <p className="help">Saldo de la organización: {formatMoney(balance)}.</p>}
       </div>
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
-      {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio. */}
+      {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio (al crear, ninguna). */}
       {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String(v.budget_cents / 100) : ""} />}
-      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.spent_cents, balanceCents: balance, note: budgetLocked ? "Cambiar la bolsa exige el permiso «Mover dinero»." : undefined }} errors={state?.fieldErrors} />
+      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.used_cents, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; la bolsa reserva además su parte de premios)", balanceCents: balance, note: budgetLocked ? (v ? "Cambiar la bolsa exige el permiso «Mover dinero»." : "Fijar la bolsa exige el permiso «Mover dinero»: la campaña se crea sin bolsa y quien lo tenga puede ponérsela después.") : undefined }} cpm={budgetLocked ? { editable: false, note: "Poner o cambiar el CPM exige el permiso «Mover dinero»." } : { editable: true }} errors={state?.fieldErrors} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>
@@ -60,11 +60,12 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { 
   );
 }
 
-export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: string }) {
+/** `budgetLocked`: sin «Mover dinero» (lo exige createCampaign para fijar la bolsa), se crea sin bolsa. */
+export function NewCampaignForm({ orgs, orgId, budgetLocked }: { orgs: OrgOption[]; orgId?: string; budgetLocked?: boolean }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
     <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
-      <Fields orgs={orgs} lockOrg={orgId} state={state} />
+      <Fields orgs={orgs} lockOrg={orgId} state={state} budgetLocked={budgetLocked} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear campaña"}</button>
         <Link href="/app/admin/campanas" className="btn-ghost">Cancelar</Link>
@@ -76,13 +77,14 @@ export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: st
 
 /** `orgLocked`: la campaña ya tiene propuestas aceptadas o cargos, así que no puede cambiar de organización (#163). */
 /** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
-export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budgetLocked, readOnly = false }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number; budgetLocked?: boolean; readOnly?: boolean }) {
+/** `usedCents`: gastado + comprometido (el mínimo de la bolsa en admin_set_campaign_budget). */
+export function EditCampaignForm({ campaign, orgs, orgLocked, usedCents, budgetLocked, readOnly = false }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; usedCents: number; budgetLocked?: boolean; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateCampaign, {} as CampaignState);
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={campaign.id} />
       <fieldset disabled={readOnly} className="contents">
-        <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} budgetLocked={budgetLocked} />
+        <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ used_cents: usedCents }} state={state} budgetLocked={budgetLocked} />
       </fieldset>
       {!readOnly && (
         <div className="flex items-center gap-3 sm:col-span-2">
@@ -95,7 +97,8 @@ export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budget
 }
 
 /** Solo las transiciones permitidas (la misma tabla que comprueba el servidor), con confirmación cuando hay efectos (#165, #186). */
-export function StatusButtons({ id, status }: { id: string; status: Campaign["status"] }) {
+/** `orgPaused`: la organización está en pausa; publicar o reanudar lo avisa en la confirmación. */
+export function StatusButtons({ id, status, orgPaused = false }: { id: string; status: Campaign["status"]; orgPaused?: boolean }) {
   const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
   const [dupPending, startDup] = useTransition();
   const [dupErr, setDupErr] = useState<string | null>(null);
@@ -104,7 +107,8 @@ export function StatusButtons({ id, status }: { id: string; status: Campaign["st
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
       {next.map((to) => {
-        const effect = transitionEffect(to);
+        const pausedWarning = orgPaused && (to === "approved" || to === "active" || to === "pending_approval") ? "Ojo: la organización está en pausa; mientras lo esté, la campaña no admite creadores ni corren sus plazos." : null;
+        const effect = [transitionEffect(to), pausedWarning].filter(Boolean).join(" ") || null;
         const label = transitionLabel(status as CampaignStatus, to);
         return effect ? (
           <ConfirmButton key={to} label={label} name="status" value={to} danger={to === "cancelled"} className="btn-secondary text-xs" pending={pending} confirmLabel={`Sí, ${label.toLowerCase()}`} effect={effect} />
@@ -142,9 +146,9 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
       ) : (
         <>
           <label className="sr-only" htmlFor={`${uid}-counter`}>Contraoferta en euros</label>
-          <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" step="0.01" className="input max-w-24 text-xs" placeholder="€" required />
+          <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" max="100000" step="0.01" className="input max-w-24 text-xs" placeholder="€" required />
           <label className="sr-only" htmlFor={`${uid}-note`}>Nota para el creador</label>
-          <input id={`${uid}-note`} name="note" className="input max-w-40 text-xs" placeholder="Nota (opcional)" />
+          <input id={`${uid}-note`} name="note" className="input max-w-40 text-xs" placeholder="Nota (opcional)" maxLength={500} />
           <button name="action" value="counter" className="btn-primary px-3 text-xs" disabled={pending}>Enviar</button>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setCounter(false)}>Cancelar</button>
         </>
@@ -159,7 +163,8 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
  * llegan al verificar la publicación (como en el panel de la organización, #304).
  */
 /** `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas); entonces solo aprobar o rechazar. */
-export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval", changesBlocked }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication"; changesBlocked?: string }) {
+/** `canApprove`: aprobar compromete o paga dinero y exige «Mover dinero» (reviewVideoAdmin). */
+export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval", changesBlocked, canApprove = true }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication"; changesBlocked?: string; canApprove?: boolean }) {
   const [state, action, pending] = useActionState(reviewVideoAdmin, {} as CampaignState);
   const uid = useId();
   if (status !== "submitted" && status !== "changes_requested") return state.ok ? <FormMsg state={state} /> : null;
@@ -168,8 +173,10 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="campaign_id" value={campaignId} />
       <label className="sr-only" htmlFor={`${uid}-comment`}>Comentario para el creador</label>
-      <input id={`${uid}-comment`} name="comment" className="input max-w-52 text-xs" placeholder="Comentario para el creador" />
-      {priceLabel ? (
+      <input id={`${uid}-comment`} name="comment" className="input max-w-52 text-xs" placeholder="Comentario para el creador" maxLength={1000} />
+      {!canApprove ? (
+        <button type="button" className="btn-primary px-3 text-xs" disabled title="Aprobar exige el permiso «Mover dinero»">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
+      ) : priceLabel ? (
         payOn === "publication" ? (
           <ConfirmButton label="Aprobar borrador" name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar borrador" effect={<><strong>{priceLabel}</strong> quedan comprometidos en la bolsa; se abonan a {creatorName ?? "el creador"} y se cargan a la organización cuando se verifique la publicación.</>} />
         ) : (
@@ -179,6 +186,7 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
         <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
       )}
       {changesBlocked ? <span className="text-xs text-muted">{changesBlocked}</span> : <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>}
+      {!canApprove && <span className="w-full text-xs text-muted">Aprobar exige el permiso «Mover dinero»: puedes pedir cambios o rechazar.</span>}
       <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="El vídeo queda rechazado y el creador recibe el comentario por correo." />
       <FormMsg state={state} className="w-full" />
     </form>
@@ -227,7 +235,8 @@ export function DeleteCampaignButton({ id, name }: { id: string; name: string })
   );
 }
 
-export function CampaignRowActions({ id, name, status }: { id: string; name: string; status: Campaign["status"] }) {
+/** `canDelete`: borrar exige «Organizaciones y equipos» (deleteCampaign); sin él no se enseña la papelera. */
+export function CampaignRowActions({ id, name, status, canDelete = false }: { id: string; name: string; status: Campaign["status"]; canDelete?: boolean }) {
   const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
   const [dupPending, startDup] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -246,14 +255,14 @@ export function CampaignRowActions({ id, name, status }: { id: string; name: str
             className="rounded-lg p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground"
             pending={pending}
             confirmLabel={pausing ? "Sí, pausar" : "Sí, reanudar"}
-            effect={pausing ? transitionEffect("paused") : "La campaña vuelve a estar en marcha. Se avisa a los creadores aceptados y a la organización."}
+            effect={pausing ? transitionEffect("paused") : "La campaña se reanuda: en marcha si tiene creadores aceptados; si no, vuelve a «Aprobada». Se avisa a los creadores aceptados y a la organización."}
           />
         </form>
       )}
       <button type="button" aria-label={`Duplicar «${name}»`} title="Duplicar" className="rounded-lg p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" disabled={dupPending} onClick={() => startDup(async () => { const r = await duplicateCampaign(id); if (r?.error) setErr(r.error); })}>
         <Icon name="copy" size={16} />
       </button>
-      <ConfirmButton label={<><Icon name="trash" size={16} /><span className="sr-only">Borrar «{name}»</span></>} danger popover className="rounded-lg p-1.5 text-muted hover:bg-danger/10 hover:text-danger" pending={delPending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Solo si no tiene propuestas, vídeos ni cargos.</>} onConfirm={() => startDel(async () => { const r = await deleteCampaign(id); if (r?.error) setErr(r.error); })} />
+      {canDelete && <ConfirmButton label={<><Icon name="trash" size={16} /><span className="sr-only">Borrar «{name}»</span></>} danger popover className="rounded-lg p-1.5 text-muted hover:bg-danger/10 hover:text-danger" pending={delPending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Solo si no tiene propuestas, vídeos ni cargos.</>} onConfirm={() => startDel(async () => { const r = await deleteCampaign(id); if (r?.error) setErr(r.error); })} />}
       {(err || state.error) && <span role="alert" className="text-xs text-danger">{err ?? state.error}</span>}
     </div>
   );
@@ -269,7 +278,7 @@ export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId:
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="campaign_id" value={campaignId} />
       <label className="sr-only" htmlFor={`rm-${id}`}>Motivo de la baja (lo verá el creador)</label>
-      <input id={`rm-${id}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required />
+      <input id={`rm-${id}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required minLength={3} maxLength={500} />
       <button className="btn-secondary px-3 text-xs text-danger" disabled={pending}>Confirmar baja</button>
       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <FormMsg state={state} className="w-full" />
@@ -277,7 +286,8 @@ export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId:
   );
 }
 
-export function StrikeAdmin({ creatorId, campaignId }: { creatorId: string; campaignId?: string }) {
+/** `canPenalize`: la penalización resta dinero y exige «Mover dinero» (strikeAdmin); sin él, solo avisos. */
+export function StrikeAdmin({ creatorId, campaignId, canPenalize = true }: { creatorId: string; campaignId?: string; canPenalize?: boolean }) {
   // Mismo request_id para todos los envíos de esta penalización (doble clic, reintento) hasta que se guarda: un
   // doble envío no resta dos veces (como los bonus y ajustes, #342).
   const requestId = useRef<string | null>(null);
@@ -298,11 +308,11 @@ export function StrikeAdmin({ creatorId, campaignId }: { creatorId: string; camp
       <label className="sr-only" htmlFor={`st-kind-${creatorId}`}>Tipo</label>
       <select id={`st-kind-${creatorId}`} name="kind" className="input max-w-36 text-xs" value={kind} onChange={(e) => setKind(e.target.value as "warning" | "penalty")}>
         <option value="warning">Aviso</option>
-        <option value="penalty">Penalización (€)</option>
+        <option value="penalty" disabled={!canPenalize}>{canPenalize ? "Penalización (€)" : "Penalización (€): solo puedes consultar, exige «Mover dinero»"}</option>
       </select>
-      {kind === "penalty" && <><label className="sr-only" htmlFor={`st-eur-${creatorId}`}>Importe de la penalización</label><input id={`st-eur-${creatorId}`} name="amount_eur" type="number" step="0.01" min="0" className="input max-w-24 text-xs" placeholder="€" required /></>}
+      {kind === "penalty" && <><label className="sr-only" htmlFor={`st-eur-${creatorId}`}>Importe de la penalización</label><input id={`st-eur-${creatorId}`} name="amount_eur" type="number" step="0.01" min="0.01" max="100000" className="input max-w-24 text-xs" placeholder="€" required /></>}
       <label className="sr-only" htmlFor={`st-reason-${creatorId}`}>Motivo (lo verá el creador)</label>
-      <input id={`st-reason-${creatorId}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required />
+      <input id={`st-reason-${creatorId}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required minLength={3} maxLength={500} />
       {kind === "penalty" ? <ConfirmButton label="Aplicar" danger className="btn-secondary px-3 text-xs" pending={pending} confirmLabel="Sí, penalizar" effect="Se resta ese importe del saldo del creador y se le avisa por correo con el motivo." /> : <button className="btn-secondary px-3 text-xs" disabled={pending}>Aplicar</button>}
       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <FormMsg state={state} className="w-full" />

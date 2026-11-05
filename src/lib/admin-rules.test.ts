@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, needsDualApproval, permissionApprovers, permissionsChangeApproval, permissionsChangeError } from "@/lib/admin-rules";
+import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, needsDualApproval, permissionApprovers, permissionsChangeApproval, permissionsChangeError, revokeAdminError, revokeAdminNeedsApproval } from "@/lib/admin-rules";
 import { ADMIN_TRANSITIONS, canTransition } from "@/lib/campaign-transitions";
 import { prizeAmountEur, prizeDescription, quarterFromKey } from "@/app/app/admin/(plataforma)/ranking/prize";
 import type { CampaignStatus, MoneyApprovalKind } from "@/lib/database.types";
@@ -62,7 +62,7 @@ describe("doble aprobación", () => {
   });
 
   it("todas las operaciones tienen permiso de aprobación", () => {
-    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty", "payout_batch_cancel", "payout_return", "admin_permissions"] as MoneyApprovalKind[]) {
+    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty", "payout_batch_cancel", "payout_return", "admin_permissions", "admin_revoke"] as MoneyApprovalKind[]) {
       expect(APPROVAL_PERMISSION[k]).toBeTruthy();
     }
   });
@@ -100,6 +100,18 @@ describe("gestión de admins", () => {
     { id: "a1", admin_permissions: null },
     { id: "a2", admin_permissions: ["money.pay", "money.adjust"] },
   ];
+
+  it("revocar un admin: no a uno mismo ni al último con «Gestionar admins»", () => {
+    expect(revokeAdminError(team, "a1", "a1", false)).toMatch(/a ti mismo/);
+    expect(revokeAdminError(team, "a2", "a1", false)).toMatch(/al menos un admin con «Gestionar admins»/);
+    expect(revokeAdminError(team, "a1", "a2", false)).toBeNull();
+    expect(revokeAdminError(team, "a1", "a9", false)).toMatch(/no es un admin activo/);
+    // Con la doble aprobación, sin dos personas que aprueben no se puede.
+    expect(revokeAdminError(team, "a1", "a2", true)).toMatch(/doble aprobación/);
+    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: ["money.pay"] }, true)).toBe(true);
+    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: [] }, true)).toBe(false);
+    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: null }, false)).toBe(false);
+  });
 
   it("no se puede quitar «Gestionar admins» al último que lo tiene", () => {
     expect(permissionsChangeError(team, "a1", ["money.pay"], false)).toMatch(/al menos un admin con «Gestionar admins»/);
@@ -189,6 +201,8 @@ describe("premios del ranking (#346)", () => {
   it("importe sugerido por el texto del premio", () => {
     expect(prizeAmountEur("Bono de 150 € y campaña destacada")).toBe(150);
     expect(prizeAmountEur("Bono de 37,5 €")).toBe(37.5);
+    expect(prizeAmountEur("Bono de 1.500 €")).toBe(1500);
+    expect(prizeAmountEur("Bono de 1.500,50 €")).toBe(1500.5);
     expect(prizeAmountEur("Campaña destacada")).toBeNull();
   });
 });

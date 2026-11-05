@@ -13,12 +13,17 @@ import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { OrgCreditForm, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
-import { ORG_TX_LABEL } from "@/lib/economics";
-import { orgMoneySummary } from "@/lib/campaign-flow";
+import { orgTxLabel } from "@/lib/economics";
+import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
 
-const sp = z.object({ pagina: z.string().optional(), aviso: z.string().max(500).optional().catch(undefined) });
+// Avisos de la URL con un código cerrado (los genera createOrganization): nunca se pinta texto libre de ?aviso=.
+const AVISOS = {
+  "invitacion-fallida": "Organización creada, pero no se ha podido invitar a la primera persona. Invítala desde «Equipo»: ahí verás el motivo si vuelve a fallar.",
+  "invitada-por-correo": "Organización creada. Hemos añadido a la primera persona al equipo y le hemos enviado el acceso por correo (compruébalo en Correos si no le llega).",
+} as const;
+const sp = z.object({ pagina: z.string().optional(), aviso: z.enum(Object.keys(AVISOS) as [keyof typeof AVISOS]).optional().catch(undefined) });
 
 export default async function AdminOrganizationDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
@@ -55,7 +60,11 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const depositRows = must(depositsRes, "ingresos") ?? [];
   // Saldo = suma de TODOS los movimientos, en SQL (#17, #52).
   const balance = money.balance_cents;
-  const { data: reversals } = await admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null);
+  // Anulaciones (para tachar lo anulado) y tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta.
+  const [{ data: reversals }, kinds] = await Promise.all([
+    admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null),
+    earningKinds(txs.map((t) => t.earning_id)),
+  ]);
   const reversed = new Set((reversals ?? []).map((t) => t.reversal_of));
   const deposits = depositRows.filter((t) => !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${formatDateEs(t.created_at)} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
 
@@ -71,16 +80,16 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           </div>
         }
       />
-      {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{f.aviso}</p>}
+      {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{AVISOS[f.aviso]}</p>}
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <div className="min-w-0 space-y-6">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>
-            {canTeam ? <InviteMemberForm orgId={org.id} /> : readOnlyNote("Organizaciones y equipos")}
+            {canTeam ? <InviteMemberForm orgId={org.id} hasOwner={members.some((m) => m.role === "owner" && m.status === "active")} /> : readOnlyNote("Organizaciones y equipos")}
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
                 ))}
               </ul>
             ) : (
@@ -129,7 +138,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                 {txs.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="flex-1">
-                      <span className="font-medium">{ORG_TX_LABEL[t.kind]}</span>
+                      <span className="font-medium">{orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null)}</span>
                       <span className="text-muted"> · {formatDateEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
                     </span>
                     <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"} ${reversed.has(t.id) ? "line-through opacity-60" : ""}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
@@ -160,7 +169,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
 
           <Card title="Datos de la organización">
             {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
-            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} />
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
           </Card>
           {canTeam && (
             <Card title="Zona peligrosa">

@@ -3,17 +3,21 @@ import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { PublicationStep } from "./PublicationStep";
 import type { CampaignVideo } from "@/lib/database.types";
-import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { formatDateEs, formatDateTimeEs, madridYmd } from "@/lib/dates";
+import { PUBLISH_GRACE_DAYS, publishCutoff } from "@/lib/creator/rules";
 
 /**
  * Después de aprobar el borrador (#291): plazo y enlace de la publicación, verificación, views (#146) y bonus en
  * juego (#289). Para «Mis vídeos» del creador.
  */
-export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: number }) {
+/** `startDate`: inicio de la campaña; si aún no ha llegado, se avisa de que no se publique antes (el plazo ya cuenta desde ahí). */
+/** `publishBlock`: por qué no puede pegar el enlace ahora (su perfil no está aprobado); en lugar del formulario. */
+export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = null }: { v: CampaignVideo; bonusDay: number; startDate?: string | null; publishBlock?: string | null }) {
   if (v.status !== "approved") return null;
   const ps = (v.publication_status ?? "pending") as PublicationStatus;
   const st = PUBLICATION_STATUS[ps];
   const late = !!v.publish_deadline_at && new Date(v.publish_deadline_at) < new Date();
+  const notYet = !!startDate && startDate > madridYmd(new Date());
   const bonus = v.bonus_status as BonusStatus | null;
   const days = daysToBonus(v.published_at, bonusDay);
   return (
@@ -21,8 +25,16 @@ export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: num
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
         {(ps === "pending" || ps === "failed") && v.publish_deadline_at && (
-          <span className={late ? "font-semibold text-danger" : ""}>{late ? "⚠ El plazo para publicar terminó el " : "Publícalo antes del "}{formatDateTimeEs(v.publish_deadline_at)}</span>
+          <span className={late ? "font-semibold text-danger" : ""}>
+            {/* Solo se anula lo que aún no está pagado ni con el pago pendiente (misma regla que expire_unpublished_approvals). */}
+            {late
+              ? !v.earning_id && !v.payment_pending_at
+                ? `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Si no lo publicas antes del ${formatDateTimeEs(publishCutoff(v.publish_deadline_at).toISOString())} (${PUBLISH_GRACE_DAYS} días después), se anula y no se paga.`
+                : `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Publícalo cuanto antes.`
+              : `Publícalo antes del ${formatDateTimeEs(v.publish_deadline_at)}`}
+          </span>
         )}
+        {(ps === "pending" || ps === "failed") && notYet && startDate && <span className="font-semibold text-warn">No lo publiques antes del {formatDateEs(startDate)}, cuando empieza la campaña.</span>}
         {ps === "submitted" && <span>Estamos comprobando que es público, de tu cuenta vinculada y con el sound y los hashtags de la campaña.</span>}
         {v.published_url && ps !== "pending" && <a href={v.published_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver publicación</a>}
         {v.views != null && (ps === "verified" || ps === "removed") && (
@@ -34,7 +46,7 @@ export function VideoProgress({ v, bonusDay }: { v: CampaignVideo; bonusDay: num
       {(ps === "pending" || ps === "failed") && (
         <>
           {ps === "pending" && <p className="mt-1">Tu borrador está aprobado: publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}
-          <PublicationStep videoId={v.id} retry={ps === "failed"} />
+          {publishBlock ? <p className="mt-1 text-warn">{publishBlock}</p> : <PublicationStep videoId={v.id} retry={ps === "failed"} />}
         </>
       )}
       {bonus && v.bonus_target_views ? (

@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
-import { mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { campaignStatusMail, mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { notifyOrg } from "@/lib/notify";
+import { after } from "next/server";
 import { formatMoney } from "@/lib/pricing";
-import { hello } from "@/lib/notify-text";
+import { deliverableEmail, hello } from "@/lib/notify-text";
 import { siteUrl } from "@/lib/env";
-import { checked, dbErrorMessage } from "@/lib/db";
+import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { getCommissions } from "@/lib/config";
@@ -121,9 +123,11 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
     const name = first.data.member_name || p.data.name;
     const r = await inviteMemberInternal(s.userId, org.id, first.data.member_email, name, "owner", false, hasPermission(s.profile, "access.links"));
     // La organización ya existe: a su ficha, con el error, para reintentar desde «Equipo».
-    if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada, pero la invitación falló: ${r.error}. Invita desde «Equipo».`)}`);
+    // Aviso con un código cerrado (la ficha no pinta texto libre de la URL): al reintentar desde «Equipo» se ve el motivo.
+    if (r.error) reportError("createOrganization: invitación de la primera persona", new Error(r.error), { org: org.id });
+    if (r.error) redirect(`/app/admin/artistas/${org.id}?aviso=invitacion-fallida`);
     // Sin «Enlaces de acceso» no se enseña el enlace: la invitación va solo por correo (#301).
-    if (!r.link) redirect(`/app/admin/artistas/${org.id}?aviso=${encodeURIComponent(`Organización creada. ${r.mailInfo ?? ""}`.trim())}`);
+    if (!r.link) redirect(`/app/admin/artistas/${org.id}?aviso=invitada-por-correo`);
     return { ok: true, link: r.link, name, email: first.data.member_email, id: org.id, info: r.mailInfo };
   }
   redirect(`/app/admin/artistas/${org.id}`);
@@ -143,7 +147,7 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Organización no encontrada." };
   const row = { ...clean(p.data, p.data.service_pct ?? Number(before.service_pct)), ...(p.data.status ? { status: p.data.status } : {}) };
-  // El % de servicio es lo que Viralizamos cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
+  // El % de servicio es lo que Ritmya cobra en cada ingreso: cambiarlo exige «Mover dinero» (#317).
   if (row.service_pct !== Number(before.service_pct)) {
     const denied = permissionError(s.profile, "money.adjust");
     if (denied) return { error: denied, fieldErrors: { service_pct: "Sin permiso para cambiar la comisión: deja el valor que tenía." } };
@@ -153,10 +157,53 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   if (!(await saveInternalNote(id.data, p.data.internal_note))) return { error: "Datos guardados, pero no la nota interna." };
   // Qué cambió, antes → después (#158).
   await audit(s.userId, "org.update", "organization", id.data, { before: { ...before, service_pct: Number(before.service_pct) }, after: row });
+  if (p.data.status && p.data.status !== before.status) await notifyOrgPause(id.data, p.data.status === "paused");
   revalidatePath(`/app/admin/artistas/${id.data}`);
   revalidatePath("/app/admin/artistas");
   revalidatePath("/app/artista", "layout");
   return { ok: true };
+}
+
+/**
+ * Pausa o reactivación de una organización: aviso a su equipo (panel y correo) y a los creadores con una propuesta
+ * aceptada en sus campañas abiertas. Los correos salen después de responder (no frenan el guardado).
+ */
+async function notifyOrgPause(orgId: string, paused: boolean) {
+  const admin = createAdminClient();
+  await notifyOrg(
+    orgId,
+    paused ? "Organización en pausa" : "Organización reactivada",
+    paused
+      ? "Ritmya ha puesto vuestra organización en pausa: mientras tanto no se aceptan creadores ni se aprueban vídeos, y los plazos de los creadores ya aceptados se congelan. Podéis seguir añadiendo saldo; si tenéis dudas, escribidnos."
+      : "Ritmya ha reactivado vuestra organización: ya podéis volver a aceptar creadores y aprobar vídeos, y los plazos de los creadores siguen donde se quedaron.",
+    "/app/artista",
+    { kind: paused ? "org_paused" : "org_resumed" },
+  );
+  const { data: apps, error } = await admin
+    .from("campaign_applications")
+    .select("creator_id, campaigns!inner(id, name, org_id, status)")
+    .eq("status", "accepted")
+    .eq("campaigns.org_id", orgId)
+    .in("campaigns.status", ["approved", "active", "paused"]);
+  if (error) return reportError("pausa de organización: creadores", error, { orgId });
+  const pairs = (apps ?? []).map((a) => ({ creator: a.creator_id, campaign: a.campaigns as unknown as { id: string; name: string } }));
+  if (!pairs.length) return;
+  const ids = [...new Set(pairs.map((x) => x.creator))];
+  const text = paused
+    ? "La organización de esta campaña está en pausa: tus plazos se congelan hasta que se reactive y no pierdes tu plaza. Te avisaremos cuando vuelva a estar en marcha."
+    : "La organización de esta campaña vuelve a estar en marcha: tus plazos siguen contando desde donde se quedaron.";
+  after(async () => {
+    const [{ data: users, error: uErr }, { data: cs }] = await Promise.all([admin.rpc("auth_users_by_ids", { p_ids: ids }), admin.from("creators").select("user_id, display_name").in("user_id", ids)]);
+    if (uErr) return reportError("pausa de organización: emails", uErr, { orgId });
+    const emails = new Map((users ?? []).map((u) => [u.id, deliverableEmail(u.email)]));
+    const names = new Map((cs ?? []).map((c) => [c.user_id, c.display_name ?? "creador"]));
+    const mails = pairs.flatMap((x) => {
+      const to = emails.get(x.creator);
+      return to ? [campaignStatusMail(to, names.get(x.creator) ?? "creador", x.campaign.name, text, `${siteUrl()}/app/creador/campanas`)] : [];
+    });
+    const r = await sendEmails(mails, { org_id: orgId });
+    if (r.failed) await logActivity(null, "email.failed", "email", `org:${orgId}`, { errors: r.errors });
+  });
 }
 
 /**
@@ -193,7 +240,7 @@ export async function deleteOrganization(id: string): Promise<ActionState> {
  * permiso «Enlaces de acceso»; si no, se envía por correo a la persona. Si el email ya tenía cuenta (por ejemplo,
  * de otra organización), se le avisa siempre por correo de que tiene acceso a esta.
  */
-async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMailRequested: boolean, canSeeLink: boolean): Promise<{ link?: string; error?: string; mailInfo?: string }> {
+async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: string, fullName: string, role: "owner" | "member", sendMailRequested: boolean, canSeeLink: boolean, canReviewVideos = false): Promise<{ link?: string; error?: string; mailInfo?: string }> {
   const admin = createAdminClient();
   const email = emailRaw.trim().toLowerCase();
   let userId: string;
@@ -211,10 +258,23 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
     return { error: e instanceof Error ? e.message : "No se pudo crear el usuario" };
   }
 
-  const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active", invited_by: actorId, joined_at: new Date().toISOString() }, { onConflict: "org_id,email" });
+  // Una fila por persona y organización (único org_id + user_id): si ya estaba con otra fila (p. ej. con el email
+  // anterior a un cambio), se reutiliza esa en vez de chocar con el único al insertar otra por email.
+  // Permiso de aprobar vídeos (S3-4): solo para un miembro; el responsable siempre puede.
+  const member = { org_id: orgId, user_id: userId, email, full_name: fullName, role, can_review_videos: role === "member" && canReviewVideos, status: "active" as const, invited_by: actorId, joined_at: new Date().toISOString() };
+  const { data: byUser, error: byUserError } = await admin.from("organization_members").select("id").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
+  if (byUserError) return { error: dbErrorMessage(byUserError) };
+  let error;
+  if (byUser) {
+    // Otra fila con este email (sin cuenta o de la misma persona) sobra.
+    await admin.from("organization_members").delete().eq("org_id", orgId).eq("email", email).neq("id", byUser.id).or(`user_id.is.null,user_id.eq.${userId}`);
+    ({ error } = await admin.from("organization_members").update(member).eq("id", byUser.id));
+  } else {
+    ({ error } = await admin.from("organization_members").upsert(member, { onConflict: "org_id,email" }));
+  }
   if (error) return { error: dbErrorMessage(error) };
   const sendMail = sendMailRequested || !canSeeLink || existed;
-  await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });
+  await audit(actorId, "org.invite", "organization", orgId, { email, role, can_review_videos: role === "member" && canReviewVideos, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });
 
   let link: string;
   try {
@@ -226,9 +286,9 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
   if (sendMail) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
     const intro = existed
-      ? `Hola ${fullName}, tu cuenta de Viralizamos ahora también tiene acceso al panel de ${org?.name ?? "otra organización"}. Si no lo esperabas, escríbenos.`
-      : `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores.`;
-    const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `${intro} Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
+      ? `Hola ${fullName}, tu cuenta de Ritmya ahora también tiene acceso al panel de ${org?.name ?? "otra organización"}. Si no lo esperabas, escríbenos.`
+      : `Hola ${fullName}, te hemos dado acceso al panel de ${org?.name ?? "tu organización"} en Ritmya. Desde ahí verás las campañas, podrás aprobarlas y seguir los vídeos de los creadores.`;
+    const r = await sendEmail(simpleMail(email, `Tu acceso a Ritmya (${org?.name ?? "tu organización"})`, `${intro} Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora).`, { label: "Entrar en mi panel", href: link }, "org.invite"), { org_id: orgId });
     info = `${existed ? "Ya tenía cuenta: le hemos dado acceso a esta organización. " : ""}${mailInfo(r, email)}`;
   }
   return { link: canSeeLink ? link : undefined, mailInfo: info };
@@ -241,9 +301,9 @@ export async function inviteMember(_prev: ActionState, formData: FormData): Prom
     await audit(s.userId, "org.invite_denied", "organization", String(formData.get("org_id") ?? ""), { email: String(formData.get("email") ?? "") });
     return { error: denied };
   }
-  const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ org_id: uuid(), full_name: z.string().trim().min(2, "Escribe el nombre de la persona.").max(120), email: z.string().trim().email("Email no válido."), role: z.enum(["owner", "member"]).default("member"), send_mail: z.string().optional(), can_review_videos: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
-  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail, hasPermission(s.profile, "access.links"));
+  const r = await inviteMemberInternal(s.userId, p.data.org_id, p.data.email, p.data.full_name, p.data.role, !!p.data.send_mail, hasPermission(s.profile, "access.links"), !!p.data.can_review_videos);
   if (r.error) return { error: r.error };
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   return { ok: true, link: r.link, name: p.data.full_name, email: p.data.email, info: r.link ? r.mailInfo : `${p.data.full_name} añadido al equipo. ${r.mailInfo ?? ""}`.trim() };
@@ -284,6 +344,55 @@ export async function removeMember(_prev: ActionState, formData: FormData): Prom
   const r = await sendEmail(memberRemovedMail(m.email, m.full_name ?? "", org?.name ?? "la organización"), { org_id: p.data.org_id });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   return { ok: true, info: mailInfo(r, m.email) };
+}
+
+/**
+ * Cambia el rol de una persona del equipo (Responsable ↔ Miembro). Mismo permiso que invitar y quitar
+ * («Organizaciones y equipos»). El trigger org_members_keep_owner impide dejar la organización sin responsable.
+ */
+export async function setMemberRole(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  const p = z.object({ member_id: uuid(), org_id: uuid(), role: z.enum(["owner", "member"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const admin = createAdminClient();
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  if (m.role === p.data.role) return { ok: true };
+  const { error } = await admin.from("organization_members").update({ role: p.data.role }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return { error: error.hint === "last_owner" ? "La organización tiene que tener al menos un responsable: nombra otro antes." : dbErrorMessage(error) };
+  await audit(s.userId, "org.member_role", "organization", p.data.org_id, { member_id: p.data.member_id, email: m.email, before: { role: m.role }, after: { role: p.data.role } });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: p.data.role === "owner" ? `${m.full_name || m.email} ahora es responsable.` : `${m.full_name || m.email} ahora es miembro.` };
+}
+
+/**
+ * Activa o quita a un miembro el permiso de aprobar vídeos de su organización (S3-4): aprobar, pedir cambios o
+ * rechazar borradores y decidir publicaciones, que paga al creador con la bolsa. El responsable siempre puede.
+ * Mismo permiso de admin que cambiar el rol («Organizaciones y equipos»).
+ */
+export async function setMemberVideoPermission(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { error: denied };
+  const p = z.object({ member_id: uuid(), org_id: uuid(), can_review_videos: z.enum(["0", "1"]) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const next = p.data.can_review_videos === "1";
+  const admin = createAdminClient();
+  const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status, can_review_videos").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
+  if (readError) return { error: dbErrorMessage(readError) };
+  if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  if (m.role === "owner") return { error: "El responsable siempre puede aprobar vídeos." };
+  if (m.can_review_videos === next) return { ok: true };
+  const { error } = await admin.from("organization_members").update({ can_review_videos: next }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "org.member_video_permission", "organization", p.data.org_id, { member_id: p.data.member_id, email: m.email, before: { can_review_videos: m.can_review_videos }, after: { can_review_videos: next } });
+  revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: next ? `${m.full_name || m.email} ya puede aprobar vídeos.` : `${m.full_name || m.email} ya no puede aprobar vídeos.` };
 }
 
 /* ---------- Saldo de la organización ---------- */
@@ -396,7 +505,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
   ]);
   const sent = await sendEmails(
-    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Viralizamos`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Ritmya`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
     { org_id: d.org_id },
   );
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
@@ -425,7 +534,7 @@ export async function setOrgInvoiceStatus(_prev: ActionState, formData: FormData
   await audit(s.userId, `org.invoice_${p.data.status}`, "organization", p.data.org_id, { invoice: p.data.id, number: inv.number, before: { status: inv.status, deposit_id: inv.deposit_id }, after: { status: p.data.status, deposit_id: deposit ?? null } });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   revalidatePath("/app/artista", "layout");
-  return { ok: true, info: p.data.status === "paid" && !deposit ? "Marcada como pagada. Recuerda registrar el ingreso en «Saldo» para que cuente en el saldo de la organización." : undefined };
+  return { ok: true, info: p.data.status !== "paid" ? undefined : deposit ? `Factura ${inv.number} marcada como pagada y enlazada al ingreso.` : "Marcada como pagada. Recuerda registrar el ingreso en «Saldo» para que cuente en el saldo de la organización." };
 }
 
 /** Anula una factura emitida (no se borra: se conserva el PDF y queda como anulada, con motivo). */

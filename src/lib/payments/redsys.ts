@@ -87,7 +87,7 @@ export function buildRedsysCheckout(cfg: RedsysConfig, input: CheckoutInput): Ch
     DS_MERCHANT_URLOK: input.okUrl,
     DS_MERCHANT_URLKO: input.koUrl,
     DS_MERCHANT_PRODUCTDESCRIPTION: input.description.slice(0, 125),
-    DS_MERCHANT_MERCHANTNAME: "Viralizamos",
+    DS_MERCHANT_MERCHANTNAME: "Ritmya",
     DS_MERCHANT_CONSUMERLANGUAGE: "001",
   };
   const merchantParameters = encodeParams(params);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, Features, Hero, Section } from "@/components/site/ui";
-import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
+import { getCommissions, getCreatorMinimum, getPageMeta, getPricingParams } from "@/lib/config";
 import { formatEur, formatInt, formatPct } from "@/lib/format";
 import { platformsSentence } from "@/lib/site-platforms";
 import { pageMetadata } from "@/lib/seo";
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const EXAMPLE_VIEWS = 18000;
 
 export default async function CreadoresPage() {
-  const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores")]);
+  const [commissions, pricing, meta, minimum] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores"), getCreatorMinimum()]);
   const example = suggestedPriceEur(EXAMPLE_VIEWS, pricing);
   const cpm = formatEur(pricing.cpm_eur, pricing.cpm_eur % 1 ? 2 : 0);
   return (
@@ -40,9 +40,9 @@ export default async function CreadoresPage() {
         <Features
           items={[
             { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por el vídeo aprobado." },
-            { title: "Cobras desde tu panel", text: `Cada vídeo aprobado suma a tu saldo y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
+            { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación) y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
-            { title: "Bonus por rendimiento", text: "Además de tu precio, los vídeos que destacan pueden ganar un bonus por rendimiento. Si no, cobras lo pactado igual." },
+            { title: "Bolsa de premios", text: `En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views a los 7 días se reparten el ${formatPct(commissions.prize_pool_pct)} de la bolsa. Compites contigo mismo, no con cuentas más grandes; y si no ganas, cobras lo pactado igual.` },
             { title: "Revisión antes de publicar", text: "Subes el vídeo para revisión antes de publicarlo. El artista lo aprueba o pide cambios, así tu cuenta no se llena de vídeos que luego se borran." },
             { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales, tu nicho y tu portfolio antes de aceptar tu propuesta." },
           ]}
@@ -54,7 +54,8 @@ export default async function CreadoresPage() {
           {[
             `Cuenta activa en ${platformsSentence()}, con vídeos publicados recientemente.`,
             "Contenido con cara: tú delante de la cámara, no edits anónimos.",
-            "Una mediana de views razonable. No hace falta ser grande; hace falta ser real.",
+            // Mínimo de Admin → Parámetros (el mismo que comprueba el alta). Por ahora solo cuenta TikTok.
+            `Al menos ${formatInt(minimum.min_followers)} seguidores y una mediana de ${formatInt(minimum.min_avg_views)} views por vídeo en TikTok (últimos 30 días). Lo comprobamos al leer tu cuenta.`,
           ].map((t) => (
             <li key={t} className="card text-sm text-muted">
               {t}
@@ -78,7 +79,7 @@ export default async function CreadoresPage() {
             <p className="mt-2 text-3xl font-bold">
               {formatInt(EXAMPLE_VIEWS)} views → {formatEur(example)} por vídeo
             </p>
-            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si el vídeo destaca, puede ganar un bonus por rendimiento.</p>
+            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si tu vídeo es de los 3 que más rinden frente a su media, ganas un premio de la bolsa de la campaña.</p>
           </div>
         </div>
       </Section>

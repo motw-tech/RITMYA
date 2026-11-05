@@ -15,10 +15,10 @@ export interface HealthItem {
 
 type Env = Record<string, string | undefined>;
 
-/** CRON_SECRET: sin él Vercel Cron recibe 401 y no se mide nada, no se pagan bonus ni se concilia. */
+/** CRON_SECRET: sin él Vercel Cron recibe 401 y no se mide nada, no se reparten premios ni se concilia. */
 export function cronSecretCheck(env: Env = process.env): HealthItem {
   const secret = env.CRON_SECRET?.trim();
-  if (!secret) return { ok: false, label: "Tareas programadas", detail: "Falta CRON_SECRET: Vercel Cron recibe 401 y no se miden views, no se pagan bonus ni se concilian saldos." };
+  if (!secret) return { ok: false, label: "Tareas programadas", detail: "Falta CRON_SECRET: Vercel Cron recibe 401 y no se miden views, no se reparten premios ni se concilian saldos." };
   if (secret.length < 16) return { ok: false, label: "Tareas programadas", detail: "CRON_SECRET es demasiado corto (mínimo 16 caracteres): cámbialo por uno largo y aleatorio." };
   return { ok: true, label: "Tareas programadas", detail: "CRON_SECRET configurado." };
 }
@@ -40,7 +40,7 @@ export function paymentCheck(env: Env = process.env): HealthItem {
   return { ok: false, label, detail: `PAYMENT_PROVIDER=${p} no es válido (redsys o adyen).` };
 }
 
-/** Remesas SEPA: cuenta de Viralizamos que paga a los creadores. */
+/** Remesas SEPA: cuenta de Ritmya que paga a los creadores. */
 export function sepaCheck(env: Env = process.env): HealthItem {
   const label = "Remesas SEPA";
   const d = sepaDebtorFromEnv(env);

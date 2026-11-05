@@ -58,15 +58,17 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
       </form>
     );
   }
+  // Todas las acciones del cobro exigen «Pagar cobros» (setPayoutStatus): sin él no se ofrece ninguna.
+  if (!canPay) return <p className="max-w-64 text-xs text-muted">Solo puedes consultar: gestionar el cobro exige el permiso «Pagar cobros».</p>;
   return (
     <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
       <input type="hidden" name="id" value={id} />
       <label className="sr-only" htmlFor={noteId}>Nota para {creatorName}</label>
-      <input id={noteId} name="note" className="input max-w-56 text-xs" placeholder="Nota (la ve el creador)" {...fieldA11y(state, "note")} />
-      {canPay && status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
-      {status === "invoice_received" && <button name="status" value="requested" className="btn-ghost text-xs" disabled={pending}>Pedir otra factura</button>}
+      <input id={noteId} name="note" className="input max-w-56 text-xs" placeholder={status === "invoice_received" ? "Nota (la ve el creador; obligatoria para pedir otra factura o rechazar)" : "Nota (la ve el creador)"} maxLength={300} {...fieldA11y(state, "note")} />
+      {status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
+      {status === "invoice_received" && <ConfirmButton label="Pedir otra factura" name="status" value="requested" className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, pedir otra" effect={<>La factura actual sale del cobro y <strong>{creatorName}</strong> recibe un correo con la nota (obligatoria) para subir otra.</>} />}
       {status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
-      {canPay && <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />}
+      <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
       {state.confirm && status === "requested" && (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{state.confirm}</span>
@@ -74,8 +76,7 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
           <button name="status" value="paid" className="btn-primary text-xs" disabled={pending}>Sí, pagar {netLabel} sin factura</button>
         </span>
       )}
-      {canPay && status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
-      {!canPay && <span className="text-xs text-muted">Pagar o rechazar: solo puedes consultar (no tienes el permiso «Pagar cobros»).</span>}
+      {status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
       {!state.confirm && <FormMsg state={state} className="w-full" />}
     </form>
   );
@@ -186,7 +187,7 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
   );
 }
 
-/** Bonus o ajuste manual (#161): un bonus de campaña lo paga la organización (cargo) o Viralizamos. */
+/** Bonus o ajuste manual (#161): un bonus de campaña lo paga la organización (cargo) o Ritmya. */
 export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorId?: string; creatorName?: string; campaigns: CampaignOption[] }) {
   // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento, «Sí, guardar») hasta que se
   // guarda: un doble envío no crea dos bonus (#342).
@@ -219,13 +220,13 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>
         <select id={id("kind")} name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="bonus">Bonus por views</option>
+          <option value="bonus">Premio o bonus</option>
           <option value="adjustment">Ajuste (+/−)</option>
         </select>
       </div>
       <div>
         <label className="label" htmlFor={id("amount")}>Importe (€)</label>
-        <input id={id("amount")} name="amount_eur" type="number" step="0.01" className="input text-xs" placeholder="€" required value={amount} onChange={(e) => setAmount(e.target.value)} {...fieldA11y(state, "amount_eur")} />
+        <input id={id("amount")} name="amount_eur" type="number" step="0.01" min="-10000" max="10000" className="input text-xs" placeholder="€" required value={amount} onChange={(e) => setAmount(e.target.value)} {...fieldA11y(state, "amount_eur")} />
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor={id("campaign")}>Campaña</label>
@@ -257,17 +258,17 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           <select id={id("bearer")} name="cost_bearer" className="input text-xs" required defaultValue="">
             <option value="" disabled>Elige…</option>
             <option value="org">La organización (se le carga y descuenta de la bolsa)</option>
-            <option value="viralizamos">Viralizamos (coste interno)</option>
+            <option value="viralizamos">Ritmya (coste interno)</option>
           </select>
         </div>
       )}
       <div>
         <label className="label" htmlFor={id("sound")}>Sound</label>
-        <input id={id("sound")} name="sound" className="input text-xs" />
+        <input id={id("sound")} name="sound" className="input text-xs" maxLength={120} />
       </div>
       <div className="sm:col-span-5">
         <label className="label" htmlFor={id("description")}>Motivo {kind === "adjustment" ? "(obligatorio)" : "(opcional)"}</label>
-        <input id={id("description")} name="description" className="input text-xs" placeholder="Lo ve el creador en sus movimientos" {...fieldA11y(state, "description")} />
+        <input id={id("description")} name="description" className="input text-xs" placeholder="Lo ve el creador en sus movimientos" maxLength={300} {...fieldA11y(state, "description")} />
         <FieldError state={state} name="description" />
       </div>
       {state.confirm && (
@@ -294,7 +295,7 @@ export function EarningStatusButtons({ id, status, locked, linkedToVideo, amount
       {cancelling ? (
         <>
           <label className="sr-only" htmlFor={reasonId}>Motivo de la cancelación</label>
-          <input id={reasonId} name="reason" className="input max-w-52 text-xs" placeholder={linkedToVideo ? "Motivo (se anula el vídeo y se devuelve el cargo)" : "Motivo (lo recibe el creador)"} required minLength={3} />
+          <input id={reasonId} name="reason" className="input max-w-52 text-xs" placeholder={linkedToVideo ? "Motivo (se anula el vídeo y se devuelve el cargo)" : "Motivo (lo recibe el creador)"} required minLength={3} maxLength={300} />
           <ConfirmButton label="Cancelar" name="status" value="cancelled" danger className="btn-secondary px-2 text-xs" pending={pending} confirmLabel="Sí, cancelar" effect={<>Cancela el movimiento de {amountLabel ?? "este importe"}{linkedToVideo ? ", anula el vídeo y devuelve el cargo a la organización" : ""}. El creador recibe el motivo.</>} />
           <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setCancelling(false)}>No</button>
         </>
@@ -317,8 +318,9 @@ export function LinkStatusButtons({ accountId, status, handle }: { accountId: st
   return (
     <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="account_id" value={accountId} />
-      {status !== "linked" && <button name="status" value="linked" className="btn-secondary text-xs" disabled={pending}>Marcar vinculada</button>}
-      {status !== "linked" && (
+      {/* «unlinked»: el creador la desvinculó; no se vuelve a marcar desde aquí (tiene que pedirlo él de nuevo). */}
+      {status !== "linked" && status !== "unlinked" && <button name="status" value="linked" className="btn-secondary text-xs" disabled={pending}>Marcar vinculada</button>}
+      {status !== "linked" && status !== "unlinked" && (
         <>
           <label className="sr-only" htmlFor={noteId}>Motivo del rechazo</label>
           <input id={noteId} name="note" className="input max-w-40 text-xs" placeholder="Motivo (obligatorio para rechazar)" maxLength={300} />

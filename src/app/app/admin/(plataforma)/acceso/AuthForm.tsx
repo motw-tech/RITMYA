@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
-import { OAUTH_PROVIDERS, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
+import { AUTH_TEXT_FIELDS, OAUTH_PROVIDERS, type AuthContent, type AuthTextKey, type OAuthProvider } from "@/lib/auth-providers";
 import { ProviderIcon } from "@/app/(auth)/ProviderIcon";
 import { ACCEPT, uploadMedia } from "@/app/app/admin/web/_shared/upload";
 import { saveAuth } from "./actions";
@@ -14,6 +14,7 @@ export function AuthForm({ initial, version: initialVersion, callbackUrl, enable
   const [uploaded, setUploaded] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const dirty = JSON.stringify(c) !== JSON.stringify(saved);
   const patch = (p: Partial<AuthContent>) => setC((x) => ({ ...x, ...p }));
@@ -30,6 +31,7 @@ export function AuthForm({ initial, version: initialVersion, callbackUrl, enable
   const save = () =>
     start(async () => {
       const r = await saveAuth({ ...c, icons: c.icons ?? {} }, version, uploaded);
+      setErrors(r.fieldErrors ?? {});
       if (!r.ok) return setMsg({ ok: false, text: r.error ?? "Error" });
       if (r.version !== undefined) setVersion(r.version);
       setUploaded([]);
@@ -67,14 +69,13 @@ export function AuthForm({ initial, version: initialVersion, callbackUrl, enable
       <div className="card">
         <p className="font-semibold">Textos de la pantalla de acceso</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div><label className="label" htmlFor="auth-headline">Titular, primera línea</label><input className="input" {...f("headline")} /></div>
-          <div><label className="label" htmlFor="auth-highlight">Titular, segunda línea (en color)</label><input className="input" {...f("highlight")} /></div>
-          <div><label className="label" htmlFor="auth-cta_label">Botón grande</label><input className="input" {...f("cta_label")} /></div>
-          <div><label className="label" htmlFor="auth-age_note">Nota de edad (pie)</label><input className="input" {...f("age_note")} /></div>
-          <div><label className="label" htmlFor="auth-login_title">Tarjeta de entrar: título</label><input className="input" {...f("login_title")} /></div>
-          <div><label className="label" htmlFor="auth-login_subtitle">Tarjeta de entrar: subtítulo</label><input className="input" {...f("login_subtitle")} /></div>
-          <div><label className="label" htmlFor="auth-signup_title">Tarjeta de registro: título</label><input className="input" {...f("signup_title")} /></div>
-          <div><label className="label" htmlFor="auth-signup_subtitle">Tarjeta de registro: subtítulo</label><input className="input" {...f("signup_subtitle")} /></div>
+          {(Object.keys(AUTH_TEXT_FIELDS) as AuthTextKey[]).map((k) => (
+            <div key={k}>
+              <label className="label" htmlFor={`auth-${k}`}>{AUTH_TEXT_FIELDS[k].label}</label>
+              <input className="input" {...f(k)} maxLength={AUTH_TEXT_FIELDS[k].max} aria-invalid={errors[k] ? true : undefined} aria-describedby={errors[k] ? `auth-${k}-err` : undefined} />
+              {errors[k] && <p id={`auth-${k}-err`} role="alert" className="mt-1 text-xs text-danger">{errors[k]}</p>}
+            </div>
+          ))}
         </div>
         <p className="help mt-3">Los textos se guardan con el botón «Guardar cambios» de abajo.</p>
       </div>

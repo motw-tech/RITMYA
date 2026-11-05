@@ -56,24 +56,33 @@ export async function getMoneySummary(userId: string): Promise<MoneySummary> {
 
 export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
   const supabase = await createClient();
-  const [{ data: earnings }, { data: payouts }, summary] = await Promise.all([
+  const [{ data: earnings, error: e1 }, { data: payouts, error: e2 }, summary] = await Promise.all([
     supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
     supabase.from("payouts").select("*").eq("creator_id", userId).order("requested_at", { ascending: false }),
     getMoneySummary(userId),
   ]);
+  // Si falla la lectura, lanza (error.tsx) en vez de enseñar «no hay movimientos» o permitir pedir un cobro repetido.
+  if (e1 || e2) {
+    reportError("getMyEarnings", e1 ?? e2, { userId });
+    throw new Error("No se han podido leer tus movimientos.");
+  }
   return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
 }
 
 /**
- * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). Son los
- * movimientos de vídeo no cancelados (los mismos que suman al saldo), contados en SQL.
+ * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). «videos» son
+ * los vídeos aprobados (como el ranking); «paid» y «cents», los movimientos de vídeo no cancelados (los mismos que
+ * suman al saldo), contados en SQL.
  */
 export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("creator_video_totals", { p_creator: userId });
-  if (error) reportError("creator_video_totals", error, { userId });
-  const t = (data as unknown as CreatorVideoTotals | null) ?? { videos: 0, cents: 0 };
-  return { videos: Number(t.videos ?? 0), cents: Number(t.cents ?? 0) };
+  if (error) {
+    reportError("creator_video_totals", error, { userId });
+    throw new Error("No se han podido leer tus vídeos.");
+  }
+  const t = (data as unknown as Partial<CreatorVideoTotals> | null) ?? {};
+  return { videos: Number(t.videos ?? 0), paid: Number(t.paid ?? 0), cents: Number(t.cents ?? 0) };
 }
 
 /** Desglose de un cobro: bruto − gestión = neto (lo que se transfiere). Una sola definición para pantallas y correos (#53). */
@@ -154,7 +163,7 @@ export function bySound(groups: EarningGroup[]): SoundRow[] {
   return [...map.values()].sort((a, b) => b.fixed_cents + b.bonus_cents - (a.fixed_cents + a.bonus_cents));
 }
 
-export const earningKindLabel: Record<Earning["kind"], string> = { video: "Vídeo aprobado", bonus: "Bonus por views", referral: "Referido", adjustment: "Ajuste" };
+export const earningKindLabel: Record<Earning["kind"], string> = { video: "Vídeo aprobado", bonus: "Premio o bonus", referral: "Referido", adjustment: "Ajuste" };
 export const earningStatusLabel: Record<Earning["status"], string> = { pending: "Pendiente", available: "Disponible", paid: "Pagado", cancelled: "Cancelado" };
 /** Estado visible de un movimiento: los disponibles que ya están en un cobro abierto se ven como "Reservado en cobro" (#105). */
 export function earningStatusText(e: Pick<Earning, "status" | "payout_id">): string {

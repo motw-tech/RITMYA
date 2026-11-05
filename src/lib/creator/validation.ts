@@ -29,7 +29,7 @@ export const priceEurSchema = z.number({ error: "Indica tu precio en euros." }).
 export const fiscalSchema = z
   .object({
     fiscal_name: z.string().trim().min(3, "Escribe tu nombre completo o la razón social.").max(120, "Nombre demasiado largo (120 caracteres)."),
-    tax_id: z.string().trim().min(5, "Escribe tu NIF, NIE, CIF o pasaporte.").max(30, "Identificador demasiado largo.").transform(cleanTaxId),
+    tax_id: z.string().trim().min(1, "Escribe tu identificador fiscal.").max(30, "Identificador demasiado largo.").transform(cleanTaxId),
     address: z.string().trim().min(5, "Escribe tu dirección completa (calle y número).").max(200, "Dirección demasiado larga."),
     city: z.string().trim().min(2, "Escribe la ciudad.").max(80, "Ciudad demasiado larga."),
     postal_code: z.string().trim().min(3, "Escribe el código postal.").max(12, "Código postal demasiado largo."),
@@ -41,10 +41,13 @@ export const fiscalSchema = z
   .superRefine((v, ctx) => {
     const iban = ibanError(v.iban);
     if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
+    // En España solo vale NIF, NIE o CIF; el pasaporte, solo con otro país.
     if (v.country === "ES") {
       const tax = spanishTaxIdError(v.tax_id);
       if (tax) ctx.addIssue({ code: "custom", path: ["tax_id"], message: tax });
       if (!/^\d{5}$/.test(v.postal_code)) ctx.addIssue({ code: "custom", path: ["postal_code"], message: "El código postal español tiene 5 dígitos." });
+    } else if (v.tax_id.length < 5) {
+      ctx.addIssue({ code: "custom", path: ["tax_id"], message: v.is_company ? "Escribe el identificador fiscal de tu empresa." : "Escribe tu identificador fiscal o tu número de pasaporte." });
     }
   });
 export type FiscalInput = z.input<typeof fiscalSchema>;

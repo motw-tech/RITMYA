@@ -10,7 +10,13 @@ export async function saveArtistHelp(input: unknown, version: string | null): Pr
   const denied = permissionError(s.profile, "config.edit");
   if (denied) return { ok: false, error: denied };
   const p = artistHelpSchema.safeParse(input);
-  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Revisa los campos" };
+  if (!p.success) {
+    // Con la fila: «Pregunta 3: Respuesta vacía» (la lista del formulario va en el mismo orden).
+    const issue = p.error.issues[0];
+    const [field, row] = issue?.path ?? [];
+    const where = field === "faq" && typeof row === "number" ? `Pregunta ${row + 1}: ` : field === "intro" ? "Entradilla: " : "";
+    return { ok: false, error: issue ? `${where}${issue.message}` : "Revisa los campos" };
+  }
   const r = await saveConfig(ARTIST_HELP_KEY, p.data, s.userId, {
     expectedUpdatedAt: version,
     description: "Panel del artista: ayuda y preguntas frecuentes",

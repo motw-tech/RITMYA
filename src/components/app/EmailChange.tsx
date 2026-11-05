@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { requestEmailChange } from "@/lib/password-actions";
+import { PROVIDER_LABEL, type OAuthProvider } from "@/lib/auth-providers";
 
 /**
  * Cambio de email con reautenticación (contraseña actual, o haber entrado hace poco si la cuenta no tiene)
@@ -35,7 +36,7 @@ export function EmailChange({ email, provider, hasPassword, status }: { email: s
         </>
       )}
       <p className="help">
-        {social ? `Entras con ${provider}. ` : ""}Te enviaremos un enlace a tu email actual y otro al nuevo: tendrás que confirmarlo en los dos.
+        {social ? `Entras con ${PROVIDER_LABEL[provider as OAuthProvider] ?? provider}. ` : ""}Te enviaremos un enlace a tu email actual y otro al nuevo: tendrás que confirmarlo en los dos.
         {!hasPassword && " Por seguridad, tienes que haber entrado hace menos de 15 minutos."}
       </p>
       <button className="btn-secondary text-xs" disabled={pending || newEmail.trim().toLowerCase() === email.toLowerCase() || (hasPassword && !password)}>

@@ -8,13 +8,28 @@ import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "./RevisionButtons";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
+import { platformLabel } from "@/lib/platforms";
 
 const show = (k: string, v: unknown) => {
   if (v == null || v === "") return "—";
+  // Redes con su nombre («TikTok, Instagram»), no el valor interno.
+  if (k === "platforms" && Array.isArray(v)) return v.length ? v.map((x) => platformLabel(String(x))).join(", ") : "—";
   if (k.endsWith("_cents") && typeof v === "number") return formatMoney(v);
   const s = String(v);
   return s.length > 140 ? `${s.slice(0, 140)}…` : s;
 };
+
+const LIMIT = 30;
+
+/** «Se muestran 30 de 45 · ver todos →» cuando la lista se corta (como las demás tarjetas de la bandeja). */
+function More({ shown, total, href }: { shown: number; total: number | null; href: string }) {
+  if (total == null || total <= shown) return null;
+  return (
+    <Link href={href} className="btn-ghost mb-4 text-xs">
+      Se muestran {shown} de {total} · ver todos →
+    </Link>
+  );
+}
 
 /**
  * Bandeja del admin: lo que proponen las organizaciones desde su panel (#144, #48). Se pinta dentro de la
@@ -22,17 +37,20 @@ const show = (k: string, v: unknown) => {
  */
 export async function CampaignReviewInbox() {
   // Sin «Gestionar campañas…» se ve la lista, pero no los botones (el servidor tampoco lo permite).
-  const canManage = hasPermission((await requireRole("admin")).profile, "platform.manage");
+  const { profile } = await requireRole("admin");
+  const canManage = hasPermission(profile, "platform.manage");
+  // «Aplicar ya» una ampliación exige además «Mover dinero» (decideBudgetRequest).
+  const canMoney = hasPermission(profile, "money.adjust");
   const admin = createAdminClient();
   // Si una consulta falla se enseña el error de la página, no un bloque vacío (#171, #324).
   // Dos consultas: las devueltas con comentarios (esperan a la organización) no ocupan el hueco de las nuevas por
   // revisar; con una sola lista limitada a 30, muchas devueltas dejaban fuera una campaña recién enviada.
   const sel = "id, name, org_id, budget_cents, submitted_at, review_note";
   const [inReviewRes, returnedRes, changesRes, budgetsRes] = await Promise.all([
-    admin.from("campaigns").select(sel).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(30),
-    admin.from("campaigns").select(sel).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(30),
-    admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at").eq("status", "pending").order("created_at").limit(30),
-    admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at").eq("status", "pending").order("created_at").limit(30),
+    admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(LIMIT),
+    admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(LIMIT),
+    admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at", { count: "exact" }).eq("status", "pending").order("created_at").limit(LIMIT),
+    admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at", { count: "exact" }).eq("status", "pending").order("created_at").limit(LIMIT),
   ]);
   const inReview = must(inReviewRes, "campañas en revisión") ?? [];
   // Las devueltas con comentarios esperan a la organización (no cuentan en la bandeja): van aparte.
@@ -44,18 +62,19 @@ export async function CampaignReviewInbox() {
   const orgIds = [...new Set([...all, ...changes, ...budgets].map((x) => x.org_id))];
   const campIds = [...new Set([...changes, ...budgets].map((x) => x.campaign_id))];
   const [orgsRes, campsRes] = await Promise.all([
-    admin.from("organizations").select("id, name").in("id", orgIds),
+    admin.from("organizations").select("id, name, status").in("id", orgIds),
     campIds.length ? admin.from("campaigns").select("id, name").in("id", campIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
   ]);
   const orgs = must(orgsRes, "organizaciones");
   const camps = must(campsRes, "campañas");
   const org = (id: string) => orgs?.find((o) => o.id === id)?.name ?? "Organización";
+  const pausedWarning = (id: string) => (orgs?.find((o) => o.id === id)?.status === "paused" ? "La organización está en pausa: mientras lo esté, la campaña no admite creadores ni corren sus plazos. ¿Publicarla igualmente?" : undefined);
   const camp = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   return (
     <Card title="Campañas de las organizaciones" className="mb-6">
       {!!inReview.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReview.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReviewRes.count ?? inReview.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {inReview.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -63,15 +82,16 @@ export async function CampaignReviewInbox() {
                   <Link href={`/app/admin/campanas/${c.id}`} className="font-semibold hover:text-brand">{c.name}</Link>
                   <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
                 </div>
-                {canManage && <CampaignReviewButtons id={c.id} />}
+                {canManage && <CampaignReviewButtons id={c.id} warning={pausedWarning(c.org_id)} />}
               </li>
             ))}
           </ul>
+          <More shown={inReview.length} total={inReviewRes.count} href="/app/admin/campanas?estado=pending_review" />
         </>
       )}
       {!!returned.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Devueltas: esperando a la organización ({returned.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Devueltas: esperando a la organización ({returnedRes.count ?? returned.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {returned.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -79,15 +99,16 @@ export async function CampaignReviewInbox() {
                   <Link href={`/app/admin/campanas/${c.id}`} className="font-semibold hover:text-brand">{c.name}</Link>
                   <p className="text-xs text-muted">{org(c.org_id)} · le pediste: «{show("note", c.review_note)}»</p>
                 </div>
-                {canManage && <CampaignReviewButtons id={c.id} />}
+                {canManage && <CampaignReviewButtons id={c.id} warning={pausedWarning(c.org_id)} />}
               </li>
             ))}
           </ul>
+          <More shown={returned.length} total={returnedRes.count} href="/app/admin/campanas?estado=pending_review" />
         </>
       )}
       {!!changes.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Cambios en campañas publicadas ({changes.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Cambios en campañas publicadas ({changesRes.count ?? changes.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {changes.map((r) => (
               <li key={r.id} className="py-2.5">
@@ -106,11 +127,12 @@ export async function CampaignReviewInbox() {
               </li>
             ))}
           </ul>
+          <More shown={changes.length} total={changesRes.count} href="/app/admin/campanas?pendiente=cambios" />
         </>
       )}
       {!!budgets.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ampliaciones de bolsa pendientes de ingreso ({budgets.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ampliaciones de bolsa pendientes de ingreso ({budgetsRes.count ?? budgets.length})</p>
           <ul className="divide-y divide-border text-sm">
             {budgets.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -118,10 +140,11 @@ export async function CampaignReviewInbox() {
                   <p><strong>{formatMoney(b.amount_cents)}</strong> en <Link href={`/app/admin/campanas/${b.campaign_id}`} className="hover:text-brand">{camp(b.campaign_id)}</Link></p>
                   <p className="text-xs text-muted">{org(b.org_id)} · {formatDateTimeEs(b.created_at)} · se aplica sola al registrar el ingreso{b.note ? ` · «${b.note}»` : ""}</p>
                 </div>
-                {canManage && <BudgetRequestButtons id={b.id} />}
+                {canManage && <BudgetRequestButtons id={b.id} canApply={canMoney} />}
               </li>
             ))}
           </ul>
+          <More shown={budgets.length} total={budgetsRes.count} href="/app/admin/campanas?pendiente=ampliaciones" />
         </>
       )}
     </Card>

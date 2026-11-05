@@ -1,9 +1,12 @@
 import "server-only";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, sendEmail, simpleMail } from "@/lib/email";
+import { adminRecipients, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
+import { notifyOrg } from "@/lib/notify";
+import { deliverableEmail } from "@/lib/notify-text";
 import { PROVIDER_LABEL, type PaymentEvent, type PaymentNotification, type ProviderId } from "@/lib/payments/types";
 
 /** Errores de negocio de complete_payment_order (hint de la excepción) que hay que revisar a mano (#309). */
@@ -57,17 +60,43 @@ export async function completePayment(provider: ProviderId, n: PaymentNotificati
   }
   const r = data as { status: string; duplicate: boolean; org_id: string; amount_cents?: number; fee_cents?: number };
   if (r.status === "paid" && !r.duplicate) {
-    const { data: members } = await admin.from("organization_members").select("email").eq("org_id", r.org_id).eq("status", "active");
-    for (const m of members ?? []) {
-      await sendEmail(
-        simpleMail(m.email, "Recarga recibida", `Hemos recibido tu pago de ${formatMoney(r.amount_cents ?? 0)}. Tras el servicio de Viralizamos (${formatMoney(r.fee_cents ?? 0)}), ya tienes ${formatMoney((r.amount_cents ?? 0) - (r.fee_cents ?? 0))} más de saldo para tus campañas.`, {
-          label: "Ver mi saldo",
-          href: `${siteUrl()}/app/artista/dinero?org=${r.org_id}`,
-        }),
-      );
-    }
+    // Los avisos, después de responder a la pasarela: así el webhook no espera a los correos (y no se reintenta por lentitud).
+    after(() => notifyPaidTopUp(r.org_id, r.amount_cents ?? 0, r.fee_cents ?? 0));
   }
   return { ok: true, retry: false, status: r.status };
+}
+
+/**
+ * Avisos de una recarga pagada: notificación en el panel y correo al equipo (como un ingreso a mano) y, si la
+ * organización está pausada, aviso a Ritmya para que decida si reactivarla (no se reactiva sola).
+ */
+async function notifyPaidTopUp(orgId: string, amountCents: number, feeCents: number) {
+  const admin = createAdminClient();
+  const amount = formatMoney(amountCents);
+  const net = formatMoney(amountCents - feeCents);
+  const href = `/app/artista/dinero?org=${orgId}`;
+  await notifyOrg(orgId, `Recarga recibida: ${amount}`, `Hemos recibido vuestro pago de ${amount}. Tras el servicio de Ritmya (${formatMoney(feeCents)}), tenéis ${net} más de saldo para vuestras campañas.`, href, { kind: "deposit", email: false });
+  const [{ data: members, error: mErr }, { data: org, error: oErr }] = await Promise.all([
+    admin.from("organization_members").select("email").eq("org_id", orgId).eq("status", "active"),
+    admin.from("organizations").select("name, status").eq("id", orgId).maybeSingle(),
+  ]);
+  if (mErr) reportError("recarga: equipo", mErr, { orgId });
+  if (oErr) reportError("recarga: organización", oErr, { orgId });
+  for (const m of members ?? []) {
+    const to = deliverableEmail(m.email);
+    if (!to) continue;
+    await sendEmail(
+      simpleMail(to, "Recarga recibida", `Hemos recibido tu pago de ${amount}. Tras el servicio de Ritmya (${formatMoney(feeCents)}), ya tienes ${net} más de saldo para tus campañas.`, {
+        label: "Ver mi saldo",
+        href: `${siteUrl()}${href}`,
+      }),
+      { org_id: orgId },
+    );
+  }
+  if (org?.status === "paused") {
+    const text = `${org.name} ha recargado ${amount} (${net} de saldo tras el servicio) y su organización está en pausa. No se ha reactivado: revisa su ficha y reactívala si procede.`;
+    for (const to of await adminRecipients()) await sendEmail(simpleMail(to, `Recarga de una organización en pausa: ${org.name}`, text, { label: "Ver la organización", href: `${siteUrl()}/app/admin/artistas/${orgId}` }));
+  }
 }
 
 /**
@@ -99,8 +128,8 @@ async function recordIncident(provider: ProviderId, e: Omit<PaymentEvent, "kind"
   if (r.first) {
     const what = INCIDENT_LABEL[e.kind];
     const amount = e.amountCents != null ? ` de ${formatMoney(e.amountCents)}` : "";
-    const text = `${PROVIDER_LABEL[provider]} ha notificado: ${what}${amount} (pedido ${e.orderRef || "desconocido"}${e.providerRef ? `, referencia ${e.providerRef}` : ""}). ${e.detail ?? ""} ${e.kind === "favorable" ? "El dinero vuelve a Viralizamos: si ya se había descontado del saldo de la organización, devuélveselo con un ajuste" : "El saldo de la organización no se ha cambiado: revísalo"} y márcalo como resuelto en Admin → Cobros.`;
-    for (const to of adminEmails()) await sendEmail(simpleMail(to, `Pasarela: ${what.toLowerCase()}`, text, { label: "Ir a Cobros", href: `${siteUrl()}/app/admin/dinero` }));
+    const text = `${PROVIDER_LABEL[provider]} ha notificado: ${what}${amount} (pedido ${e.orderRef || "desconocido"}${e.providerRef ? `, referencia ${e.providerRef}` : ""}). ${e.detail ?? ""} ${e.kind === "favorable" ? "El dinero vuelve a Ritmya: si ya se había descontado del saldo de la organización, devuélveselo con un ajuste" : "El saldo de la organización no se ha cambiado: revísalo"} y márcalo como resuelto en Admin → Cobros.`;
+    for (const to of await adminRecipients()) await sendEmail(simpleMail(to, `Pasarela: ${what.toLowerCase()}`, text, { label: "Ir a Cobros", href: `${siteUrl()}/app/admin/dinero` }));
   }
   return { ok: true };
 }

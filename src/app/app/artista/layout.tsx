@@ -8,16 +8,21 @@ import { Icon } from "@/components/app/icons";
 import { Notice } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
-import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
+import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
+import { activeProvider } from "@/lib/payments";
+import { orgEventPendingCount } from "@/lib/event-flow";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
-  const [bundle, theme, panel, invites] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId)]);
-  const counts = bundle ? await orgPendingCounts(bundle.org.id, s.userId) : { todo: 0, unread: 0 };
+  // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
+  // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
+  const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), orgEventPendingCount(orgId)]) : null));
+  const [bundle, theme, panel, invites, orgCounts] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP]);
+  const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
     {
@@ -25,6 +30,8 @@ export default async function ArtistLayout({ children }: { children: React.React
       items: [
         // Total pendiente de decidir en el menú (#152).
         { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
+        // Eventos y conciertos (sin pago): solicitudes por responder en el menú.
+        { href: "/app/artista/eventos", label: "Eventos", icon: "ticket", badge: eventsTodo ? String(eventsTodo) : undefined },
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
       ],
     },
@@ -38,7 +45,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       ],
     },
   ];
-  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Viralizamos", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
+  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
   return (
     <CreatorShell
       groups={groups}
@@ -63,7 +70,13 @@ export default async function ArtistLayout({ children }: { children: React.React
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
       {bundle && bundle.org.status !== "active" && (
         <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
-          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Sí puedes consultarlo todo, cambiar los datos de la organización y el equipo, y leer los avisos.{" "}
+          {/* «Añadir saldo» solo existe con pasarela (TopUpSection); sin ella, el ingreso se hace por transferencia. */}
+          {activeProvider() ? (
+            <>Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.</>
+          ) : (
+            <>Si es por falta de saldo, escríbenos{panel.support_email ? <> a <a href={`mailto:${panel.support_email}`} className="underline">{panel.support_email}</a></> : null} y te indicamos cómo hacer el ingreso por transferencia; si es por otro motivo, escríbenos también.</>
+          )}
         </Notice>
       )}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>

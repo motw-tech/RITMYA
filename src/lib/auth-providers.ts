@@ -12,11 +12,24 @@ export interface AuthContent {
   highlight: string; // "TUS VÍDEOS" (en color)
   cta_label: string; // "ENTRAR"
   login_title: string; // "Entrar"
-  login_subtitle: string; // "para continuar a Viralizamos"
+  login_subtitle: string; // "para continuar a Ritmya"
   signup_title: string;
   signup_subtitle: string;
   age_note: string; // "Solo pueden cobrar mayores de 18 años."
 }
+
+/** Textos de la pantalla de acceso: nombre del campo en el admin, máximo de caracteres y si es obligatorio (formulario y servidor). */
+export type AuthTextKey = "headline" | "highlight" | "cta_label" | "age_note" | "login_title" | "login_subtitle" | "signup_title" | "signup_subtitle";
+export const AUTH_TEXT_FIELDS: Record<AuthTextKey, { label: string; max: number; required?: boolean }> = {
+  headline: { label: "Titular, primera línea", max: 40 },
+  highlight: { label: "Titular, segunda línea (en color)", max: 40 },
+  cta_label: { label: "Botón grande", max: 30, required: true },
+  age_note: { label: "Nota de edad (pie)", max: 120 },
+  login_title: { label: "Tarjeta de entrar: título", max: 40, required: true },
+  login_subtitle: { label: "Tarjeta de entrar: subtítulo", max: 80 },
+  signup_title: { label: "Tarjeta de registro: título", max: 40, required: true },
+  signup_subtitle: { label: "Tarjeta de registro: subtítulo", max: 80 },
+};
 
 export const OAUTH_PROVIDERS: { id: OAuthProvider; label: string; note: string }[] = [
   { id: "google", label: "Google", note: "El más usado. Gratis; se configura en Google Cloud Console." },
@@ -51,9 +64,9 @@ export const DEFAULT_AUTH: AuthContent = {
   highlight: "TUS VÍDEOS",
   cta_label: "ENTRAR",
   login_title: "Entrar",
-  login_subtitle: "para continuar a Viralizamos",
+  login_subtitle: "para continuar a Ritmya",
   signup_title: "Crear cuenta",
-  signup_subtitle: "para empezar en Viralizamos",
+  signup_subtitle: "para empezar en Ritmya",
   age_note: "Solo pueden cobrar mayores de 18 años.",
 };
 

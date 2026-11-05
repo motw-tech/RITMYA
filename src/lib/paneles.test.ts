@@ -71,13 +71,13 @@ describe("etiquetas coherentes (#352)", () => {
     }
     expect(videoStage({ status: "approved", publication_status: null }).label).toBe(PUBLICATION_STATUS.pending.label);
   });
-  it("movimientos: anulación de cargo, bonus y ajustes de Viralizamos", () => {
+  it("movimientos: anulación de cargo, bonus y ajustes de Ritmya", () => {
     expect(orgTxLabel({ kind: "adjustment", amount_cents: 5000, reversal_of: "x" })).toBe("Anulación de cargo");
-    expect(orgTxLabel({ kind: "adjustment", amount_cents: 3000, reversal_of: "x" }, "bonus")).toBe("Anulación de bonus");
-    expect(orgTxLabel({ kind: "charge", amount_cents: -3000 }, "bonus")).toBe("Bonus por views");
+    expect(orgTxLabel({ kind: "adjustment", amount_cents: 3000, reversal_of: "x" }, "bonus")).toBe("Anulación de premio o bonus");
+    expect(orgTxLabel({ kind: "charge", amount_cents: -3000 }, "bonus")).toBe("Premio o bonus");
     expect(orgTxLabel({ kind: "charge", amount_cents: -10000 }, "video")).toBe("Vídeo aprobado");
-    expect(orgTxLabel({ kind: "adjustment", amount_cents: 2000, reversal_of: null })).toBe("Añadido por Viralizamos");
-    expect(orgTxLabel({ kind: "adjustment", amount_cents: -2000 })).toBe("Retirado por Viralizamos");
+    expect(orgTxLabel({ kind: "adjustment", amount_cents: 2000, reversal_of: null })).toBe("Añadido por Ritmya");
+    expect(orgTxLabel({ kind: "adjustment", amount_cents: -2000 })).toBe("Retirado por Ritmya");
   });
 });
 

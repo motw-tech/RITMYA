@@ -10,8 +10,8 @@ import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
 import { creatorPendingCounts } from "@/lib/creator/todo";
 
-/** Título propio en cada página del panel: «Mi dinero · Viralizamos» (#128). */
-export const metadata = { title: { default: "Panel de creador · Viralizamos", template: "%s · Viralizamos" } };
+/** Título propio en cada página del panel: «Mi dinero · Ritmya» (#128). */
+export const metadata = { title: { default: "Panel de creador · Ritmya", template: "%s · Ritmya" } };
 
 /** Menú con los contadores de lo que le toca (#332): contraofertas en «Campañas»; cambios y publicaciones en «Mis vídeos». */
 const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] => [
@@ -21,6 +21,8 @@ const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] =>
     items: [
       { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns", badge: todo.campaigns ? String(todo.campaigns) : undefined },
       { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos", badge: todo.videos ? String(todo.videos) : undefined },
+      // Eventos y conciertos (sin pago).
+      { href: "/app/creador/eventos", label: "Eventos", icon: "ticket" },
       { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
     ],
   },

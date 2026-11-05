@@ -77,6 +77,7 @@ export default async function CreatorHome() {
     const row = {
       publish: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Publicar"), text: <>Publica tu vídeo aprobado de <strong>{t.campaignName}</strong> y pega el enlace{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Pegar enlace" },
       failed: { pill: pill("bg-danger/15 text-danger", "Enlace no válido"), text: <>Revisa la publicación de <strong>{t.campaignName}</strong> y pega el enlace de nuevo{t.deadline ? <span className="text-xs text-subtle"> · plazo {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Corregir" },
+      first: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Primer vídeo"), text: <>Sube el borrador de tu primer vídeo en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir borrador" },
       counter: { pill: pill("bg-brand/15 text-brand", "Contraoferta"), text: <>Te ofrecen {formatMoney(t.cents)} por vídeo en <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Responder" },
       changes: { pill: pill("bg-white/10 text-white/80", "Cambios pedidos"), text: <>Te piden cambios en tu vídeo de <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir nueva versión" },
     }[t.kind];
@@ -91,7 +92,7 @@ export default async function CreatorHome() {
 
   return (
     <>
-      <Banner icon="home" title={`Hola, ${name.split(" ")[0]}`} highlight="👋" subtitle="Tu panel de creador. Aquí ves tu estado, tus campañas y lo que has ganado." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
+      <Banner icon="home" title={name.trim() ? `Hola, ${name.trim().split(" ")[0]}` : "Hola"} highlight="👋" subtitle="Tu panel de creador. Aquí ves tu estado, tus campañas y lo que has ganado." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
 
       {suspended && (
         <div className="mb-6">
@@ -134,8 +135,8 @@ export default async function CreatorHome() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Punto de partida de tus propuestas · sugerido ${formatEur(creator.suggested_price_cents)}` : "Punto de partida de tus propuestas"} tone="brand" />
-        <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
-        <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados en todas tus campañas`} />
+        <Tile icon="stats" label="Mediana de views (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
+        <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados · ${totals.paid} vídeo${totals.paid === 1 ? "" : "s"} abonado${totals.paid === 1 ? "" : "s"} a tu saldo`} />
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 

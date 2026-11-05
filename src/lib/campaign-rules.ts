@@ -5,6 +5,7 @@
  * con los mismos criterios. Cada regla devuelve null si se puede, o el motivo en español si no.
  */
 import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
+import { todayMadrid } from "@/lib/creator/rules";
 
 type No = string | null;
 
@@ -24,14 +25,14 @@ export function campaignOpenForCreators(status: CampaignStatus, endDate?: string
   return "La campaña está cerrada.";
 }
 
-/** Aprobar la campaña que ha preparado Viralizamos: solo desde «Esperando aprobación» (#46). */
+/** Aprobar la campaña que ha preparado Ritmya: solo desde «Esperando aprobación» (#46). */
 export function canApproveCampaign(status: CampaignStatus): No {
   return status === "pending_approval" ? null : "Esta campaña no está pendiente de tu aprobación.";
 }
 
 /**
- * Cómo puede editar la organización (#144): antes de publicarse, directamente (vuelve a revisión de Viralizamos);
- * publicada, con una propuesta de cambios que Viralizamos aprueba; cerrada, nada.
+ * Cómo puede editar la organización (#144): antes de publicarse, directamente (vuelve a revisión de Ritmya);
+ * publicada, con una propuesta de cambios que Ritmya aprueba; cerrada, nada.
  */
 export function campaignEditMode(status: CampaignStatus): "direct" | "request" | null {
   if (status === "pending_review" || status === "pending_approval") return "direct";
@@ -46,7 +47,7 @@ export function canPause(status: CampaignStatus): No {
 /** La organización solo reanuda las pausas que hizo ella (#145). */
 export function canResume(status: CampaignStatus, pausedBy: string | null, by: "org" | "admin" = "org"): No {
   if (status !== "paused") return "La campaña no está pausada.";
-  if (by === "org" && pausedBy !== "org") return "Esta campaña la ha pausado Viralizamos: habla con nosotros para reanudarla.";
+  if (by === "org" && pausedBy !== "org") return "Esta campaña la ha pausado Ritmya: habla con nosotros para reanudarla.";
   return null;
 }
 
@@ -67,16 +68,17 @@ export function canExtendBudget(status: CampaignStatus, budgetCents: number | nu
 /* ---------- Propuestas ---------- */
 
 /** Aceptar: solo propuestas «enviadas» (una contraoferta solo la acepta el creador) y con la campaña abierta (#44, #137). */
-export function canAcceptProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+export function canAcceptProposal(app: ApplicationStatus, campaign: CampaignStatus, endDate?: string | null, today?: string): No {
   if (app === "countered") return "Esperando la respuesta del creador a tu contraoferta: solo él puede aceptarla.";
   if (app === "accepted") return "Ya está dentro.";
   if (app !== "requested") return "Esta propuesta está cerrada.";
-  return campaignOpenForCreators(campaign);
+  return campaignOpenForCreators(campaign, endDate, today);
 }
 
-export function canCounterProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+/** Contraofertar: con la campaña abierta y sin terminar (fecha de fin en hora de Madrid, como accept_application). */
+export function canCounterProposal(app: ApplicationStatus, campaign: CampaignStatus, endDate?: string | null, today?: string): No {
   if (app !== "requested" && app !== "countered") return app === "accepted" ? "Ya está dentro." : "Esta propuesta está cerrada.";
-  return campaignOpenForCreators(campaign);
+  return campaignOpenForCreators(campaign, endDate, today);
 }
 
 /** Rechazar: solo propuestas abiertas; a un creador dentro se le da de baja con motivo (#45). */
@@ -102,9 +104,67 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
 }
 
 /** Cuántos vídeos caben con lo libre a un precio (null si la campaña no tiene bolsa). */
-export function videosThatFit(freeCents: number | null, priceCents: number): number | null {
+export function videosThatFit(freeCents: number | null, priceCents: number, bonusCents?: number | null, bonusPoolLeftCents?: number | null): number | null {
   if (freeCents == null || priceCents <= 0) return null;
-  return Math.max(0, Math.floor(freeCents / priceCents));
+  if (!bonusCents || bonusCents <= 0) return Math.max(0, Math.floor(freeCents / priceCents));
+  // Con bonus, cada aprobación reserva además su bonus (bonusReserveCents): se simula vídeo a vídeo.
+  let free = freeCents;
+  let pool = bonusPoolLeftCents ?? Number.POSITIVE_INFINITY;
+  let n = 0;
+  while (free >= priceCents && n < 10_000) {
+    free -= priceCents;
+    const r = bonusReserveCents(bonusCents, pool, free);
+    free -= r;
+    pool -= r;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Bonus que reserva approve_video al aprobar un vídeo: el bonus del creador, con tope en lo que queda de la bolsa de
+ * bonus (bonus_pool_pct % de la bolsa − lo ya cobrado y reservado) y en lo libre de la bolsa tras el precio del vídeo.
+ * Sin bolsa (`freeAfterPriceCents` null), el bonus entero.
+ */
+export function bonusReserveCents(bonusCents: number | null | undefined, bonusPoolLeftCents: number | null | undefined, freeAfterPriceCents: number | null): number {
+  if (!bonusCents || bonusCents <= 0) return 0;
+  if (freeAfterPriceCents == null) return bonusCents;
+  return Math.max(0, Math.min(bonusCents, bonusPoolLeftCents ?? bonusCents, freeAfterPriceCents));
+}
+
+/** Lo que queda de la bolsa de bonus de una campaña (null sin bolsa). */
+export function bonusPoolLeft(b: { bonus_pool_cents?: number | null; bonus_charged_cents?: number; bonus_reserved_cents?: number }): number | null {
+  if (b.bonus_pool_cents == null) return null;
+  return b.bonus_pool_cents - (b.bonus_charged_cents ?? 0) - (b.bonus_reserved_cents ?? 0);
+}
+
+/**
+ * Coherencia de una campaña publicada tras cambiar sus datos (#341): la usan «Aplicar» una propuesta de cambios de la
+ * organización (decideChangeRequest) y la edición directa del admin (updateCampaign). `endChanged`: solo entonces se
+ * mira si la fecha de fin ya ha pasado (una campaña en marcha puede tener la suya en el pasado hasta que la tarea
+ * diaria la termine).
+ */
+export function changeRequestError(
+  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
+  accepted: number,
+  endChanged = false,
+  today = todayMadrid(),
+): No {
+  if (endChanged && c.end_date && c.end_date < today) return "la fecha de fin ya ha pasado.";
+  if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
+  if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
+  if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
+  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
+  return null;
+}
+
+/**
+ * Bolsa usada: lo gastado más lo comprometido (vídeos aprobados aún sin pagar con pay_on = publication, bonus
+ * reservados de campañas anteriores y la reserva de la bolsa de premios). Es lo que cuenta para «Bolsa agotada» y los
+ * avisos del 80/100 % (la misma cuenta que campaign_committed en SQL).
+ */
+export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number; bonus_reserved_cents?: number; prize_reserved_cents?: number }): number {
+  return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0);
 }
 
 /* ---------- Creadores dentro ---------- */
@@ -112,6 +172,8 @@ export function videosThatFit(freeCents: number | null, priceCents: number): num
 /** Motivos de aviso de la organización (#40): una categoría de la lista más el texto. */
 export const WARNING_REASONS = { plazo: "No ha entregado en el plazo acordado", brief: "El vídeo no sigue el brief", calidad: "Calidad insuficiente", otro: "Otro motivo" } as const;
 export type WarningCategory = keyof typeof WARNING_REASONS;
+/** Las mismas categorías dichas al creador, que es quien recibe el aviso por email y lo ve en su cuenta. */
+export const WARNING_REASONS_FOR_CREATOR: Record<WarningCategory, string> = { plazo: "No has entregado en el plazo acordado", brief: "El vídeo no sigue el brief", calidad: "Calidad insuficiente", otro: "Otro motivo" };
 
 export function canRemoveCreator(app: ApplicationStatus): No {
   return app === "accepted" ? null : "Solo se puede dar de baja a creadores que están dentro.";
@@ -167,35 +229,45 @@ export const MIN_REVIEW_COMMENT = 5;
 
 /**
  * La organización puede anular una aprobación durante 48 h (#142) mientras el creador no lo haya publicado (#296):
- * con el enlace ya pegado, solo Viralizamos. Igual que org_reverse_video.
+ * con el enlace ya pegado, solo Ritmya. Igual que org_reverse_video.
  */
 export const REVERSE_WINDOW_HOURS = 48;
 export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date(), publication: { publication_status?: string | null; published_url?: string | null } = {}): No {
   if (video !== "approved") return "Solo se puede anular un vídeo aprobado.";
-  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Viralizamos.";
-  if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Viralizamos.`;
+  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Ritmya.";
+  if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Ritmya.`;
   return null;
 }
 
 /* ---------- Roles del equipo (#148) ---------- */
 
+/** Explicación para quien no puede decidir vídeos (botones, acción de servidor y trigger dicen lo mismo). */
+export const VIDEO_PERMISSION_HINT = "No tienes permiso para aprobar ni rechazar vídeos en esta organización. Pídele al responsable que te lo active en Datos y equipo.";
+
 /**
  * Responsable (owner): equipo, datos de la organización y dinero (ampliar bolsa, cancelar campañas, anular
- * aprobaciones). Miembro: el día a día de las campañas (proponer y editar campañas, decidir propuestas,
- * revisar vídeos, avisos y bajas).
+ * aprobaciones), y siempre puede decidir vídeos. Miembro: el día a día de las campañas (proponer y editar campañas,
+ * decidir propuestas, avisos y bajas). Decidir vídeos («videos»: aprobar, pedir cambios o rechazar el borrador y dar
+ * por buena o no su publicación) mueve dinero de la bolsa al creador: un miembro solo puede si el responsable le ha
+ * activado el permiso (`can_review_videos`, S3-4). Lo mismo comprueba la base de datos (org_can_review_videos y el
+ * función de trigger campaign_videos_reviewer_check, 20261105190100).
  */
-export type OrgPermission = "team" | "org_data" | "money" | "campaigns";
-export function memberCan(role: MemberRole, perm: OrgPermission): boolean {
-  // TODO(decisión de producto pendiente, S3-4): hoy un miembro normal («campaigns») aprueba vídeos, y aprobar un
-  // vídeo mueve dinero de la bolsa al creador. No se cambia sin decidir si eso debe quedar solo para el responsable.
+export type OrgPermission = "team" | "org_data" | "money" | "campaigns" | "videos";
+/** Rol y permisos de una persona del equipo (fila de organization_members o solo su rol). */
+export type MemberPerms = MemberRole | { role: MemberRole | string; can_review_videos?: boolean | null };
+export function memberCan(member: MemberPerms, perm: OrgPermission): boolean {
+  const role = typeof member === "string" ? member : member.role;
+  if (role === "owner") return true;
   if (perm === "campaigns") return true;
-  return role === "owner";
+  if (perm === "videos") return typeof member !== "string" && member.can_review_videos === true;
+  return false;
 }
 export const PERMISSION_DENIED: Record<OrgPermission, string> = {
   team: "Solo el responsable de la organización gestiona el equipo.",
   org_data: "Solo el responsable de la organización cambia sus datos.",
   money: "Solo el responsable de la organización puede hacer esto (mueve dinero).",
   campaigns: "Sin permiso.",
+  videos: VIDEO_PERMISSION_HINT,
 };
 
 /* ---------- Avisos de bolsa (#143) ---------- */

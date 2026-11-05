@@ -31,10 +31,11 @@ function download(xml: string, filename: string) {
 const eur = (cents: number) => formatMoney(cents);
 
 /** Selección de cobros con factura recibida y generación del XML SEPA. */
-export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: RemesaRow[]; defaultDate: string; sepaReady: boolean; adyen: boolean }) {
+/** `canPay` («Pagar cobros»): sin él solo se consulta la lista (sin selección, sin Adyen ni remesa). */
+export function RemesaForm({ rows, defaultDate, sepaReady, adyen, canPay = true }: { rows: RemesaRow[]; defaultDate: string; sepaReady: boolean; adyen: boolean; canPay?: boolean }) {
   const router = useRouter();
   // Los cobros con transferencia de Adyen no se pueden remesar (#294): ni seleccionables ni preseleccionados.
-  const [sel, setSel] = useState<Set<string>>(new Set(rows.filter((r) => r.ibanOk && !r.adyenRef && !r.approvalPending).map((r) => r.id)));
+  const [sel, setSel] = useState<Set<string>>(new Set(canPay ? rows.filter((r) => r.ibanOk && !r.adyenRef && !r.approvalPending).map((r) => r.id) : []));
   const [failing, setFailing] = useState<string | null>(null);
   const [failNote, setFailNote] = useState("");
   const [date, setDate] = useState(defaultDate);
@@ -43,7 +44,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
   const blocked = (r: RemesaRow) => !!r.adyenRef || !!r.approvalPending;
   const chosen = rows.filter((r) => sel.has(r.id) && !blocked(r));
   const total = chosen.reduce((a, r) => a + r.netCents, 0);
-  const adyenCol = adyen || rows.some((r) => r.adyenRef);
+  const adyenCol = canPay && (adyen || rows.some((r) => r.adyenRef));
   const toggle = (id: string) => setSel((s) => {
     const n = new Set(s);
     if (n.has(id)) n.delete(id);
@@ -56,12 +57,12 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead className="text-left text-muted">
-            <tr><th className="py-1" /><th>Creador</th><th>Titular</th><th>IBAN</th><th>NIF</th><th>Factura</th><th className="text-right">Neto</th>{adyenCol && <th />}</tr>
+            <tr>{canPay && <th className="py-1" />}<th>Creador</th><th>Titular</th><th>IBAN</th><th>NIF</th><th>Factura</th><th className="text-right">Neto</th>{adyenCol && <th />}</tr>
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk || blocked(r)} title={r.adyenRef ? "Tiene una transferencia de Adyen iniciada" : r.approvalPending ? "Tiene un pago pendiente de aprobación" : undefined} checked={sel.has(r.id) && !blocked(r)} onChange={() => toggle(r.id)} /></td>
+                {canPay && <td className="py-1.5"><input type="checkbox" aria-label={`Incluir ${r.creator}`} disabled={!r.ibanOk || blocked(r)} title={r.adyenRef ? "Tiene una transferencia de Adyen iniciada" : r.approvalPending ? "Tiene un pago pendiente de aprobación" : undefined} checked={sel.has(r.id) && !blocked(r)} onChange={() => toggle(r.id)} /></td>}
                 <td className="font-medium">{r.creator}{r.approvalPending && <span className="ml-1 font-normal text-muted">· pago pendiente de aprobación</span>}</td>
                 <td>{r.holder}</td>
                 <td className={r.ibanOk ? "font-mono" : "font-mono text-danger"}>{r.iban || "—"}{!r.ibanOk && " (no válido)"}</td>
@@ -97,7 +98,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      {canPay && <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className="label" htmlFor="remesa-date">Fecha de ejecución</label>
           <input id="remesa-date" type="date" className="input" value={date} min={defaultDate} onChange={(e) => setDate(e.target.value)} />
@@ -118,7 +119,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen }: { rows: Reme
         >
           {pending ? "Generando…" : `Generar remesa SEPA (${chosen.length} · ${eur(total)})`}
         </button>
-      </div>
+      </div>}
       {msg && <p className={`text-xs ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );

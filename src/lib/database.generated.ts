@@ -194,6 +194,7 @@ export type Database = {
           id: string
           note: string | null
           org_id: string
+          request_id: string | null
           requested_by: string | null
           status: string
         }
@@ -206,6 +207,7 @@ export type Database = {
           id?: string
           note?: string | null
           org_id: string
+          request_id?: string | null
           requested_by?: string | null
           status?: string
         }
@@ -218,6 +220,7 @@ export type Database = {
           id?: string
           note?: string | null
           org_id?: string
+          request_id?: string | null
           requested_by?: string | null
           status?: string
         }
@@ -291,6 +294,73 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_prizes: {
+        Row: {
+          amount_cents: number
+          campaign_id: string
+          created_at: string
+          creator_id: string
+          earning_id: string | null
+          id: string
+          median_views: number
+          pct: number
+          rank: number
+          ratio: number
+          video_id: string | null
+          views_7d: number
+        }
+        Insert: {
+          amount_cents: number
+          campaign_id: string
+          created_at?: string
+          creator_id: string
+          earning_id?: string | null
+          id?: string
+          median_views: number
+          pct: number
+          rank: number
+          ratio: number
+          video_id?: string | null
+          views_7d: number
+        }
+        Update: {
+          amount_cents?: number
+          campaign_id?: string
+          created_at?: string
+          creator_id?: string
+          earning_id?: string | null
+          id?: string
+          median_views?: number
+          pct?: number
+          rank?: number
+          ratio?: number
+          video_id?: string | null
+          views_7d?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_prizes_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_prizes_earning_id_fkey"
+            columns: ["earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_prizes_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
             referencedColumns: ["id"]
           },
         ]
@@ -516,6 +586,7 @@ export type Database = {
           closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
@@ -536,6 +607,13 @@ export type Database = {
           platform_pct: number
           platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
+          prize_pool_pct: number | null
+          prize_split: number[] | null
+          prizes_awarded_cents: number | null
+          prizes_no_balance_at: string | null
+          prizes_note: string | null
+          prizes_released_cents: number | null
+          prizes_settled_at: string | null
           review_note: string | null
           rules: string | null
           song_title: string | null
@@ -555,6 +633,7 @@ export type Database = {
           closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
@@ -575,6 +654,13 @@ export type Database = {
           platform_pct?: number
           platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
+          prize_pool_pct?: number | null
+          prize_split?: number[] | null
+          prizes_awarded_cents?: number | null
+          prizes_no_balance_at?: string | null
+          prizes_note?: string | null
+          prizes_released_cents?: number | null
+          prizes_settled_at?: string | null
           review_note?: string | null
           rules?: string | null
           song_title?: string | null
@@ -594,6 +680,7 @@ export type Database = {
           closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
@@ -614,6 +701,13 @@ export type Database = {
           platform_pct?: number
           platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
+          prize_pool_pct?: number | null
+          prize_split?: number[] | null
+          prizes_awarded_cents?: number | null
+          prizes_no_balance_at?: string | null
+          prizes_note?: string | null
+          prizes_released_cents?: number | null
+          prizes_settled_at?: string | null
           review_note?: string | null
           rules?: string | null
           song_title?: string | null
@@ -891,22 +985,38 @@ export type Database = {
         Row: {
           internal_note: string | null
           internal_rating: number | null
+          min_override_at: string | null
+          min_override_by: string | null
+          min_override_note: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           internal_note?: string | null
           internal_rating?: number | null
+          min_override_at?: string | null
+          min_override_by?: string | null
+          min_override_note?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           internal_note?: string | null
           internal_rating?: number | null
+          min_override_at?: string | null
+          min_override_by?: string | null
+          min_override_note?: string | null
           updated_at?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "creator_private_min_override_by_fkey"
+            columns: ["min_override_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "creator_private_user_id_fkey"
             columns: ["user_id"]
@@ -1009,6 +1119,7 @@ export type Database = {
           suggested_override_cents: number | null
           suggested_price_cents: number | null
           suggested_pricing_at: string | null
+          unapproved_at: string | null
           updated_at: string
           user_id: string
         }
@@ -1036,6 +1147,7 @@ export type Database = {
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null
           suggested_pricing_at?: string | null
+          unapproved_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1063,6 +1175,7 @@ export type Database = {
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null
           suggested_pricing_at?: string | null
+          unapproved_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1190,6 +1303,9 @@ export type Database = {
           id: string
           kind: string
           payout_id: string | null
+          reconciled_at: string | null
+          reconciled_by: string | null
+          reconciled_note: string | null
           request_id: string | null
           sound: string | null
           source_creator_id: string | null
@@ -1211,6 +1327,9 @@ export type Database = {
           id?: string
           kind: string
           payout_id?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciled_note?: string | null
           request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
@@ -1232,6 +1351,9 @@ export type Database = {
           id?: string
           kind?: string
           payout_id?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciled_note?: string | null
           request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
@@ -1336,6 +1458,143 @@ export type Database = {
           to_emails?: string[]
         }
         Relationships: []
+      }
+      event_applications: {
+        Row: {
+          created_at: string
+          creator_id: string
+          decided_at: string | null
+          decided_by: string | null
+          event_id: string
+          id: string
+          message: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          creator_id: string
+          decided_at?: string | null
+          decided_by?: string | null
+          event_id: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          event_id?: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_applications_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "event_applications_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      events: {
+        Row: {
+          apply_by: string
+          cancel_reason: string | null
+          city: string
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          image_url: string | null
+          kind: string
+          org_id: string
+          published_at: string | null
+          published_by: string | null
+          requirements: string | null
+          review_note: string | null
+          spots: number
+          starts_at: string
+          status: string
+          submitted_at: string | null
+          title: string
+          updated_at: string
+          venue: string
+        }
+        Insert: {
+          apply_by: string
+          cancel_reason?: string | null
+          city: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          image_url?: string | null
+          kind?: string
+          org_id: string
+          published_at?: string | null
+          published_by?: string | null
+          requirements?: string | null
+          review_note?: string | null
+          spots: number
+          starts_at: string
+          status?: string
+          submitted_at?: string | null
+          title: string
+          updated_at?: string
+          venue: string
+        }
+        Update: {
+          apply_by?: string
+          cancel_reason?: string | null
+          city?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          image_url?: string | null
+          kind?: string
+          org_id?: string
+          published_at?: string | null
+          published_by?: string | null
+          requirements?: string | null
+          review_note?: string | null
+          spots?: number
+          starts_at?: string
+          status?: string
+          submitted_at?: string | null
+          title?: string
+          updated_at?: string
+          venue?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       money_approvals: {
         Row: {
@@ -1643,6 +1902,7 @@ export type Database = {
       }
       organization_members: {
         Row: {
+          can_review_videos: boolean
           email: string
           full_name: string | null
           id: string
@@ -1655,6 +1915,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          can_review_videos?: boolean
           email: string
           full_name?: string | null
           id?: string
@@ -1667,6 +1928,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          can_review_videos?: boolean
           email?: string
           full_name?: string | null
           id?: string
@@ -1734,6 +1996,7 @@ export type Database = {
           id: string
           instagram_url: string | null
           name: string
+          paused_at: string | null
           service_pct: number
           spotify_url: string | null
           status: string
@@ -1754,6 +2017,7 @@ export type Database = {
           id?: string
           instagram_url?: string | null
           name: string
+          paused_at?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -1774,6 +2038,7 @@ export type Database = {
           id?: string
           instagram_url?: string | null
           name?: string
+          paused_at?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -2030,6 +2295,7 @@ export type Database = {
           paid_by: string | null
           payment_reference: string | null
           requested_at: string
+          returned_at: string | null
           status: string
           transfer_attempt: number
           transfer_claimed_at: string | null
@@ -2052,6 +2318,7 @@ export type Database = {
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
+          returned_at?: string | null
           status?: string
           transfer_attempt?: number
           transfer_claimed_at?: string | null
@@ -2074,6 +2341,7 @@ export type Database = {
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
+          returned_at?: string | null
           status?: string
           transfer_attempt?: number
           transfer_claimed_at?: string | null
@@ -2413,6 +2681,25 @@ export type Database = {
           id: string
         }[]
       }
+      admin_pending_ids: {
+        Args: { p_kind: string; p_limit?: number; p_offset?: number }
+        Returns: {
+          id: string
+          items: number
+          oldest: string
+          total: number
+        }[]
+      }
+      admin_prize_unmeasured: {
+        Args: { p_limit?: number }
+        Returns: {
+          base_at: string
+          campaign_id: string
+          creator_id: string
+          id: string
+          views_measured_at: string
+        }[]
+      }
       admin_request_payout: {
         Args: { p_actor: string; p_creator: string; p_fee_pct: number }
         Returns: Json
@@ -2504,7 +2791,36 @@ export type Database = {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
       }
+      campaign_cpm_price_cents: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
+      }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
+      campaign_prize_reserved: {
+        Args: { p_campaign: string }
+        Returns: number
+      }
+      campaign_prize_standings: {
+        Args: { p_campaign: string; p_final?: boolean }
+        Returns: {
+          avatar_url: string
+          creator_id: string
+          measured: boolean
+          median_views: number
+          name: string
+          prize_cents: number
+          published_at: string
+          rank: number
+          ratio: number
+          video_id: string
+          views: number
+        }[]
+      }
+      campaign_prizes_wait: { Args: { p_campaign: string }; Returns: string }
       campaign_setting: {
         Args: { p_default: string; p_key: string }
         Returns: string
@@ -2516,6 +2832,7 @@ export type Database = {
           campaign_id: string
           creators_in: number
           free_cents: number
+          org_paused: boolean
         }[]
       }
       cancel_budget_request: {
@@ -2568,6 +2885,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      cpm_price_cents: {
+        Args: { p_cpm: number; p_median: number }
+        Returns: number
+      }
       create_payout_batch: {
         Args: {
           p_actor: string
@@ -2593,6 +2914,7 @@ export type Database = {
           closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
@@ -2613,6 +2935,13 @@ export type Database = {
           platform_pct: number
           platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
+          prize_pool_pct: number | null
+          prize_split: number[] | null
+          prizes_awarded_cents: number | null
+          prizes_no_balance_at: string | null
+          prizes_note: string | null
+          prizes_released_cents: number | null
+          prizes_settled_at: string | null
           review_note: string | null
           rules: string | null
           song_title: string | null
@@ -2652,7 +2981,27 @@ export type Database = {
         }
         Returns: boolean
       }
+      creator_minimum_status: {
+        Args: { p_creators: string[] }
+        Returns: {
+          creator_id: string
+          followers: number
+          handle: string
+          median_views: number
+          min_avg_views: number
+          min_followers: number
+          override_at: string
+          status: string
+        }[]
+      }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_pending_counts: {
+        Args: { p_creator: string }
+        Returns: {
+          campaigns: number
+          videos: number
+        }[]
+      }
       creator_ranking: {
         Args: { p_campaign?: string; p_since?: string; p_until?: string }
         Returns: {
@@ -2700,6 +3049,23 @@ export type Database = {
         Args: { p_actor?: string; p_video: string }
         Returns: Json
       }
+      event_apply: {
+        Args: { p_creator: string; p_event: string; p_message?: string }
+        Returns: Json
+      }
+      event_cancel: {
+        Args: { p_actor: string; p_event: string; p_reason: string }
+        Returns: Json
+      }
+      event_close: { Args: { p_actor: string; p_event: string }; Returns: Json }
+      event_decide: {
+        Args: { p_accept: boolean; p_actor: string; p_app: string }
+        Returns: Json
+      }
+      event_withdraw: {
+        Args: { p_creator: string; p_event: string }
+        Returns: Json
+      }
       expire_payment_orders: { Args: { p_hours?: number }; Returns: number }
       expire_unpublished_approvals: { Args: { p_days?: number }; Returns: Json }
       expire_unpublished_approvals_queued: {
@@ -2712,6 +3078,7 @@ export type Database = {
           p_campaign: string
           p_cents: number
           p_note: string
+          p_request_id?: string
         }
         Returns: Json
       }
@@ -2800,6 +3167,29 @@ export type Database = {
         Returns: string
       }
       org_balance: { Args: { p_org: string }; Returns: number }
+      org_campaign_budgets: {
+        Args: { p_campaigns: string[]; p_org: string }
+        Returns: Json
+      }
+      org_campaign_counts: {
+        Args: { p_org: string }
+        Returns: {
+          accepted: number
+          approved: number
+          budget: Json
+          campaign_id: string
+          changes_requested: number
+          countered: number
+          publications_review: number
+          requested: number
+          submitted: number
+          views: number
+        }[]
+      }
+      org_can_review_videos: {
+        Args: { p_org: string; p_user: string }
+        Returns: boolean
+      }
       org_balances: {
         Args: never
         Returns: {
@@ -2844,6 +3234,30 @@ export type Database = {
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }
         Returns: string
+      }
+      pricing_param: {
+        Args: { p_default: number; p_key: string }
+        Returns: number
+      }
+      prize_campaigns_due: {
+        Args: never
+        Returns: {
+          id: string
+          status: string
+        }[]
+      }
+      prize_settings: {
+        Args: never
+        Returns: Record<string, unknown>
+      }
+      publish_deadline_videos: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          campaign_id: string
+          creator_id: string
+          id: string
+          publish_deadline_at: string
+        }[]
       }
       raise_unavailable: {
         Args: { p_availability: string; p_end: string }
@@ -2912,6 +3326,10 @@ export type Database = {
         Args: { p_actor: string; p_incident: string; p_note: string }
         Returns: Json
       }
+      resolve_referral_orphan: {
+        Args: { p_actor: string; p_earning: string; p_note: string }
+        Returns: Json
+      }
       return_payout: {
         Args: { p_actor: string; p_payout: string; p_reason: string }
         Returns: Json
@@ -2950,6 +3368,10 @@ export type Database = {
           p_status: string
           p_without_invoice?: boolean
         }
+        Returns: Json
+      }
+      settle_campaign_prizes: {
+        Args: { p_actor?: string; p_campaign: string }
         Returns: Json
       }
       storage_cleanup_candidates: {

@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { draftMode } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
+import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -56,8 +57,9 @@ export { DEFAULT_THEME, themeCss, type ThemeContent } from "@/lib/theme";
   - Claves públicas (public.*): una sola consulta por petición (React cache) y caché de datos entre peticiones
     (unstable_cache, etiqueta "config"). Las acciones del editor invalidan con updateTag("config") y revalidatePath.
     Con Draft Mode activo (vista previa del admin) se leen sin caché y los borradores (draft.public.*) pisan lo publicado.
-  - Claves privadas (commissions, pricing, app.panel): una consulta por clave y petición, sin caché entre peticiones,
-    porque otras áreas del admin las guardan y no invalidan esta etiqueta.
+  - Claves privadas (commissions, pricing): una consulta por clave y petición, sin caché entre peticiones, porque
+    otras áreas del admin las guardan y no invalidan esta etiqueta. Los textos del panel (app.panel) sí van en caché,
+    con su propia etiqueta (PANEL_TAG), porque solo los guarda Admin → Panel de creador, que la invalida.
 */
 
 export const CONFIG_TAG = "config";
@@ -90,10 +92,29 @@ async function isDraft(): Promise<boolean> {
   }
 }
 
+/**
+ * Vista previa de borradores: Draft Mode activo Y quien mira sigue siendo un admin activo, sin «ver como» y con la
+ * verificación en dos pasos al día (la misma comprobación que /api/vista-previa, #359). La cookie de Draft Mode no
+ * caduca con la sesión: si la sesión ha expirado, se ha cerrado en otro dispositivo o se le ha quitado el rol, la web
+ * vuelve a enseñar solo lo publicado. Solo se mira la sesión con Draft Mode activo (el resto de visitas no cambia).
+ */
+export const canPreviewDrafts = cache(async (): Promise<boolean> => {
+  if (!(await isDraft())) return false;
+  try {
+    // Import dinámico: auth → terms → config sería un ciclo de módulos.
+    const { adminMfaStatus, getSession } = await import("@/lib/auth");
+    const s = await getSession();
+    return !!s && s.profile.role === "admin" && s.profile.status === "active" && !s.viewingAs && (await adminMfaStatus()).ok;
+  } catch (e) {
+    console.error("[config] no se pudo comprobar la vista previa:", e);
+    return false;
+  }
+});
+
 /** Claves públicas tal y como las ve la web (publicadas, o con borradores en la vista previa del admin). */
 const loadSite = cache(async (): Promise<Map<string, Row>> => {
   try {
-    const draft = await isDraft();
+    const draft = await canPreviewDrafts();
     return toMap(draft ? await queryPublic(true) : await cachedPublic(), draft);
   } catch (e) {
     console.error("[config] no se pudo leer la configuración pública:", e);
@@ -201,10 +222,12 @@ export interface Commissions {
   artist_pct: number;
   /** % de gestión que se descuenta al creador cuando retira su dinero. */
   creator_withdraw_pct: number;
-  fixed_pool_pct: number;
-  bonus_pool_pct: number;
-  bonus_multiplier: number;
-  bonus_pct_of_price: number;
+  /** Bolsa de premios: % de la bolsa de cada campaña reservado para premiar al top 3 del ranking (el resto paga los vídeos). */
+  prize_pool_pct: number;
+  /** Reparto de la bolsa de premios: % de la bolsa para el 1.º, 2.º y 3.º (suman prize_pool_pct). */
+  prize_first_pct: number;
+  prize_second_pct: number;
+  prize_third_pct: number;
   /** Referidos: % de la primera campaña del invitado para quien le invitó. */
   referral_first_pct: number;
   /** Referidos: % de por vida de las campañas del invitado (un solo nivel). */
@@ -214,10 +237,10 @@ export interface Commissions {
 const DEFAULT_COMMISSIONS: Commissions = {
   artist_pct: 20,
   creator_withdraw_pct: 10,
-  fixed_pool_pct: 80,
-  bonus_pool_pct: 20,
-  bonus_multiplier: 2,
-  bonus_pct_of_price: 30,
+  prize_pool_pct: 20,
+  prize_first_pct: 10,
+  prize_second_pct: 6,
+  prize_third_pct: 4,
   referral_first_pct: 5,
   referral_lifetime_pct: 2.5,
 };
@@ -257,15 +280,63 @@ export async function getPricingVersion(): Promise<string | null> {
   return (await readPrivate("pricing")).updatedAt;
 }
 
+/* ---------- Mínimo para entrar como creador (TikTok) ---------- */
+
+/** Mínimo vigente (Admin → Parámetros). La regla que se comprueba al enviar y aprobar es creator_minimum_status (SQL). */
+export const getCreatorMinimum = async () => numericObject<CreatorMinimum>(await getPrivate("creator_minimum"), DEFAULT_CREATOR_MINIMUM);
+
+/** Igual, con su versión, para el formulario de Parámetros: si la lectura falla, el error (no los valores por defecto). */
+export async function readCreatorMinimum(): Promise<{ ok: true; minimum: CreatorMinimum; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("creator_minimum");
+    return { ok: true, minimum: numericObject<CreatorMinimum>(r.value, DEFAULT_CREATOR_MINIMUM), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
 /* ---------- Panel de creador ---------- */
 export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
 import { DEFAULT_PANEL as _DEFAULT_PANEL, type PanelContent as _PanelContent } from "@/lib/panel-content";
+/** Etiqueta de la caché de los textos del panel: Admin → Panel de creador la invalida al guardar (updateTag). */
+export const PANEL_TAG = "config:app.panel";
+/**
+ * Textos del panel entre peticiones (los piden todos los layouts y varias páginas de los paneles en cada navegación).
+ * Solo los guarda savePanel (Admin → Panel de creador), que invalida la etiqueta; una hora como red de seguridad.
+ * Un fallo se lanza dentro de la caché para no guardarlo como «sin textos».
+ */
+const cachedPanel = unstable_cache(
+  async () => {
+    const { data, error } = await createAdminClient().from("config").select("value").eq("key", "app.panel").maybeSingle();
+    if (error) throw new ConfigReadError("app.panel", error.message);
+    return data?.value ?? null;
+  },
+  ["config:app.panel:v1"],
+  { tags: [PANEL_TAG], revalidate: 3600 },
+);
 export const getPanelContent = async (): Promise<_PanelContent> => {
   // Textos del panel: si la lectura falla se usan los de ejemplo (no hay dinero en juego; el mínimo de cobro lo
   // vuelve a comprobar la función request_payout).
-  const v = await getPrivate("app.panel").catch(() => undefined);
-  return v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL;
+  const v = await cachedPanel().catch((e) => {
+    console.error("[config] no se pudo leer app.panel:", e);
+    return undefined;
+  });
+  return toPanel(v);
 };
+const toPanel = (v: unknown): _PanelContent => (v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL);
+
+/**
+ * Textos del panel con su versión (updated_at), para Admin → Panel de creador: si la lectura falla, devuelve el error
+ * en lugar de los de ejemplo (la página lo enseña en vez del formulario: un «Guardar» los pisaría).
+ */
+export async function readPanelConfig(): Promise<{ ok: true; panel: _PanelContent; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("app.panel");
+    return { ok: true, panel: toPanel(r.value), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
 
 /* ---------- Claves públicas: cada una se valida al leer; lo mal formado vuelve a su valor por defecto ---------- */
 

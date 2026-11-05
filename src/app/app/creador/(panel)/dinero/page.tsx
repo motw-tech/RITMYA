@@ -5,9 +5,10 @@ import { getCommissions, getPanelContent } from "@/lib/config";
 import { withdrawFee } from "@/lib/economics";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
-import { fillPanelText } from "@/lib/panel-content";
+import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
+import { ibanFixable } from "@/lib/creator/fiscal";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -24,32 +25,34 @@ export default async function CreatorMoney() {
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id;
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
-  const minCents = panel.payout_min_eur * 100;
+  const minCents = Math.round(panel.payout_min_eur * 100);
+  // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
+  const minText = formatMoney(minCents);
   const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
-  // Sin {payout_days}: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
-  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: "cuando quieras" });
-  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${panel.payout_min_eur} € disponibles.` : undefined;
+  // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
+  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${minText} disponibles.` : undefined;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pide el cobro cuando tengas ${panel.payout_min_eur} € o más; te pagamos en un máximo de 15 días desde tu factura.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días desde tu factura.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
-        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${panel.payout_min_eur} € por cobro`} tone="ok" />
+        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${minText} por cobro`} tone="ok" />
         <Tile
           icon="clock"
           label="Pendiente"
           value={formatMoney(summary.pending_cents + summary.awaiting_publication_cents)}
           hint={
             [
-              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a 30 días` : "",
+              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${flow.bonus_day} días` : "",
               summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
               summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
               summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
               summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
-            ].filter(Boolean).join(" · ") || "Bonus a 30 días y retenidos"
+            ].filter(Boolean).join(" · ") || "Pendiente de verificar y retenido"
           }
         />
         <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />
@@ -92,7 +95,7 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
             {!hasFiscal && <p className="mb-4 text-sm text-subtle">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
-            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout} />
+            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
           </Panel>
 
           <Panel>
@@ -102,7 +105,7 @@ export default async function CreatorMoney() {
                 {earnings.map((e) => (
                   <li key={e.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
+                      <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
                       <p className="text-xs text-subtle">{formatDateEs(e.created_at)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
                     </div>
                     <span className={`text-xs ${e.status === "available" && !e.payout_id ? "text-ok" : e.status === "paid" || e.payout_id ? "text-subtle" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusText(e)}</span>
@@ -111,7 +114,7 @@ export default async function CreatorMoney() {
                 ))}
               </ul>
             ) : (
-              <EmptyState icon="money" title="Aún no hay movimientos" text="Aquí aparecerá cada vídeo aprobado, cada bonus y lo que generen tus referidos." action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>} />
+              <EmptyState icon="money" title="Aún no hay movimientos" text="Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos." action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>} />
             )}
           </Panel>
         </div>
@@ -132,7 +135,7 @@ export default async function CreatorMoney() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-subtle">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {panel.payout_min_eur} € disponibles.</p>
+              <p className="text-sm text-subtle">Aún no has cobrado nada. Tu primer cobro llegará cuando tengas {minText} disponibles.</p>
             )}
           </Panel>
 
@@ -142,10 +145,10 @@ export default async function CreatorMoney() {
               cols={2}
               steps={[
                 flow.pay_on === "publication"
-                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` }
-                  : { n: "1", title: "Vídeo aprobado", text: `Su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` },
-                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${panel.payout_min_eur} € o más. Se descuenta el ${feePct} % de gestión.` },
-                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Junto al cobro te damos los datos y una plantilla." },
+                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
+                  : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
+                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Se descuenta el ${feePct} % de gestión.` },
+                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
               ]}
             />

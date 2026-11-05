@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
 import { allowed, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
@@ -20,7 +20,9 @@ export async function sendHelpMessage(input: { subject: string; message: string 
   const name = s.profile.full_name ?? s.email;
   const { error } = await createAdminClient().from("contact_messages").insert({ name, email: s.email, kind: `panel: ${p.data.subject}`, message: p.data.message });
   if (error) return fail(toUserError(error, "sendHelpMessage"));
-  const admins = adminEmails();
-  if (admins.length) notifyLater("sendHelpMessage", () => sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: p.data.subject, message: p.data.message })));
+  notifyLater("sendHelpMessage", async () => {
+    const admins = await adminRecipients();
+    if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: p.data.subject, message: p.data.message }));
+  });
   return ok();
 }

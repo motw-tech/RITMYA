@@ -13,7 +13,19 @@ const NO_SESSION = ["/api/pagos/", "/api/cron/", "/api/csp-report"];
 export const skipsSession = (pathname: string) => NO_SESSION.some((p) => pathname.startsWith(p));
 
 /**
- * Refresca la sesión de Supabase en cada petición y protege /app.
+ * Rutas que leen la sesión en el servidor: el panel, el acceso (/entrar, /registro, /recuperar, /auth/*) y la API.
+ * El resto (la web pública) no la lee en el servidor (la cabecera de la web la mira en el navegador, que refresca
+ * su propio token), así que ahí no se crea el cliente de Supabase ni se verifica el JWT en cada petición: solo se
+ * reenvía con x-vz-path. Excepción: con la vista previa de borradores activa (cookie de Draft Mode) la web sí mira
+ * la sesión del admin (canPreviewDrafts), y entonces se refresca como siempre. Las cabeceras de seguridad (CSP,
+ * HSTS…) las pone next.config.ts, no el proxy.
+ */
+const SESSION_PREFIXES = ["/app", "/entrar", "/registro", "/recuperar", "/auth", "/api"];
+const DRAFT_MODE_COOKIE = "__prerender_bypass";
+export const needsSession = (pathname: string, draftMode = false) => draftMode || SESSION_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+/**
+ * Refresca la sesión de Supabase en cada petición a una ruta que la lee (needsSession) y protege /app.
  * La autorización fina por rol se hace en los layouts de cada área.
  * Además: guarda la ruta pedida en la cabecera x-vz-path (para volver a ella y para la auditoría)
  * y, en modo "ver como", corta cualquier envío POST al panel observado (también los que llegan sin JavaScript).
@@ -30,6 +42,7 @@ export async function proxy(request: NextRequest) {
     h.set("x-vz-path", path.slice(0, 512));
     return NextResponse.next({ request: { headers: h } });
   };
+  if (!needsSession(pathname, request.cookies.has(DRAFT_MODE_COOKIE))) return forward();
   let response = forward();
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {

@@ -88,7 +88,7 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
     const r = await sendEmail(
       m
         ? simpleMail(email, m.subject, m.text, { label: m.label, href: link })
-        : simpleMail(email, "Te damos la bienvenida a Viralizamos", `Hola ${opts.fullName}, te hemos creado una cuenta en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Viralizamos", href: link }),
+        : simpleMail(email, "Te damos la bienvenida a Ritmya", `Hola ${opts.fullName}, te hemos creado una cuenta en Ritmya. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Ritmya", href: link }),
     );
     return { userId: data.user.id, existed: false, role: null, mailed: r.ok };
   }
@@ -144,6 +144,12 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
   if (!acc) throw new Error("No hay ninguna cuenta con ese email.");
   if (acc.role === "admin" || isAdminEmail(acc.email)) throw new Error("No se generan enlaces de acceso para cuentas de administrador.");
   if (acc.role !== "creator" && acc.role !== "artist") throw new Error("Esa cuenta aún no tiene perfil.");
+  if (acc.role === "creator") {
+    // Una cuenta dada de baja no vuelve a abrirse (misma marca que lee la base de datos).
+    const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: acc.id });
+    if (goneError) throw new Error("No se ha podido comprobar la cuenta. Inténtalo de nuevo.");
+    if (gone) throw new Error("Ese creador dio de baja su cuenta: no se generan enlaces de acceso.");
+  }
   if (acc.role === "artist") {
     const { count } = await admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", acc.id).neq("status", "removed");
     if (!count) throw new Error("Esa cuenta no pertenece a ninguna organización.");

@@ -26,7 +26,7 @@ export interface PanelContent {
   support_whatsapp: string;
   /** Cobros */
   payout_min_eur: number;
-  /** Obsoleto en el panel del creador (#235): el cobro se pide cuando se quiera; se paga en 15 días desde la factura. */
+  /** Obsoleto en el panel del creador (#235): el cobro se pide cuando se quiera (PAYOUT_WHEN); se paga en 15 días desde la factura. */
   payout_days: string;
   payout_note: string;
   invoice_note: string;
@@ -52,7 +52,7 @@ export const DEFAULT_PANEL: PanelContent = {
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
   payout_note: "Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo ({payout_min} €). Al retirar se descuenta un {fee_pct} % de gestión (es lo único que se descuenta: por vídeo cobras tu precio completo). Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
-  invoice_note: "Para pagarte necesitamos una factura a nombre de Viralizamos por el importe que recibes (ya con el {fee_pct} % de gestión descontado). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
+  invoice_note: "Para pagarte necesitamos una factura a nombre de Ritmya por el importe que recibes (ya con el {fee_pct} % de gestión descontado). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
   stats_instructions:
     "Graba la pantalla de las estadísticas de tu cuenta principal (en TikTok: Perfil → Herramientas del creador → Análisis) con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
   ranking_prizes: ["Bono de 150 € y campaña destacada", "Bono de 75 €", "Bono de 40 €"],
@@ -61,49 +61,83 @@ export const DEFAULT_PANEL: PanelContent = {
     "Usa el sound oficial de la campaña, sin cortar ni acelerar salvo que el brief lo permita.",
     "No compres views, likes ni seguidores: se detecta y se retira el pago.",
     "Sin contenido ofensivo, político o que incumpla las normas de la red donde publicas.",
-    "El vídeo debe quedar publicado al menos 30 días para cobrar el bonus.",
+    "El vídeo debe seguir publicado: para la bolsa de premios cuentan sus views a los 7 días de publicarlo.",
   ],
   help_faq: [
-    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible cuando el artista lo aprueba. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
+    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible {pay_when}. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
+    { category: "Campañas", q: "¿Cuánto tiempo tengo para publicar mi vídeo?", a: "Cuando el artista aprueba tu borrador tienes {publish_days} días para publicarlo en tu cuenta vinculada y pegar el enlace en Mis vídeos. Si pasan {expire_days} días más sin publicarlo y ese vídeo todavía no se te ha pagado, la aprobación caduca y ya no se cobra: avísanos antes si tienes un problema." },
     { category: "Cobros", q: "¿Hay alguna comisión?", a: "Una sola y la ves antes de pedir el cobro: un {fee_pct} % de gestión al retirar tu dinero (cubre la gestión, la factura y la transferencia). Por vídeo cobras exactamente el precio que acordaste con el artista; dentro de las campañas no se descuenta nada." },
-    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el {fee_pct} % descontado), a nombre de Viralizamos. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
+    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el {fee_pct} % descontado), a nombre de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
     { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
     { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado y tienes vinculada la cuenta de la red de la campaña, entra en Campañas y propón tu precio por vídeo (dentro de tu rango, que sale de tus views). El artista acepta tu propuesta, te hace una contraoferta o la rechaza. Si aceptas o te aceptan, estás dentro: tienes un plazo para subir tu primer vídeo." },
+    { category: "Campañas", q: "¿Cómo funciona la bolsa de premios?", a: "En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo consigue más views a los 7 días de publicarlo, en proporción a su media de views, se llevan un premio. Los importes están en la ficha de la campaña y se reparten al cerrarla, directamente a tu saldo disponible. A igualdad, gana quien publicó antes." },
     { category: "Campañas", q: "¿Puedo retirarme de una campaña?", a: "Sí: desde la ficha de la campaña puedes retirar tu propuesta o, si ya estás dentro, dejar la campaña. Solo cobras por los vídeos que haces y se aprueban. Si ya estás dentro, avísalo cuanto antes para que el artista busque a otro creador." },
     { category: "Campañas", q: "¿Qué pasa si no aprueban mi vídeo?", a: "Te diremos qué cambiar (por ejemplo, el sound no se oye bien o falta tu cara). Puedes volver a subirlo. Si no se aprueba, no se cobra." },
     { category: "Estadísticas", q: "¿Para qué sirve subir mis estadísticas?", a: "Para ajustar tu precio sugerido a tu audiencia real (país, edad y sexo) y para que los artistas confíen en tus cifras. Un creador con audiencia verificada recibe más campañas." },
     { category: "Aprobación", q: "¿Cuánto tarda la revisión de mi perfil?", a: "Normalmente menos de 24 horas en días laborables. Comprobamos que tu cuenta es real, que sales en tus vídeos y que tus cifras cuadran." },
-    { category: "Aprobación", q: "Mi perfil está rechazado, ¿qué hago?", a: "En la nota de revisión te explicamos qué cambiar. Corrígelo desde Mi cuenta y vuelve a enviarlo. Si crees que es un error, escríbenos." },
+    { category: "Aprobación", q: "Mi perfil está rechazado, ¿qué hago?", a: "Si te hemos pedido cambios, en la nota de revisión te explicamos qué corregir: hazlo desde Mi cuenta y vuelve a enviarlo. Si el rechazo es definitivo, ya no puedes editar ni reenviar el perfil; si crees que es un error, escríbenos." },
     { category: "Cuentas vinculadas", q: "¿Cómo vinculo mi cuenta?", a: "En Cuentas vinculadas escribe tu usuario de TikTok, Instagram o YouTube, pon el código que te damos en tu bio (en YouTube, en la descripción del canal) y pulsa Verificar. Cuando esté vinculada puedes quitar el código." },
     { category: "Cuentas vinculadas", q: "¿Puedo vincular varias cuentas?", a: "Una cuenta por red: TikTok, Instagram y YouTube. Cada campaña dice en qué redes se publica y participas con tu cuenta vinculada de esa red." },
     { category: "Referidos", q: "¿Cómo funcionan los referidos?", a: "Comparte tu enlace. Si un creador se registra con él y hace campañas, cobras un porcentaje de su primera campaña y otro, menor, de todas las siguientes para siempre. Solo un nivel: lo que generen sus referidos no te da nada a ti." },
     { category: "Normas", q: "¿Qué no puedo hacer en un vídeo de campaña?", a: "Comprar views o interacciones, usar contenido que no sea tuyo, cortar o acelerar el sound sin permiso, o publicar algo que incumpla las normas de la red. Cualquiera de estas cosas retira el pago y puede suspender tu cuenta." },
   ],
   help_guides: [
-    { section: "Primeros pasos", title: "Qué es Viralizamos y cómo funciona", text: "Artistas y sellos financian campañas para que creadores como tú hagan vídeos con sus canciones en TikTok, Instagram o YouTube. Tú propones tu precio por vídeo; si el artista acepta (o aceptas su contraoferta), entras en la campaña, subes tus vídeos y cada vídeo aprobado suma su precio a tu saldo." },
+    { section: "Primeros pasos", title: "Qué es Ritmya y cómo funciona", text: "Artistas y sellos financian campañas para que creadores como tú hagan vídeos con sus canciones en TikTok, Instagram o YouTube. Tú propones tu precio por vídeo; si el artista acepta (o aceptas su contraoferta), entras en la campaña, subes tus vídeos y cada vídeo aprobado suma su precio a tu saldo." },
     { section: "Primeros pasos", title: "Registro y aprobación", text: "Revisamos que la cuenta es real, que sales en tus vídeos y que tus cifras cuadran. Suele tardar menos de 24 horas en días laborables. Para ir más rápido: vincula tu cuenta con el código en la bio y sube la grabación de tus estadísticas." },
     { section: "Primeros pasos", title: "Tu precio por vídeo", text: "Leemos la mediana de views de tus vídeos de los últimos 30 días y la multiplicamos por un precio orientativo por cada 1.000 views, ajustado por el país de tu audiencia. Solo cuenta para tu rango la cuenta vinculada: con cifras escritas a mano propones dentro del rango por defecto. El precio de tu perfil es el punto de partida de tus propuestas." },
     { section: "Cuentas", title: "Vincular y verificar tu cuenta", text: "En Cuentas vinculadas escribe tu usuario, copia el código y pégalo en tu bio (en YouTube, en la descripción del canal). Guarda los cambios, espera un minuto y pulsa Verificar. Si la lectura automática no puede, lo comprobamos a mano en menos de 24 horas. Si se rechaza, verás el motivo y podrás volver a intentarlo con un código nuevo." },
     { section: "Cuentas", title: "Subir tus estadísticas", text: "Graba la pantalla de las estadísticas de tu cuenta con el periodo de los últimos 30 días: visión general (views) y espectadores (sexo, edad y países). Máximo 2 minutos y 200 MB. Al revisarla indicamos el periodo que cubre y ajustamos tu audiencia." },
     { section: "Campañas", title: "Proponer tu precio y entrar en una campaña", text: "En la ficha de la campaña eliges con qué cuenta participas y propones tu precio dentro de tu rango. El artista puede aceptarlo, hacerte una contraoferta (la aceptas tú) o rechazarlo. Una vez dentro tienes un plazo para subir tu primer vídeo; lo ves en la ficha." },
-    { section: "Campañas", title: "Aprobación del vídeo", text: "El artista revisa que se oye el sound, sales tú y se cumple el brief. Puede aprobarlo (su precio pasa a tu saldo), pedirte cambios (subes una nueva versión) o rechazarlo. El enlace tiene que ser de un vídeo de tu cuenta vinculada." },
-    { section: "Campañas", title: "El bonus por views", text: "Algunas campañas pagan un bonus si el vídeo supera el objetivo de views. Lo ves en la ficha de la campaña y en Mi dinero, como movimiento aparte." },
+    { section: "Campañas", title: "Aprobación del vídeo", text: "El artista revisa que se oye el sound, sales tú y se cumple el brief. Puede aprobarlo, pedirte cambios (subes una nueva versión) o rechazarlo. Con el borrador aprobado tienes {publish_days} días para publicarlo y pegar el enlace, que tiene que ser de un vídeo de tu cuenta vinculada. Su precio pasa a tu saldo {pay_when}." },
+    { section: "Campañas", title: "La bolsa de premios", text: "En las campañas con bolsa, una parte se reserva para premiar a los 3 creadores con mejor resultado: las views de su mejor vídeo a los 7 días de publicarlo, en proporción a su media de views. Así compites con tu propia media, no con el tamaño de tu cuenta. Los importes y tu posición provisional los ves en la ficha de la campaña; el premio se reparte al cerrarla y lo verás en Mi dinero como movimiento aparte." },
+    { section: "Campañas", title: "Campañas con CPM fijo", text: "Algunas campañas fijan un CPM (€ por cada 1.000 views). En ellas no propones precio: cobras tu media de views / 1.000 × ese CPM, con el redondeo y los mínimos y máximos de la plataforma. Lo ves en la ficha de la campaña antes de apuntarte." },
     { section: "Dinero", title: "Cómo cobrar: saldo, factura y transferencia", text: "Cuando tu saldo disponible llega al mínimo, pide el cobro en Mi dinero (se descuenta el % de gestión). Sube tu factura por el importe que recibes y te pagamos por transferencia en un máximo de 15 días desde que la recibimos." },
-    { section: "Dinero", title: "Qué debe llevar tu factura", text: "Tus datos (nombre o razón social, NIF y dirección), los de Viralizamos, número y fecha, el concepto y el importe exacto del cobro. Cuando tienes un cobro abierto, en Mi dinero te enseñamos todos esos datos y una plantilla ya rellenada para guardarla en PDF. Si tu factura debe llevar IVA o retención de IRPF, escríbenos antes de emitirla." },
+    { section: "Dinero", title: "Qué debe llevar tu factura", text: "Tus datos (nombre o razón social, NIF y dirección), los de Ritmya, número y fecha, el concepto y el importe exacto del cobro. Cuando tienes un cobro abierto, en Mi dinero te enseñamos todos esos datos y una plantilla ya rellenada para guardarla en PDF. Si tu factura debe llevar IVA o retención de IRPF, escríbenos antes de emitirla." },
     { section: "Dinero", title: "Referidos", text: "Comparte tu enlace desde Referidos. Si un creador se registra con él, cobras un porcentaje de lo que gane en su primera campaña y otro menor de todas las siguientes. Solo un nivel." },
     { section: "Normas", title: "Normas de la comunidad", text: "Vídeos con tu cara y grabados por ti, con el sound oficial y sin comprar views ni interacciones. Incumplirlo retira el pago y, con 3 avisos, revisamos la cuenta y podemos suspenderla." },
   ],
 };
 
 /**
+ * Valor de {payout_days} en el panel del creador (#235): el cobro se pide cuando se quiera (lo que cuenta es el plazo
+ * de pago desde la factura), así que el campo «Cuándo se piden cobros» del admin ya no se usa. Mi dinero y Ayuda usan
+ * este mismo valor para que los textos con el marcador no se contradigan.
+ */
+export const PAYOUT_WHEN = "cuando quieras";
+
+/** {pay_when}: cuándo pasa el precio del vídeo al saldo, según Admin → Parámetros → Vídeos y bonus (pay_on). */
+export function payWhenText(payOn: "approval" | "publication"): string {
+  return payOn === "publication" ? "cuando comprobamos que has publicado el vídeo aprobado" : "cuando el artista aprueba el borrador";
+}
+
+export interface PanelTextVars {
+  fee_pct: number;
+  payout_min: number;
+  payout_days: string;
+  /** Día del bonus desde la publicación ({bonus_day}). */
+  bonus_day?: number;
+  /** Días para publicar tras aprobar el borrador ({publish_days}). */
+  publish_days?: number;
+  /** Días de margen tras el plazo antes de que caduque un aprobado sin pagar ({expire_days}). */
+  expire_days?: number;
+  /** Frase de cuándo se abona el vídeo ({pay_when}, ver payWhenText). */
+  pay_when?: string;
+}
+
+/**
  * Rellena los marcadores de los textos del panel con los valores reales de la configuración (#106):
- * {fee_pct} (% de gestión al retirar), {payout_min} (mínimo en €) y {payout_days}.
+ * {fee_pct} (% de gestión al retirar), {payout_min} (mínimo en €), {payout_days} y, si se pasan, {bonus_day},
+ * {publish_days}, {expire_days} y {pay_when}.
  * Los textos guardados antes de existir los marcadores pueden llevar "10 %" escrito: si el % configurado es otro,
  * se sustituye también en las frases de gestión, para que nunca contradigan el desglose.
  */
-export function fillPanelText(text: string, vars: { fee_pct: number; payout_min: number; payout_days: string }): string {
+export function fillPanelText(text: string, vars: PanelTextVars): string {
   const pct = String(vars.fee_pct).replace(".", ",");
   let out = text.replaceAll("{fee_pct}", pct).replaceAll("{payout_min}", String(vars.payout_min)).replaceAll("{payout_days}", vars.payout_days);
+  if (vars.bonus_day != null) out = out.replaceAll("{bonus_day}", String(vars.bonus_day));
+  if (vars.publish_days != null) out = out.replaceAll("{publish_days}", String(vars.publish_days));
+  if (vars.expire_days != null) out = out.replaceAll("{expire_days}", String(vars.expire_days));
+  if (vars.pay_when != null) out = out.replaceAll("{pay_when}", vars.pay_when);
   if (vars.fee_pct !== 10) out = out.replace(/\b10 %( de gestión| descontado)/g, `${pct} %$1`);
   return out;
 }

@@ -56,6 +56,8 @@ export interface NotifyOrgOptions {
   kind?: string;
   /** Solo a los responsables (owner), p. ej. avisos de bolsa. */
   onlyOwners?: boolean;
+  /** Correo solo a quien puede decidir vídeos: responsables y miembros con el permiso (S3-4). El aviso del panel lo ve todo el equipo. */
+  onlyVideoReviewers?: boolean;
   /** false: solo notificación en el panel. */
   email?: boolean;
   /** false: solo email (la notificación ya la crea un trigger). */
@@ -83,6 +85,7 @@ export async function notifyOrg(orgId: string, subject: string, text: string, hr
   if (opts.email === false) return none;
   let q = admin.from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active");
   if (opts.onlyOwners) q = q.eq("role", "owner");
+  else if (opts.onlyVideoReviewers) q = q.or("role.eq.owner,can_review_videos.eq.true");
   const { data: members, error } = await q;
   if (error) {
     reportError("notifyOrg: miembros", error, { orgId });

@@ -35,7 +35,11 @@ export function VideoManager({
   const err = (text: string) => ed.setMsg({ ok: false, text });
   const track = (on: boolean) => setBusy((n) => n + (on ? 1 : -1));
 
-  /** Tras subir el vídeo, si no tiene portada propia se genera y se sube una con su primer fotograma. */
+  /**
+   * Tras subir el vídeo, si no tiene portada propia se genera y se sube una con su primer fotograma. La portada se
+   * pone en la fila que tiene ESE vídeo (cada subida tiene una URL única), no en la posición i: si mientras se genera
+   * se reordena o se quita una fila, no acaba en otra.
+   */
   const onVideo = async (i: number, url: string | undefined, file?: File) => {
     upd(i, { src: url });
     if (!url || !file || rows[i]?.poster) return;
@@ -43,13 +47,19 @@ export function VideoManager({
     const poster = await posterFromVideo(file);
     const r = poster ? await uploadMedia(poster, folder, "image") : null;
     track(false);
-    if (r?.ok) upd(i, { poster: r.url });
+    if (r?.ok) ed.set((xs) => xs.map((x) => (x.src === url && !x.poster ? { ...x, poster: r.url } : x)));
     else err("No se pudo generar la portada del vídeo: súbela a mano.");
   };
 
   return (
     <div className="space-y-4">
-      {rows.length === 0 && <div className="card text-sm text-muted">Todavía no hay vídeos. El móvil de la home muestra tarjetas de color marcadas como “Ejemplo”, sin cifras.</div>}
+      {rows.length === 0 && (
+        <div className="card text-sm text-muted">
+          {configKey === "public.auth_videos"
+            ? "Todavía no hay vídeos. La pantalla de acceso usa los vídeos del móvil de la home y, si tampoco hay, tarjetas de color."
+            : "Todavía no hay vídeos. El móvil de la home muestra tarjetas de color marcadas como “Ejemplo”, sin cifras."}
+        </div>
+      )}
       {rows.map((row, i) => (
         <fieldset key={i} className="card grid gap-4 md:grid-cols-[160px_1fr]">
           <legend className="sr-only">Vídeo {i + 1}</legend>

@@ -12,7 +12,7 @@ export interface LogoImage {
 }
 
 export function Logo({ className = "", href = "/", image }: { className?: string; href?: string; image?: LogoImage }) {
-  const name = image?.name || "Viralizamos";
+  const name = image?.name || "Ritmya";
   if (image?.src) {
     const h = image.height || 28;
     return (

@@ -2,7 +2,8 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
-import { counterOfferProblem, MIN_REVIEW_COMMENT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { bonusReserveCents, counterOfferProblem, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { bonusCents } from "@/lib/bonus";
 import { decideProposal, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
@@ -41,7 +42,9 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 /* ---------- Propuestas ---------- */
 
 /** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null }) {
+/** `bonusPct` y `bonusPoolLeftCents`: para descontar de lo que cabe la reserva del posible bonus de cada vídeo (como approve_video). */
+/** `cpmFixed`: campaña con CPM: el precio sale de la media de views del creador y no se contraoferta. */
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, cpmFixed = false }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
@@ -58,8 +61,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const canDecide = !isCounter && !blocked;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
   const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
-  const fitAccept = videosThatFit(freeCents, proposedCents ?? 0);
-  const fitCounter = videosThatFit(freeCents, counterCents);
+  const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
+  const fitAccept = videosThatFit(freeCents, proposedCents ?? 0, bonusOf(proposedCents), bonusPoolLeftCents);
+  const fitCounter = videosThatFit(freeCents, counterCents, bonusOf(counterCents), bonusPoolLeftCents);
+  const withBonus = (price: number | null) => (bonusOf(price) ? " (con la reserva de su posible bonus)" : "");
   const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
@@ -68,13 +73,13 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
           {canDecide && !acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
-          {canDecide && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
+          {canDecide && !cpmFixed && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>{isCounter ? "Retirar contraoferta" : "Rechazar"}</button>
         </div>
       )}
       {mode === "accept" && (
         <Confirm
-          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` Con lo libre caben ${fitAccept} vídeo${fitAccept === 1 ? "" : "s"}.` : ""}{fitAccept === 0 ? " Ojo: ahora no cabe ninguno." : ""}</>}
+          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` Con lo libre caben ${fitAccept} vídeo${fitAccept === 1 ? "" : "s"}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 ? " Ojo: ahora no cabe ninguno." : ""}</>}
           yes="Sí, aceptar"
           pending={pending}
           onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"))}
@@ -90,7 +95,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `Con lo libre caben ${fitCounter} vídeo${fitCounter === 1 ? "" : "s"} a este precio.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `Con lo libre caben ${fitCounter} vídeo${fitCounter === 1 ? "" : "s"} a este precio${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
         </form>
       )}
       {mode === "reject" && (
@@ -113,7 +118,8 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
  * `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede
  * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
  */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked, changesBlocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string }) {
+/** `canDecide`: el responsable o un miembro con el permiso de aprobar vídeos (S3-4); si no, se explica a quién pedirlo. */
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, blocked, changesBlocked, canDecide = true }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -121,13 +127,17 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   const id = useId();
   if (status !== "submitted" && status !== "changes_requested") return null;
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (!canDecide) return <p className="text-xs text-white/60">{VIDEO_PERMISSION_HINT}</p>;
   const needsComment = (st: "changes_requested" | "rejected") => {
     if (comment.trim().length >= MIN_REVIEW_COMMENT) return false;
     setMsg({ ok: false, text: st === "changes_requested" ? "Escribe qué tiene que cambiar (mínimo 5 caracteres)." : "Explica por qué no lo apruebas (mínimo 5 caracteres)." });
     return true;
   };
   const send = (st: "approved" | "changes_requested" | "rejected") => run(() => reviewVideoOrg({ video_id: videoId, status: st, comment }), undefined, () => setArm(null));
-  const leftAfter = freeCents != null && priceCents != null ? freeCents - priceCents : null;
+  // Al aprobar se reserva además su posible bonus (misma regla que approve_video): no queda libre.
+  const reserve = freeCents != null && priceCents != null ? bonusReserveCents(bonus, bonusPoolLeftCents, freeCents - priceCents) : 0;
+  const leftAfter = freeCents != null && priceCents != null ? freeCents - priceCents - reserve : null;
+  const reserveText = reserve > 0 ? ` (se reservan ${formatMoney(reserve)} para su posible bonus)` : "";
   return (
     <div className="space-y-2 text-xs">
       <label htmlFor={id} className="sr-only">Comentario para el creador</label>
@@ -136,9 +146,9 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} El responsable puede anularlo en 48 h mientras el creador no lo publique.</>
+              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} El responsable puede anularlo en 48 h mientras el creador no lo publique.</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
           yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}
@@ -214,7 +224,7 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
           <input id={`${id}-r`} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder={mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explica el aviso (lo verá el creador)"} autoFocus />
           <button className={`btn-secondary min-h-11 text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Enviando…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Viralizamos revisa su cuenta."}</p>
+          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Ritmya revisa su cuenta."}</p>
         </form>
       )}
       <ResultMsg msg={msg} />

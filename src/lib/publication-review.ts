@@ -39,7 +39,7 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
   const r = data as { creator_id: string; campaign_id: string; paid: boolean; price_cents: number; no_balance?: boolean };
   const [{ data: u }, { data: c }, flow] = await Promise.all([admin.auth.admin.getUserById(r.creator_id), admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle(), getCampaignFlow()]);
   const { PAYMENT_PENDING_TEXT, notifyPublicationWithoutBalance } = await import("@/lib/views");
-  // Verificada sin saldo de la organización: el pago queda pendiente (aviso único a la organización y a Viralizamos).
+  // Verificada sin saldo de la organización: el pago queda pendiente (aviso único a la organización y a Ritmya).
   if (p.data.ok && r.no_balance) await notifyPublicationWithoutBalance(p.data.video_id);
   const email = u?.user?.email;
   if (email) {

@@ -5,10 +5,13 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyOrg } from "@/lib/campaign-flow";
 import { briefProblem, CHANGE_REQUEST_FIELDS, FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
-import { dbErrorMessage } from "@/lib/db";
+import { dbErrorMessage, reportError } from "@/lib/db";
+import { madridDayEndIso } from "@/lib/dates";
+import { todayMadrid } from "@/lib/creator/rules";
 import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
+import { changeRequestError } from "@/lib/campaign-rules";
 import { formatMoney } from "@/lib/pricing";
 
 /**
@@ -18,18 +21,6 @@ import { formatMoney } from "@/lib/pricing";
 type R = { ok: boolean; error?: string; info?: string };
 const uuid = z.string().uuid();
 const note = z.string().trim().max(1000).optional();
-
-/** Coherencia de una campaña tras aplicar los cambios propuestos (las reglas de updateCampaign) (#341). */
-function changeRequestError(
-  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
-  accepted: number,
-): string | null {
-  if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
-  if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
-  if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
-  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
-  return null;
-}
 
 function refresh(campaignId: string) {
   revalidatePath("/app/admin");
@@ -48,11 +39,13 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, end_date").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
-  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, submitted_by");
+  // Con la fecha de fin ya pasada nadie podría apuntarse: que la organización ponga otra.
+  if (cur?.end_date && cur.end_date < todayMadrid()) return { ok: false, error: "La fecha de fin ya ha pasado. Devuélvesela a la organización para que ponga otra." };
+  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, submitted_by, budget_cents");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
@@ -60,9 +53,19 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   // lo crea el trigger campaigns_on_status; aquí solo el correo.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
   await audit(s.userId, "campaign.review_approved", "campaign", c.id);
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Viralizamos ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  // Como al aprobarla la organización (decideCampaign): si la bolsa supera el saldo libre + el crédito, se avisa.
+  // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
+  let short = false;
+  let credit = 0;
+  if (c.budget_cents != null) {
+    const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+    credit = org?.credit_limit_cents ?? 0;
+    short = !freeError && free != null && Number(free) + credit < 0;
+  }
+  const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añadid saldo antes de que lleguen.` : "";
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
-  return { ok: true, info: "Publicada. Avisamos a la organización." };
+  return { ok: true, info: `Publicada. Avisamos a la organización.${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.` : ""}` };
 }
 
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
@@ -78,7 +81,7 @@ export async function returnCampaignReview(input: { id: string; note: string }):
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
   await audit(s.userId, "campaign.review_returned", "campaign", c.id, { note: p.data.note });
-  await notifyOrg(c.org_id, `Cambios pedidos en ${c.name}`, `Antes de publicar «${c.name}», Viralizamos te pide: ${p.data.note}`, `/app/artista/campanas/${c.id}/editar`, { kind: "campaign_returned" });
+  await notifyOrg(c.org_id, `Cambios pedidos en ${c.name}`, `Antes de publicar «${c.name}», Ritmya te pide: ${p.data.note}`, `/app/artista/campanas/${c.id}/editar`, { kind: "campaign_returned" });
   refresh(c.id);
   return { ok: true, info: "Devuelta a la organización con tus comentarios." };
 }
@@ -103,10 +106,15 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
   if (p.data.approve) {
     if (c.status === "finished" || c.status === "cancelled") return { ok: false, error: "La campaña está cerrada." };
     for (const k of CHANGE_REQUEST_FIELDS) if (k in changes) patch[k] = changes[k].to ?? null;
+    // El CPM fija lo que cobra cada creador: aplicarlo es una decisión de dinero (como la bolsa).
+    if ("cpm_eur" in patch) {
+      const deniedMoney = permissionError(s.profile, "money.adjust");
+      if (deniedMoney) return { ok: false, error: `${deniedMoney} (la propuesta cambia el CPM).` };
+    }
     // Las mismas reglas que al editar la campaña, sobre el resultado combinado (#341).
     const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted");
     if (countError) return { ok: false, error: dbErrorMessage(countError) };
-    const invalidChange = changeRequestError({ ...c, ...patch } as typeof c, accepted ?? 0);
+    const invalidChange = changeRequestError({ ...c, ...patch } as typeof c, accepted ?? 0, "end_date" in patch && patch.end_date !== c.end_date);
     if (invalidChange) return { ok: false, error: `No se puede aplicar: ${invalidChange} Recházala con una nota para la organización.` };
   }
   // Primero se reclama la petición: dos admins a la vez no la aplican dos veces (#341).
@@ -120,13 +128,20 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
       await admin.from("campaign_change_requests").update({ status: "pending", decided_by: null, decided_at: null, admin_note: null }).eq("id", r.id).eq("decided_by", s.userId);
       return { ok: false, error: dbErrorMessage(upError) };
     }
+    // Fin adelantado: los plazos abiertos de los creadores no pasan del nuevo fin (como al aceptarlos, accept_application).
+    const newEnd = typeof patch.end_date === "string" ? patch.end_date : null;
+    if (newEnd && (!c.end_date || newEnd < c.end_date)) {
+      const endIso = madridDayEndIso(newEnd);
+      const { error: dlError } = await admin.from("campaign_applications").update({ deadline_at: endIso }).eq("campaign_id", c.id).eq("status", "accepted").gt("deadline_at", endIso);
+      if (dlError) reportError("decideChangeRequest: recortar plazos", dlError, { campaign: c.id });
+    }
   }
   const fields = Object.keys(changes).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ");
   // Antes → después con la campaña leída (no con el «from» que vio la organización, que puede estar desfasado).
   const before: Record<string, unknown> = {};
   for (const k of Object.keys(patch)) before[k] = (c as Record<string, unknown>)[k];
   await audit(s.userId, p.data.approve ? "campaign.changes_approved" : "campaign.changes_rejected", "campaign", c.id, { request: r.id, ...(p.data.approve ? { before, after: patch } : { requested: changes }), note: p.data.note || null });
-  await notifyOrg(c.org_id, p.data.approve ? `Cambios aplicados en ${c.name}` : `Cambios no aplicados en ${c.name}`, p.data.approve ? `Viralizamos ha aplicado tus cambios (${fields}) en «${c.name}».` : `Viralizamos no ha aplicado tus cambios (${fields}) en «${c.name}»${p.data.note ? `: ${p.data.note}` : "."}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_changes" });
+  await notifyOrg(c.org_id, p.data.approve ? `Cambios aplicados en ${c.name}` : `Cambios no aplicados en ${c.name}`, p.data.approve ? `Ritmya ha aplicado tus cambios (${fields}) en «${c.name}».` : `Ritmya no ha aplicado tus cambios (${fields}) en «${c.name}»${p.data.note ? `: ${p.data.note}` : "."}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_changes" });
   refresh(c.id);
   return { ok: true, info: p.data.approve ? "Cambios aplicados." : "Propuesta rechazada." };
 }
@@ -166,7 +181,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
   if (!p.data.apply) {
     const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
     const name = c?.name ?? "tu campaña";
-    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Viralizamos ha anulado la ampliación de ${formatMoney(r.amount_cents)} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(r.amount_cents)} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
   }
   refresh(r.campaign_id);
   return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };

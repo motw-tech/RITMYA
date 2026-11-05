@@ -5,7 +5,7 @@ import { must } from "@/lib/must";
 import { authEmails } from "@/lib/admin-data";
 import { ADMIN_PERMISSIONS, hasPermission } from "@/lib/admin-permissions";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
-import { DualApprovalForm, PermissionsForm } from "./TeamForms";
+import { DualApprovalForm, PermissionsForm, RevokeAdminForm } from "./TeamForms";
 
 /** Admins y permisos por capacidad, y doble aprobación de pagos (#264). */
 export default async function AdminTeamPage() {
@@ -16,7 +16,7 @@ export default async function AdminTeamPage() {
   const emails = await authEmails(admins.map((a) => a.id));
   return (
     <>
-      <PageTitle title="Admins y permisos" intro="Qué puede hacer cada persona del equipo. Un admin sin un permiso ve las pantallas, pero no puede ejecutar esas acciones. Dar de alta o quitar admins se hace como indica el README (Administradores)." />
+      <PageTitle title="Admins y permisos" intro="Qué puede hacer cada persona del equipo. Un admin sin un permiso ve las pantallas, pero no puede ejecutar esas acciones. Las altas por ADMIN_EMAILS entran con solo lectura si ya hay admins; para quitar a alguien, «Revocar admin»." />
       {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar admins».</p>}
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0 space-y-4">
@@ -24,6 +24,7 @@ export default async function AdminTeamPage() {
             <Card key={a.id} title={`${a.full_name || emails.get(a.id) || "Admin"}${a.id === s.userId ? " (tú)" : ""}`}>
               <p className="mb-3 text-xs text-muted">{emails.get(a.id)}{a.status !== "active" ? " · cuenta bloqueada" : ""} · {a.admin_permissions == null ? "todos los permisos" : a.admin_permissions.length ? a.admin_permissions.map((p) => ADMIN_PERMISSIONS.find((x) => x.id === p)?.label ?? p).join(", ") : "solo lectura"}</p>
               <PermissionsForm id={a.id} name={a.full_name || emails.get(a.id) || "este admin"} current={a.admin_permissions} disabled={!canManage || a.status !== "active"} />
+              {canManage && a.id !== s.userId && a.status === "active" && <RevokeAdminForm id={a.id} name={a.full_name || emails.get(a.id) || "este admin"} />}
             </Card>
           ))}
         </div>

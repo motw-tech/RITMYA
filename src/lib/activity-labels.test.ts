@@ -27,7 +27,7 @@ const KNOWN_ACTIONS = [
   "strike.warning_by_admin", "strike.penalty_by_admin", "strike.warning_by_org",
   // organizaciones
   "org.create", "org.update", "org.updated_by_member", "org.delete", "org.invite", "org.invite_by_owner", "org.invite_denied", "org.member_removed",
-  "org.member_removed_by_owner", "org.member_role", "org.credit_limit", "org.access_requested", "org.file_access", "org.tx_deposit", "org.tx_refund",
+  "org.member_removed_by_owner", "org.member_role", "org.member_video_permission", "org.credit_limit", "org.access_requested", "org.file_access", "org.tx_deposit", "org.tx_refund",
   "org.tx_adjustment", "org.tx_reversed", "org.invoice", "org.invoice_paid", "org.invoice_pending", "org.invoice_void",
   // campañas
   "campaign.create", "campaign.org_create", "campaign.update", "campaign.org_update", "campaign.delete", "campaign.duplicate", "campaign.status",

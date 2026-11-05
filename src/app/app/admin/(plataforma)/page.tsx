@@ -38,9 +38,25 @@ export default async function AdminInbox() {
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "platform.manage");
   const admin = createAdminClient();
-  const counts = await getAdminCounts();
-  if (!counts) throw new DataError("contadores de la bandeja", "la función admin_counts ha fallado");
-  const [health, pendingCreatorsRes, linksRes, statsRes, payoutsRes, appsRes, messagesRes, videosRes, overdueRes, pendingCampaignsRes, invoicesRes, emailsRes, approvalsRes, kpis, publicationsRes] = await Promise.all([
+  // Todo lo que no depende de nada se pide a la vez: contadores, listas, indicadores y atajos «ver como».
+  // Las dos listas que solo se piden si su contador es > 0 salen en cuanto llegan los contadores, sin esperar al resto.
+  const countsP = getAdminCounts();
+  const extrasP = countsP.then((c) =>
+    Promise.all([
+      c && c.bonus_unmeasured > 0 ? admin.rpc("admin_bonus_unmeasured", { p_limit: LIMIT }) : Promise.resolve({ data: [], error: null }),
+      c && c.publications_unpaid > 0
+        ? admin.from("campaign_videos").select("id, campaign_id, creator_id, price_cents, payment_pending_at").eq("status", "approved").is("earning_id", null).not("payment_pending_at", "is", null).order("payment_pending_at").limit(LIMIT)
+        : Promise.resolve({ data: [], error: null }),
+    ]),
+  );
+  // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
+  // (el orden del enum no pone «approved» delante: se pide primero un aprobado y, si no hay, el último que se dio de alta).
+  const samplesP = Promise.all([
+    admin.from("creators").select("user_id, display_name").eq("review_status", "approved").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("creators").select("user_id, display_name").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const [counts, [bonusUnmeasuredRes, unpaidRes], [{ data: approvedCreator }, { data: latestCreator }, { data: sampleMember }], lists] = await Promise.all([countsP, extrasP, samplesP, Promise.all([
     systemHealth(),
     admin.from("creators").select("*").eq("review_status", "pending").order("updated_at", { ascending: true }).limit(LIMIT),
     admin.from("creator_accounts").select("*").eq("link_status", "pending").not("link_code", "is", null).order("link_requested_at", { ascending: true }).limit(LIMIT),
@@ -70,7 +86,9 @@ export default async function AdminInbox() {
       .or(`verification.not.is.null,publication_submitted_at.lt.${isoDaysAgo(1 / 24)}`)
       .order("publication_submitted_at")
       .limit(LIMIT),
-  ]);
+  ])]);
+  if (!counts) throw new DataError("contadores de la bandeja", "la función admin_counts ha fallado");
+  const [health, pendingCreatorsRes, linksRes, statsRes, payoutsRes, appsRes, messagesRes, videosRes, overdueRes, pendingCampaignsRes, invoicesRes, emailsRes, approvalsRes, kpis, publicationsRes] = lists;
   const pendingCreators = must(pendingCreatorsRes, "creadores pendientes") ?? [];
   const links = must(linksRes, "cuentas por verificar") ?? [];
   const stats = must(statsRes, "estadísticas pendientes") ?? [];
@@ -86,21 +104,11 @@ export default async function AdminInbox() {
   const publications = must(publicationsRes, "publicaciones por verificar") ?? [];
   // Bonus en juego sin views medidas (la misma función SQL que el contador admin_counts.bonus_unmeasured, ya filtrada
   // y con LIMIT filas) y publicaciones verificadas cuyo pago espera saldo de la organización (abono al publicar).
-  const [bonusUnmeasuredRes, unpaidRes] = await Promise.all([
-    counts.bonus_unmeasured > 0 ? admin.rpc("admin_bonus_unmeasured", { p_limit: LIMIT }) : Promise.resolve({ data: [], error: null }),
-    counts.publications_unpaid > 0
-      ? admin.from("campaign_videos").select("id, campaign_id, creator_id, price_cents, payment_pending_at").eq("status", "approved").is("earning_id", null).not("payment_pending_at", "is", null).order("payment_pending_at").limit(LIMIT)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
   const unmeasured = must(bonusUnmeasuredRes, "bonus sin views medidas") ?? [];
   const unpaid = must(unpaidRes, "publicaciones sin saldo para pagar") ?? [];
   const kpiCounts = kpis.map((k, i) => must({ data: k.count, error: k.error }, `indicador ${i + 1}`));
 
-  // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
-  const [{ data: sampleCreator }, { data: sampleMember }] = await Promise.all([
-    admin.from("creators").select("user_id, display_name, review_status").order("review_status", { ascending: true }).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
-    admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
+  const sampleCreator = approvedCreator ?? latestCreator;
   const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id), ...unmeasured.map((v) => v.creator_id), ...unpaid.map((v) => v.creator_id)];
   const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id), ...unmeasured.map((v) => v.campaign_id), ...unpaid.map((v) => v.campaign_id)])];
   const orgIds = [...new Set([...pendingCampaigns.map((c) => c.org_id), ...invoices.map((i) => i.org_id), ...(sampleMember ? [sampleMember.org_id] : [])])];
@@ -154,8 +162,17 @@ export default async function AdminInbox() {
           </Section>
         )}
 
+        {(counts.payment_incidents ?? 0) > 0 && (
+          <Section title="Incidencias de la pasarela sin resolver" total={counts.payment_incidents} shown={counts.payment_incidents}>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <p className="flex-1 text-muted">Pagos cobrados sin abonar, devoluciones o contracargos. El saldo de la organización no se cambia solo: revisa cada una y márcala como resuelta.</p>
+              <Link href="/app/admin/dinero" className="btn-secondary text-xs">Revisar</Link>
+            </div>
+          </Section>
+        )}
+
         {counts.emails_failed > 0 && (
-          <Section title="Correos que no han llegado (últimos 7 días)" total={counts.emails_failed} shown={emails.length}>
+          <Section title="Correos que no han llegado (últimos 7 días)" total={counts.emails_failed} shown={emails.length} href="/app/admin/correos">
             <ul className="divide-y divide-border text-sm">
               {emails.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -195,7 +212,7 @@ export default async function AdminInbox() {
         </Section>
 
         {counts.links > 0 && (
-          <Section title="Cuentas por verificar" total={counts.links} shown={links.length} href="/app/admin/creadores">
+          <Section title="Cuentas por verificar" total={counts.links} shown={links.length} href="/app/admin/creadores?pendiente=vinculaciones">
             <ul className="divide-y divide-border">
               {links.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
@@ -211,7 +228,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.videos_submitted > 0 && (
-          <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas">
+          <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas?pendiente=videos">
             <p className="mb-2 text-xs text-muted">Los revisa la organización; si tardan, puedes aprobarlos o pedir cambios tú desde la campaña.</p>
             <ul className="divide-y divide-border text-sm">
               {videos.map((v) => (
@@ -225,7 +242,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.publications_review > 0 && (
-          <Section title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas">
+          <Section title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas?pendiente=publicaciones">
             <p className="mb-2 text-xs text-muted">La comprobación automática no pudo confirmar el enlace (o no hay Apify). Revísalo en la campaña: verificado paga si el abono es al publicar.</p>
             <ul className="divide-y divide-border text-sm">
               {publications.map((v) => (
@@ -239,7 +256,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.bonus_unmeasured > 0 && (
-          <Section title="Vídeos con bonus en juego sin views medidas" total={counts.bonus_unmeasured} shown={unmeasured.length} href="/app/admin/campanas">
+          <Section title="Vídeos con bonus en juego sin views medidas" total={counts.bonus_unmeasured} shown={unmeasured.length} href="/app/admin/campanas?pendiente=bonus">
             <p className="mb-2 text-xs text-muted">Están cerca de su día del bonus (o ya lo han pasado) y no tenemos views recientes. Sin medición el bonus no se decide: anota las views en la campaña («Anotar views») o márcalo como retirado.</p>
             <ul className="divide-y divide-border text-sm">
               {unmeasured.map((v) => (
@@ -253,7 +270,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.publications_unpaid > 0 && (
-          <Section title="Publicaciones verificadas sin saldo para pagar" total={counts.publications_unpaid} shown={unpaid.length} href="/app/admin/campanas">
+          <Section title="Publicaciones verificadas sin saldo para pagar" total={counts.publications_unpaid} shown={unpaid.length} href="/app/admin/campanas?pendiente=sin-saldo">
             <p className="mb-2 text-xs text-muted">La organización no tenía saldo al verificar la publicación: el pago al creador se hace solo en cuanto lo tenga (se reintenta a diario).</p>
             <ul className="divide-y divide-border text-sm">
               {unpaid.map((v) => (
@@ -267,7 +284,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.overdue > 0 && (
-          <Section title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length}>
+          <Section title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length} href="/app/admin/campanas?pendiente=plazos">
             <ul className="divide-y divide-border text-sm">
               {overdue.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -292,7 +309,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.applications > 0 && (
-          <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas">
+          <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas?pendiente=propuestas">
             <ul className="divide-y divide-border text-sm">
               {apps.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -310,7 +327,7 @@ export default async function AdminInbox() {
             <ul className="divide-y divide-border text-sm">
               {payouts.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <><PrivateFileLink path={p.invoice_path} label="factura recibida" /> <span className={`text-xs ${olderThanDays(p.updated_at, 7) ? "text-danger" : "text-muted"}`}>{waitingFor(p.updated_at)}</span></> : <>esperando factura <span className="text-xs text-muted">{waitingFor(p.requested_at)}</span></>}</span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <><PrivateFileLink path={p.invoice_path} label="factura recibida" /> <span className={`text-xs ${olderThanDays(p.invoice_received_at ?? p.updated_at, 7) ? "text-danger" : "text-muted"}`}>{waitingFor(p.invoice_received_at ?? p.updated_at)}</span></> : <>esperando factura <span className="text-xs text-muted">{waitingFor(p.requested_at)}</span></>}</span>
                   <Link href={`/app/admin/dinero?creador=${p.creator_id}`} className="btn-secondary text-xs">Gestionar</Link>
                 </li>
               ))}
@@ -319,7 +336,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.invoices_overdue > 0 && (
-          <Section title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length}>
+          <Section title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length} href="/app/admin/dinero/facturas">
             <ul className="divide-y divide-border text-sm">
               {invoices.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -357,7 +374,7 @@ export default async function AdminInbox() {
         )}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiTile label="Creadores registrados" value={String(kpiCounts[0] ?? 0)} />
+          <KpiTile label="Creadores registrados" value={String(kpiCounts[0] ?? 0)} hint="Incluye las cuentas dadas de baja." />
           <KpiTile label="Creadores aprobados" value={String(kpiCounts[1] ?? 0)} />
           <KpiTile label="Artistas y sellos" value={String(kpiCounts[2] ?? 0)} />
           <KpiTile label="Campañas abiertas" value={String(kpiCounts[3] ?? 0)} />

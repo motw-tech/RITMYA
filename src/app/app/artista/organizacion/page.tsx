@@ -24,7 +24,7 @@ export default async function ArtistOrganization() {
   return (
     <>
       <Banner icon="referrals" title={org.name} subtitle={`${orgTypeLabel(org.type)} · ${active.length} persona${active.length === 1 ? "" : "s"} con acceso${invited.length ? ` · ${invited.length} invitación${invited.length === 1 ? "" : "es"} pendiente${invited.length === 1 ? "" : "s"}` : ""}`} />
-      {!hasOwner && <div className="mb-6"><Notice tone="warn" title="Tu organización no tiene responsable">Pide a Viralizamos que nombre a alguien responsable: es quien gestiona el equipo, los datos y el dinero.</Notice></div>}
+      {!hasOwner && <div className="mb-6"><Notice tone="warn" title="Tu organización no tiene responsable">Pide a Ritmya que nombre a alguien responsable: es quien gestiona el equipo, los datos y el dinero.</Notice></div>}
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel>
           <SectionTitle icon="user">Datos de la organización</SectionTitle>
@@ -32,8 +32,9 @@ export default async function ArtistOrganization() {
         </Panel>
         <Panel>
           <SectionTitle icon="referrals">Equipo</SectionTitle>
-          <p className="mb-3 text-xs text-white/60"><strong className="text-white/80">Responsable:</strong> equipo, datos de la organización y dinero (ampliar bolsa, cancelar campañas, anular aprobaciones). <strong className="text-white/80">Miembro:</strong> propone y edita campañas, decide propuestas y revisa vídeos.</p>
-          <TeamList orgId={org.id} canManage={isOwner} members={members.map((m) => ({ id: m.id, email: m.email, full_name: m.full_name, role: m.role, status: m.status, isMe: m.id === membership.id }))} />
+          <p className="mb-3 text-xs text-white/60"><strong className="text-white/80">Responsable:</strong> equipo, datos de la organización y dinero (ampliar la bolsa y anular ampliaciones pendientes, cancelar o terminar campañas, anular aprobaciones) y aprobar vídeos. <strong className="text-white/80">Miembro:</strong> propone y edita campañas y decide propuestas.</p>
+          <p className="mb-3 text-xs text-white/60"><strong className="text-white/80">Aprobar vídeos</strong> (aprobar, pedir cambios o rechazar borradores y dar por buena una publicación) paga al creador con la bolsa, así que es un permiso de cada persona: el responsable siempre puede y {isOwner ? "tú decides qué miembros pueden" : "decide qué miembros pueden"}. Los miembros no lo tienen salvo que el responsable se lo active, también quienes ya estaban en el equipo.</p>
+          <TeamList orgId={org.id} canManage={isOwner} members={members.map((m) => ({ id: m.id, email: m.email, full_name: m.full_name, role: m.role, status: m.status, can_review_videos: m.can_review_videos, isMe: m.id === membership.id }))} />
           <div className="mt-4 border-t border-white/10 pt-4">
             <p className="mb-2 text-sm font-semibold">{isOwner ? "Dar acceso a alguien más" : "¿Alguien más de tu equipo necesita entrar?"}</p>
             <p className="mb-3 text-xs text-white/60">{isOwner ? "Cada persona usa su propia cuenta. Le enviamos un enlace para entrar; aparece como invitación pendiente hasta que la acepta en su panel." : "Cada persona usa su propia cuenta. Avisamos al responsable de tu organización para que le dé acceso."}</p>

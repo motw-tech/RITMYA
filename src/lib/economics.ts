@@ -1,7 +1,7 @@
 /**
  * Reparto de dinero de un vídeo.
  * Modelo actual: el creador pide X y la bolsa de la campaña paga exactamente X (creatorPct = platformPct = 0).
- * Viralizamos cobra aparte: % de servicio al artista en cada ingreso y % de gestión al creador al retirar.
+ * Ritmya cobra aparte: % de servicio al artista en cada ingreso y % de gestión al creador al retirar.
  * `split` con porcentajes solo sirve para leer vídeos aprobados con el modelo antiguo (histórico); las campañas
  * nuevas no pasan por ningún cálculo de porcentaje por vídeo (#261).
  */
@@ -11,7 +11,7 @@ export interface Split {
   platform_pct: number;
   creator_fee_cents: number; // comisión sobre el precio del creador (la paga el artista)
   creator_net_cents: number; // = price_cents
-  artist_fee_cents: number; // todo lo que va a Viralizamos
+  artist_fee_cents: number; // todo lo que va a Ritmya
   artist_total_cents: number; // lo que paga el artista (sale de la bolsa)
   viralizamos_cents: number; // = artist_fee_cents
   pool_cost_cents: number; // lo que consume de la "bolsa para creadores" (X + creatorPct %)
@@ -98,17 +98,18 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   replaced: { label: "Sustituido por otra versión", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
-export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Viralizamos", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Viralizamos" };
+export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Ritmya", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Ritmya" };
 
 /**
  * Etiqueta de un movimiento de la organización en la lista y en el CSV (#352): la anulación de un cargo (la haga la
- * organización con «Anular aprobación» o Viralizamos) no es un ajuste de Viralizamos, y un cargo de bonus no es un
+ * organización con «Anular aprobación» o Ritmya) no es un ajuste de Ritmya, y un cargo de bonus no es un
  * vídeo aprobado. `earningKind` = tipo del movimiento del creador al que va ligado (earnings.kind).
  */
 export function orgTxLabel(t: { kind: string; amount_cents: number; reversal_of?: string | null }, earningKind?: string | null): string {
-  if (t.reversal_of) return earningKind === "bonus" ? "Anulación de bonus" : "Anulación de cargo";
-  if (t.kind === "charge" && earningKind === "bonus") return "Bonus por views";
-  if (t.kind === "adjustment") return t.amount_cents >= 0 ? "Añadido por Viralizamos" : "Retirado por Viralizamos";
+  if (t.reversal_of) return earningKind === "bonus" ? "Anulación de premio o bonus" : "Anulación de cargo";
+  // Los premios de la bolsa y los bonus por vídeo de campañas anteriores son movimientos «bonus» del creador.
+  if (t.kind === "charge" && earningKind === "bonus") return "Premio o bonus";
+  if (t.kind === "adjustment") return t.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya";
   return ORG_TX_LABEL[t.kind] ?? t.kind;
 }
 

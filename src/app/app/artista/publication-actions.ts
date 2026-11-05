@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { assertMember } from "@/lib/orgs";
+import { assertMember, orgGuard } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decidePublication, recheckPublication, type PublicationDecision } from "@/lib/publication-review";
 
@@ -21,12 +21,15 @@ async function assertVideoMember(userId: string, videoId: string): Promise<strin
   }
 }
 
-/** La organización verifica (o rechaza) a mano el enlace publicado. */
+/**
+ * La organización verifica (o rechaza) a mano el enlace publicado. Con abono al publicar, darla por buena paga el
+ * vídeo: el responsable o un miembro con el permiso de aprobar vídeos (S3-4).
+ */
 export async function decidePublicationOrg(input: PublicationDecision): Promise<{ ok: boolean; error?: string; info?: string }> {
-  const s = await requireRole("artist");
-  const denied = await assertVideoMember(s.userId, input?.video_id);
-  if (denied) return { ok: false, error: denied };
-  return decidePublication("org", s.userId, input);
+  if (!z.string().uuid().safeParse(input?.video_id).success) return { ok: false, error: "Vídeo no encontrado." };
+  const g = await orgGuard({ videoId: input.video_id }, "videos");
+  if (!g.ok) return { ok: false, error: g.error };
+  return decidePublication("org", g.s.userId, input);
 }
 
 /** Vuelve a lanzar la comprobación automática de un enlace pendiente. */

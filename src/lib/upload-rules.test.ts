@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { privateFolder, quotaFull, safeFileName, storagePath, uploadErrorText } from "./upload-rules";
+import { extensionError, privateFolder, quotaFull, safeFileName, storagePath, uploadErrorText } from "./upload-rules";
 
 describe("safeFileName / storagePath (I1)", () => {
   it("conserva la extensión aunque el nombre sea muy largo", () => {
@@ -47,5 +47,18 @@ describe("uploadErrorText (I4)", () => {
     expect(uploadErrorText(401)).toMatch(/sesión ha caducado/);
     expect(uploadErrorText(403, "new row violates row-level security policy")).toMatch(/tipo de archivo/);
     expect(uploadErrorText(413)).toBe("El archivo pesa demasiado.");
+  });
+});
+
+describe("extensionError: la extensión que exige Storage", () => {
+  const u = "11111111-1111-1111-1111-111111111111";
+  it("admite las de cada carpeta", () => {
+    expect(extensionError(`${u}/videos`, "Mi vídeo.MP4")).toBeNull();
+    expect(extensionError(`${u}/facturas`, "factura.jpeg")).toBeNull();
+    expect(extensionError("avatars/x", "foto")).toBeNull();
+  });
+  it("explica un .m4v o un archivo sin extensión", () => {
+    expect(extensionError(`${u}/videos`, "clip.m4v")).toMatch(/\.m4v.*\.mp4, \.mov o \.webm/);
+    expect(extensionError(`${u}/facturas`, "factura")).toMatch(/no tiene extensión.*\.pdf, \.jpg o \.png/);
   });
 });

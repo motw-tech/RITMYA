@@ -232,7 +232,7 @@ export function CreatorShell({
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
         <footer className="px-4 pb-6 text-center text-[11px] text-dim sm:px-8">
-          © {new Date().getFullYear()} Viralizamos ·{" "}
+          © {new Date().getFullYear()} Ritmya ·{" "}
           <Link href="/legal" className="hover:text-white">Aviso legal</Link> ·{" "}
           <Link href="/legal#terminos" className="hover:text-white">Términos</Link> ·{" "}
           <Link href="/legal#privacidad" className="hover:text-white">Privacidad</Link>

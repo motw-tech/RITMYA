@@ -189,7 +189,7 @@ export type ShowcaseContent = z.infer<typeof showcaseBase>;
 
 export const DEFAULT_SHOWCASE: ShowcaseContent = {
   enabled: true,
-  title: "Viralizamos con los mejores",
+  title: "Ritmya con los mejores",
   highlight: "artistas y creadores.",
   subtitle: "Únete y empieza a ganar",
   cards: [],
@@ -254,7 +254,7 @@ export const DEFAULT_STEPS: StepsContent = {
   steps: [
     { title: "Crea tu cuenta", text: "Registro gratuito: vinculas tu cuenta, eliges tu nicho y fijas tu precio por vídeo.", visual: "clock" },
     { title: "Propón y graba", text: "Elige una campaña y envía tu propuesta. Tu precio sale de la mediana de tus views; si el artista acepta, grabas con la canción.", visual: "earnings" },
-    { title: "Cobra tu dinero", text: "El artista aprueba tu vídeo antes de publicarlo y cobras el precio acordado. Si lo petas, bonus por rendimiento.", visual: "payment" },
+    { title: "Cobra tu dinero", text: "El artista aprueba tu vídeo antes de publicarlo y el precio acordado pasa a tu saldo (o, si así está configurado, al verificar la publicación). Si lo petas, premio de la bolsa de la campaña.", visual: "payment" },
   ],
   earnings: {
     creator_name: "Tu creador",
@@ -263,8 +263,8 @@ export const DEFAULT_STEPS: StepsContent = {
     note: "Precio fijo por vídeo aprobado. Lo cobras haga las views que haga.",
   },
   payment: {
-    app_name: "Viralizamos",
-    messages: ["Vídeo aprobado: +240,00 € en tu saldo", "Vídeo aprobado: +780,00 € en tu saldo", "Vídeo aprobado: +1.465,00 € en tu saldo", "Vídeo aprobado: +320,00 € en tu saldo", "Vídeo aprobado: +650,00 € en tu saldo"],
+    app_name: "Ritmya",
+    messages: ["Pago de vídeo: +240,00 € en tu saldo", "Pago de vídeo: +780,00 € en tu saldo", "Pago de vídeo: +1.465,00 € en tu saldo", "Pago de vídeo: +320,00 € en tu saldo", "Pago de vídeo: +650,00 € en tu saldo"],
     time: "Ahora",
   },
   cta_label: "Empezar como creador",
@@ -339,10 +339,13 @@ export const faqSchema = z.object({
 });
 export type FaqContent = z.infer<typeof faqSchema>;
 
-/** Las respuestas admiten {comision_retirada} y {comision_servicio}: se sustituyen por los porcentajes de Parámetros. */
+/**
+ * Las respuestas admiten {comision_retirada} y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
+ * {minimo_views} (mínimo para entrar como creador, de Parámetros).
+ */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
-  { q: "¿Necesito muchos seguidores para participar?", a: "No. Necesitas una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con la mediana de views de tus últimos vídeos, no con tus seguidores." },
-  { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta. Cuando tu vídeo se aprueba, ese importe se suma a tu saldo y pides el cobro desde tu panel con tu factura. Los vídeos que destacan pueden ganar además un bonus por rendimiento." },
+  { q: "¿Necesito muchos seguidores para participar?", a: "Pedimos un mínimo: {minimo_seguidores} seguidores y una mediana de {minimo_views} views por vídeo en TikTok (últimos 30 días); lo comprobamos al leer tu cuenta. Además, una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con esa mediana de views, no con tus seguidores." },
+  { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta. Ese importe se suma a tu saldo cuando se aprueba tu vídeo (o, si así está configurado, al verificar la publicación) y pides el cobro desde tu panel con tu factura. En las campañas con bolsa, los 3 creadores con mejor resultado frente a su propia media de views se llevan además un premio." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
   { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo aprobado cobras íntegro el precio acordado con el artista. Solo cuando retiras tu dinero se descuenta un {comision_retirada} % de gestión, y lo ves antes de pedir el cobro." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con creadores de España y Latinoamérica. Antes de pedir el cobro ves en tu panel los datos que necesitas." },

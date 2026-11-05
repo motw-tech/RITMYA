@@ -84,6 +84,8 @@ export interface PublicationVerdict {
   /** verified = todo correcto; failed = no cumple algo que el creador puede corregir; review = revisión manual. */
   verdict: "verified" | "failed" | "review";
   notes: string[];
+  /** Solo lo que el creador tiene que corregir (sin las notas de «lo revisamos a mano»): para su aviso de «failed». */
+  fix: string[];
 }
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -91,20 +93,27 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 /** Compara la publicación con lo que pide la campaña. Las dudas (datos que la red no da) van a revisión manual. */
 export function checkPublication(post: PostStats, ctx: PublicationContext): PublicationVerdict {
   const notes: string[] = [];
+  const fix: string[] = [];
+  /** Algo que el creador puede corregir: va a las notas y a su aviso. */
+  const mustFix = (note: string) => {
+    notes.push(note);
+    fix.push(note);
+  };
   const checks: Record<CheckKey, CheckState> = { found: "ok", owner: "unknown", sound: "n/a", hashtags: "n/a", window: "unknown" };
   if (!post.found) {
     checks.found = "fail";
-    return { checks, verdict: "failed", notes: ["No encontramos el vídeo: comprueba que el enlace es correcto y que el vídeo es público."] };
+    const note = "No encontramos el vídeo: comprueba que el enlace es correcto y que el vídeo es público.";
+    return { checks, verdict: "failed", notes: [note], fix: [note] };
   }
 
   // Cuenta: el usuario de la publicación tiene que ser una cuenta vinculada del creador en esa red.
   const handle = post.handle?.replace(/^@/, "").toLowerCase() ?? null;
   if (!ctx.linkedHandles.length) {
     checks.owner = "fail";
-    notes.push(`Vincula tu cuenta de ${ctx.platform === "tiktok" ? "TikTok" : ctx.platform === "instagram" ? "Instagram" : "YouTube"} en Cuentas vinculadas: solo cuentan los vídeos publicados desde ella.`);
+    mustFix(`Vincula tu cuenta de ${ctx.platform === "tiktok" ? "TikTok" : ctx.platform === "instagram" ? "Instagram" : "YouTube"} en Cuentas vinculadas: solo cuentan los vídeos publicados desde ella.`);
   } else if (handle) {
     checks.owner = ctx.linkedHandles.includes(handle) ? "ok" : "fail";
-    if (checks.owner === "fail") notes.push(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (@${ctx.linkedHandles.join(", @")}).`);
+    if (checks.owner === "fail") mustFix(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (@${ctx.linkedHandles.join(", @")}).`);
   } else notes.push("La red no indica desde qué cuenta se publicó: lo revisamos a mano.");
 
   // Hashtags obligatorios.
@@ -116,7 +125,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
       notes.push("No hemos podido leer el texto de la publicación para comprobar los hashtags.");
     } else {
       checks.hashtags = missing.length ? "fail" : "ok";
-      if (missing.length) notes.push(`Faltan los hashtags: ${missing.map((t) => `#${t}`).join(" ")}. Edita la publicación y añádelos.`);
+      if (missing.length) mustFix(`Faltan los hashtags: ${missing.map((t) => `#${t}`).join(" ")}. Edita la publicación y añádelos.`);
     }
   }
 
@@ -140,7 +149,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
 
   const fixable = checks.owner === "fail" || checks.hashtags === "fail";
   const allOk = (Object.values(checks) as CheckState[]).every((s) => s === "ok" || s === "n/a") || (ctx.platform === "youtube" && checks.sound === "unknown" && (["found", "owner", "hashtags", "window"] as CheckKey[]).every((k) => checks[k] === "ok" || checks[k] === "n/a"));
-  return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes };
+  return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes, fix };
 }
 
 /**

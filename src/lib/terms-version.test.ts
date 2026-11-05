@@ -25,7 +25,7 @@ describe("aviso legal sin titular (salud del sistema)", async () => {
   const { legalHolderCheck } = await import("./health-checks");
   it("avisa si faltan nombre o NIF", () => {
     expect(legalHolderCheck({ holder_name: "", holder_nif: "" }).ok).toBe(false);
-    expect(legalHolderCheck({ holder_name: "Viralizamos SL", holder_nif: " " }).detail).toMatch(/NIF/);
-    expect(legalHolderCheck({ holder_name: "Viralizamos SL", holder_nif: "B12345678" }).ok).toBe(true);
+    expect(legalHolderCheck({ holder_name: "Ritmya SL", holder_nif: " " }).detail).toMatch(/NIF/);
+    expect(legalHolderCheck({ holder_name: "Ritmya SL", holder_nif: "B12345678" }).ok).toBe(true);
   });
 });

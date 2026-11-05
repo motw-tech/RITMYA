@@ -17,6 +17,7 @@ import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation"
 import type { ActionState } from "@/lib/action-state";
 import { formatMoney } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
+import { priceEurSchema } from "@/lib/creator/validation";
 
 const LABELS: Record<string, string> = {
   display_name: "Nombre",
@@ -36,7 +37,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
-async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null }) {
+async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null }) {
   const admin = createAdminClient();
   return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
@@ -46,7 +47,16 @@ async function ownedAccount(creatorId: string, accountId: string) {
   const { data, error } = await createAdminClient().from("creator_accounts").select("*").eq("id", accountId).maybeSingle();
   if (error) return { error: dbErrorMessage(error, "No se pudo leer la cuenta.") };
   if (!data || data.creator_id !== creatorId) return { error: "Esa cuenta no es de este creador." };
+  const gone = await deletedCreatorError(creatorId);
+  if (gone) return { error: gone };
   return { account: data };
+}
+
+/** Cuenta dada de baja (anonimizada): la misma marca que lee la base de datos (creator_deleted). Su ficha queda en solo lectura. */
+async function deletedCreatorError(creatorId: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().rpc("creator_deleted", { p_creator: creatorId });
+  if (error) return dbErrorMessage(error);
+  return data ? "Este creador dio de baja su cuenta: su ficha queda en solo lectura." : null;
 }
 
 /** Campañas aceptadas y cobros abiertos del creador (para avisar al admin antes de ocultarlo o bloquearlo) (#265). */
@@ -69,6 +79,8 @@ const reviewSchema = z.object({
   status: z.enum(["pending", "approved", "changes", "rejected", "suspended"]),
   note: z.string().trim().max(500).optional(),
   force: z.literal("1").optional(),
+  // Motivo para aprobar sin llegar al mínimo para entrar (interno: el creador no lo ve). Obligatorio en ese caso.
+  min_note: z.string().trim().max(500).optional(),
 });
 
 /**
@@ -81,17 +93,43 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   if (denied) return { error: denied };
   const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
-  const { id, status, note, force } = parsed.data;
+  const { id, status, note, force, min_note } = parsed.data;
   if (status === "changes" && (note ?? "").length < 3) return { error: "Para pedir cambios escribe qué debe cambiar: es lo que recibirá el creador por correo.", fieldErrors: { note: "Obligatoria para pedir cambios." } };
   const admin = createAdminClient();
   const { data: before, error: readError } = await admin.from("creators").select("review_status, rejected_final, review_note").eq("user_id", id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Creador no encontrado." };
+  // Una cuenta dada de baja no se revisa: aprobarla la volvería a enseñar a los artistas (misma marca que la BD).
+  const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: id });
+  if (goneError) return { error: dbErrorMessage(goneError) };
+  if (gone) return { error: "Este creador dio de baja su cuenta: ya no se puede cambiar su revisión." };
 
   let missing: string[] = [];
+  // Mínimo para entrar (TikTok, creator_minimum_status): aprobar sin llegar exige confirmar y escribir el motivo.
+  let belowMinimum = false;
   if (status === "approved") {
-    missing = (await approvalChecklist(id)).filter((r) => !r.ok).map((r) => r.label.toLowerCase());
-    if (missing.length && !force) return { error: `Le falta: ${missing.join("; ")}.`, confirm: "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste." };
+    let checklist;
+    try {
+      checklist = await approvalChecklist(id);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "No se pudo comprobar el perfil." };
+    }
+    missing = checklist.filter((r) => !r.ok).map((r) => r.label.toLowerCase());
+    belowMinimum = checklist.some((r) => r.key === "minimum" && !r.ok);
+    const minNoteMissing = belowMinimum && (min_note ?? "").length < 3;
+    if (missing.length && (!force || minNoteMissing)) {
+      return {
+        error: `Le falta: ${missing.join("; ")}.`,
+        confirm: belowMinimum
+          ? "¿Aprobarlo igualmente? No llega al mínimo para entrar: escribe el motivo de la excepción. Los artistas lo verán así y quedará registrado que lo forzaste, con tu nombre y el motivo (el creador no lo ve)."
+          : "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste.",
+        ...(belowMinimum ? { fieldErrors: { min_note: force ? "Escribe el motivo de la excepción (al menos 3 caracteres)." : "Motivo de la excepción: obligatorio para aprobar sin el mínimo." } } : {}),
+      };
+    }
+    if (belowMinimum) {
+      // La excepción se guarda antes que la aprobación: nunca hay un aprobado sin el mínimo y sin motivo registrado.
+      if (!(await saveCreatorPrivate(id, { min_override_note: min_note, min_override_at: new Date().toISOString(), min_override_by: s.userId }))) return { error: "No se ha podido registrar el motivo de la excepción. Inténtalo de nuevo." };
+    }
   }
 
   // «Pedir cambios» y «Rechazar» comparten review_status = rejected; rejected_final distingue el rechazo definitivo
@@ -100,7 +138,7 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const rejectedFinal = status === "rejected";
   const { error } = await admin.from("creators").update({ review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }).eq("user_id", id);
   if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}) });
+  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}), ...(belowMinimum ? { minimum_override: min_note } : {}) });
 
   // Correo al creador. "Pendiente" no avisa.
   const info: string[] = [];
@@ -159,7 +197,12 @@ export async function setAccountStatus(_prev: ActionState, formData: FormData): 
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Usuario no encontrado." };
   if (before.role === "admin") return { error: "No se puede bloquear a un administrador desde aquí." };
-  const after = { status, suspended_reason: status === "suspended" ? reason || null : null };
+  // Una baja no se desbloquea: la cuenta está anonimizada y su acceso cerrado para siempre.
+  if (before.role === "creator") {
+    const gone = await deletedCreatorError(id);
+    if (gone) return { error: gone };
+  }
+  const after ={ status, suspended_reason: status === "suspended" ? reason || null : null };
   const { error } = await admin.from("profiles").update(after).eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
   // La base de datos ya bloquea las escrituras de una cuenta suspendida (is_active); además se banea en Auth para
@@ -193,7 +236,8 @@ const profileSchema = z.object({
   audience_country: z.string().trim().min(2).max(10),
   niches: z.string().optional(),
   suggested_override_eur: optionalNumber(z.number().min(0).max(100_000)),
-  price_eur: optionalNumber(z.number().min(0).max(100_000)),
+  // Mismos límites que el creador en su perfil: euros enteros de 1 a 10.000.
+  price_eur: optionalNumber(priceEurSchema),
   internal_rating: optionalInt(1, 5),
   internal_note: z.string().trim().max(2000).optional(),
 });
@@ -212,6 +256,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   const parsed = profileSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
+  const gone = await deletedCreatorError(d.id);
+  if (gone) return { error: gone };
   const admin = createAdminClient();
   const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
     admin.from("creators").select("display_name, content_language, audience_country, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
@@ -239,8 +285,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
     emailChanged = true;
     const name = d.display_name;
     const mails = [
-      ...(oldEmail ? [simpleMail(oldEmail, "Hemos cambiado el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha cambiado el email de tu cuenta a ${maskEmail(d.email)}. A partir de ahora entras con esa dirección. Si no lo has pedido tú, responde a este correo cuanto antes.`, undefined, "account.email_changed")] : []),
-      simpleMail(d.email, "Este es ahora el email de tu cuenta", `Hola ${name}, el equipo de Viralizamos ha puesto esta dirección como email de tu cuenta${oldEmail ? ` (antes ${maskEmail(oldEmail)})` : ""}. Entra con ella; si no tienes contraseña, usa «¿Has olvidado tu contraseña?». Si no esperabas este cambio, responde a este correo.`, undefined, "account.email_changed"),
+      ...(oldEmail ? [simpleMail(oldEmail, "Hemos cambiado el email de tu cuenta", `Hola ${name}, el equipo de Ritmya ha cambiado el email de tu cuenta a ${maskEmail(d.email)}. A partir de ahora entras con esa dirección. Si no lo has pedido tú, responde a este correo cuanto antes.`, undefined, "account.email_changed")] : []),
+      simpleMail(d.email, "Este es ahora el email de tu cuenta", `Hola ${name}, el equipo de Ritmya ha puesto esta dirección como email de tu cuenta${oldEmail ? ` (antes ${maskEmail(oldEmail)})` : ""}. Entra con ella; si no tienes contraseña, usa «¿Has olvidado tu contraseña?». Si no esperabas este cambio, responde a este correo.`, undefined, "account.email_changed"),
     ];
     const results = await Promise.all(mails.map((m) => sendEmail(m, { creator_id: d.id })));
     const failed = results.filter((r) => !r.ok && !r.skipped).length;
@@ -367,12 +413,15 @@ export async function deleteCreator(id: string, confirmBalanceCents?: number): P
   // Solo creadores (#321): la persona de una organización se quita desde «Equipo» de su ficha, que avisa a la organización.
   if (p.role !== "creator" || !c) return { ok: false, error: "Esta cuenta no es de un creador. Si es de una organización, quítala desde «Equipo» en la ficha de la organización." };
   if (memberships) return { ok: false, error: "Esta cuenta también está en el equipo de una organización: quítala antes desde «Equipo» en la ficha de la organización." };
+  const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: id });
+  if (goneError) return { ok: false, error: dbErrorMessage(goneError) };
+  if (gone) return { ok: false, error: "Esta cuenta ya está dada de baja." };
   const [contact, { data: money }] = await Promise.all([userContact(id), admin.rpc("creator_money_summary", { p_creator: id })]);
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
   const r = await removeCreatorAccount(id, s.userId, confirmBalanceCents ? "Baja desde el admin con saldo sin cobrar (confirmado)" : "Baja desde el admin", { confirmBalanceCents });
   if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error}${r.unpaidCents ? " Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle (el cobro se crea desde su ficha)." : ""}`, balanceCents: r.balanceCents };
-  if (!r.ok) return { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.openPayout ? "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." : r.error };
   await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");

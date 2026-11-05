@@ -20,7 +20,7 @@ export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { init
       </label>
       <NavLinksWarning count={navLinks} hidden={!c.enabled || c.cards.length === 0} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={120} {...f("title")} placeholder="Viralizamos con los mejores" />}</Field>
+        <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={120} {...f("title")} placeholder="Ritmya con los mejores" />}</Field>
         <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={120} {...f("highlight")} placeholder="artistas y creadores." />}</Field>
         <Field className="sm:col-span-2" label="Frase pequeña">{(p) => <input {...p} className="input" maxLength={200} {...f("subtitle")} placeholder="Únete y empieza a ganar" />}</Field>
       </div>

@@ -73,7 +73,7 @@ export function LinkCard({ platform, account, autoCheck, disabled }: { platform:
           <span>mediana {formatNumber(account.median_views_30d)} views{account.verified ? "" : " (declaradas)"}</span>
           {account.url && <a href={account.url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">Abrir perfil</a>}
           <span className="ml-auto">
-            <ConfirmButton label="Desvincular" question="¿Desvincular? No podrás proponer ni subir vídeos con esta cuenta y tu precio sugerido se recalcula sin ella." confirmLabel="Sí, desvincular" pending={pending} onConfirm={() => act(() => unlinkAccount({ platform: platform.value }))} />
+            <ConfirmButton label="Desvincular" question="¿Desvincular? No podrás proponer ni subir vídeos con esta cuenta y tu precio sugerido se recalcula sin ella." confirmLabel="Sí, desvincular" pending={pending || !!disabled} onConfirm={() => act(() => unlinkAccount({ platform: platform.value }))} />
           </span>
         </div>
       )}
@@ -97,7 +97,7 @@ export function LinkCard({ platform, account, autoCheck, disabled }: { platform:
           <p className="text-white/75">El equipo no pudo verificar esta cuenta{account.link_note ? `: ${account.link_note}` : "."}</p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn-primary text-xs" disabled={pending || disabled} onClick={() => act(() => startLink({ platform: platform.value, handle: account.handle }))}>Volver a intentarlo</button>
-            <ConfirmButton label="Cancelar" question="¿Cancelar la vinculación? La cuenta se queda guardada sin código." confirmLabel="Sí, cancelar" pending={pending} onConfirm={() => act(() => cancelLink({ platform: platform.value }))} />
+            <ConfirmButton label="Cancelar" question="¿Cancelar la vinculación? La cuenta se queda guardada sin código." confirmLabel="Sí, cancelar" pending={pending || !!disabled} onConfirm={() => act(() => cancelLink({ platform: platform.value }))} />
           </div>
         </div>
       )}
@@ -115,7 +115,7 @@ export function LinkCard({ platform, account, autoCheck, disabled }: { platform:
               <Icon name="refresh" size={14} /> {pending ? "Comprobando…" : "Verificar"}
             </button>
             <span className="ml-auto">
-              <ConfirmButton label="Cancelar" question="¿Cancelar la vinculación? La cuenta y sus cifras se quedan; solo se quita el código." confirmLabel="Sí, cancelar" pending={pending} onConfirm={() => act(() => cancelLink({ platform: platform.value }))} />
+              <ConfirmButton label="Cancelar" question="¿Cancelar la vinculación? La cuenta y sus cifras se quedan; solo se quita el código." confirmLabel="Sí, cancelar" pending={pending || !!disabled} onConfirm={() => act(() => cancelLink({ platform: platform.value }))} />
             </span>
           </div>
         </div>

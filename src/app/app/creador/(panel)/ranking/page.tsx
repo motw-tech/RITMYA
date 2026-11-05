@@ -14,7 +14,8 @@ export default async function CreatorRanking() {
   const rows = ranking ?? [];
   const me = rows.find((r) => r.creator_id === s.userId);
   const pos = rows.findIndex((r) => r.creator_id === s.userId);
-  const prizes = panel.ranking_prizes.filter(Boolean);
+  // Cada premio conserva su puesto (1º, 2º, 3º): un hueco no corre los siguientes hacia arriba.
+  const prizes = panel.ranking_prizes.slice(0, 3).map((p, i) => ({ p: (p ?? "").trim(), i })).filter((x) => x.p);
   return (
     <>
       <Banner icon="sparkles" title="Ranking" highlight={quarterLabel()} subtitle="Premiamos hacer bien el trabajo: vídeos aprobados, entregar a tiempo y superar tu propia media de views. No gana el que más seguidores tiene." />
@@ -34,7 +35,7 @@ export default async function CreatorRanking() {
             <Panel>
               <SectionTitle icon="sparkles">Premios del trimestre</SectionTitle>
               <ol className="space-y-2 text-sm">
-                {prizes.map((p, i) => (
+                {prizes.map(({ p, i }) => (
                   <li key={i} className="flex items-center gap-3 rounded-xl bg-white/[.03] px-3 py-2"><span className="text-xl" role="img" aria-label={`Puesto ${i + 1}`}>{["🥇", "🥈", "🥉"][i] ?? "🏅"}</span><span>{p}</span></li>
                 ))}
               </ol>

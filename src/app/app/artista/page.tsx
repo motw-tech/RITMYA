@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Banner, EmptyState, LinkRow, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { getMyOrg } from "@/lib/orgs";
+import { getMyOrg, pendingInvitations } from "@/lib/orgs";
+import { must } from "@/lib/must";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
 import { orgBalance } from "@/lib/campaign-flow";
@@ -19,10 +20,18 @@ export default async function ArtistHome() {
   // Sin nombre, el saludo no deja una coma colgando (#253).
   const hello = first ? `Hola, ${first}` : "Hola";
   if (!bundle) {
+    // Con una invitación pendiente, el layout ya la enseña arriba: basta con aceptarla.
+    const invites = await pendingInvitations(s.userId);
     return (
       <>
         <Banner icon="home" title={hello} subtitle="Tu cuenta todavía no está asignada a ningún artista, sello o distribuidora." />
-        <Notice tone="warn" title="Falta vincular tu cuenta">Escríbenos a {panel.support_email} y te añadimos al equipo de tu organización en un momento.</Notice>
+        {invites.length ? (
+          <Notice tone="info" title="Tienes una invitación pendiente">Acepta la invitación de arriba y tendrás acceso al panel de {invites.length === 1 ? invites[0].orgName : "tu organización"}.</Notice>
+        ) : (
+          <Notice tone="warn" title="Falta vincular tu cuenta">
+            {panel.support_email ? <>Escríbenos a <a href={`mailto:${panel.support_email}`} className="underline">{panel.support_email}</a></> : "Escríbenos"} y te añadimos al equipo de tu organización en un momento.
+          </Notice>
+        )}
       </>
     );
   }
@@ -51,6 +60,9 @@ export default async function ArtistHome() {
     // Fuera de plazo: la regla común de SQL (application_overdue), igual que el admin y la tarea de plazos.
     admin.rpc("org_overdue_applications", { p_org: org.id, p_limit: LIST }),
   ]);
+  // Una lectura que falla lanza (must, como en el panel del creador): no puede pasar por «no hay nada pendiente».
+  const reads: [{ data: unknown; error: { message: string } | null }, string][] = [[recentQ, "campañas recientes"], [pendingQ, "campañas por aprobar"], [runningQ, "campañas en marcha"], [approvedQ, "campañas aprobadas"], [inReviewQ, "campañas en revisión"], [totalQ, "campañas"], [propsQ, "propuestas"], [countersQ, "contraofertas"], [toReviewQ, "vídeos por revisar"], [changesQ, "vídeos con cambios"], [pubReviewQ, "publicaciones por revisar"], [overdueQ, "fuera de plazo"]];
+  for (const [q, ctx] of reads) must(q, ctx);
   const campaigns = recentQ.data ?? [];
   const pending = pendingQ.data ?? [];
   const props = propsQ.data ?? [];
@@ -67,13 +79,17 @@ export default async function ArtistHome() {
   const nCounters = n(countersQ, counters);
   const nChanges = n(changesQ, changes);
   const creatorIds = [...props, ...counters, ...toReview, ...changes, ...pubReview, ...overdue].map((x) => x.creator_id);
-  const creators = await inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids));
-  const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
-  // Nombre de la campaña: viene con cada fila (campaigns!inner); los de «fuera de plazo» se piden aparte.
+  // Nombre de la campaña: viene con cada fila (campaigns!inner); los de «fuera de plazo» se piden aparte (a la vez que
+  // los nombres de los creadores).
   const names = new Map<string, string>();
   for (const x of [...props, ...counters, ...toReview, ...changes, ...pubReview]) names.set(x.campaign_id, x.campaigns.name);
   const missing = overdue.map((a) => a.campaign_id).filter((id) => !names.has(id));
-  for (const c of await inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids))) names.set(c.id, c.name);
+  const [creators, missingCampaigns] = await Promise.all([
+    inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids)),
+    inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids)),
+  ]);
+  const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
+  for (const c of missingCampaigns) names.set(c.id, c.name);
   const campName = (id: string) => names.get(id) ?? "Campaña";
   const todo = nPending + nProps + nToReview + nPubReview;
   const waiting = nCounters + nChanges;
@@ -170,9 +186,9 @@ export default async function ArtistHome() {
               ))}
             </ul>
           ) : (
-            <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Viralizamos la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
+            <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Ritmya la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
           )}
-          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Viralizamos.</p>}
+          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Ritmya.</p>}
         </Panel>
         <div className="space-y-3">
           <LinkRow href="/app/artista/campanas" icon="campaigns" title="Mis campañas" text="Todas, con su estado y sus creadores." />

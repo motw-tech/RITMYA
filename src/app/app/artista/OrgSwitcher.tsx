@@ -38,3 +38,33 @@ export function OrgSwitcher({ orgs, current, readOnly }: { orgs: { id: string; n
     </div>
   );
 }
+
+/** «Cambiar a esta organización» desde una página abierta con ?org= de otra que no es la activa. */
+export function SwitchToOrg({ orgId, href, readOnly }: { orgId: string; href: string; readOnly: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-secondary min-h-11 text-xs"
+        disabled={pending || readOnly}
+        title={readOnly ? "Solo lectura (modo vista)" : undefined}
+        aria-busy={pending}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await setActiveOrg(orgId);
+            if (!r.ok) return setError(r.error ?? "No se ha podido cambiar de organización.");
+            router.push(href);
+            router.refresh();
+          })
+        }
+      >
+        {pending ? "Cambiando…" : "Trabajar con esta organización"}
+      </button>
+      {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
+    </>
+  );
+}

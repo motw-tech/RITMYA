@@ -4,7 +4,7 @@ import type { Payout } from "@/lib/database.types";
 import { paymentDue } from "@/lib/creator/rules";
 
 /**
- * Datos que debe llevar la factura del creador (#38). Los datos fiscales de Viralizamos son los del titular de la web
+ * Datos que debe llevar la factura del creador (#38). Los datos fiscales de Ritmya son los del titular de la web
  * (Admin → Web → Legal: razón social, NIF y domicilio), así no hay dos sitios donde mantenerlos.
  */
 export interface InvoiceData {
@@ -28,7 +28,7 @@ export async function invoiceData(p: Pick<Payout, "id" | "amount_cents" | "net_c
     to: { name: legal.holder_name, nif: legal.holder_nif, address: legal.holder_address },
     incomplete: !legal.holder_name || !legal.holder_nif || !legal.holder_address,
     amount_cents: p.net_cents ?? p.amount_cents,
-    concept: `Creación y publicación de vídeos para campañas de Viralizamos (cobro ${reference})`,
+    concept: `Creación y publicación de vídeos para campañas de Ritmya (cobro ${reference})`,
     reference,
     due: paymentDue(p),
   };

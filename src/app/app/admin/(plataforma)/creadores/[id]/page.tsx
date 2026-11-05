@@ -48,7 +48,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
     admin.from("creators").select("user_id, display_name, review_status, referred_at", { count: "exact" }).eq("referred_by", id).limit(100),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
-    admin.from("creator_private").select("internal_note, internal_rating").eq("user_id", id).maybeSingle(),
+    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
     // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
@@ -94,10 +94,11 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-border">{creator.review_status === "rejected" && !creator.rejected_final ? "Cambios pedidos" : reviewStatusLabel[creator.review_status]}</span>
-            {hasPermission(s.profile, VIEW_AS_PERMISSION) && <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />}
+            {deleted && <span className="badge bg-danger/15 text-danger">Cuenta dada de baja</span>}
+            {!deleted && hasPermission(s.profile, VIEW_AS_PERMISSION) && <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />}
             {/* Enlace de acceso de un solo uso para este creador. */}
-            {canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
-            {canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
+            {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
+            {!deleted && canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
             <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>
           </div>
         }
@@ -120,11 +121,12 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
-          <Card title={canManage ? "Ficha (editable)" : "Ficha"}>
-            {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
+          <Card title={canManage && !deleted ? "Ficha (editable)" : "Ficha"}>
+            {deleted ? <p className="mb-3 text-sm text-muted">Cuenta dada de baja: su ficha queda en solo lectura.</p> : !canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
             <CreatorProfileForm
               creatorId={id}
-              readOnly={!canManage}
+              readOnly={!canManage || deleted}
+              canEditEmail={canLinks}
               v={{
                 display_name: creator.display_name ?? profile.full_name ?? "",
                 email,
@@ -143,17 +145,17 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             />
           </Card>
 
-          <Card title={canManage ? "Cuentas y cifras (editables)" : "Cuentas y cifras"}>
+          <Card title={canManage && !deleted ? "Cuentas y cifras (editables)" : "Cuentas y cifras"}>
             {accounts.length ? (
               <div className="divide-y divide-border">
                 {accounts.map((a) => (
                   <div key={a.id}>
-                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} readOnly={!canManage} />
+                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} readOnly={!canManage || deleted} />
                     <div className="flex flex-wrap items-center gap-2 pb-3 text-xs">
                       <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{linkStatusLabel[a.link_status]}</span>
                       {a.id === main?.id && <span className="badge bg-brand-soft text-brand">Principal</span>}
                       {a.link_code && a.link_status !== "linked" && <span className="text-muted">Código en bio: <code className="font-mono">{a.link_code}</code>{a.url ? <> · <a className="text-brand hover:underline" href={a.url} target="_blank" rel="noreferrer">comprobar perfil</a></> : null}</span>}
-                      {canManage && <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} handle={a.handle} />}
+                      {canManage && !deleted && <LinkStatusButtons accountId={a.id} creatorId={id} status={a.link_status} handle={a.handle} />}
                     </div>
                   </div>
                 ))}
@@ -173,7 +175,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <>
                 <p className="label">Añadir bonus o ajuste</p>
                 <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
-                {creator.referred_by && <p className="help">Tiene padrino: al añadir un bonus se genera sola la comisión de referido.</p>}
+                {creator.referred_by && <p className="help">Tiene padrino: un bonus de campaña le genera sola la comisión de referido (los ajustes y los bonus sin campaña que asume Ritmya no), salvo que el padrino se haya dado de baja o tenga el mismo IBAN o NIF.</p>}
               </>
             )}
             {earnings.length ? (
@@ -197,7 +199,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
-            {canPay && deleted && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && !!fiscal?.iban} />}
+            {canPay && (deleted || profile.status === "suspended") && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && !!fiscal?.iban} deleted={deleted} />}
             {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
             {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
@@ -210,7 +212,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                       <span className="badge bg-border">{adminPayoutStatusLabel[p.status]}</span>
                       <span className="text-muted">{fmtDate(p.requested_at)}</span>
                       {p.invoice_path && <PrivateFileLink path={p.invoice_path} label="Ver factura" />}
-                      <Link href={`/app/admin/dinero?creador=${id}`} className="ml-auto text-brand hover:underline">Gestionar →</Link>
+                      <Link href={`/app/admin/dinero?creador=${id}${p.status === "paid" || p.status === "rejected" ? `&estado=${p.status}` : ""}`} className="ml-auto text-brand hover:underline">Gestionar →</Link>
                     </li>
                   ))}
                 </ul>
@@ -280,10 +282,26 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
 
         <div className="min-w-0 space-y-6">
           <Card title="Revisión">
-            {canManage ? <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
+            {(() => {
+              // Mínimo para entrar (TikTok): visible también sin permiso de gestión. Los ya aprobados no se tocan.
+              const min = checklist.find((c) => c.key === "minimum");
+              if (!min) return null;
+              return (
+                <div className={`mb-4 rounded-lg border px-3 py-2 text-xs ${min.ok ? "border-ok/40 bg-ok/5" : "border-warn/40 bg-warn/5"}`}>
+                  <p className={min.ok ? "text-ok" : "text-warn"}>
+                    {min.ok ? "✓" : "✗"} {min.label}
+                    {!min.ok && creator.review_status === "approved" && " (ya estaba aprobado: sigue igual)"}
+                  </p>
+                  {priv?.min_override_at && (
+                    <p className="mt-1 text-muted">Aprobado sin el mínimo el {formatDateTimeEs(priv.min_override_at)}: «{priv.min_override_note}».</p>
+                  )}
+                </div>
+              );
+            })()}
+            {deleted ? <p className="text-sm text-muted">Cuenta dada de baja: ya no se revisa.</p> : canManage ? <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
           </Card>
           <Card title={`Avisos y penalizaciones (${strikes.length})`}>
-            {canManage && <StrikeAdmin creatorId={id} />}
+            {canManage && !deleted && <StrikeAdmin creatorId={id} canPenalize={canAdjust} />}
             {strikes.length ? (
               <ul className="mt-3 divide-y divide-border text-xs">
                 {strikes.map((st) => (
@@ -311,7 +329,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           </Card>
           <Card title="Acceso a la cuenta">
             <p className="text-sm text-muted">Estado: {accountStatusLabel[profile.status]}{profile.status === "suspended" && profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}</p>
-            {canDelete ? <CreatorAccountStatusForm creatorId={id} status={profile.status} /> : <p className="mt-2 text-xs text-muted">Solo puedes consultar: no tienes el permiso «Dar de baja creadores».</p>}
+            {deleted ? <p className="mt-2 text-xs text-muted">Cuenta dada de baja: su acceso está cerrado y no se puede desbloquear.</p> : canDelete ? <CreatorAccountStatusForm creatorId={id} status={profile.status} /> : <p className="mt-2 text-xs text-muted">Solo puedes consultar: no tienes el permiso «Dar de baja creadores».</p>}
           </Card>
           <History creatorId={id} />
         </div>

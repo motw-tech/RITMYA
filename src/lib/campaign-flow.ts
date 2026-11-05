@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
 import { deliveryLabel } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
@@ -9,6 +9,7 @@ import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
+import { todayMadrid } from "@/lib/creator/rules";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
 /**
@@ -51,10 +52,12 @@ function mailCreator(creatorId: string, build: (name: string | null) => { subjec
   });
 }
 
-/** Aviso a los admins de Viralizamos (contacto interno). */
-function mailAdmins(kind: string, from: { name: string; email: string }, message: string) {
-  const admins = adminEmails();
-  if (admins.length) deliver([contactNotificationMail(admins, { name: from.name, email: from.email, kind, message })], `admins:${kind}`);
+/** Aviso a los admins de Ritmya (contacto interno). */
+function mailAdmins(kind: string, from: { name: string; email: string }, message: string, href?: string) {
+  after(async () => {
+    const admins = await adminRecipients();
+    if (admins.length) deliver([contactNotificationMail(admins, { name: from.name, email: from.email, kind, message }, href)], `admins:${kind}`);
+  });
 }
 
 /* ---------- Propuestas ---------- */
@@ -69,8 +72,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status").eq("id", app.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
+  // Campaña con CPM: el precio sale de la media de views del creador y no se negocia (el trigger de la base de datos
+  // campaign_applications_cpm_price también lo impide).
+  if (d.action === "counter" && c.cpm_eur != null) return { ok: false, error: "Esta campaña tiene un CPM fijo: el precio de cada creador sale de su media de views y no se negocia. Acepta o rechaza la propuesta." };
   const creatorHref = `${siteUrl()}/app/creador/campanas`;
   const orgHref = `/app/artista/campanas/${c.id}`;
   const { data: cr } = by === "admin" ? await admin.from("creators").select("display_name").eq("user_id", app.creator_id).maybeSingle() : { data: null };
@@ -84,14 +90,14 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     // Con la fecha de fin antes del plazo normal, el plazo es el fin de la campaña.
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
     mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${term} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
-    if (by === "admin") await notifyOrg(c.org_id, `Viralizamos ha aceptado a ${who} en ${c.name}`, `Viralizamos ha aceptado a ${who} en «${c.name}» a ${formatMoney(r.price_cents)} por vídeo.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
+    if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha aceptado a ${who} en ${c.name}`, `Ritmya ha aceptado a ${who} en «${c.name}» a ${formatMoney(r.price_cents)} por vídeo.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
     return { ok: true, info: `Aceptado a ${formatMoney(r.price_cents)} por vídeo. Tiene ${term} para subir su primer vídeo.` };
   }
 
   if (expectedCents != null && app.proposed_cents !== expectedCents) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
 
   if (d.action === "counter") {
-    const closed = canCounterProposal(app.status, c.status);
+    const closed = canCounterProposal(app.status, c.status, c.end_date, todayMadrid());
     if (closed) return { ok: false, error: closed };
     const budget = await campaignBudget(c.id).catch(() => null);
     if (!budget) return { ok: false, error: "No se ha podido comprobar la bolsa de la campaña. Inténtalo de nuevo." };
@@ -109,7 +115,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
     mailCreator(app.creator_id, () => ({ subject: `Contraoferta en ${c.name}`, text: `Te proponen ${formatMoney(d.counter_cents)} por vídeo en «${c.name}»${d.note ? `. Nota: ${d.note}` : ""}. Entra para aceptarla o enviar otra propuesta.`, cta: { label: "Responder", href: creatorHref } }), `application:${appId}`);
-    if (by === "admin") await notifyOrg(c.org_id, `Viralizamos ha hecho una contraoferta a ${who}`, `Viralizamos ha ofrecido ${formatMoney(d.counter_cents)} por vídeo a ${who} en «${c.name}».`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
+    if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha hecho una contraoferta a ${who}`, `Ritmya ha ofrecido ${formatMoney(d.counter_cents)} por vídeo a ${who} en «${c.name}».`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
     return { ok: true, info: `Contraoferta de ${formatMoney(d.counter_cents)} enviada. Te avisamos cuando responda.` };
   }
 
@@ -127,7 +133,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   await logActivity(actorId, `application.rejected_by_${by}`, "campaign", c.id, { application: appId, note });
   // El motivo, si lo hay, llega al creador (#149).
   mailCreator(app.creator_id, () => ({ subject: `Campaña ${c.name}: esta vez no`, text: `Gracias por tu propuesta en «${c.name}». Esta vez no ha salido${note ? `. Motivo: ${note}` : ": han elegido otros perfiles"}. Sigue atento: hay campañas nuevas cada semana.`, cta: { label: "Ver campañas", href: creatorHref } }), `application:${appId}`);
-  if (by === "admin") await notifyOrg(c.org_id, `Viralizamos ha rechazado la propuesta de ${who}`, `Viralizamos ha rechazado la propuesta de ${who} en «${c.name}»${note ? `: ${note}` : ""}.`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
+  if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha rechazado la propuesta de ${who}`, `Ritmya ha rechazado la propuesta de ${who} en «${c.name}»${note ? `: ${note}` : ""}.`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
   return { ok: true, info: "Propuesta rechazada." };
 }
 
@@ -161,7 +167,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("id, campaign_id, creator_id").eq("id", videoId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
-  const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", v.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("name, org_id, start_date").eq("id", v.campaign_id).maybeSingle();
   const name = c?.name ?? "la campaña";
   const videosHref = `${siteUrl()}/app/creador/videos`;
 
@@ -170,28 +176,32 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     if (error) return { ok: false, error: dbErrorMessage(error) };
     // Borrador aprobado (#291): el creador ya puede publicarlo y pegar el enlace. Con pay_on = 'publication' el pago
     // llega al verificar la publicación.
-    const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null; budget_cents: number | null; spent_before_cents: number; spent_cents: number; balance_cents: number };
+    const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null; budget_cents: number | null; spent_before_cents: number; spent_cents: number; committed_before_cents?: number; committed_cents?: number; balance_cents: number };
     const paid = r.paid !== false;
     const deadline = r.publish_deadline_at ? new Date(r.publish_deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" }) : null;
     mailCreator(
       v.creator_id,
       () => ({
         subject: `Borrador aprobado · ${name}`,
-        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(r.price_cents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${comment ? ` Comentario: ${comment}` : ""}`,
+        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(r.price_cents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
         cta: { label: "Publicar y pegar el enlace", href: videosHref },
       }),
       `video:${videoId}`,
     );
-    const left = r.budget_cents != null ? r.budget_cents - r.spent_cents : null;
+    // Bolsa usada = gastado + comprometido (aprobados que se pagan al publicarse, bonus reservados y la reserva de premios): con pay_on =
+    // 'publication' aprobar no gasta, pero sí ocupa la bolsa, y es lo que decide si se pueden aprobar más vídeos.
+    const usedBefore = r.spent_before_cents + (r.committed_before_cents ?? 0);
+    const usedAfter = r.spent_cents + (r.committed_cents ?? 0);
+    const left = r.budget_cents != null ? r.budget_cents - usedAfter : null;
     if (c && paid) {
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
-      // Cada cargo al saldo queda en el panel; si lo aprueba Viralizamos, además por email (#143).
-      await notifyOrg(c.org_id, `Cargo de ${formatMoney(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Viralizamos ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${formatMoney(r.price_cents)} cargados a vuestro saldo (queda ${formatMoney(r.balance_cents)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
+      // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
+      await notifyOrg(c.org_id, `Cargo de ${formatMoney(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${formatMoney(r.price_cents)} cargados a vuestro saldo (queda ${formatMoney(r.balance_cents)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
     }
     if (c) {
-      const crossed = budgetThresholdCrossed(r.budget_cents, r.spent_before_cents, r.spent_cents);
+      const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
       if (crossed) {
-        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${name}» (quedan ${formatMoney(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
+        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}», contando la reserva de la bolsa de premios (quedan ${formatMoney(left)} libres para vídeos). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
       }
     }
     return {
@@ -231,9 +241,9 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   if (!totals) return;
   const [budget, balance] = totals;
   const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
-  const who = by === "admin" ? "Viralizamos ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
+  const who = by === "admin" ? "Ritmya ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
   await notifyOrg(c.org_id, `Cargo de ${formatMoney(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${formatMoney(priceCents)} cargados a vuestro saldo (queda ${formatMoney(balance)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
-  await notifyBudgetThreshold(campaignId, c.org_id, c.name, budget, priceCents, opts);
+  // Sin aviso del 80/100 %: este importe ya ocupaba la bolsa desde la aprobación del borrador, y el aviso salió entonces (reviewVideo).
 }
 
 /** Aviso de umbral de la bolsa (80 % y 100 %) tras un cargo de `chargedCents` ya incluido en `budget` (también el del bonus). */
@@ -265,7 +275,7 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
     }),
     `video:${videoId}`,
   );
-  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@viralizamos.es" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`);
+  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@viralizamos.es" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`, `/app/admin/campanas/${r.campaign_id}`);
   return { ok: true, info: paid ? `Aprobación anulada: ${formatMoney(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${formatMoney(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
 }
 
@@ -334,25 +344,27 @@ export async function campaignBudget(campaignId: string): Promise<CampaignBudget
 
 /**
  * Ampliar la bolsa (#48): con saldo libre se aplica al momento; si no llega, queda pendiente del próximo
- * ingreso (se aplica sola al registrarlo) y se avisa a Viralizamos.
+ * ingreso (se aplica sola al registrarlo) y se avisa a Ritmya.
  */
-export async function extendCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, note?: string): Promise<Res & { applied?: boolean }> {
+export async function extendCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, note?: string, requestId?: string): Promise<Res & { applied?: boolean }> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("extend_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_note: note || null });
+  // requestId: el mismo en cada reenvío del formulario (doble clic, reintento); la función no amplía dos veces.
+  const { data, error } = await admin.rpc("extend_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_note: note || null, ...(requestId ? { p_request_id: requestId } : {}) });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { applied: boolean; budget_cents: number; free_cents: number; missing_cents?: number };
+  const r = data as { applied: boolean; duplicate?: boolean; budget_cents: number; free_cents: number; missing_cents?: number };
+  if (r.duplicate) return { ok: true, applied: r.applied, info: r.applied ? `Esa ampliación ya estaba hecha (doble envío): la bolsa es de ${formatMoney(r.budget_cents)}.` : "Esa ampliación ya estaba pedida (doble envío): se aplicará sola al registrar tu ingreso." };
   const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   if (r.applied) {
     if (c) await notifyOrg(c.org_id, `Bolsa ampliada en ${c.name}`, `${actor.name} ha ampliado la bolsa de «${c.name}» en ${formatMoney(cents)} (ahora ${formatMoney(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
     return { ok: true, applied: true, info: `Bolsa ampliada en ${formatMoney(cents)}: ahora es de ${formatMoney(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${formatMoney(r.free_cents)}.` : `Usas ${formatMoney(-r.free_cents)} de tu crédito permitido.`}` };
   }
-  mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`);
-  return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${formatMoney(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Viralizamos.` };
+  mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`, `/app/admin/campanas/${campaignId}`);
+  return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${formatMoney(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Ritmya.` };
 }
 
 /* ---------- Campaña: pausa y cierre ---------- */
 
-/** Pausar o reanudar (#145): aviso a los creadores dentro y a Viralizamos. */
+/** Pausar o reanudar (#145): aviso a los creadores dentro y a Ritmya. */
 export async function setCampaignPause(actor: { id: string; name: string; email: string }, by: "org" | "admin", campaignId: string, pause: boolean): Promise<Res> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("set_campaign_pause", { p_campaign: campaignId, p_actor: actor.id, p_by: by, p_pause: pause });
@@ -363,8 +375,8 @@ export async function setCampaignPause(actor: { id: string; name: string; email:
   for (const id of r.creators ?? []) {
     mailCreator(id, () => (pause ? { subject: `Campaña en pausa · ${name}`, text: `«${name}» está en pausa: de momento no se pueden subir ni aprobar vídeos. Te avisaremos cuando se reanude; tus vídeos aprobados se mantienen.`, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } } : { subject: `Campaña reanudada · ${name}`, text: `«${name}» vuelve a estar en marcha: ya puedes subir tus vídeos.`, cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` } }), `campaign:${campaignId}`);
   }
-  mailAdmins(pause ? "campaña pausada" : "campaña reanudada", { name: actor.name, email: actor.email }, `«${name}» ${pause ? "pausada" : "reanudada"} por la organización.`);
-  return { ok: true, info: pause ? `Campaña pausada. Avisamos a ${r.creators?.length ?? 0} creador(es) dentro y a Viralizamos.` : "Campaña reanudada. Los creadores ya pueden volver a subir vídeos." };
+  mailAdmins(pause ? "campaña pausada" : "campaña reanudada", { name: actor.name, email: actor.email }, `«${name}» ${pause ? "pausada" : "reanudada"} por la organización.`, `/app/admin/campanas/${campaignId}`);
+  return { ok: true, info: pause ? `Campaña pausada. Avisamos a ${r.creators?.length ?? 0} creador(es) dentro y a Ritmya.` : "Campaña reanudada. Los creadores ya pueden volver a subir vídeos." };
 }
 
 /** Cancelar con motivo (#47): cierra propuestas, participaciones y vídeos pendientes y avisa a cada creador. */
@@ -372,14 +384,18 @@ export async function closeCampaign(actor: { id: string; name: string; email: st
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("close_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: by, p_reason: reason });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { creators: string[]; from: string };
+  // `inside`: los que estaban dentro (propuesta aceptada); el resto solo tenía una propuesta abierta (sin vídeos).
+  const r = data as { creators: string[]; inside?: string[]; from: string };
   const { data: c } = await admin.from("campaigns").select("name").eq("id", campaignId).maybeSingle();
   const name = c?.name ?? "la campaña";
+  const inside = new Set(r.inside ?? r.creators ?? []);
   for (const id of r.creators ?? []) {
-    mailCreator(id, () => ({ subject: `Campaña cancelada · ${name}`, text: `La campaña «${name}» se ha cancelado. Motivo: ${reason}. Tus vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes se han cerrado.`, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `campaign:${campaignId}`);
+    // Como notifyCampaignFinished: quien solo tenía una propuesta no ha enviado vídeos y recibe un texto sin ellos.
+    const text = inside.has(id) ? `La campaña «${name}» se ha cancelado. Motivo: ${reason}. Tus vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes se han cerrado.` : `La campaña «${name}» se ha cancelado y tu propuesta ya no sigue adelante. Motivo: ${reason}. Sigue atento: hay campañas nuevas cada semana.`;
+    mailCreator(id, () => ({ subject: `Campaña cancelada · ${name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `campaign:${campaignId}`);
   }
-  mailAdmins("campaña cancelada", { name: actor.name, email: actor.email }, `«${name}» cancelada por la organización. Motivo: ${reason}. Creadores avisados: ${r.creators?.length ?? 0}.`);
-  return { ok: true, info: `Campaña cancelada. Hemos avisado a ${r.creators?.length ?? 0} creador(es) y a Viralizamos.` };
+  mailAdmins("campaña cancelada", { name: actor.name, email: actor.email }, `«${name}» cancelada por la organización. Motivo: ${reason}. Creadores avisados: ${r.creators?.length ?? 0}.`, `/app/admin/campanas/${campaignId}`);
+  return { ok: true, info: `Campaña cancelada. Hemos avisado a ${r.creators?.length ?? 0} creador(es) y a Ritmya.` };
 }
 
 type Finished = { campaign_id: string; name: string; org_id: string; from: string; creators: string[]; pending_creators: string[] };
@@ -436,7 +452,7 @@ export async function finishCampaign(actor: { id: string; name: string; email: s
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as unknown as Finished;
   const { count: n } = await notifyCampaignFinished(r, "org");
-  mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`);
+  mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`, `/app/admin/campanas/${campaignId}`);
   return { ok: true, info: `Campaña terminada. Hemos avisado a ${n} creador(es). Aún puedes revisar los vídeos que estaban enviados.` };
 }
 
@@ -464,14 +480,14 @@ async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "s
     r.creator_id,
     {
       subject: by === "system" ? `Aprobación caducada · ${r.campaign_name}` : `Aprobación liberada · ${r.campaign_name}`,
-      text: `${by === "system" ? "El borrador aprobado de tu vídeo en" : "Viralizamos ha liberado la aprobación del borrador de tu vídeo en"} «${r.campaign_name}» ya no cuenta: no lo publiques. Motivo: ${why} Si crees que es un error, escríbenos.`,
+      text: `${by === "system" ? "El borrador aprobado de tu vídeo en" : "Ritmya ha liberado la aprobación del borrador de tu vídeo en"} «${r.campaign_name}» ya no cuenta: no lo publiques. Motivo: ${why} Si crees que es un error, escríbenos.`,
       cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` },
     },
     `video:${r.video_id}`,
     once ? `${once}:creator` : null,
   );
   const subject = `Vídeo aprobado sin publicar liberado · ${r.campaign_name}`;
-  const text = `${formatMoney(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Viralizamos"}. Motivo: ${why}`;
+  const text = `${formatMoney(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Ritmya"}. Motivo: ${why}`;
   const href = `/app/artista/campanas/${r.campaign_id}?t=videos`;
   if (!once) {
     await notifyOrg(r.org_id, subject, text, href, { kind: "video_released" });
@@ -576,12 +592,12 @@ export async function removeCreatorFromCampaign(actorId: string, by: "org" | "ad
   const { data: rows, error } = await admin.from("campaign_applications").update({ status: "removed", counter_note: reason, decided_by: actorId, decided_at: new Date().toISOString() }).eq("id", appId).eq("status", "accepted").select("id");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!rows?.length) return { ok: false, error: "Su situación acaba de cambiar. Recarga la página." };
-  const { error: vErr } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: `Baja de la campaña: ${reason}` }).eq("application_id", appId).in("status", ["submitted", "changes_requested"]);
+  const { error: vErr } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: `Baja de la campaña: ${reason}`, decided_by: actorId, decided_at: new Date().toISOString() }).eq("application_id", appId).in("status", ["submitted", "changes_requested"]);
   if (vErr) reportError("baja: rechazar vídeos pendientes", vErr, { appId });
   await logActivity(actorId, `application.removed_by_${by}`, "campaign", app.campaign_id, { application: appId, reason });
   if (c) {
     mailCreator(app.creator_id, () => ({ subject: `Baja en la campaña ${c.name}`, text: `Te han dado de baja de «${c.name}». Motivo: ${reason}. Los vídeos ya aprobados se mantienen.`, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `application:${appId}`);
-    if (by === "admin") await notifyOrg(c.org_id, `Viralizamos ha dado de baja a un creador en ${c.name}`, `Viralizamos ha dado de baja a un creador de «${c.name}». Motivo: ${reason}.`, `/app/artista/campanas/${c.id}?t=creadores`, { kind: "admin_decision" });
+    if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha dado de baja a un creador en ${c.name}`, `Ritmya ha dado de baja a un creador de «${c.name}». Motivo: ${reason}.`, `/app/artista/campanas/${c.id}?t=creadores`, { kind: "admin_decision" });
   }
   return { ok: true, info: "Creador dado de baja. Sus vídeos pendientes se han cerrado." };
 }
@@ -592,7 +608,7 @@ export async function removeCreatorFromCampaign(actorId: string, by: "org" | "ad
  */
 export async function issueStrike(actorId: string, by: "org" | "admin", input: { creator_id: string; campaign_id?: string | null; kind: "warning" | "penalty"; reason: string; amount_cents?: number; request_id?: string | null }): Promise<Res & { count?: number; duplicate?: boolean }> {
   const admin = createAdminClient();
-  if (input.kind === "penalty" && by !== "admin") return { ok: false, error: "Las penalizaciones económicas solo las pone Viralizamos; tú puedes dar un aviso." };
+  if (input.kind === "penalty" && by !== "admin") return { ok: false, error: "Las penalizaciones económicas solo las pone Ritmya; tú puedes dar un aviso." };
   const cents = input.kind === "penalty" ? Math.abs(input.amount_cents ?? 0) : null;
   // Con request_id (formulario del admin), un doble envío de la misma penalización no resta dos veces.
   const { data, error } = await admin.rpc("issue_strike_once", { p_request_id: input.request_id ?? null, p_creator: input.creator_id, p_campaign: input.campaign_id ?? null, p_kind: input.kind, p_reason: input.reason, p_cents: cents, p_actor: actorId, p_by: by });
@@ -603,13 +619,13 @@ export async function issueStrike(actorId: string, by: "org" | "admin", input: {
     input.creator_id,
     () =>
       input.kind === "warning"
-        ? { subject: `Aviso en Viralizamos (${count} de 3)`, text: `Has recibido un aviso: ${input.reason}. Con 3 avisos en 90 días revisamos tu cuenta y podemos suspenderla. Cumple los plazos y el brief para evitarlo.`, cta: { label: "Ver mi cuenta", href: `${siteUrl()}/app/creador/cuenta` } }
+        ? { subject: `Aviso en Ritmya (${count} de 3)`, text: `Has recibido un aviso: ${input.reason}. Con 3 avisos en 90 días revisamos tu cuenta y podemos suspenderla. Cumple los plazos y el brief para evitarlo.`, cta: { label: "Ver mi cuenta", href: `${siteUrl()}/app/creador/cuenta` } }
         : { subject: "Penalización aplicada", text: `Se ha aplicado una penalización de ${formatMoney(cents ?? 0)} en tu saldo. Motivo: ${input.reason}.`, cta: { label: "Ver mi cuenta", href: `${siteUrl()}/app/creador/cuenta` } },
     `creator:${input.creator_id}`,
   );
   if (threshold_crossed) {
     const { data: cr } = await admin.from("creators").select("display_name").eq("user_id", input.creator_id).maybeSingle();
-    mailAdmins("3 avisos", { name: "Sistema", email: "noreply@viralizamos.es" }, `${cr?.display_name ?? "El creador"} (${input.creator_id}) acumula ${count} avisos en 90 días. Revisa su ficha y decide si suspenderlo.`);
+    mailAdmins("3 avisos", { name: "Sistema", email: "noreply@viralizamos.es" }, `${cr?.display_name ?? "El creador"} (${input.creator_id}) acumula ${count} avisos en 90 días. Revisa su ficha y decide si suspenderlo.`, `/app/admin/creadores/${input.creator_id}`);
   }
   return { ok: true, count };
 }

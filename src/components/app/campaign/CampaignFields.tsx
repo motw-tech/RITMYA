@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS } from "@/lib/campaign-form";
+import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
-import { formatMoney, formatNumber } from "@/lib/pricing";
+import { todayMadrid } from "@/lib/creator/rules";
+import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -15,17 +16,20 @@ export interface CampaignFieldsBudget {
   editable: boolean;
   note?: string;
   spentCents?: number;
+  /** Texto de `spentCents` (por defecto «Ya gastado»). */
+  spentLabel?: string;
   /** Saldo (o saldo libre) de la organización, para avisar si la bolsa lo supera. */
   balanceCents?: number;
   balanceLabel?: string;
 }
 
-function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string }) {
+function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help, error }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string; error?: string }) {
   const [len, setLen] = useState(defaultValue.length);
   return (
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
-      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} onChange={(e) => setLen(e.target.value.length)} />
+      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => setLen(e.target.value.length)} />
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
       <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
   );
@@ -37,8 +41,23 @@ function Err({ errors, name }: { errors?: Record<string, string>; name: string }
   return m ? <p className="mt-1 text-xs text-danger">{m}</p> : null;
 }
 
-export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string> }) {
+/**
+ * CPM de la campaña: `editable` false = se ve pero no se cambia aquí (se envía el actual). `pricing`: redondeo, mínimo
+ * y máximo de Parámetros para el ejemplo (los mismos que aplica la base de datos).
+ */
+export interface CampaignFieldsCpm {
+  editable: boolean;
+  note?: string;
+  pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">;
+}
+
+const cpmText = (n: number | null | undefined) => (n == null ? "" : String(n));
+
+export function CampaignFields({ v, budget, errors, cpm = { editable: true } }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm }) {
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
+  const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
+  const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
+  const cpmExample = cpmValue != null && Number.isFinite(cpmValue) ? cpmPriceCents(20_000, cpmValue, cpm.pricing) : null;
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
   // Redes (#290): casillas, enviadas juntas en un campo oculto ("tiktok,instagram") para no perder valores.
   const [platforms, setPlatforms] = useState<string[]>(v?.platforms?.length ? v.platforms.filter((p) => p !== "facebook") : ["tiktok"]);
@@ -98,7 +117,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
         <Err errors={errors} name="hashtags" />
         <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.</p>
       </div>
-      <LimitedTextarea id="brief" name="brief" label="Brief para los creadores" defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" />
+      <LimitedTextarea id="brief" name="brief" label="Brief para los creadores" defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={`Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         {budget.editable ? (
@@ -107,25 +126,44 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
         <Err errors={errors} name="budget_eur" />
-        <p className="help">{budget.note ?? "Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
-        {budget.spentCents != null && budget.spentCents > 0 && <p className="help">Ya gastado: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
+        <p className="help">{budget.note ?? "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
+        {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
           <p className="help text-warn">La bolsa supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
         )}
+      </div>
+      <div>
+        <label className="label" htmlFor="cpm_eur">CPM (€ por 1.000 views, opcional)</label>
+        {cpm.editable ? (
+          <input className="input" id="cpm_eur" name="cpm_eur" type="number" inputMode="decimal" step="0.01" min={CAMPAIGN_CPM_LIMITS.min} max={CAMPAIGN_CPM_LIMITS.max} value={cpmEur} onChange={(e) => setCpmEur(e.target.value)} placeholder="Sin CPM" aria-describedby="cpm_eur-help" />
+        ) : (
+          <>
+            <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
+            <p className="py-2 text-sm font-medium">{v?.cpm_eur != null ? `${formatMoney(Math.round(Number(v.cpm_eur) * 100))} por 1.000 views` : "Sin CPM"}</p>
+          </>
+        )}
+        <Err errors={errors} name="cpm_eur" />
+        <p id="cpm_eur-help" className="help">
+          {cpm.note ??
+            (cpmExample != null
+              ? `Cada creador cobra su media de views / 1.000 × CPM, sin negociar (con el redondeo y los mínimos y máximos de la plataforma). Ej.: con 20.000 views de media, ${formatMoney(cpmExample)} por vídeo.`
+              : "Vacío: cada creador propone su precio. Con CPM, cobra su media de views / 1.000 × CPM, sin negociar.")}
+        </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
           <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step="1" min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
+          <Err errors={errors} name="suggested_min_eur" />
         </div>
         <div>
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step="1" min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">Solo informa al creador; él propone su precio.</p>
+          <p className="help">Solo informa al creador; él propone su precio. Con CPM no se usa.</p>
         </div>
       </div>
-      <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} />
+      <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />
       <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-3">
         <div>
           <label className="label" htmlFor="max_creators">Máx. creadores</label>
@@ -148,10 +186,11 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
       <div>
         <label className="label" htmlFor="start_date">Inicio</label>
         <input className="input" id="start_date" name="start_date" type="date" defaultValue={v?.start_date ?? ""} />
+        <Err errors={errors} name="start_date" />
       </div>
       <div>
         <label className="label" htmlFor="end_date">Fin</label>
-        <input className="input" id="end_date" name="end_date" type="date" defaultValue={v?.end_date ?? ""} />
+        <input className="input" id="end_date" name="end_date" type="date" defaultValue={v?.end_date ?? ""} min={v?.end_date && v.end_date < todayMadrid() ? v.end_date : todayMadrid()} />
         <Err errors={errors} name="end_date" />
       </div>
     </>

@@ -6,10 +6,11 @@ import { availabilityOf } from "@/lib/creator/campaign";
 import { uploadState } from "@/lib/creator/rules";
 
 /**
- * Lo que le toca hacer al creador (#332), igual que «Te toca» del artista: contraofertas por responder, vídeos con
- * cambios pedidos y borradores aprobados sin publicar o con el enlace rechazado. Los contadores del menú usan
- * consultas `head: true` (sin descargar filas), como orgPendingCounts. Los cambios pedidos solo cuentan si aún puede
- * subir la nueva versión (D1-4): no en campañas terminadas, cerradas o sin bolsa para su precio.
+ * Lo que le toca hacer al creador (#332), igual que «Te toca» del artista: contraofertas por responder, el primer
+ * vídeo de las campañas en las que ya está dentro, vídeos con cambios pedidos y borradores aprobados sin publicar o
+ * con el enlace rechazado (estos, solo con el perfil aprobado). Los contadores del menú salen de una sola función SQL
+ * (creator_pending_counts) con la misma regla. Los cambios pedidos solo cuentan si aún puede subir la nueva versión
+ * (D1-4): no en campañas terminadas, cerradas o sin bolsa para su precio.
  */
 
 /**
@@ -62,7 +63,37 @@ const openByKey = cache(async (key: string): Promise<Set<string>> => {
   return out;
 });
 
-export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed";
+/** ¿Perfil aprobado? Sin él no puede pegar el enlace de la publicación (submit_publication) ni subir vídeos. */
+const isApproved = cache(async (userId: string): Promise<boolean> => {
+  const { data, error } = await createAdminClient().from("creators").select("review_status").eq("user_id", userId).maybeSingle();
+  if (error) reportError("creatorTodo: perfil", error, { userId });
+  return data?.review_status === "approved";
+});
+
+/**
+ * Primer vídeo pendiente: aceptado con plazo (deadline_at), sin ningún vídeo que cuente para el plazo
+ * (countsForDeadline: ni rechazados ni anulados) y en una campaña en la que puede subir ahora. Misma regla para el
+ * contador de «Mis vídeos» y «Te toca».
+ */
+const firstVideoDue = cache(async (userId: string): Promise<{ id: string; campaign_id: string; deadline_at: string | null; decided_at: string | null }[]> => {
+  const admin = createAdminClient();
+  const { data: apps, error } = await admin.from("campaign_applications").select("id, campaign_id, deadline_at, decided_at").eq("creator_id", userId).eq("status", "accepted").not("deadline_at", "is", null).limit(200);
+  if (error) reportError("creatorTodo: primer vídeo", error, { userId });
+  if (!apps?.length) return [];
+  const ids = [...new Set(apps.map((a) => a.campaign_id))];
+  const [{ data: vids, error: e2 }, open] = await Promise.all([
+    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).in("campaign_id", ids).not("status", "in", "(rejected,cancelled)"),
+    uploadableCampaigns(userId, ids),
+  ]);
+  if (e2) {
+    reportError("creatorTodo: primer vídeo (vídeos)", e2, { userId });
+    return [];
+  }
+  const withVideo = new Set((vids ?? []).map((v) => v.campaign_id));
+  return apps.filter((a) => open.has(a.campaign_id) && !withVideo.has(a.campaign_id));
+});
+
+export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first";
 
 export interface CreatorTodoItem {
   id: string;
@@ -71,29 +102,23 @@ export interface CreatorTodoItem {
   campaignName: string;
   /** Importe de la contraoferta (solo «counter»). */
   cents: number | null;
-  /** Plazo para publicar (solo «publish» y «failed»). */
+  /** Plazo para publicar («publish» y «failed») o para subir el primer vídeo («first»). */
   deadline: string | null;
   /** Desde cuándo está pendiente. */
   since: string | null;
 }
 
-/** Contadores del menú: «Campañas» (contraofertas) y «Mis vídeos» (cambios pedidos y publicaciones pendientes). */
+/**
+ * Contadores del menú: «Campañas» (contraofertas) y «Mis vídeos» (primer vídeo, cambios pedidos y publicaciones
+ * pendientes). Una sola llamada a la función SQL creator_pending_counts (20261105200100), con la misma regla que
+ * creatorTodo: contraofertas de campañas abiertas; primer vídeo y cambios pedidos solo donde puede subir ahora
+ * (uploadState, sin bolsa corta); publicaciones pendientes solo con el perfil aprobado. Si falla, ceros (el menú no
+ * enseña número).
+ */
 export async function creatorPendingCounts(userId: string): Promise<{ campaigns: number; videos: number }> {
-  const admin = createAdminClient();
-  const [{ data: counterRows, error: e1 }, { data: changeRows, error: e2 }, { count: publish, error: e3 }] = await Promise.all([
-    admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "countered").limit(200),
-    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).eq("status", "changes_requested").limit(200),
-    admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("creator_id", userId).eq("status", "approved").in("publication_status", ["pending", "failed"]),
-  ]);
-  for (const e of [e1, e2, e3]) if (e) reportError("creatorPendingCounts", e, { userId });
-  // Las contraofertas de campañas que ya no están abiertas (pausadas, llenas, terminadas…) no se pueden aceptar: no cuentan.
-  const [open, openCounters] = await Promise.all([
-    uploadableCampaigns(userId, [...new Set((changeRows ?? []).map((v) => v.campaign_id))]),
-    openCampaigns([...new Set((counterRows ?? []).map((a) => a.campaign_id))]),
-  ]);
-  const changes = (changeRows ?? []).filter((v) => open.has(v.campaign_id)).length;
-  const counters = (counterRows ?? []).filter((a) => openCounters.has(a.campaign_id)).length;
-  return { campaigns: counters, videos: changes + (publish ?? 0) };
+  const { data, error } = await createAdminClient().rpc("creator_pending_counts", { p_creator: userId }).maybeSingle();
+  if (error) reportError("creatorPendingCounts", error, { userId });
+  return { campaigns: data?.campaigns ?? 0, videos: data?.videos ?? 0 };
 }
 
 /** Lista de pendientes para el Inicio, lo más urgente primero (publicaciones con plazo y enlaces rechazados). */
@@ -111,7 +136,8 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   ]);
   if (e1) reportError("creatorTodo: contraofertas", e1, { userId });
   if (e2) reportError("creatorTodo: vídeos", e2, { userId });
-  const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id)])];
+  const [first, approved] = await Promise.all([firstVideoDue(userId), isApproved(userId)]);
+  const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id), ...first.map((a) => a.campaign_id)])];
   // Nombres y disponibilidad a la vez.
   const [{ data: camps }, open, openCounters] = await Promise.all([
     ids.length ? admin.from("campaigns").select("id, name").in("id", ids) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
@@ -120,9 +146,13 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   ]);
   const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   const items: CreatorTodoItem[] = [
+    // Sin el perfil aprobado no puede pegar el enlace (submit_publication): no se le pide publicar.
     ...(vids ?? [])
-      .filter((v) => v.status === "approved")
+      .filter((v) => v.status === "approved" && approved)
       .map((v) => ({ id: v.id, kind: (v.publication_status === "failed" ? "failed" : "publish") as CreatorTodoKind, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: v.publish_deadline_at, since: v.decided_at }))
+      .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
+    ...first
+      .map((a) => ({ id: a.id, kind: "first" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: null, deadline: a.deadline_at, since: a.decided_at }))
       .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
     ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: a.counter_cents, deadline: null, since: a.decided_at })),
     ...(vids ?? [])

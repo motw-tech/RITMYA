@@ -6,14 +6,14 @@ import { isSafeFilePath } from "@/lib/campaign-rules";
 
 /**
  * Abre un archivo privado de la organización: el vídeo subido por un creador a una de sus campañas o una factura
- * de Viralizamos. Recibe ids (nunca rutas) y firma la ruta guardada solo si está dentro de la carpeta que le toca:
+ * de Ritmya. Recibe ids (nunca rutas) y firma la ruta guardada solo si está dentro de la carpeta que le toca:
  * `<creator_id>/videos/` para vídeos y `orgs/<org_id>/` para facturas (#131). Es un GET normal, así que funciona
  * con un enlace (sin ventanas emergentes bloqueadas, #141) y también en modo vista, donde queda registrado (#140).
  */
 const UUID = /^[0-9a-f-]{36}$/i;
 
 function deny(status: number, text: string) {
-  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Viralizamos</title><body style="font-family:system-ui;background:#0c0c0e;color:#fff;padding:40px"><p>${text}</p><p><a style="color:#ff5a36" href="javascript:history.back()">Volver</a></p></body>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Ritmya</title><body style="font-family:system-ui;background:#0c0c0e;color:#fff;padding:40px"><p>${text}</p><p><a style="color:#ff5a36" href="/app/artista">Volver al panel</a></p></body>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 export async function GET(req: NextRequest) {

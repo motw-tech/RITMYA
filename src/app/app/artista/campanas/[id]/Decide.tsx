@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { CAMPAIGN_LIMITS } from "@/lib/campaign-form";
 import { canCancelCampaign, canPause, canResume } from "@/lib/campaign-rules";
@@ -28,10 +28,10 @@ function useAction() {
 }
 
 /**
- * «Tu decisión sobre la campaña»: aprobar la que prepara Viralizamos (#46), comentarios que llegan a
- * Viralizamos (#150), pausar/reanudar (#145) y cancelar con motivo e impacto (#47).
+ * «Tu decisión sobre la campaña»: aprobar la que prepara Ritmya (#46), comentarios que llegan a
+ * Ritmya (#150), pausar/reanudar (#145) y cancelar con motivo e impacto (#47).
  */
-export function Decide({ campaignId, status, pausedBy, note, isOwner, pendingVideos, impact }: { campaignId: string; status: CampaignStatus; pausedBy: string | null; note: string; isOwner: boolean; pendingVideos: number; impact: { proposals: number; creators: number } }) {
+export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget = false, pendingVideos, impact }: { campaignId: string; status: CampaignStatus; pausedBy: string | null; note: string; isOwner: boolean; hasBudget?: boolean; pendingVideos: number; impact: { proposals: number; creators: number } }) {
   const { readOnly } = usePanel();
   const [text, setText] = useState(note);
   const [arm, setArm] = useState<"cancel" | "finish" | null>(null);
@@ -45,7 +45,7 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, pendingVid
   if (readOnly) {
     return (
       <div className="space-y-2 text-sm">
-        <p className="whitespace-pre-wrap text-white/75">{note || "Sin comentarios para Viralizamos."}</p>
+        <p className="whitespace-pre-wrap text-white/75">{note || "Sin comentarios para Ritmya."}</p>
         <p className="text-xs text-white/60">{READ_ONLY_HINT}: no se puede cambiar nada.</p>
       </div>
     );
@@ -53,12 +53,13 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, pendingVid
   return (
     <div className="space-y-3">
       <div>
-        <label className="label" htmlFor="org-note">Detalles o comentarios para Viralizamos</label>
+        <label className="label" htmlFor="org-note">Detalles o comentarios para Ritmya</label>
         <textarea id="org-note" className="input min-h-24" value={text} maxLength={CAMPAIGN_LIMITS.note} onChange={(e) => setText(e.target.value)} placeholder="Ej.: usar el estribillo a partir del segundo 32, evitar vídeos de humor negro, etiquetar @artista…" disabled={closed} aria-describedby="org-note-help" />
-        <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Viralizamos.</p>
+        <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Ritmya.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status === "pending_approval" && (
+        {status === "pending_approval" && hasBudget && !isOwner && <p className="text-xs text-white/60">Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.</p>}
+        {status === "pending_approval" && (hasBudget ? isOwner : true) && (
           <button type="button" className="btn-primary min-h-11" disabled={pending} aria-busy={pending} onClick={() => run(() => decideCampaign({ campaign_id: campaignId, decision: "approve", note: text }))}>
             <Icon name="check" size={16} /> {pending ? "Aprobando…" : "Aprobar campaña"}
           </button>
@@ -115,10 +116,12 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   const [open, setOpen] = useState(false);
   const [eur, setEur] = useState("");
   const { pending, msg, run } = useAction();
+  // Mismo request_id en cada envío de esta ampliación (doble clic, reintento) hasta que se guarda: no se amplía dos veces.
+  const requestId = useRef<string | null>(null);
   if (readOnly) return null;
   if (pendingRequest) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div id="ampliar-bolsa" className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-warn/15 px-2.5 py-1 font-semibold text-warn">Ampliación de {formatMoney(pendingRequest.amount_cents)} pendiente de ingreso</span>
         <button type="button" className="btn-ghost min-h-11 text-xs" disabled={pending} onClick={() => run(() => cancelBudgetRequestOrg(pendingRequest.id))}>Anular</button>
         <ResultMsg msg={msg} />
@@ -129,13 +132,14 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   const room = freeOrgCents + creditCents;
   if (!open) return <button id="ampliar-bolsa" type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
   return (
-    <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100 }), () => setOpen(false)); }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <form id="ampliar-bolsa" className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <label htmlFor="extend-eur" className="sr-only">Euros que añadir a la bolsa</label>
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <p id="extend-help" className="w-full text-white/60">
-        Saldo libre de la organización: {formatMoney(Math.max(freeOrgCents, 0))}{creditCents > 0 ? ` (más ${formatMoney(creditCents)} de crédito permitido)` : ""}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
+        {/* Margen real (saldo libre + crédito): con el saldo libre en negativo, el crédito ya está en parte usado. */}
+        Puedes ampliar al momento hasta {formatMoney(Math.max(room, 0))}{creditCents > 0 ? ` (saldo libre de la organización más ${formatMoney(creditCents)} de crédito permitido)` : " (saldo libre de la organización)"}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
       </p>
       <ResultMsg msg={msg} className="w-full" />
     </form>

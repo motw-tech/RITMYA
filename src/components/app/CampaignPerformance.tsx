@@ -5,8 +5,9 @@ import type { CampaignVideo } from "@/lib/database.types";
 /**
  * Resultados de una campaña (#146): views totales de los vídeos publicados, CPM real (lo pagado por los vídeos con
  * views medidas / sus views × 1.000), por creador y mejores vídeos. Para el artista (oscuro) y el admin (claro).
+ * `measureDays`: días que se siguen las views desde la publicación (bonus_day de los parámetros; 30 por defecto).
  */
-export function CampaignPerformance({ videos, names, light = false }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean }) {
+export function CampaignPerformance({ videos, names, light = false, measureDays = 30 }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number }) {
   const approved = videos.filter((v) => v.status === "approved");
   const measured = approved.filter((v) => v.views != null && v.publication_status !== "pending");
   const views = measured.reduce((a, v) => a + (v.views ?? 0), 0);
@@ -35,8 +36,8 @@ export function CampaignPerformance({ videos, names, light = false }: { videos: 
       </div>
       <p className={`mt-2 text-xs ${muted}`}>
         {measured.length
-          ? `CPM = lo pagado por los ${measured.length} vídeo${measured.length !== 1 ? "s" : ""} con views medidas (${formatMoney(cost)}) / sus views × 1.000. Las views se actualizan cada día durante 30 días desde la publicación.`
-          : "Las views aparecen cuando los creadores publican sus vídeos aprobados y los medimos (cada día durante 30 días)."}
+          ? `CPM = lo pagado por los ${measured.length} vídeo${measured.length !== 1 ? "s" : ""} con views medidas (${formatMoney(cost)}) / sus views × 1.000. Las views se actualizan cada día durante ${measureDays} días desde la publicación.`
+          : `Las views aparecen cuando los creadores publican sus vídeos aprobados y los medimos (cada día durante ${measureDays} días).`}
       </p>
       {byCreator.size > 0 && (
         <table className="mt-3 w-full text-xs">

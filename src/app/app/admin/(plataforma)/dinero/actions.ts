@@ -1,4 +1,5 @@
 "use server";
+import { recomputeCreatorPrice } from "@/lib/metrics";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -48,7 +49,7 @@ export async function addEarning(_prev: ActionState, formData: FormData): Promis
   const cents = Math.round(d.amount_eur * 100);
   if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
   if (d.kind === "adjustment" && (d.description ?? "").length < 3) return { error: "En un ajuste el motivo es obligatorio: el creador lo ve en sus movimientos.", fieldErrors: { description: "Obligatorio en ajustes." } };
-  if (d.kind === "bonus" && d.campaign_id && !d.cost_bearer) return { error: "Indica quién paga el bonus: la organización (se le carga) o Viralizamos." };
+  if (d.kind === "bonus" && d.campaign_id && !d.cost_bearer) return { error: "Indica quién paga el bonus: la organización (se le carga) o Ritmya." };
   const admin = createAdminClient();
   const { name } = await userContact(d.creator_id);
   if (!d.confirmed) {
@@ -92,19 +93,27 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
 
 /* ---------- Cobros ---------- */
 /**
- * Cambia el estado de un cobro (máquina de estados de set_payout_status). Pagar exige el permiso «Pagar cobros» y,
- * por encima del umbral, la aprobación de otra persona (#264).
+ * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros» y, para
+ * pagar por encima del umbral, la aprobación de otra persona (#264).
  */
 export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const p = z.object({ id: uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional(), without_invoice: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { note: "Nota" });
-  if (p.data.status === "paid" || p.data.status === "rejected") {
-    const denied = permissionError(s.profile, "money.pay");
-    if (denied) return { error: denied };
-  }
+  // Todo el ciclo del cobro (factura recibida, pedir otra factura, pagar, rechazar) es de quien paga los cobros.
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { error: denied };
   if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
+  // «Pedir otra factura»: el creador recibe la nota por correo para saber qué corregir (set_payout_status también la exige).
+  if (p.data.status === "requested" && (p.data.note ?? "").length < 3) return { error: "Escribe en la nota qué falla en la factura: se la enviamos al creador.", fieldErrors: { note: "Obligatoria para pedir otra factura." } };
   const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
+  // Rechazar o devolver a «falta factura» un cobro con un pago pendiente de aprobación dejaría la petición colgando
+  // (y al aprobarse pagaría un cobro rechazado): primero hay que decidirla o retirarla.
+  if (p.data.status === "rejected" || p.data.status === "requested") {
+    const waiting = await pendingPayoutApproval(p.data.id);
+    if (waiting && "error" in waiting) return { error: waiting.error };
+    if (waiting) return { error: `Este cobro tiene una aprobación pendiente: «${waiting.summary}». Decídela o retírala en «Aprobaciones de dinero pendientes» antes de cambiar su estado.` };
+  }
   if (p.data.status === "paid") {
     const admin = createAdminClient();
     const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref").eq("id", p.data.id).maybeSingle();
@@ -247,6 +256,8 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
     return { ok: true, info };
   }
 
+  // Antes de guardar nada: «Aplicar views a la cuenta» marcada sin cifra: se dice en lugar de ignorarla en silencio.
+  if (d.apply_to_account && d.account_median == null) return { error: "Para aplicar las views a la cuenta, escribe las views medias por vídeo.", fieldErrors: { account_median: "Obligatorio si marcas «Aplicar a la cuenta»." } };
   const countries = parseCountryShares(d.countries ?? "");
   if (!countries.ok) return { error: `Países: ${countries.errors.join(" ")}`, fieldErrors: { countries: countries.errors.join(" ") } };
   const total = Object.values(countries.shares).reduce((a, b) => a + b, 0);
@@ -330,6 +341,12 @@ export async function setLinkStatus(_prev: ActionState, formData: FormData): Pro
     .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null, ...unlink })
     .eq("id", p.data.account_id);
   if (error) return { error: dbErrorMessage(error) };
+  // Vincular o desvincular a mano cambia las cuentas que cuentan para el precio sugerido (igual que verifyLink).
+  try {
+    await recomputeCreatorPrice(acc.creator_id);
+  } catch (e) {
+    reportError("setLinkStatus: recalcular precio", e, { creator: acc.creator_id });
+  }
   await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });
   let info: string | undefined;
   if (acc.link_status !== p.data.status) {

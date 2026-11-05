@@ -4,7 +4,8 @@ import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/component
 import { fetchAll } from "@/lib/paginate";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES } from "@/lib/org-types";
+import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
+import { formatDateEs } from "@/lib/dates";
 import { formatEur } from "@/lib/pricing";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
@@ -12,7 +13,20 @@ import type { CampaignStatus } from "@/lib/database.types";
 import { CampaignRowActions } from "./CampaignForms";
 import { hasPermission } from "@/lib/admin-permissions";
 
+/** «Ver todos» de la bandeja: campañas con elementos pendientes de cada tipo (admin_pending_ids, mismas reglas que los contadores). */
+const PENDING: Record<string, string> = {
+  propuestas: "creadores que piden entrar",
+  videos: "vídeos en revisión",
+  publicaciones: "publicaciones por verificar a mano",
+  bonus: "bonus en juego sin views medidas",
+  "sin-saldo": "publicaciones verificadas sin saldo para pagar",
+  plazos: "plazos vencidos (primer vídeo sin entregar)",
+  cambios: "cambios pedidos por la organización",
+  ampliaciones: "ampliaciones de bolsa pendientes",
+};
+
 const filters = z.object({
+  pendiente: z.enum(Object.keys(PENDING) as [string, ...string[]]).optional().catch(undefined),
   estado: z.enum(["all", "open", ...CAMPAIGN_STATUSES] as [string, ...string[]]).catch("all"),
   org: z.string().uuid().optional().catch(undefined),
   q: z.string().trim().max(80).catch(""),
@@ -23,31 +37,66 @@ const filters = z.object({
 export default async function AdminCampaigns({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "platform.manage");
+  // La papelera, solo con el permiso que exige deleteCampaign.
+  const canDelete = hasPermission(s.profile, "org.delete");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
-  let q = admin.from("campaigns").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
-  if (f.estado === "open") q = q.in("status", ["pending_approval", "approved", "active", "paused"]);
+  // Con «pendiente», la lista son las campañas con esos elementos (lo más antiguo primero), sin los demás filtros.
+  const pending = f.pendiente ? must(await admin.rpc("admin_pending_ids", { p_kind: f.pendiente, p_limit: size, p_offset: from }), "campañas con pendientes") ?? [] : null;
+  const pendingItems = new Map((pending ?? []).map((x) => [x.id, Number(x.items)]));
+  let q = pending
+    ? admin.from("campaigns").select("*", { count: "exact" }).in("id", pending.length ? pending.map((x) => x.id) : ["00000000-0000-0000-0000-000000000000"])
+    : admin.from("campaigns").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
+  if (pending) {
+    // Sin más filtros: la lista es la de pendientes.
+  } else if (f.estado === "open") q = q.in("status", OPEN_CAMPAIGN_STATES); // las mismas «abiertas» que el panel de la organización
   else if (f.estado !== "all") q = q.eq("status", f.estado as CampaignStatus);
-  if (f.org) q = q.eq("org_id", f.org);
-  if (f.q) {
+  if (f.org && !pending) q = q.eq("org_id", f.org);
+  if (f.q && !pending) {
     const t = f.q.replace(/[%_,()]/g, " ");
     q = q.or(`name.ilike.%${t}%,artist_name.ilike.%${t}%,song_title.ilike.%${t}%`);
   }
-  const params = { estado: f.estado, org: f.org, q: f.q || undefined };
+  const filterParams = { estado: f.estado, org: f.org, q: f.q || undefined };
+  const params = f.pendiente ? { pendiente: f.pendiente } : filterParams;
   // Todas las organizaciones (id y nombre) para el filtro y la columna, sin el corte silencioso de 1000 filas.
   const [res, orgs] = await Promise.all([q, fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b))]);
-  redirectPastEnd(res, { page, size, base: "/app/admin/campanas", params });
-  const { rows: campaigns, count } = mustCount(res, "campañas");
+  if (pending) {
+    // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
+    if (!pending.length && page > 1) {
+      const probe = must(await admin.rpc("admin_pending_ids", { p_kind: f.pendiente!, p_limit: 1, p_offset: 0 }), "campañas con pendientes") ?? [];
+      redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/campanas", params });
+    }
+  } else redirectPastEnd(res, { page, size, base: "/app/admin/campanas", params });
+  const { rows: listed, count: listedCount } = mustCount(res, "campañas");
+  // En el orden de la lista de pendientes (lo más antiguo primero) y con su total.
+  const campaigns = pending ? pending.flatMap((x) => listed.find((c) => c.id === x.id) ?? []) : listed;
+  const count = pending ? Number(pending[0]?.total ?? 0) : listedCount;
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
+  // Lista vacía: el texto dice qué filtro la deja vacía.
+  const orgFilter = f.org ? orgName.get(f.org) ?? "esa organización" : null;
+  const emptyTitle = f.pendiente
+    ? `Ninguna campaña con ${PENDING[f.pendiente]}`
+    : f.q || f.org || f.estado !== "all"
+      ? [
+          `Ninguna campaña${f.estado === "open" ? " abierta" : f.estado !== "all" ? ` «${CAMPAIGN_STATUS[f.estado as CampaignStatus]?.label ?? f.estado}»` : ""}`,
+          orgFilter ? ` de ${orgFilter}` : "",
+          f.q ? ` que coincida con «${f.q}»` : "",
+        ].join("")
+      : "Todavía no hay campañas";
 
   return (
     <>
       <PageTitle title="Campañas" intro="Las creas tú para una organización; su equipo la aprueba desde su panel y los creadores se apuntan desde el suyo." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
       <div className="mb-4 space-y-2">
-        <FilterPills base="/app/admin/campanas" params={params} name="estado" value={f.estado} options={[["all", "Todas"], ["open", "Abiertas"], ...CAMPAIGN_STATUSES.map((s) => [s, CAMPAIGN_STATUS[s].label] as [string, string])]} label="Estado de la campaña" />
+        {f.pendiente && (
+          <p className="text-sm">
+            Campañas con {PENDING[f.pendiente]} <Link href="/app/admin/campanas" className="badge bg-brand-soft text-brand">✕<span className="sr-only"> (quitar filtro)</span></Link>
+          </p>
+        )}
+        <FilterPills base="/app/admin/campanas" params={filterParams} name="estado" value={f.estado} options={[["all", "Todas"], ["open", "Abiertas"], ...CAMPAIGN_STATUSES.map((s) => [s, CAMPAIGN_STATUS[s].label] as [string, string])]} label="Estado de la campaña" />
         <form className="flex flex-wrap gap-2" role="search">
           <input type="hidden" name="estado" value={f.estado} />
           <label className="sr-only" htmlFor="f-org">Organización</label>
@@ -61,7 +110,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
         </form>
       </div>
       {!campaigns.length ? (
-        <Empty title={f.q || f.org || f.estado !== "all" ? "Ninguna campaña con estos filtros" : "Todavía no hay campañas"} text={f.q || f.org || f.estado !== "all" ? undefined : "Crea la primera para un artista o sello."} />
+        <Empty title={emptyTitle} text={f.pendiente ? "No queda nada de esto por hacer." : f.q || f.org || f.estado !== "all" ? "Prueba con otro estado, otra organización u otra búsqueda." : canManage ? "Crea la primera para un artista o sello." : undefined} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
@@ -83,10 +132,11 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                       {st?.accepted ?? 0} <span className="text-xs text-muted">/ {st?.applications ?? 0}</span>
                       {st?.requested ? <div className="text-[11px] text-warn">{st.requested} por decidir</div> : null}
                       {st?.videos_submitted ? <div className="text-[11px] text-warn">{st.videos_submitted} vídeo(s) en revisión</div> : null}
+                      {f.pendiente && pendingItems.get(c.id) ? <div className="text-[11px] text-warn">{pendingItems.get(c.id)} {PENDING[f.pendiente]}</div> : null}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted">{c.start_date ?? "—"} → {c.end_date ?? "—"}</td>
+                    <td className="px-4 py-3 text-xs text-muted">{formatDateEs(c.start_date)} → {formatDateEs(c.end_date)}</td>
                     <td className="px-4 py-3"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
-                    <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} />}</td>
+                    <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} canDelete={canDelete} />}</td>
                   </tr>
                 );
               })}

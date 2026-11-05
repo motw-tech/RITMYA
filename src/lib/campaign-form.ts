@@ -1,9 +1,11 @@
 /**
  * Campos de contenido de una campaña (brief, sound, material, fechas, bolsa y límites), comunes al formulario
- * del admin y al de la organización. Sin porcentajes, estado ni organización: eso solo lo toca Viralizamos.
+ * del admin y al de la organización. Sin porcentajes, estado ni organización: eso solo lo toca Ritmya.
  * Se usa en cliente (límites de los campos) y en servidor (validación con zod).
  */
 import { z } from "zod";
+import { todayMadrid } from "@/lib/creator/rules";
+import { CAMPAIGN_CPM_LIMITS } from "@/lib/pricing";
 
 export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
 
@@ -23,6 +25,20 @@ const eur = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${l
 const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjala vacía si no quieres bolsa)`).max(1_000_000, `${label}: demasiado alto`).optional());
 /** Máximos: vacío = sin límite; si se pone, al menos 1 (con 0 la campaña no admitiría a nadie). */
 const limit = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(1, `${label}: mínimo 1 (déjalo vacío si no quieres límite)`).max(10_000, `${label}: demasiado alto`).optional());
+/**
+ * CPM de la campaña (€ por 1.000 views): vacío = sin CPM (cada creador propone su precio). Mismos límites que el CPM
+ * global de Parámetros y que el CHECK campaigns_cpm de la base de datos (0,10–1.000 €, dos decimales).
+ */
+export const cpmField = (label = "CPM") =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? blank(v.replace(",", ".").trim()) : blank(v)),
+    z.coerce
+      .number({ error: `${label}: escribe un número` })
+      .min(CAMPAIGN_CPM_LIMITS.min, `${label}: mínimo 0,10 € por 1.000 views`)
+      .max(CAMPAIGN_CPM_LIMITS.max, `${label}: máximo ${CAMPAIGN_CPM_LIMITS.max} € por 1.000 views`)
+      .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, `${label}: como mucho dos decimales`)
+      .optional(),
+  );
 const date = (label: string) => z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${label}: fecha no válida`).optional());
 const url = (label: string) => z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).or(z.literal("")).optional());
 const text = (label: string, max: number) => z.string().trim().max(max, `${label}: máximo ${max} caracteres`).optional();
@@ -57,6 +73,7 @@ export const campaignContentSchema = z
     delivery_days: z.coerce.number().int().min(1).max(90).default(7),
     max_videos_per_creator: limit("Máx. vídeos por creador"),
     budget_eur: budget("Bolsa"),
+    cpm_eur: cpmField(),
     suggested_min_eur: eur("Orientación mínima"),
     suggested_max_eur: eur("Orientación máxima"),
     max_creators: limit("Máx. creadores"),
@@ -67,6 +84,15 @@ export const campaignContentSchema = z
   .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
 
 export type CampaignContentInput = z.infer<typeof campaignContentSchema>;
+
+/**
+ * Fecha de fin ya pasada (en hora de Madrid, como se guarda end_date): nadie podría apuntarse. Al editar, una fecha
+ * que no cambia no se vuelve a comprobar (para poder corregir otros campos de una campaña ya en marcha).
+ */
+export function endDateProblem(end: string | null | undefined, previous?: string | null, today = todayMadrid()): string | null {
+  if (!end || end === previous) return null;
+  return end < today ? "La fecha de fin no puede ser anterior a hoy." : null;
+}
 
 /** Columnas de la tabla campaigns que salen del formulario de contenido. */
 export function campaignContentRow(d: CampaignContentInput) {
@@ -85,6 +111,7 @@ export function campaignContentRow(d: CampaignContentInput) {
     delivery_days: d.delivery_days,
     max_videos_per_creator: d.max_videos_per_creator ?? null,
     budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
+    cpm_eur: d.cpm_eur ?? null,
     suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
     suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
     max_creators: d.max_creators ?? null,
@@ -94,8 +121,8 @@ export function campaignContentRow(d: CampaignContentInput) {
 }
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
-/** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Viralizamos). La bolsa va aparte (Ampliar bolsa). */
-export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date"] as const;
+/** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Ritmya). La bolsa va aparte (Ampliar bolsa). */
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 
 export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
@@ -117,6 +144,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
   max_creators: "Máx. creadores",
   start_date: "Inicio",
   end_date: "Fin",
+  cpm_eur: "CPM (€ por 1.000 views)",
   budget_cents: "Bolsa",
 };
 

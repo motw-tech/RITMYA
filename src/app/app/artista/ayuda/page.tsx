@@ -1,16 +1,19 @@
 import { Banner, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { getArtistHelp } from "@/lib/artist-help";
+import { fillArtistHelp, getArtistHelp } from "@/lib/artist-help";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 /** Ayuda del panel del artista (#249). El contenido se edita en Admin → Panel → Ayuda del artista. */
 export default async function ArtistHelpPage() {
   await requireRole("artist");
-  const [help, panel] = await Promise.all([getArtistHelp(), getPanelContent()]);
+  const [help, panel, flow] = await Promise.all([getArtistHelp(), getPanelContent(), getCampaignFlow()]);
+  // {pay_when}: cuándo se paga un vídeo aprobado, según la configuración (pay_on).
+  const fill = (t: string) => fillArtistHelp(t, flow.pay_on);
   const categories = [...new Set(help.faq.map((f) => f.category))];
   return (
     <>
-      <Banner icon="help" title="Centro de" highlight="ayuda" subtitle={help.intro} />
+      <Banner icon="help" title="Centro de" highlight="ayuda" subtitle={fill(help.intro)} />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           {categories.map((cat) => (
@@ -19,8 +22,8 @@ export default async function ArtistHelpPage() {
               <div className="divide-y divide-white/10">
                 {help.faq.filter((f) => f.category === cat).map((f, i) => (
                   <details key={i} className="group py-1">
-                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm font-semibold text-white/90 marker:text-brand">{f.q}</summary>
-                    <p className="whitespace-pre-wrap pb-3 text-sm text-white/70">{f.a}</p>
+                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm font-semibold text-white/90 marker:text-brand">{fill(f.q)}</summary>
+                    <p className="whitespace-pre-wrap pb-3 text-sm text-white/70">{fill(f.a)}</p>
                   </details>
                 ))}
               </div>

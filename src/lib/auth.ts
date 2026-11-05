@@ -41,7 +41,16 @@ async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Pro
   if (profile.role === "admin") return profile;
   if (!canPromoteFromAdminEmails(user, parseAdminEmails(process.env.ADMIN_EMAILS))) return profile;
   const admin = createAdminClient();
-  const { error } = await admin.from("profiles").update({ role: "admin" }).eq("id", user.id);
+  // Solo el primer admin entra con todos los permisos. Si ya hay alguno activo, el nuevo entra con solo lectura y se
+  // avisa a quien gestiona los admins para que le dé los permisos que toquen (o lo revoque).
+  const { data: current, error: readError } = await admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active");
+  if (readError) {
+    console.error("[auth] no se pudo comprobar si ya hay admins", user.id, readError.message);
+    return profile;
+  }
+  const first = !current?.length;
+  const permissions: string[] | null = first ? null : [];
+  const { error } = await admin.from("profiles").update({ role: "admin", admin_permissions: permissions }).eq("id", user.id);
   if (error) {
     console.error("[auth] no se pudo promocionar a admin", user.id, error.message);
     return profile;
@@ -49,8 +58,21 @@ async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Pro
   await admin.auth.admin.updateUserById(user.id, { app_metadata: { role: "admin" } });
   // La ficha de creador que creó el trigger sobra si nunca se usó.
   await admin.from("creators").delete().eq("user_id", user.id).eq("review_status", "incomplete");
-  await logActivity(user.id, "auth.admin_promoted", "profile", user.id, { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role, created_at: user.created_at, email_confirmed_at: user.email_confirmed_at });
-  return { ...profile, role: "admin" };
+  await logActivity(user.id, "auth.admin_promoted", "profile", user.id, { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role, created_at: user.created_at, email_confirmed_at: user.email_confirmed_at, admin_permissions: permissions });
+  if (!first) await notifyAdminManagers((current ?? []).filter((a) => hasPermission({ role: "admin", admin_permissions: a.admin_permissions }, "admins.manage")).map((a) => a.id), user.email ?? user.id);
+  return { ...profile, role: "admin", admin_permissions: permissions };
+}
+
+/** Aviso por correo a quien gestiona los admins: alguien ha entrado como admin por ADMIN_EMAILS (con solo lectura). */
+async function notifyAdminManagers(ids: string[], email: string) {
+  if (!ids.length) return;
+  try {
+    const [{ authEmails }, { sendEmails, simpleMail }, { siteUrl }] = await Promise.all([import("@/lib/admin-data"), import("@/lib/email"), import("@/lib/env")]);
+    const to = [...(await authEmails(ids)).values()].filter(Boolean);
+    await sendEmails(to.map((m) => simpleMail(m, "Nuevo admin por ADMIN_EMAILS", `${email} ha entrado como admin porque su email está en ADMIN_EMAILS. Tiene solo lectura: dale los permisos que necesite en «Admins y permisos» o revócalo si no lo esperabas.`, { label: "Admins y permisos", href: `${siteUrl()}/app/admin/equipo` }, "admin.security")));
+  } catch (e) {
+    console.error("[auth] no se pudo avisar del nuevo admin", e instanceof Error ? e.message : e);
+  }
 }
 
 /** El trigger handle_new_user no creó el perfil (muy raro). Rol solo de app_metadata (no editable por el usuario) y nunca admin. */

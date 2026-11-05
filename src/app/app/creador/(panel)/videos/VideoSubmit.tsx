@@ -56,7 +56,7 @@ export function VideoSubmit({ campaignId, userId, platform, resubmitOf, compact 
       </p>
       <div>
         <p className="label" id={`${id}-file-label`}>Archivo del vídeo</p>
-        <FileField label="Elegir el archivo del vídeo" placeholder="Elegir vídeo mp4 / mov (máx. 200 MB)" accept="video/mp4,video/quicktime,video/webm" file={file} onFile={setFile} />
+        <FileField label="Elegir el archivo del vídeo" placeholder="Elegir vídeo mp4 / mov / webm (máx. 200 MB)" accept="video/mp4,video/quicktime,video/webm" file={file} onFile={setFile} />
       </div>
       <div>
         <label className="label" htmlFor={`${id}-caption`}>Comentario para el artista (opcional)</label>

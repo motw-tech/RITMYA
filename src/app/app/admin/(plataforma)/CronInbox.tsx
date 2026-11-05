@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card } from "@/components/app/ui";
 import { cronStatus } from "@/lib/cron/status";
 import { CRON_STATE_LABEL, cronProblem } from "@/lib/cron/state";
@@ -20,6 +21,11 @@ export async function CronInbox() {
             <span className="min-w-0 flex-1">
               <span className="font-medium">{s.label}</span> <span className="text-muted">· /api/cron/{s.job}{s.lastStartedAt ? ` · última ${waitingFor(s.lastStartedAt)}` : ""}</span>
               {s.detail && <span className="block text-xs text-danger">{s.detail}</span>}
+              {s.job === "conciliacion" && (
+                <Link href="/app/admin/dinero#conciliacion" className="block text-xs text-brand hover:underline">
+                  Ver la conciliación →
+                </Link>
+              )}
             </span>
             <span className={`badge ${s.state === "item_errors" || s.state === "late" ? "bg-warn/15 text-warn" : "bg-danger/15 text-danger"}`}>{CRON_STATE_LABEL[s.state]}</span>
           </li>

@@ -7,11 +7,18 @@ import { VideoProgress } from "@/app/app/creador/(panel)/videos/VideoProgress";
 import { formatDateTimeEs } from "@/lib/dates";
 
 /**
+ * Notas que pone el sistema en org_comment (withdraw_application, campaigns_on_status, bajas de cuenta, caducidad y
+ * anulaciones de Ritmya): no son del artista.
+ */
+const SYSTEM_NOTES = ["El creador dejó la campaña", "Campaña terminada", "Campaña cancelada", "Sustituido por una nueva versión", "El creador dio de baja su cuenta", "Aprobación caducada", "Anulado por Ritmya"];
+const isSystemNote = (note: string) => SYSTEM_NOTES.some((p) => note.startsWith(p));
+
+/**
  * Lista de los vídeos del creador en una campaña (#237): la usan la ficha de campaña y Mis vídeos. Si la campaña
  * sigue en marcha, los vídeos con cambios pedidos llevan su formulario de nueva versión. Tras aprobar el borrador,
  * VideoProgress muestra el paso de publicación (pegar el enlace), la verificación, las views y el bonus (#291).
  */
-export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false, bonusDay = 30 }: { videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean; bonusDay?: number }) {
+export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false, bonusDay = 30, startDate = null, publishBlock = null }: { videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean; bonusDay?: number; startDate?: string | null; publishBlock?: string | null }) {
   if (!videos.length) return <p className="text-sm text-subtle">Aún no has subido ningún vídeo.</p>;
   return (
     <ul className="divide-y divide-white/10 text-sm">
@@ -25,13 +32,13 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
               <p className="text-xs text-subtle">
                 {formatDateTimeEs(v.created_at)}
                 {showCaption && v.caption ? ` · «${v.caption}»` : ""}
-                {v.org_comment ? ` · Comentario del artista: ${v.org_comment}` : ""}
+                {v.org_comment ? ` · ${isSystemNote(v.org_comment) ? "Nota" : "Comentario del artista"}: ${v.org_comment}` : ""}
               </p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-            {v.status === "approved" && (v.earning_id ? <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span> : <span className="text-xs text-subtle">{formatMoney(v.price_cents)} al verificar la publicación</span>)}
+            {v.status === "approved" && (v.earning_id ? <span className="text-xs font-semibold text-ok">+{formatMoney(v.price_cents)}</span> : v.payment_pending_at ? <span className="text-xs text-warn">{formatMoney(v.price_cents)} pendiente de pago</span> : <span className="text-xs text-subtle">{formatMoney(v.price_cents)} al verificar la publicación</span>)}
             {v.status === "changes_requested" && canResubmit && <VideoSubmit campaignId={campaignId} userId={userId} platform={platform} resubmitOf={v.id} compact />}
-            <VideoProgress v={v} bonusDay={bonusDay} />
+            <VideoProgress v={v} bonusDay={bonusDay} startDate={startDate} publishBlock={publishBlock} />
           </li>
         );
       })}

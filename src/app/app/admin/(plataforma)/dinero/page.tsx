@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { Remesas } from "./Remesas";
 import { IncidenciasPago } from "./IncidenciasPago";
+import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { adminPayoutStatusLabel, waitingFor } from "@/lib/admin-labels";
@@ -64,7 +65,8 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
-  const { data: batchRows } = batchIds.length ? await admin.from("payout_batches").select("id, reference, status").in("id", batchIds) : { data: [] as { id: string; reference: string; status: string }[] };
+  // Si la lectura falla, la página da error: sin la remesa se ofrecerían botones de pago sobre cobros remesados.
+  const batchRows = batchIds.length ? must(await admin.from("payout_batches").select("id, reference, status").in("id", batchIds), "remesas de los cobros") : [];
   const batchOf = new Map((batchRows ?? []).map((b) => [b.id, b]));
   const tiles: [string, string, string?][] = [
     ["Cobros abiertos", String(totals.open_payouts), totals.open_payouts ? `${formatMoney(totals.open_payouts_net_cents)} netos a pagar` : undefined],
@@ -87,8 +89,10 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       </div>
 
       {/* Incidencias de la pasarela sin resolver (#309). */}
-      <IncidenciasPago canResolve={canPay} />
-      <Remesas />
+      <IncidenciasPago canResolve={canPay || canAdjust} />
+      {/* Diferencias de la conciliación, con enlace a cada cobro, organización, campaña o creador. */}
+      <Conciliacion canAdjust={canAdjust} />
+      <Remesas canPay={canPay} />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
           <p className="mb-3 text-xs text-muted">{threshold != null ? `Los pagos y ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
@@ -109,7 +113,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       )}
 
       <Card title="Añadir o quitar dinero a un creador" className="mb-6">
-        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Viralizamos; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
+        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
         {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
       </Card>
 
@@ -127,12 +131,12 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                 <div key={p.id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
                   <div className="min-w-0 text-sm">
                     <p className="font-semibold">
-                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Viralizamos)</span> : null}
+                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusLabel[p.status]}</span>
                     </p>
                     <p className="text-xs text-muted">
                       Pedido el {formatDateTimeEs(p.requested_at)}
-                      {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.updated_at)}` : ""}
+                      {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
@@ -160,7 +164,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         <Pagination base="/app/admin/dinero" params={params} page={page} size={size} total={count} shown={payouts.length} label="cobros" />
       </Card>
 
-      <ExportCard />
+      {canPay || canAdjust ? <ExportCard /> : null}
     </>
   );
 }

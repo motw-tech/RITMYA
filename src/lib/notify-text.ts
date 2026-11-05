@@ -18,7 +18,7 @@ export const hello = (name: string | null | undefined, text: string) => `Hola${n
 
 /**
  * Palabras con las que empiezan los avisos que van en minúscula tras el saludo («Hola Ana, la campaña…»). Lo que no
- * está aquí se deja como viene: nombres propios («Viralizamos ha…», «Lucía ha subido…»).
+ * está aquí se deja como viene: nombres propios («Ritmya ha…», «Lucía ha subido…»).
  */
 const COMMON_STARTS = new Set([
   "a", "al", "antes", "aún", "con", "de", "del", "desde", "el", "en", "esta", "este", "ha", "han", "hay", "hemos", "la", "las", "lo", "los",

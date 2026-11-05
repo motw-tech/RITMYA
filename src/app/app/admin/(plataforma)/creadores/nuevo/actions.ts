@@ -8,6 +8,7 @@ import { dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
+import { priceEurSchema } from "@/lib/creator/validation";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -29,7 +30,8 @@ const schema = z.object({
   niches: z.array(z.string()).optional(),
   accepts_ugc: z.string().optional(),
   // «90,50» es 90,50 €; «1.5k» o «9.050,00» se rechazan con un mensaje (nunca se quedan con los dígitos sueltos).
-  price_eur: optionalNumber(z.number("Escribe el precio en euros, p. ej. 90 o 90,50.").min(1).max(100_000)),
+  // Mismos límites que el creador en su perfil: euros enteros de 1 a 10.000.
+  price_eur: optionalNumber(priceEurSchema),
   // Pendiente por defecto: aprobar exige revisar la cuenta (#168, #170).
   status: z.enum(["pending", "approved"]).default("pending"),
   invite: z.string().optional(),

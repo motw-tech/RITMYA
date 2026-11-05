@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
@@ -40,7 +40,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur").eq("id", p.data.campaign_id).maybeSingle(),
     admin.from("creators").select("audience_country, price_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
@@ -50,11 +50,20 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
     return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
   }
-  // El rango se recalcula aquí con los mismos datos que la ficha: views de la cuenta vinculada y orientación de la campaña.
-  const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params);
-  const cents = p.data.price_eur * 100;
-  if (cents < range.minCents || cents > range.maxCents) {
-    return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
+  // Campaña con CPM (20261105190500): el precio no se propone, sale de su media de views (el trigger de la base de
+  // datos lo vuelve a fijar igual). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
+  const cpm = c.cpm_eur != null ? Number(c.cpm_eur) : null;
+  let cents = p.data.price_eur * 100;
+  if (cpm != null) {
+    const { data: price, error: priceError } = await admin.rpc("campaign_cpm_price_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform });
+    if (priceError) return fail(toUserError(priceError, "applyToCampaign: precio por CPM"));
+    if (!price) return fail(`Esta campaña paga por CPM: el precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
+    cents = price;
+  } else {
+    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params);
+    if (cents < range.minCents || cents > range.maxCents) {
+      return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
+    }
   }
 
   // Si respondía a una contraoferta, el aviso del panel ya lo crea el trigger applications_notify_org (#350).
@@ -71,7 +80,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}). Acéptala, haz una contraoferta o recházala desde tu panel.`,
+      `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );
@@ -115,8 +124,8 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
       const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
       if (!c) return;
       await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dejado la campaña «${c.name}»${reason}. Sus vídeos ya aprobados se mantienen.`, p.data.campaign_id);
-      const admins = adminEmails();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${reason}.` }));
+      const admins = await adminRecipients();
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${reason}.` }, `/app/admin/campanas/${p.data.campaign_id}`));
     });
   }
   revalidatePath("/app/creador", "layout");

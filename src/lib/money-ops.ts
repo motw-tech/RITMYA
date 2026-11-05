@@ -6,9 +6,10 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, sendEmail, simpleMail } from "@/lib/email";
 import { notifyOrg, userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
+import { siteUrl } from "@/lib/env";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError } from "@/lib/admin-rules";
+import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
 import { saveConfig } from "@/lib/config-write";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
@@ -134,7 +135,9 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                           ? await execReturnPayout(approver.userId, { id: String(p.id), reason: String(p.reason ?? "") })
                           : row.kind === "admin_permissions"
                             ? await execAdminPermissions(approver.userId, p as unknown as AdminPermissionsInput, row.requested_by)
-                            : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                            : row.kind === "admin_revoke"
+                              ? await execRevokeAdmin(approver.userId, String(p.id), row.requested_by)
+                              : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -162,7 +165,8 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   }
   const r = data as { creator_id: string; amount_cents: number; fee_cents: number; net_cents: number };
   let info: string | undefined;
-  if (d.status === "paid" || d.status === "rejected") {
+  // «Pedir otra factura» (factura recibida → pedido) también avisa: el creador tiene que subir una nueva.
+  if (d.status === "paid" || d.status === "rejected" || d.status === "requested") {
     const { email, name } = await userContact(r.creator_id);
     if (email) {
       const b = payoutBreakdown({ amount_cents: r.amount_cents, fee_cents: r.fee_cents, fee_pct: r.amount_cents ? Math.round((r.fee_cents / r.amount_cents) * 1000) / 10 : 0, net_cents: r.net_cents });
@@ -170,7 +174,9 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
       const mail =
         d.status === "paid"
           ? simpleMail(email, `Pago enviado: ${net}`, `Hola ${name}, hemos hecho la transferencia de ${net} a tu cuenta (${b.text}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid")
-          : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");
+          : d.status === "requested"
+            ? simpleMail(email, `Necesitamos otra factura para tu cobro de ${net}`, `Hola ${name}, no hemos podido aceptar la factura de tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Sube una nueva en Mi dinero y lo pagaremos en cuanto la revisemos.`, { label: "Ir a Mi dinero", href: `${siteUrl()}/app/creador/dinero` }, "payout.invoice_requested")
+            : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");
       info = mailInfo(await sendEmail(mail, { creator_id: r.creator_id, payout_id: d.id }), email);
     }
   }
@@ -282,7 +288,7 @@ export async function execAdyenPayout(actorId: string, payoutId: string): Promis
   const { claim, attempt } = claimed as { claim: string; attempt?: number };
   let transfer: { id: string; status: string };
   try {
-    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: adyenTransferKey(p.id, attempt), description: "Viralizamos · cobro" });
+    transfer = await startAdyenPayout(cfg, { amountCents: p.net_cents ?? p.amount_cents, iban: f.iban!, holderName: f.fiscal_name || c?.display_name || "Creador", reference: adyenTransferKey(p.id, attempt), description: "Ritmya · cobro" });
   } catch (e) {
     reportError("execAdyenPayout", e, { payout: p.id });
     if (e instanceof AdyenRejectedError) {
@@ -410,11 +416,11 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   const amount = formatMoney(Math.abs(d.cents));
   const balance = formatMoney(r.balance_cents);
   if (d.kind === "deposit") {
-    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Viralizamos ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Viralizamos (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
+    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Ritmya (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
   } else if (d.kind === "refund") {
-    await notifyOrg(d.org_id, `Devolución de ${amount}`, `Viralizamos os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "refund", label: "Ver mi saldo" });
+    await notifyOrg(d.org_id, `Devolución de ${amount}`, `Ritmya os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "refund", label: "Ver mi saldo" });
   } else {
-    await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Viralizamos ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", email: false });
+    await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Ritmya ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", email: false });
   }
   return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
@@ -433,7 +439,10 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   const r = data as { delta_cents: number; balance_cents: number };
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
-  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}.` };
+  // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
+  const delta = `${r.delta_cents > 0 ? "+" : "−"}${formatMoney(Math.abs(r.delta_cents))}`;
+  await notifyOrg(d.org_id, `Movimiento anulado: ${delta}`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}): ${delta}. Saldo actual: ${formatMoney(r.balance_cents)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 
 /** Crédito permitido de una organización (saldo negativo que admite al pagar vídeos y bonus) (#316). */
@@ -533,6 +542,31 @@ export async function execAdminPermissions(actorId: string, d: AdminPermissionsI
   await audit(actorId, "admin.permissions", "profile", d.id, { before: { admin_permissions: target.admin_permissions }, after: { admin_permissions: d.next }, ...(requestedBy ? { requested_by: requestedBy } : {}) });
   revalidatePath("/app/admin/equipo");
   return { ok: true, info: "Permisos guardados." };
+}
+
+/**
+ * Revoca a un admin (directo o al aprobarlo otra persona) con las mismas comprobaciones que al pedirlo: marca
+ * app_metadata.admin_revoked (ADMIN_EMAILS no lo vuelve a promocionar), le quita el rol y los permisos y le deja una
+ * ficha de creador vacía, como indica el README (Administradores).
+ */
+export async function execRevokeAdmin(actorId: string, targetId: string, requestedBy?: string): Promise<ActionState> {
+  const admin = createAdminClient();
+  const [{ data: admins, error }, threshold] = await Promise.all([admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active"), dualApprovalThresholdCents()]);
+  if (error) return { error: dbErrorMessage(error) };
+  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId, threshold != null);
+  if (blocked) return { error: blocked };
+  const target = admins!.find((a) => a.id === targetId)!;
+  const { data: authUser, error: authError } = await admin.auth.admin.getUserById(targetId);
+  if (authError) return { error: dbErrorMessage(authError) };
+  const { error: metaError } = await admin.auth.admin.updateUserById(targetId, { app_metadata: { ...(authUser.user?.app_metadata ?? {}), admin_revoked: true, role: "creator" } });
+  if (metaError) return { error: dbErrorMessage(metaError) };
+  const { error: upError } = await admin.from("profiles").update({ role: "creator", admin_permissions: null }).eq("id", targetId).eq("role", "admin");
+  if (upError) return { error: dbErrorMessage(upError) };
+  const { error: cError } = await admin.from("creators").upsert({ user_id: targetId }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (cError) reportError("revocar admin: ficha de creador", cError, { targetId });
+  await audit(actorId, "admin.revoked", "profile", targetId, { before: { role: "admin", admin_permissions: target.admin_permissions }, after: { role: "creator" }, ...(requestedBy ? { requested_by: requestedBy } : {}) });
+  revalidatePath("/app/admin/equipo");
+  return { ok: true, info: "Admin revocado: ya no puede entrar en el admin (ADMIN_EMAILS no lo volverá a promocionar). Quita también su email de ADMIN_EMAILS si estaba." };
 }
 
 export async function execDualApprovalConfig(actorId: string, d: DualApprovalInput): Promise<ActionState> {

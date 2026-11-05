@@ -12,10 +12,10 @@ const TYPES = ["signup", "invite", "magiclink", "recovery", "email_change", "ema
 type LinkType = (typeof TYPES)[number];
 
 const TITLES: Record<LinkType, { title: string; text: string; button: string }> = {
-  signup: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Viralizamos.", button: "Confirmar y entrar" },
-  email: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Viralizamos.", button: "Confirmar y entrar" },
-  invite: { title: "Tu acceso a Viralizamos", text: "Te han dado acceso a Viralizamos. Pulsa el botón para entrar.", button: "Entrar" },
-  magiclink: { title: "Entrar en Viralizamos", text: "Pulsa el botón para entrar en tu cuenta.", button: "Entrar" },
+  signup: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Ritmya.", button: "Confirmar y entrar" },
+  email: { title: "Confirma tu cuenta", text: "Pulsa el botón para confirmar tu email y entrar en Ritmya.", button: "Confirmar y entrar" },
+  invite: { title: "Tu acceso a Ritmya", text: "Te han dado acceso a Ritmya. Pulsa el botón para entrar.", button: "Entrar" },
+  magiclink: { title: "Entrar en Ritmya", text: "Pulsa el botón para entrar en tu cuenta.", button: "Entrar" },
   recovery: { title: "Recupera tu contraseña", text: "Pulsa el botón para continuar y crear una contraseña nueva.", button: "Continuar" },
   email_change: { title: "Confirma tu nuevo email", text: "Pulsa el botón para confirmar el cambio de email.", button: "Confirmar el cambio" },
 };
@@ -67,7 +67,8 @@ export default async function ConfirmarPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const email = sp.email && sp.email.length <= 254 ? sp.email : undefined;
+  // Solo un email con forma de email: la página no pinta texto libre de la URL.
+  const email = sp.email && sp.email.length <= 254 && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(sp.email) ? sp.email : undefined;
   return (
     <div className={CARD}>
       <h1 className="text-2xl font-bold">Revisa tu correo</h1>

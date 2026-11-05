@@ -5,10 +5,12 @@ import { getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
-import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount } from "@/lib/database.types";
+import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
 import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Disponibilidad de varias campañas para el listado (#120), con la misma regla que la ficha y las acciones. La bolsa
@@ -17,19 +19,31 @@ import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
  * Una sola función SQL para todas (campaigns_availability), por lotes de 200 ids; si falla, lanza (la página muestra
  * su error en lugar de dar por abiertas o cerradas campañas que no ha podido comprobar).
  */
-export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>> {
+export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, AvailabilityInfo>> {
+  return availabilityFrom(campaigns, await availabilityRows(campaigns.map((c) => c.id)));
+}
+
+type AvailabilityRow = Awaited<ReturnType<typeof availabilityRows>>[number];
+type AvailabilityInfo = { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean };
+
+/** Filas de campaigns_availability para unos ids (por lotes de 200). Separado para poder pedirlas antes de tener la campaña. */
+async function availabilityRows(ids: string[]) {
+  if (!ids.length) return [];
   const admin = createAdminClient();
-  const ids = campaigns.map((c) => c.id);
-  const out = new Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>();
-  if (!ids.length) return out;
-  const rows = await inChunks(ids, (chunk) => admin.rpc("campaigns_availability", { p_ids: chunk }));
+  return inChunks(ids, (chunk) => admin.rpc("campaigns_availability", { p_ids: chunk }));
+}
+
+function availabilityFrom(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[], rows: AvailabilityRow[]): Map<string, AvailabilityInfo> {
+  const out = new Map<string, AvailabilityInfo>();
   const byId = new Map(rows.map((r) => [r.campaign_id, r]));
   for (const c of campaigns) {
     const r = byId.get(c.id);
     const creatorsIn = r?.creators_in ?? 0;
     const free = c.budget_cents == null || r?.free_cents == null ? null : Number(r.free_cents);
     const spent = c.budget_cents != null && free != null ? Math.max(0, c.budget_cents - free) : 0;
-    out.set(c.id, { availability: campaignAvailability(c, creatorsIn, free), spent, free, creatorsIn });
+    // Organización en pausa: como una campaña pausada (campaign_availability la da por cerrada).
+    const orgPaused = !!r?.org_paused;
+    out.set(c.id, { availability: campaignAvailability(orgPaused ? { ...c, status: "paused" } : c, creatorsIn, free), spent, free, creatorsIn, orgPaused });
   }
   return out;
 }
@@ -39,6 +53,8 @@ export interface CreatorCampaignView {
   app: CampaignApplication | null;
   videos: CampaignVideo[];
   availability: Availability;
+  /** En pausa: la campaña o su organización (los plazos no corren y no se puede subir). */
+  paused: boolean;
   /** Comprometido de la bolsa (bolsa − libre), para la barra. */
   spent: number;
   creatorsIn: number;
@@ -49,8 +65,10 @@ export interface CreatorCampaignView {
   canUpload: boolean;
   maxReached: boolean;
   overdue: boolean;
-  /** Dentro y aún sin ningún vídeo que cuente para el plazo del primer vídeo. */
+  /** Dentro, aún sin ningún vídeo que cuente para el plazo del primer vídeo, puede subir y el plazo no ha pasado. */
   firstVideoDue: boolean;
+  /** Dentro y sin primer vídeo, pero con el plazo congelado (pausa de la campaña u organización, o perfil sin aprobar). */
+  firstVideoFrozen: boolean;
   /** Puede proponer o aceptar una contraoferta; si no, el motivo. */
   canPropose: boolean;
   reason?: string;
@@ -58,49 +76,106 @@ export interface CreatorCampaignView {
   ranges: Record<string, { minCents: number; maxCents: number; startCents: number; confirmed: boolean }>;
   /** Participa (dentro o con vídeos): ve el ranking de la campaña (#102). */
   participant: boolean;
+  /**
+   * Campaña con CPM (20261105190500): su CPM y, por red, la media de views que cuenta y el precio que cobraría (el
+   * mismo cálculo que hace la base de datos al proponer). null sin CPM.
+   */
+  cpm: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
 }
 
-/** Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238). */
-export async function creatorCampaignView(userId: string, id: string, creator: Creator | null, accounts: CreatorAccount[]): Promise<CreatorCampaignView | null> {
+/**
+ * Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238).
+ * Para no encadenar idas a la base de datos, la campaña, la ficha del creador (`bundle`, que el layout ya está
+ * pidiendo), su propuesta, sus vídeos, los parámetros de precio y la disponibilidad se piden a la vez; solo el precio por
+ * CPM espera a la campaña. `onBase` recibe la campaña y si participa en cuanto se saben, para que la página
+ * lance a la vez lo que depende de ello (ranking, premios); lo que devuelve sale en `extra`.
+ */
+export async function creatorCampaignView<T = undefined>(
+  userId: string,
+  id: string,
+  bundle: Promise<{ creator: Creator | null; accounts: CreatorAccount[] } | null>,
+  onBase?: (c: Campaign, participant: boolean) => T,
+): Promise<(CreatorCampaignView & { extra: T | undefined }) | null> {
+  // Un id que no es un uuid no es una campaña (la función SQL fallaría igual y la ficha daría 404).
+  if (!UUID.test(id)) return null;
   const supabase = await createClient();
-  const { data: c } = await supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle();
-  if (!c) return null;
-  const [{ data: app }, { data: videos }, params, avail] = await Promise.all([
-    supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).eq("creator_id", userId).maybeSingle(),
-    supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("creator_id", userId).order("created_at", { ascending: false }),
+  const availRows = availabilityRows([id]);
+  availRows.catch(() => {}); // si la campaña no existe no se espera: que el fallo no quede sin atender
+  const [{ data: c }, b, { data: app }, { data: videos }, params] = await Promise.all([
+    supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle(),
+    bundle,
+    supabase.from("campaign_applications").select("*").eq("campaign_id", id).eq("creator_id", userId).maybeSingle(),
+    supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("creator_id", userId).order("created_at", { ascending: false }),
     getPricingParams(),
-    availabilityOf([c]),
   ]);
-  const { availability, spent, free, creatorsIn } = avail.get(c.id)!;
+  if (!c) return null;
+  const creator = b?.creator ?? null;
+  const accounts = b?.accounts ?? [];
   const mine = videos ?? [];
-  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
-  const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
+  const cpmP = c.cpm_eur != null ? cpmPrices(userId, c.id, platforms.map((p) => p.value)) : null;
+  cpmP?.catch(() => {});
+  const avail = availabilityFrom([c], await availRows);
+  const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
+  const paused = c.status === "paused" || orgPaused;
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
+  const extra = onBase?.(c, isIn || mine.length > 0);
+  const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params)]));
+  const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
   else if (creator?.review_status !== "approved") reason = "Tu perfil tiene que estar aprobado para proponer.";
+  // En pausa (ella o su organización) no es que ya no admita creadores: podrá seguir cuando se reanude.
+  else if (paused && !isIn) reason = app ? "En pausa: podrás responder cuando se reanude." : "En pausa: podrás proponer tu precio cuando se reanude.";
+  else if (c.status === "finished" && !isIn) reason = "La campaña ha terminado.";
+  else if (c.status === "cancelled" && !isIn) reason = "La campaña se ha cancelado.";
   else if (availability !== "abierta" && !isIn) reason = availabilityReason(availability, c.end_date);
+  const needsFirstVideo = isIn && !!app?.deadline_at && !mine.some(countsForDeadline);
   return {
     c,
     app: app ?? null,
     videos: mine,
     availability,
+    paused,
     spent,
     creatorsIn,
     isIn,
     canUpload,
     maxReached,
     // Misma regla que el panel del artista, el admin y el aviso de plazo (#330): los rechazados y anulados no cuentan.
-    // Solo si aún puede cumplirlo: con la campaña terminada o en pausa no se puede subir (la pausa alarga el plazo).
-    overdue: isIn && !!app && c.status !== "paused" && availability !== "terminada" && isOverdue(app, mine, new Date(), c.status),
-    firstVideoDue: isIn && !!app?.deadline_at && !mine.some(countsForDeadline),
+    // Solo si aún puede cumplirlo: con la campaña terminada o en pausa (ella o la organización) no se puede subir, y
+    // sin el perfil aprobado su plazo tampoco corre (al reanudar o volver a aprobarle se alarga).
+    overdue: isIn && !!app && !paused && creator?.review_status === "approved" && availability !== "terminada" && isOverdue(app, mine, new Date(), c.status),
+    // Solo si puede subir ya y el plazo no ha pasado (si ha pasado, lo dice `overdue`).
+    firstVideoDue: needsFirstVideo && canUpload && new Date(app!.deadline_at!) >= new Date(),
+    // En pausa (campaña u organización) o sin el perfil aprobado el plazo no corre: se alarga al reanudar o aprobarle.
+    firstVideoFrozen: needsFirstVideo && (paused || creator?.review_status !== "approved") && (c.status === "approved" || c.status === "active" || c.status === "paused") && availability !== "terminada",
     budgetShort,
     canPropose: !reason,
     reason,
     platforms,
     ranges,
     participant: isIn || mine.length > 0,
+    cpm,
+    extra,
   };
+}
+
+/** Media de views y precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */
+async function cpmPrices(userId: string, campaignId: string, platforms: string[]): Promise<Record<string, { median: number | null; cents: number | null }>> {
+  const admin = createAdminClient();
+  const rows = await Promise.all(
+    platforms.map(async (p) => {
+      const platform = p as Platform;
+      const [m, price] = await Promise.all([
+        admin.rpc("creator_reference_median", { p_creator: userId, p_platform: platform }),
+        admin.rpc("campaign_cpm_price_cents", { p_campaign: campaignId, p_creator: userId, p_platform: platform }),
+      ]);
+      if (m.error || price.error) throw new Error((m.error ?? price.error)!.message);
+      return [p, { median: m.data ?? null, cents: price.data ?? null }] as const;
+    }),
+  );
+  return Object.fromEntries(rows);
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
 import { logActivity } from "@/lib/db";
 import { fetchBio, normalizeHandle, profileUrl, scrapingEnabled } from "@/lib/scraping/apify";
 import { platformLabel, platformSchema } from "@/lib/platforms";
@@ -98,10 +98,10 @@ export async function verifyLink(input: { platform: string }): Promise<ActionRes
   }
   // Sin lectura automática: queda pendiente para que lo compruebe el equipo (un aviso por cuenta y día).
   await logActivity(s.userId, "account.link_requested", "creator_account", acc.id, { platform: acc.platform, handle: acc.handle });
-  const admins = adminEmails();
+  const admins = await adminRecipients();
   if (admins.length && (await allowed("linkMail", acc.id))) {
     notifyLater("verifyLink", () =>
-      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "vinculación", message: `Pide verificar ${label} @${acc.handle} con el código ${acc.link_code}. Revisa Admin → Creadores.` })),
+      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "vinculación", message: `Pide verificar ${label} @${acc.handle} con el código ${acc.link_code}. Revisa Admin → Creadores.` }, `/app/admin/creadores/${s.userId}`)),
     );
   }
   return ok({ linked: false, message: "No hemos podido leer tu bio automáticamente. El equipo comprueba el código a mano y te confirmamos por email en menos de 24 h (no hace falta que vuelvas a pulsar)." });
@@ -128,6 +128,8 @@ export async function cancelLink(input: { platform: string }): Promise<ActionRes
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
+  const blocked = await creatorCannot(s.userId, "link");
+  if (blocked) return fail(blocked);
   const { data, error } = await createAdminClient()
     .from("creator_accounts")
     .update({ link_code: null, link_status: "pending", link_note: null, link_requested_at: null })
@@ -150,6 +152,8 @@ export async function unlinkAccount(input: { platform: string }): Promise<Action
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
+  const blocked = await creatorCannot(s.userId, "link");
+  if (blocked) return fail(blocked);
   const busy = await accountInUse(s.userId, p.data.platform);
   if (busy) return fail(busy);
   const { data, error } = await createAdminClient()

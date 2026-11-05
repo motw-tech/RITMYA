@@ -6,6 +6,7 @@ import { permissionError } from "@/lib/admin-permissions";
 import { planRecompute, runRecompute, type RecomputePlan } from "@/lib/price-recompute";
 import { reportError } from "@/lib/db";
 import { invalid, z } from "@/lib/validation";
+import { prizeSplitAddsUp } from "@/lib/prizes";
 import type { ActionState } from "@/lib/action-state";
 
 /** Resultado del guardado: con la nueva versión, para el siguiente guardado (bloqueo optimista, #174). */
@@ -33,14 +34,23 @@ const commissionsSchema = z
   .object({
     artist_pct: num("Servicio al artista").min(0).max(90),
     creator_withdraw_pct: num("Gestión al creador").min(0).max(90),
-    fixed_pool_pct: num("Bolsa fija").min(0).max(100),
-    bonus_pool_pct: num("Bolsa bonus").min(0).max(100),
-    bonus_multiplier: num("Objetivo del bonus").min(1).max(20),
-    bonus_pct_of_price: num("Bonus").min(0).max(200),
+    prize_pool_pct: num("Bolsa de premios").min(0).max(50),
+    prize_first_pct: num("Premio del 1.º").min(0).max(50),
+    prize_second_pct: num("Premio del 2.º").min(0).max(50),
+    prize_third_pct: num("Premio del 3.º").min(0).max(50),
     referral_first_pct: num("Referidos primera campaña").min(0).max(50),
     referral_lifetime_pct: num("Referidos de por vida").min(0).max(50),
   })
-  .refine((v) => Math.abs(v.fixed_pool_pct + v.bonus_pool_pct - 100) < 0.01, { message: "Bolsa fija + bolsa bonus deben sumar 100 %.", path: ["bonus_pool_pct"] });
+  // El reparto (1.º + 2.º + 3.º) es la bolsa de premios entera (prizeSplitAddsUp; SQL lo vuelve a comprobar en prize_settings).
+  .refine((v) => prizeSplitAddsUp(v), { message: "El reparto (1.º + 2.º + 3.º) tiene que sumar el % de la bolsa de premios.", path: ["prize_third_pct"] })
+  .refine((v) => v.prize_first_pct >= v.prize_second_pct && v.prize_second_pct >= v.prize_third_pct, { message: "Cada puesto no puede llevarse más que el anterior.", path: ["prize_second_pct"] });
+
+/**
+ * Comisiones que aparecen en los términos ({comision_servicio}, {comision_retirada}, {referidos_*}, {bonus_bolsa} y
+ * {premio_1}/{premio_2}/{premio_3}): cambiarlas publica una versión nueva de los términos.
+ */
+const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_withdraw_pct", "referral_first_pct", "referral_lifetime_pct", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
+const TERMS_BUMPED = "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar.";
 
 /** Rutas que usan precios o comisiones (no todo el sitio) (#189). */
 const PUBLIC_PATHS: [string, "page" | "layout"][] = [["/", "page"], ["/precios", "page"], ["/creadores", "page"], ["/artistas", "page"], ["/como-funciona", "page"], ["/legal", "page"]];
@@ -62,8 +72,8 @@ export async function saveCommissions(input: unknown, version: string | null): P
   if (denied) return { error: denied };
   const p = commissionsSchema.safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]] });
-  return r.ok ? { ok: true, version: r.updatedAt } : { error: r.error };
+  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]], legalFields: LEGAL_COMMISSION_FIELDS });
+  return r.ok ? { ok: true, version: r.updatedAt, info: r.termsBumped ? TERMS_BUMPED : undefined } : { error: r.error };
 }
 
 /** Vista previa del recálculo de todos los sugeridos con los parámetros guardados (#179). */

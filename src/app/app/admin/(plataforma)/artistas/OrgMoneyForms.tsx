@@ -59,7 +59,7 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
       {wrongSign && <p className="text-xs text-danger sm:col-span-4">{kind === "deposit" ? "Un ingreso es positivo. Para quitar saldo usa una devolución o un ajuste." : "Una devolución resta saldo: escribe el importe en negativo."}</p>}
       {kind === "deposit" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
-          <label htmlFor={`${uid}-pct`}>Servicio Viralizamos</label>
+          <label htmlFor={`${uid}-pct`}>Servicio Ritmya</label>
           <input id={`${uid}-pct`} name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
           <span>%{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
         </div>
@@ -209,9 +209,18 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
 }
 
 export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, deposits }: { id: string; orgId: string; status: string; number: string; amountLabel: string; deposits: DepositOption[] }) {
-  const [sState, sAction, sPending] = useActionState(setOrgInvoiceStatus, {} as ActionState);
-  const [vState, vAction, vPending] = useActionState(voidOrgInvoice, {} as ActionState);
   const [mode, setMode] = useState<"idle" | "pay" | "void">("idle");
+  // Guardado bien: se vuelve a los botones normales (si no, al volver a «pendiente» saldría el formulario abierto).
+  const [sState, sAction, sPending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await setOrgInvoiceStatus(prev, fd);
+    if (r.ok) setMode("idle");
+    return r;
+  }, {} as ActionState);
+  const [vState, vAction, vPending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await voidOrgInvoice(prev, fd);
+    if (r.ok) setMode("idle");
+    return r;
+  }, {} as ActionState);
   const uid = useId();
   if (status === "void") return null;
   return (

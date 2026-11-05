@@ -6,16 +6,19 @@ import type { HelpFaq, HelpGuide } from "@/lib/panel-content";
 import type { Msg } from "@/lib/creator/result";
 import { sendHelpMessage } from "./actions";
 
-const QUICK = ["cobro", "factura", "verificar cuenta", "vídeo rechazado", "bonus", "referidos", "precio"];
+const QUICK = ["cobro", "factura", "verificar cuenta", "vídeo rechazado", "premios", "referidos", "precio"];
 const TOPICS = ["Cobro o factura", "Campaña o vídeo", "Verificar cuenta", "Mi perfil o precio", "Referidos", "Otra cosa"];
+
+/** Minúsculas y sin tildes: «video rechazado» encuentra «vídeo rechazado» y al revés. */
+const fold = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq: HelpFaq[]; guides: HelpGuide[]; rules: string[]; supportEmail: string; whatsapp: string }) {
   const id = useId();
   const [q, setQ] = useState("");
   const categories = useMemo(() => [...new Set(faq.map((f) => f.category))], [faq]);
   const [cat, setCat] = useState<string>(categories[0] ?? "");
-  const term = q.trim().toLowerCase();
-  const list = term ? faq.filter((f) => (f.q + " " + f.a + " " + f.category).toLowerCase().includes(term)) : faq.filter((f) => f.category === cat);
+  const term = fold(q.trim());
+  const list = term ? faq.filter((f) => fold(f.q + " " + f.a + " " + f.category).includes(term)) : faq.filter((f) => f.category === cat);
   // Solo las guías con contenido (o enlace) se ofrecen (#126).
   const useful = useMemo(() => guides.filter((g) => g.href || (g.text ?? "").trim().length > 80), [guides]);
   const guideSections = useMemo(() => [...new Set(useful.map((g) => g.section))], [useful]);

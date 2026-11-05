@@ -34,7 +34,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 vi.mock("@/lib/email", () => ({
-  adminEmails: () => ["admin@test.local"],
+  adminRecipients: async () => ["admin@test.local"],
   sendEmail: async (m: { to: string; title: string }) => {
     sent.push(m);
     return failMail ? { ok: false, error: "Resend 500" } : { ok: true };
@@ -97,7 +97,7 @@ beforeEach(() => {
 });
 
 describe("evaluateBonuses · sin views medidas y día del bonus configurable", () => {
-  it("avisa a Viralizamos una sola vez de un bonus sin medir y usa bonus_day en los correos", async () => {
+  it("avisa a Ritmya una sola vez de un bonus sin medir y usa bonus_day en los correos", async () => {
     rpcResults = { v1: { data: { result: "granted" } }, v2: { data: { result: "waiting_measure" } }, v3: { data: { result: "waiting" } } };
     const { evaluateBonuses } = await import("@/lib/views");
     await evaluateBonuses();

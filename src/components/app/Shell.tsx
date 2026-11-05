@@ -17,7 +17,7 @@ export function Shell({ nav, groups, title, email, switcher, children }: { nav?:
       </a>
       <aside className="min-w-0 border-b border-border bg-surface md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-b-0 md:border-r">
         <div className="flex h-16 items-center justify-between gap-2 px-4">
-          <Logo href="/app" />
+          <Logo href="/app/admin" />
           <div className="flex items-center gap-2">
             <span className="badge bg-brand-soft text-brand">{title}</span>
             {/* En móvil el pie de la barra no se ve: el cierre de sesión va aquí (#185). */}

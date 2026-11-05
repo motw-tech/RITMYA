@@ -48,11 +48,13 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
   const { pending, state, save } = useSave(savePricing, version);
   const e = state.fieldErrors ?? {};
   const n = (k: keyof PricingParams) => Number(v[k]) || 0;
-  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur")) / n("round_to_eur")) * n("round_to_eur"))) : 0;
+  // Mismo cálculo que suggestedPriceCents (pricing.ts): mediana / 1.000 × CPM × factor del país, redondeo y límites.
+  const esFactor = Number(String(factors.ES ?? "1").replace(",", ".")) || 0;
+  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur") * esFactor) / n("round_to_eur")) * n("round_to_eur"))) : 0;
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Views medias / 1.000 × este valor = precio sugerido." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor × factor del país = precio sugerido." step="0.5" set={set} error={e.cpm_eur} />
         <NumberField v={v} k="round_to_eur" label="Redondear el precio a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
         <NumberField v={v} k="min_eur" label="Precio mínimo por vídeo (€)" help="Nunca se sugiere menos." set={set} error={e.min_eur} />
         <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} error={e.max_eur} />
@@ -63,7 +65,7 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         </div>
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo con estos valores: un creador con <strong>100.000 views</strong> de media y audiencia en España tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
+        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
       </p>
       <p className="help">Cambiar los límites del creador afecta a quienes ya tienen un precio fijado: la vista previa de abajo dice cuántos quedarían fuera.</p>
       <fieldset className="mt-5">
@@ -99,18 +101,19 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
       <div className="grid gap-4 sm:grid-cols-2">
         <NumberField v={v} k="artist_pct" label="Servicio al artista (%)" help="Se descuenta de cada ingreso. Es el valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="0.5" set={set} error={e.artist_pct} />
         <NumberField v={v} k="creator_withdraw_pct" label="Gestión al creador al retirar (%)" help="Se descuenta cuando el creador pide su cobro, no por vídeo. Lo ve en Mi dinero antes de pedirlo." step="0.5" set={set} error={e.creator_withdraw_pct} />
-        <NumberField v={v} k="fixed_pool_pct" label="Bolsa fija (%)" help="Lo que queda de la bolsa para precios fijos (100 − bolsa bonus). Informativo: los vídeos pueden usar toda la bolsa que no esté reservada para bonus." set={set} error={e.fixed_pool_pct} />
-        <NumberField v={v} k="bonus_pool_pct" label="Bolsa bonus (%)" help="Tope de la bolsa de cada campaña que se puede reservar para bonus. Al aprobar cada vídeo se reserva su bonus posible hasta este tope; 0 = sin bonus. Fija + bonus = 100." set={set} error={e.bonus_pool_pct} />
-        <NumberField v={v} k="bonus_multiplier" label="Objetivo del bonus (× media)" help="Se fija al aceptar al creador: 2 = cada vídeo debe doblar la mediana de views de su cuenta vinculada a los 30 días." step="0.5" set={set} error={e.bonus_multiplier} />
-        <NumberField v={v} k="bonus_pct_of_price" label="Bonus (% del precio del vídeo)" help="Se fija al aceptar al creador: 30 = un vídeo de 200 € que cumple el objetivo cobra 60 € extra, cargados a la organización desde la bolsa. 0 = sin bonus." set={set} error={e.bonus_pct_of_price} />
+        <NumberField v={v} k="prize_pool_pct" label="Bolsa de premios (%)" help="Parte de la bolsa de cada campaña reservada para premiar al top 3 del ranking (views a 7 días frente a la media de cada creador). El resto paga los vídeos. 0 = sin premios. Vale para las campañas que se creen desde ahora." step="0.5" set={set} error={e.prize_pool_pct} />
+        <NumberField v={v} k="prize_first_pct" label="Premio del 1.º (% de la bolsa)" help="Del total de la bolsa de la campaña. 1.º + 2.º + 3.º = bolsa de premios." step="0.5" set={set} error={e.prize_first_pct} />
+        <NumberField v={v} k="prize_second_pct" label="Premio del 2.º (% de la bolsa)" help="No puede ser mayor que el del 1.º." step="0.5" set={set} error={e.prize_second_pct} />
+        <NumberField v={v} k="prize_third_pct" label="Premio del 3.º (% de la bolsa)" help="No puede ser mayor que el del 2.º. 0 = solo premian los dos primeros." step="0.5" set={set} error={e.prize_third_pct} />
         <NumberField v={v} k="referral_first_pct" label="Referidos: primera campaña (%)" help="Lo que cobra quien invita sobre la primera campaña del invitado. Un solo nivel." step="0.5" set={set} error={e.referral_first_pct} />
-        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Viralizamos, no el creador." step="0.5" set={set} error={e.referral_lifetime_pct} />
+        <NumberField v={v} k="referral_lifetime_pct" label="Referidos: de por vida (%)" help="Sobre el resto de campañas del invitado, para siempre. Lo paga Ritmya, no el creador." step="0.5" set={set} error={e.referral_lifetime_pct} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo: un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que pide retirar 200 € recibe <strong>{Math.round(200 * (1 - (Number(v.creator_withdraw_pct) || 0) / 100))} €</strong>. Dentro de las campañas no hay más comisiones: cada vídeo descuenta su precio.
+        Ejemplo: en una campaña con una bolsa de <strong>1.000 €</strong>, {Math.round(1000 * (1 - (Number(v.prize_pool_pct) || 0) / 100))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €).
+        {" "}Un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que pide retirar 200 € recibe <strong>{Math.round(200 * (1 - (Number(v.creator_withdraw_pct) || 0) / 100))} €</strong>. Dentro de las campañas no hay más comisiones: cada vídeo descuenta su precio.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Cambia las comisiones de todos los cobros e ingresos a partir de ahora. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />
+        <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Desde ahora: la gestión al retirar se aplica a los cobros que se pidan, los referidos a las ganancias nuevas y la bolsa de premios y su reparto a las campañas que se creen (las existentes conservan los suyos). El servicio al artista solo es el de las organizaciones nuevas (cada una conserva el suyo). Si cambias el servicio, la gestión, los referidos o la bolsa de premios, que salen en los términos, se publica una versión nueva y creadores y artistas tendrán que aceptarlos de nuevo. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />
         <FormMsg state={state} okText="Guardado." />
       </div>
     </div>

@@ -1,13 +1,15 @@
 import { Card } from "@/components/app/ui";
+import { madridYmd } from "@/lib/dates";
 
-/** Descargas CSV para la contabilidad, por rango de fechas (#182). */
+/** Descargas CSV para la contabilidad, por rango de fechas (#182). Fechas por defecto en hora de Madrid. */
 export function ExportCard() {
-  const today = new Date();
-  const qStart = new Date(today.getFullYear(), Math.floor(today.getMonth() / 3) * 3, 1);
-  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // Hoy y el primer día del trimestre en Madrid (el servidor corre en UTC: de noche cambiaría de día).
+  const today = madridYmd(new Date());
+  const [y, m] = today.split("-").map(Number);
+  const qStart = `${y}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, "0")}-01`;
   return (
     <Card title="Exportar para contabilidad (CSV)" className="mt-6">
-      <p className="mb-3 text-xs text-muted">Se abre en Excel o Google Sheets (separador «;», importes en euros con coma decimal). Al final de cada archivo van los totales por concepto: servicio cobrado a las organizaciones y gestión cobrada a los creadores.</p>
+      <p className="mb-3 text-xs text-muted">Se abre en Excel o Google Sheets (separador «;», importes en euros con coma decimal). Al final de cada archivo van sus totales: cobros, los de los cobros pagados en el rango (bruto, gestión cobrada a los creadores y neto transferido); movimientos de creadores, por tipo (sin cancelados); movimientos de organizaciones, por tipo (ingresos, servicio cobrado, cargos, devoluciones y ajustes); facturas, lo emitido (sin anuladas) y lo pendiente de cobro.</p>
       <form action="/app/admin/exportar" method="get" className="grid gap-3 sm:grid-cols-4">
         <div>
           <label className="label" htmlFor="exp-tipo">Qué</label>
@@ -20,11 +22,11 @@ export function ExportCard() {
         </div>
         <div>
           <label className="label" htmlFor="exp-desde">Desde</label>
-          <input id="exp-desde" name="desde" type="date" className="input" defaultValue={iso(qStart)} required />
+          <input id="exp-desde" name="desde" type="date" className="input" defaultValue={qStart} required />
         </div>
         <div>
           <label className="label" htmlFor="exp-hasta">Hasta</label>
-          <input id="exp-hasta" name="hasta" type="date" className="input" defaultValue={iso(today)} required />
+          <input id="exp-hasta" name="hasta" type="date" className="input" defaultValue={today} required />
         </div>
         <div className="self-end">
           <button className="btn-primary w-full">Descargar CSV</button>

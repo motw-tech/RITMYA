@@ -11,6 +11,9 @@ import { authEmails } from "@/lib/admin-data";
 import { z } from "@/lib/validation";
 import type { CreatorAccount } from "@/lib/database.types";
 import { DeleteCreatorButton } from "./DeleteCreatorButton";
+import { minimumStatusOf, type MinimumRow } from "@/lib/creator-minimum";
+import { MINIMUM_SHORT } from "@/lib/creator/minimum";
+import { reportError } from "@/lib/db";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 
 const FILTERS: [string, string][] = [
@@ -23,6 +26,8 @@ const FILTERS: [string, string][] = [
 ];
 
 const filters = z.object({
+  // «Ver todos» de «Cuentas por verificar» en la bandeja: creadores con una vinculación pendiente (admin_pending_ids).
+  pendiente: z.enum(["vinculaciones"]).optional().catch(undefined),
   estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended"]).catch("all"),
   q: z.string().trim().max(80).catch(""),
   pagina: z.string().optional(),
@@ -36,32 +41,47 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   const { page, from, size } = pageRange(f.pagina);
   const admin = createAdminClient();
   // Búsqueda por nombre, email, usuario de redes o país, con el total para paginar (#184, #188).
-  const hits = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: size, p_offset: from }), "búsqueda de creadores") ?? [];
+  const search = (limit: number, offset: number) =>
+    f.pendiente
+      ? admin.rpc("admin_pending_ids", { p_kind: f.pendiente, p_limit: limit, p_offset: offset }).then((r) => ({ ...r, data: r.data?.map((x) => ({ user_id: x.id, total: x.total })) ?? null }))
+      : admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: limit, p_offset: offset });
+  const hits = must(await search(size, from), "búsqueda de creadores") ?? [];
   const ids = hits.map((h) => h.user_id);
   const total = Number(hits[0]?.total ?? 0);
+  const params = f.pendiente ? { pendiente: f.pendiente } : { estado: f.estado, q: f.q || undefined };
   // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
   if (!hits.length && page > 1) {
-    const probe = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: 1, p_offset: 0 }), "búsqueda de creadores") ?? [];
-    redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params: { estado: f.estado, q: f.q || undefined } });
+    const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
+    redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params });
   }
-  const [creatorsRes, accountsRes, profilesRes, emails] = await Promise.all([
+  const [creatorsRes, accountsRes, profilesRes, emails, minimums] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
     ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as { id: string; country: string | null; status: string }[], error: null }),
     authEmails(ids),
+    // Mínimo para entrar (TikTok): si no se puede leer, la columna lo dice en vez de dar a nadie por bueno.
+    minimumStatusOf(ids).catch((e) => {
+      reportError("admin creadores: mínimo", e);
+      return null as Map<string, MinimumRow> | null;
+    }),
   ]);
   const byId = new Map((must(creatorsRes, "creadores") ?? []).map((c) => [c.user_id, c]));
   const creators = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
   const accByCreator = new Map<string, CreatorAccount[]>();
   for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
   const profById = new Map((must(profilesRes, "perfiles") ?? []).map((p) => [p.id, p]));
-  const params = { estado: f.estado, q: f.q || undefined };
 
   return (
     <>
       <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <FilterPills base="/app/admin/creadores" params={params} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
+        {f.pendiente && (
+          <p className="w-full text-sm">
+            Creadores con cuentas por verificar <Link href="/app/admin/creadores" className="badge bg-brand-soft text-brand">✕<span className="sr-only"> (quitar filtro)</span></Link>
+          </p>
+        )}
+        {/* Con «?pendiente=» la lista no es la de ningún estado: ninguna píldora se marca como activa. */}
+        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined }} name="estado" value={f.pendiente ? "" : f.estado} options={FILTERS} label="Estado del creador" />
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
           <input type="hidden" name="estado" value={f.estado} />
           <label className="sr-only" htmlFor="buscar-creador">Buscar creadores</label>
@@ -71,7 +91,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
       </div>
 
       {!creators.length ? (
-        <Empty title={f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
+        <Empty title={f.pendiente ? "No hay cuentas por verificar" : f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
@@ -80,6 +100,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-3">Creador</th>
                 <th className="px-4 py-3">Cuenta principal</th>
                 <th className="px-4 py-3 text-right">Mediana views</th>
+                <th className="px-4 py-3">Mínimo TikTok</th>
                 <th className="px-4 py-3 text-right">Sugerido</th>
                 <th className="px-4 py-3 text-right">Precio</th>
                 <th className="px-4 py-3">Audiencia</th>
@@ -91,13 +112,15 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
               {creators.map((c) => {
                 const main = primaryAccount(accByCreator.get(c.user_id) ?? []);
                 const p = profById.get(c.user_id);
+                // Cuenta dada de baja (anonimizada): sale en «Ocultos», pero etiquetada aparte y sin acciones.
+                const gone = /^baja-.+@usuarios\.viralizamos\.invalid$/.test(emails.get(c.user_id) ?? "");
                 return (
                   <tr key={c.user_id} className="hover:bg-background/60">
                     <td className="px-4 py-3">
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium text-brand hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
-                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" ? " · acceso bloqueado" : ""}</div>
+                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
                     </td>
                     <td className="px-4 py-3">
                       {main ? (
@@ -110,11 +133,26 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       {main && <div className="text-xs text-muted">{main.verified ? "verificado" : "sin verificar"}</div>}
                     </td>
                     <td className="px-4 py-3 text-right">{formatNumber(main?.median_views_30d)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {(() => {
+                        if (!minimums) return <span className="text-muted">No se pudo comprobar</span>;
+                        const m = minimums.get(c.user_id);
+                        if (!m) return <span className="text-muted">—</span>;
+                        const tone = m.status === "ok" ? "bg-ok/15 text-ok" : m.status === "below" ? "bg-warn/15 text-warn" : "bg-background text-muted";
+                        return (
+                          <>
+                            <span className={`badge ${tone}`}>{MINIMUM_SHORT[m.status]}</span>
+                            {m.followers != null && <div className="mt-0.5 text-[11px] text-muted">{formatNumber(m.followers)} seg. · {formatNumber(m.medianViews)} views</div>}
+                            {m.status !== "ok" && m.overrideAt && c.review_status === "approved" && <div className="text-[11px] text-muted">aprobado con excepción</div>}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
-                    <td className="px-4 py-3">{c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> {canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
+                    <td className="px-4 py-3">{gone ? <span className="badge bg-danger/15 text-danger">Dado de baja</span> : c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{!gone && <ViewAsButton userId={c.user_id} label="Ver panel" />} {!gone && canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
                   </tr>
                 );
               })}

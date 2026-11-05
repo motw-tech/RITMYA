@@ -1,6 +1,6 @@
 import { OG_SIZE, renderOg } from "@/lib/og";
 
-export const alt = "Precios de Viralizamos: sin cuotas, pagas por campaña";
+export const alt = "Precios de Ritmya: sin cuotas, pagas por campaña";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 export const revalidate = 3600;

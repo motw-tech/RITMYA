@@ -95,7 +95,7 @@ export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }
       </fieldset>
       <div>
         <label className="label" htmlFor="nc-price_eur">Precio por vídeo (€). Vacío = el sugerido</label>
-        <input className="input" {...f("price_eur")} type="number" min={1} step="0.01" inputMode="decimal" placeholder="90" />
+        <input className="input" {...f("price_eur")} type="number" min={1} max={10000} step="1" inputMode="numeric" placeholder="90" />
         <FieldError state={state} name="price_eur" />
       </div>
       <div>
