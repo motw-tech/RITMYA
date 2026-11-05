@@ -28,19 +28,24 @@ export interface OrgBundle {
 }
 
 /**
- * Membresías activas del usuario. Una invitación pendiente (`invited`, hecha por el responsable desde el panel)
- * se activa la primera vez que la persona entra; en modo vista no se escribe nada.
+ * Membresías activas del usuario. Una invitación pendiente (`invited`, hecha por el responsable desde el panel) ya
+ * no se activa sola al entrar: la persona la acepta con «Aceptar invitación» (pendingInvitations + answerInvitation,
+ * S3-3).
  */
-const myMemberships = cache(async (userId: string, activate: boolean): Promise<OrganizationMember[]> => {
+const myMemberships = cache(async (userId: string): Promise<OrganizationMember[]> => {
   const admin = createAdminClient();
-  if (activate) {
-    const { error } = await admin.from("organization_members").update({ status: "active", joined_at: new Date().toISOString() }).eq("user_id", userId).eq("status", "invited");
-    if (error) reportError("orgs: activar invitaciones", error, { userId });
-  }
   const { data, error } = await admin.from("organization_members").select("*").eq("user_id", userId).eq("status", "active").order("joined_at");
   if (error) reportError("orgs: membresías", error, { userId });
   return data ?? [];
 });
+
+/** Invitaciones pendientes de aceptar de la persona (con el nombre de la organización y quién invitó). */
+export async function pendingInvitations(userId: string): Promise<{ id: string; orgName: string; role: MemberRole }[]> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("organization_members").select("id, role, organizations(name)").eq("user_id", userId).eq("status", "invited").order("invited_at");
+  if (error) reportError("orgs: invitaciones", error, { userId });
+  return (data ?? []).map((m) => ({ id: m.id, role: m.role, orgName: (m.organizations as { name: string } | null)?.name ?? "una organización" }));
+}
 
 async function bundleFor(memberships: OrganizationMember[], membership: OrganizationMember): Promise<OrgBundle | null> {
   const admin = createAdminClient();
@@ -63,12 +68,11 @@ async function bundleFor(memberships: OrganizationMember[], membership: Organiza
 
 /**
  * Organización con la que trabaja el usuario: la indicada (si es miembro), la de la cookie o la primera.
- * Null si no pertenece a ninguna. Acepta la sesión (para no activar invitaciones en modo vista) o el id.
+ * Null si no pertenece a ninguna. Acepta la sesión o el id.
  */
 export async function getMyOrg(who: SessionInfo | string, opts: { orgId?: string } = {}): Promise<OrgBundle | null> {
   const userId = typeof who === "string" ? who : who.userId;
-  const activate = typeof who === "string" ? false : !who.viewingAs;
-  const memberships = await myMemberships(userId, activate);
+  const memberships = await myMemberships(userId);
   if (!memberships.length) return null;
   const store = await cookies();
   const wanted = opts.orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;

@@ -152,16 +152,21 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
   );
 }
 
-export function EditOrgForm({ org, internalNote }: { org: Organization; internalNote: string }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
+export function EditOrgForm({ org, internalNote, readOnly = false }: { org: Organization; internalNote: string; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateOrganization, {} as ActionState);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" noValidate>
       <input type="hidden" name="id" value={org.id} />
-      <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
-        <Msg state={state} />
-      </div>
+      <fieldset disabled={readOnly} className="contents">
+        <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
+      </fieldset>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
+          <Msg state={state} />
+        </div>
+      )}
     </form>
   );
 }

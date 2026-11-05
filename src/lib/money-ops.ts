@@ -7,7 +7,7 @@ import { notifyOrg, userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { approvalBlocker, cancelBlocker, needsDualApproval } from "@/lib/admin-rules";
+import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError } from "@/lib/admin-rules";
 import { saveConfig } from "@/lib/config-write";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
@@ -130,7 +130,9 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                         ? await execCancelPayoutBatch(approver.userId, String(p.batch_id))
                         : row.kind === "payout_return"
                           ? await execReturnPayout(approver.userId, { id: String(p.id), reason: String(p.reason ?? "") })
-                          : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                          : row.kind === "admin_permissions"
+                            ? await execAdminPermissions(approver.userId, p as unknown as AdminPermissionsInput, row.requested_by)
+                            : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -491,6 +493,36 @@ export async function execEarningStatus(actorId: string, d: EarningStatusInput):
 export interface DualApprovalInput {
   /** Importe en euros a partir del cual hace falta otra persona; null = desactivada. */
   eur: number | null;
+}
+
+/* ---------- Permisos de un admin pendientes de aprobación (S3-1) ---------- */
+
+export interface AdminPermissionsInput {
+  /** Admin al que se le cambian los permisos. */
+  id: string;
+  /** Permisos que tenía al pedirlo (null = todos): si han cambiado desde entonces, no se aplica. */
+  before: string[] | null;
+  /** Permisos nuevos (null = todos). */
+  next: string[] | null;
+}
+
+const samePerms = (a: string[] | null, b: string[] | null) => (a == null || b == null ? a === b : JSON.stringify([...a].sort()) === JSON.stringify([...b].sort()));
+
+/** Aplica un cambio de permisos (directo o al aprobarlo otra persona) con las mismas comprobaciones que al pedirlo. */
+export async function execAdminPermissions(actorId: string, d: AdminPermissionsInput, requestedBy?: string): Promise<ActionState> {
+  const admin = createAdminClient();
+  const [{ data: admins, error }, threshold] = await Promise.all([admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active"), dualApprovalThresholdCents()]);
+  if (error) return { error: dbErrorMessage(error) };
+  const target = admins?.find((a) => a.id === d.id);
+  if (!target) return { error: "Ese usuario no es un admin activo." };
+  if (!samePerms(target.admin_permissions, d.before)) return { error: "Los permisos de esa persona han cambiado desde que se pidió: vuelve a pedirlo." };
+  const blocked = permissionsChangeError(admins ?? [], d.id, d.next, threshold != null);
+  if (blocked) return { error: blocked };
+  const { error: upError } = await admin.from("profiles").update({ admin_permissions: d.next }).eq("id", d.id).eq("role", "admin");
+  if (upError) return { error: dbErrorMessage(upError) };
+  await audit(actorId, "admin.permissions", "profile", d.id, { before: { admin_permissions: target.admin_permissions }, after: { admin_permissions: d.next }, ...(requestedBy ? { requested_by: requestedBy } : {}) });
+  revalidatePath("/app/admin/equipo");
+  return { ok: true, info: "Permisos guardados." };
 }
 
 export async function execDualApprovalConfig(actorId: string, d: DualApprovalInput): Promise<ActionState> {

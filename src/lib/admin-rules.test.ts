@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, dualApprovalChangeNeedsApproval, dualApprovalTeamError, needsDualApproval, permissionsChangeError } from "@/lib/admin-rules";
+import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, needsDualApproval, permissionApprovers, permissionsChangeApproval, permissionsChangeError } from "@/lib/admin-rules";
 import { ADMIN_TRANSITIONS, canTransition } from "@/lib/campaign-transitions";
 import { prizeAmountEur, prizeDescription, quarterFromKey } from "@/app/app/admin/(plataforma)/ranking/prize";
 import type { CampaignStatus, MoneyApprovalKind } from "@/lib/database.types";
@@ -62,7 +62,7 @@ describe("doble aprobación", () => {
   });
 
   it("todas las operaciones tienen permiso de aprobación", () => {
-    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty", "payout_batch_cancel", "payout_return"] as MoneyApprovalKind[]) {
+    for (const k of ["payout_paid", "payout_batch_confirm", "payout_adyen", "earning", "org_transaction", "org_tx_reverse", "earning_status", "org_credit", "dual_approval_config", "strike_penalty", "payout_batch_cancel", "payout_return", "admin_permissions"] as MoneyApprovalKind[]) {
       expect(APPROVAL_PERMISSION[k]).toBeTruthy();
     }
   });
@@ -115,6 +115,42 @@ describe("gestión de admins", () => {
 
   it("el usuario tiene que ser un admin activo", () => {
     expect(permissionsChangeError(team, "zz", null, false)).toMatch(/no es un admin activo/);
+  });
+
+  it("darse permisos a uno mismo siempre necesita a otra persona (S3-1)", () => {
+    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], ["money.pay", "admins.manage"], false)).toBe("self_grant");
+    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], null, false)).toBe("self_grant");
+    // Pasar de una lista con todo a «todos» también (incluye los permisos futuros).
+    expect(permissionsChangeApproval("a2", "a2", ["platform.manage", "money.pay", "money.adjust", "config.edit", "creator.delete", "org.delete", "access.links", "admins.manage"], null, false)).toBe("self_grant");
+    // Quitarse permisos a uno mismo, no.
+    expect(permissionsChangeApproval("a1", "a1", null, ["admins.manage"], true)).toBeNull();
+  });
+
+  it("con doble aprobación, quitar a otro «Gestionar admins», «Pagar cobros» o «Mover dinero» necesita a otra persona (S3-1)", () => {
+    expect(permissionsChangeApproval("a1", "a2", null, ["platform.manage"], true)).toBe("remove_sensitive");
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "admins.manage"], ["money.pay"], true)).toBe("remove_sensitive");
+    expect(permissionsChangeApproval("a1", "a2", null, ["platform.manage"], false)).toBeNull();
+    // Quitar otros permisos o dar permisos a otra persona se aplica directamente.
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "config.edit"], ["money.pay"], true)).toBeNull();
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay"], null, true)).toBeNull();
+  });
+
+  it("aprueba otra persona con «Gestionar admins», nunca quien lo pide", () => {
+    const t = [...team, { id: "a3", admin_permissions: ["admins.manage"] }];
+    expect(permissionApprovers(t, "a1").map((a) => a.id)).toEqual(["a3"]);
+    expect(permissionApprovers(team, "a1")).toEqual([]);
+  });
+
+  it("respaldo sin aprobadores: no si otra persona tuvo «Gestionar admins» en las últimas 72 h (S3-1)", () => {
+    const now = new Date("2026-11-05T12:00:00Z");
+    const log = (object_id: string, hoursAgo: number, from: unknown) => ({ object_id, created_at: new Date(now.getTime() - hoursAgo * 3600_000).toISOString(), details: { changes: { admin_permissions: { from, to: [] } } } });
+    expect(hadOtherManagerRecently([log("a2", 10, null)], "a1", now)).toBe(true);
+    expect(hadOtherManagerRecently([log("a2", 10, ["admins.manage", "money.pay"])], "a1", now)).toBe(true);
+    expect(hadOtherManagerRecently([log("a2", 10, ["money.pay"])], "a1", now)).toBe(false);
+    expect(hadOtherManagerRecently([log("a2", 80, null)], "a1", now)).toBe(false);
+    // Los cambios de quien pide no cuentan, ni un registro sin cambio de permisos.
+    expect(hadOtherManagerRecently([log("a1", 10, null)], "a1", now)).toBe(false);
+    expect(hadOtherManagerRecently([{ object_id: "a2", created_at: now.toISOString(), details: {} }], "a1", now)).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAccountAuth, homeFor, requireSession } from "@/lib/auth";
+import { getAccountAuth, homeFor, requireSession, type SessionInfo } from "@/lib/auth";
 import { authErrorEs } from "@/lib/auth-errors";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { reauthenticate } from "@/lib/reauth";
@@ -17,6 +17,20 @@ export interface PwResult {
 }
 
 const VIEW_ONLY = "Estás en modo vista (solo lectura).";
+const SUSPENDED = "Tu cuenta está suspendida. Escríbenos a hola@viralizamos.es si crees que es un error.";
+
+/**
+ * Sesión para cambiar la contraseña o el email: nunca en modo vista ni con la cuenta suspendida (una cuenta
+ * suspendida no debe poder cambiar sus credenciales mientras se revisa). Con los términos pendientes sí se puede:
+ * proteger la cuenta (cambiar la contraseña o el email) no depende de aceptar las condiciones, y bloquearlo solo
+ * impediría asegurarla. Devuelve el error para el formulario o la sesión.
+ */
+async function credentialSession(): Promise<{ error: string } | { s: SessionInfo }> {
+  const s = await requireSession();
+  if (s.viewingAs) return { error: VIEW_ONLY };
+  if (s.profile.status === "suspended") return { error: SUSPENDED };
+  return { s };
+}
 
 /**
  * Cambia la contraseña. Si la cuenta ya tiene una (se mira en auth.users, no en metadatos editables por el usuario),
@@ -24,8 +38,9 @@ const VIEW_ONLY = "Estás en modo vista (solo lectura).";
  * Después cierra la sesión en el resto de dispositivos y avisa por email.
  */
 export async function changePasswordSecure(input: { current?: string; next: string; confirm: string }): Promise<PwResult> {
-  const s = await requireSession();
-  if (s.viewingAs) return { ok: false, error: VIEW_ONLY };
+  const g = await credentialSession();
+  if ("error" in g) return { ok: false, error: g.error };
+  const s = g.s;
   const p = z.object({ current: z.string().max(200).optional(), next: z.string().max(200), confirm: z.string().max(200) }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   if (p.data.next !== p.data.confirm) return { ok: false, error: "Las dos contraseñas nuevas no coinciden." };
@@ -60,8 +75,9 @@ export async function hasPasswordSet(): Promise<boolean> {
  * hay que confirmar desde el email actual y desde el nuevo; el enlace vuelve a Mi cuenta con el resultado.
  */
 export async function requestEmailChange(input: { email: string; password?: string }): Promise<PwResult> {
-  const s = await requireSession();
-  if (s.viewingAs) return { ok: false, error: VIEW_ONLY };
+  const g = await credentialSession();
+  if ("error" in g) return { ok: false, error: g.error };
+  const s = g.s;
   const p = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().max(200).optional() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Email no válido." };
   if (p.data.email === s.email.toLowerCase()) return { ok: false, error: "Ese ya es tu email." };

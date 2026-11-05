@@ -12,6 +12,8 @@ import type { Earning, OrgTxKind } from "@/lib/database.types";
  * Exportación contable en CSV (#182): cobros, movimientos de creadores, movimientos de organizaciones y facturas,
  * por rango de fechas, con los totales por concepto al final. Solo admins; cada descarga queda registrada.
  * Formato pensado para Excel en español: separador «;», importes con coma decimal y BOM UTF-8.
+ * TODO(decisión de producto pendiente, S3-4): cualquier admin, también uno de solo lectura, puede descargar estos
+ * datos contables y personales. No se exige ningún permiso hasta decidir cuál (p. ej. «Mover dinero»).
  */
 export const dynamic = "force-dynamic";
 

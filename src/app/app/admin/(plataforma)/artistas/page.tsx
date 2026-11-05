@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Empty, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ORG_TYPES, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
@@ -19,7 +20,8 @@ const filters = z.object({
 
 /** Organizaciones con búsqueda, filtros, saldo y estado; los conteos salen de SQL (#184, #188, #189). */
 export default async function AdminOrganizations({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -40,7 +42,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
       <PageTitle
         title="Artistas, sellos y distribuidoras"
         intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Ellos ven y aprueban las campañas que creas."
-        actions={<Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link>}
+        actions={canManage ? <Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link> : undefined}
       />
       <div className="mb-4 space-y-2">
         <FilterPills base="/app/admin/artistas" params={params} name="tipo" value={f.tipo} options={[["all", "Todas"], ...ORG_TYPES.map((t) => [t.value, t.label] as [string, string])]} label="Tipo de organización" />

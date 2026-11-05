@@ -10,7 +10,7 @@ import { adminEmails, contactNotificationMail, sendEmail, sendEmails, simpleMail
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS } from "@/lib/campaign-rules";
-import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
+import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -311,7 +311,11 @@ export async function updateMyOrg(input: { org_id: string; name: string; spotify
 /* ---------- Equipo (#148, #244) ---------- */
 const INVITES_PER_DAY = 10;
 
-/** El responsable da acceso directo a una persona: cuenta de artista (app_metadata) creada por el servidor e invitación por email. */
+/**
+ * El responsable invita a una persona a su equipo (S3-3). Nunca crea una cuenta ya confirmada: si el email no tiene
+ * cuenta, se crea como invitación de Auth (queda sin confirmar hasta que la persona abre el enlace de SU correo) y,
+ * en cualquier caso, la membresía queda «invited» hasta que la persona pulsa «Aceptar» en su panel.
+ */
 export async function inviteTeammate(input: { org_id: string; name: string; email: string; role: "owner" | "member" }): Promise<Result> {
   const p = z.object({ org_id: uuid, name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120, "Nombre: máximo 120 caracteres"), email: z.string().trim().toLowerCase().email("Email no válido"), role: z.enum(["owner", "member"]) }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
@@ -325,13 +329,32 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   const { count } = await admin.from("activity_log").select("id", { count: "exact", head: true }).eq("action", "org.invite_by_owner").eq("object_id", orgId).gte("created_at", since);
   if ((count ?? 0) >= INVITES_PER_DAY) return fail(`Has llegado al máximo de ${INVITES_PER_DAY} invitaciones al día. Inténtalo mañana o escríbenos.`);
 
+  const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
+  const orgName = org?.name ?? "su organización";
+  const inviter = g.s.profile.full_name || g.s.email;
   let userId: string;
+  let created = false;
+  let mailed = false;
   try {
-    // Una cuenta existente nunca cambia de rol: un creador o un admin no se convierten en artista.
-    const r = await createUserAsAdmin({ email, fullName: name, role: "artist", invite: false });
+    // Una cuenta existente nunca cambia de rol: un creador o un admin no se convierten en artista. Una nueva se crea
+    // como invitación (sin confirmar): solo quien controla ese correo puede entrar con ella.
+    const r = await createUserAsAdmin({
+      email,
+      fullName: name,
+      role: "artist",
+      invite: true,
+      inviteMail: {
+        subject: `Invitación al equipo de ${orgName} en Viralizamos`,
+        text: `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora), acepta la invitación y crea tu contraseña desde Mi cuenta. Si no esperabas este correo, ignóralo.`,
+        label: "Ver la invitación",
+        next: "/app/artista",
+      },
+    });
     if (r.existed && r.role !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo (creador o Viralizamos). Usa otro email.");
     userId = r.userId;
-    const finalRole = await ensureProfile(userId, "artist", name, { created: !r.existed });
+    created = !r.existed;
+    mailed = !!r.mailed;
+    const finalRole = await ensureProfile(userId, "artist", name, { created });
     if (finalRole !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo. Usa otro email.");
   } catch (e) {
     return fail(e instanceof Error ? e.message : "No se pudo crear la cuenta.");
@@ -340,7 +363,7 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   // por cuenta, no solo por email, para no duplicarla (una fila por persona y organización).
   const { data: byUser } = await admin.from("organization_members").select("id, status").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
   if (byUser?.status === "active") return fail("Esa persona ya forma parte del equipo.");
-  // «invited» hasta que entre por primera vez (entonces pasa a activo, src/lib/orgs.ts).
+  // «invited» hasta que la persona acepte la invitación en su panel (acceptInvitation; ya no se activa sola, S3-3).
   const invite = { org_id: orgId, user_id: userId, email, full_name: name, role, status: "invited" as const, invited_by: g.s.userId, invited_at: new Date().toISOString(), joined_at: null };
   let error;
   if (byUser) {
@@ -352,17 +375,30 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
     ({ error } = await admin.from("organization_members").upsert(invite, { onConflict: "org_id,email" }));
   }
   if (error) return fail(dbErrorMessage(error));
-  await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role });
-  let link: string;
-  try {
-    link = await accessLinkFor(email, "/app/artista", g.s.userId);
-  } catch (e) {
-    return { ok: true, info: `Añadido, pero no se pudo generar su enlace de acceso (${e instanceof Error ? e.message : "error"}). Puede entrar con «enlace por email».` };
+  await logActivity(g.s.userId, "org.invite_by_owner", "organization", orgId, { email, role, new_account: created });
+  if (!created) {
+    // Ya tenía cuenta: un aviso con el enlace a su panel (sin enlace de acceso: entra con su propia sesión).
+    const r = await sendEmail(simpleMail(email, `Invitación al equipo de ${orgName} en Viralizamos`, `Hola ${name.split(" ")[0]}, ${inviter} te ha invitado al panel de ${orgName} en Viralizamos. Entra con tu cuenta y acepta la invitación. Si no esperabas este correo, ignóralo.`, { label: "Ver la invitación", href: `${siteUrl()}/app/artista` }));
+    mailed = r.ok;
   }
-  const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-  const r = await sendEmail(simpleMail(email, `Tu acceso a Viralizamos (${org?.name ?? "tu organización"})`, `Hola ${name.split(" ")[0]}, ${g.s.profile.full_name ?? "tu equipo"} te ha dado acceso al panel de ${org?.name ?? "tu organización"} en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora); después podrás crear tu contraseña desde Mi cuenta.`, { label: "Entrar en el panel", href: link }));
   revalidatePath("/app/artista/organizacion");
-  return { ok: true, info: r.ok ? `Invitación enviada a ${email}.` : `Añadido. No se pudo enviar el correo: dile que entre con «enlace por email» con ${email}.` };
+  return { ok: true, info: mailed ? `Invitación enviada a ${email}. Tendrá acceso cuando la acepte.` : `Invitación guardada, pero no se pudo enviar el correo: dile que entre con «enlace por email» con ${email} y la acepte en su panel.` };
+}
+
+/** La persona invitada acepta (o rechaza) entrar en el equipo de una organización (S3-3). */
+export async function answerInvitation(input: { member_id: string; accept: boolean }): Promise<Result> {
+  const p = z.object({ member_id: uuid, accept: z.boolean() }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos.");
+  const s = await requireRole("artist");
+  const admin = createAdminClient();
+  const patch = p.data.accept ? { status: "active" as const, joined_at: new Date().toISOString() } : { status: "removed" as const };
+  const { data: rows, error } = await admin.from("organization_members").update(patch).eq("id", p.data.member_id).eq("user_id", s.userId).eq("status", "invited").select("org_id");
+  if (error) return fail(dbErrorMessage(error));
+  if (!rows?.length) return fail("Esa invitación ya no está pendiente.");
+  await logActivity(s.userId, p.data.accept ? "org.invite_accepted" : "org.invite_declined", "organization", rows[0].org_id, { member_id: p.data.member_id });
+  if (p.data.accept) (await cookies()).set(ACTIVE_ORG_COOKIE, rows[0].org_id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/app/artista", maxAge: 60 * 60 * 24 * 365 });
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: p.data.accept ? "Invitación aceptada." : "Invitación rechazada." };
 }
 
 export async function removeTeammate(input: { org_id: string; member_id: string }): Promise<Result> {

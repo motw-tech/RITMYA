@@ -172,6 +172,8 @@ select throws_like($$ select public.create_payout_batch(array[(select id from pa
 -- Cuota: 3 GB ya subidos por la creadora aprobada (archivo ficticio insertado como postgres).
 insert into storage.objects (bucket_id, name, owner_id, metadata) values
   ('privado', 'f5555555-5555-5555-5555-555555555555/videos/grande.mp4', 'f5555555-5555-5555-5555-555555555555', '{"size": 3300000000}');
+-- Perfil enviado y pendiente de revisión (con el alta sin terminar no se sube nada: 20261105120100).
+update public.creators set review_status = 'pending' where user_id = 'f2222222-2222-2222-2222-222222222222';
 select set_config('request.jwt.claims', '{"sub":"f2222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 set local role authenticated;
 select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id) values ('privado', 'f2222222-2222-2222-2222-222222222222/videos/a.mp4', 'f2222222-2222-2222-2222-222222222222') $$,

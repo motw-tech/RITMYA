@@ -175,7 +175,7 @@ export default async function AdminInbox() {
                     <span className="font-medium">{m.subject}</span> <span className="text-muted">→ {m.to_emails.join(", ")}</span>
                     <span className="block text-xs text-danger">{m.error}{m.attempts > 1 ? ` · ${m.attempts} intentos` : ""} · {waitingFor(m.created_at)}</span>
                   </span>
-                  <RetryEmailButton id={m.id} />
+                  {canManage && <RetryEmailButton id={m.id} />}
                 </li>
               ))}
             </ul>
@@ -383,9 +383,9 @@ export default async function AdminInbox() {
           <p className="help">También puedes entrar desde cualquier creador (Creadores → Ver panel) o desde cada persona del equipo de una organización.</p>
         </Card>
         <div className="flex flex-wrap gap-2">
-          <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>
+          {canManage && <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>}
           <Link href="/app/admin/campanas/nueva" className="btn-secondary text-xs">+ Nueva campaña</Link>
-          <Link href="/app/admin/creadores/nuevo" className="btn-secondary text-xs">+ Creador a mano</Link>
+          {canManage && <Link href="/app/admin/creadores/nuevo" className="btn-secondary text-xs">+ Creador a mano</Link>}
           {healthOk && <span className="ml-auto flex items-center gap-2 self-center text-xs text-ok">Sistema configurado ✓ <RecheckHealthButton /></span>}
         </div>
       </div>

@@ -183,6 +183,8 @@ export function canReverseApproval(video: VideoStatus, decidedAt: string | null,
  */
 export type OrgPermission = "team" | "org_data" | "money" | "campaigns";
 export function memberCan(role: MemberRole, perm: OrgPermission): boolean {
+  // TODO(decisión de producto pendiente, S3-4): hoy un miembro normal («campaigns») aprueba vídeos, y aprobar un
+  // vídeo mueve dinero de la bolsa al creador. No se cambia sin decidir si eso debe quedar solo para el responsable.
   if (perm === "campaigns") return true;
   return role === "owner";
 }

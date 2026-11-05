@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageTitle, StatusBadge, Empty } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -28,7 +29,8 @@ const filters = z.object({
 });
 
 export default async function AdminCreators({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -51,7 +53,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={<Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link>} />
+      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FilterPills base="/app/admin/creadores" params={params} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">

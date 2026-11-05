@@ -68,10 +68,11 @@ export async function proxy(request: NextRequest) {
   // (aquí el JWT puede seguir siendo válido aunque la sesión se haya cerrado, y eso provocaría un bucle).
 
   // Modo vista: el panel observado es de solo lectura. Las acciones con JavaScript (cabecera next-action)
-  // las corta requireRole con un aviso; aquí se cortan los formularios enviados sin JavaScript.
+  // las corta requireSession con un aviso; aquí se corta cualquier otro envío (formularios sin JavaScript, PUT…).
   if (
     signedIn &&
-    request.method === "POST" &&
+    request.method !== "GET" &&
+    request.method !== "HEAD" &&
     request.cookies.has("vz_view_as") &&
     isApp &&
     !pathname.startsWith("/app/admin") &&
@@ -85,5 +86,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/pagos/|api/cron/|api/csp-report|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
+  // /app y todo lo que cuelga de él pasan SIEMPRE por el proxy, también las rutas que acaban en .png, .svg…: Next las
+  // resuelve contra páginas dinámicas (/app/artista/campanas/x.png → [id]) y por ahí podría colarse un formulario sin
+  // JavaScript en modo vista. La exclusión por extensión es solo para los estáticos del resto del sitio.
+  matcher: ["/app", "/app/:path*","/((?!_next/static|_next/image|favicon.ico|api/pagos/|api/cron/|api/csp-report|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
 };

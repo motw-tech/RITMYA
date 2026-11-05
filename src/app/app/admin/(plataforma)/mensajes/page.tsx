@@ -1,6 +1,7 @@
 import { Card, Empty, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
@@ -19,7 +20,8 @@ const filters = z.object({
 
 /** Mensajes de contacto: filtros, búsqueda, respuesta desde el admin, quién lo gestionó y reabrir (#177, #184, #188). */
 export default async function AdminMessages({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina, 30);
   const admin = createAdminClient();
@@ -82,9 +84,9 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                   {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {team && !m.handled && <InviteFromMessage id={m.id} who={team} />}
-                    <ReplyForm id={m.id} name={m.name} />
+                    {canManage && <ReplyForm id={m.id} name={m.name} />}
                     <a className="btn-ghost text-xs" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: tu mensaje a Viralizamos")}`}>Abrir en mi correo</a>
-                    <HandledButton id={m.id} handled={m.handled} />
+                    {canManage && <HandledButton id={m.id} handled={m.handled} />}
                   </div>
                 </Card>
               </li>

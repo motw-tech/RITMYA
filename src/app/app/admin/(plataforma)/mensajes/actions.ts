@@ -6,6 +6,7 @@ import { adminEmails, contactReplyMail, mailInfo, sendEmail } from "@/lib/email"
 import { getPanelContent } from "@/lib/config";
 import { dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { permissionError } from "@/lib/admin-permissions";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 import { inviteMember } from "../artistas/actions";
@@ -18,6 +19,8 @@ const revalidate = () => {
 /** Marca un mensaje como gestionado o lo reabre. Queda quién y cuándo (#177). */
 export async function setHandled(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = z.object({ id: uuid(), handled: z.enum(["1", "0"]) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const handled = p.data.handled === "1";
@@ -36,6 +39,8 @@ export async function setHandled(_prev: ActionState, formData: FormData): Promis
 /** Responde desde el admin con Resend: la respuesta se guarda y el mensaje queda gestionado (#177). */
 export async function replyToMessage(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = z.object({ id: uuid(), body: z.string().trim().min(2, "Escribe la respuesta.").max(5000) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { body: "Respuesta" });
   const admin = createAdminClient();

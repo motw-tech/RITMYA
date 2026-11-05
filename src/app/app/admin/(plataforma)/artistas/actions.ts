@@ -72,6 +72,8 @@ const firstMemberSchema = z.object({
  */
 export async function createOrganization(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const deniedManage = permissionError(s.profile, "platform.manage");
+  if (deniedManage) return { error: deniedManage };
   const raw = Object.fromEntries(formData);
   const p = orgSchema.safeParse(raw);
   if (!p.success) return invalid(p.error, LABELS);
@@ -129,6 +131,8 @@ export async function createOrganization(_prev: ActionState, formData: FormData)
 
 export async function updateOrganization(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const deniedManage = permissionError(s.profile, "platform.manage");
+  if (deniedManage) return { error: deniedManage };
   const raw = Object.fromEntries(formData);
   const id = uuid().safeParse(raw.id);
   if (!id.success) return { error: "Organización no válida." };

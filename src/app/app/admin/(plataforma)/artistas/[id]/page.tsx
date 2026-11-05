@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatEur, formatMoney } from "@/lib/pricing";
@@ -20,7 +21,8 @@ import { formatDateEs } from "@/lib/dates";
 const sp = z.object({ pagina: z.string().optional(), aviso: z.string().max(500).optional().catch(undefined) });
 
 export default async function AdminOrganizationDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const f = sp.parse(await searchParams);
@@ -146,7 +148,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           </Card>
 
           <Card title="Datos de la organización">
-            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} />
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} />
           </Card>
           <Card title="Zona peligrosa">
             <DeleteOrgButton id={org.id} name={org.name} />

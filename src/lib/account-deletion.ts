@@ -90,7 +90,8 @@ export async function removeCreatorAccount(
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
     ban_duration: "876000h",
-    user_metadata: { deleted: true },
+    // La marca de baja va en app_metadata: user_metadata la puede cambiar el propio usuario (creator_deleted la lee).
+    app_metadata: { deleted: true },
   });
   if (e3) reportError("baja: auth", e3, { userId });
   else {

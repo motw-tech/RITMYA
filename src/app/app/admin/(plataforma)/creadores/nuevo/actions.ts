@@ -6,6 +6,7 @@ import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
 import { dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { permissionError } from "@/lib/admin-permissions";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
@@ -37,6 +38,8 @@ const schema = z.object({
 
 export async function createCreator(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const raw = { ...Object.fromEntries(formData), niches: formData.getAll("niches").map(String) };
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error, LABELS);

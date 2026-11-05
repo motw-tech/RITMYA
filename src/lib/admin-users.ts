@@ -6,6 +6,8 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import type { UserRole } from "@/lib/database.types";
 import { siteUrl } from "@/lib/env";
 import { logActivity } from "@/lib/db";
+import { accountHintSecret, maskEmail, signAccountHintWith } from "@/lib/account-hint";
+import { isReservedAdminEmail, parseAdminEmails } from "@/lib/session-guard";
 
 export interface AccountByEmail {
   id: string;
@@ -25,20 +27,24 @@ export async function findAccountByEmail(emailRaw: string): Promise<AccountByEma
   return u ? { id: u.id, email: u.email, confirmed: !!u.email_confirmed_at, hasPassword: u.has_password, role: u.role, createdAt: u.created_at } : null;
 }
 
-/** "marco@majotek.com" → "m***@majotek.com" (para enseñar con qué cuenta se va a entrar sin mostrar el email entero). */
-export function maskEmail(email: string): string {
-  const [user, domain] = email.split("@");
-  if (!domain) return "";
-  return `${user.slice(0, 1)}***@${domain}`;
-}
+export { maskEmail };
+
+/** ¿Email de ADMIN_EMAILS? Esas cuentas no se crean ni se abren desde el panel (se ascenderían a admin). */
+export const isAdminEmail = (email: string) => isReservedAdminEmail(email, parseAdminEmails(process.env.ADMIN_EMAILS));
+const RESERVED = "Ese email está reservado para administradores. Usa otro.";
 
 /**
  * Enlace propio a la página intermedia /auth/confirmar: se abre en cualquier navegador (no depende de PKCE)
  * y el token solo se gasta al pulsar "Entrar", así que las previsualizaciones de WhatsApp o del correo no lo consumen.
  */
-export function confirmLink(tokenHash: string, type: string, next = "/app", account?: string): string {
+export function confirmLink(tokenHash: string, type: string, next = "/app", accountEmail?: string): string {
   const params = new URLSearchParams({ token_hash: tokenHash, type, next: safeNext(next) });
-  if (account) params.set("cuenta", account);
+  // «Vas a entrar como m***@…»: firmado y atado a este token (la página no enseña un `cuenta` sin firma).
+  if (accountEmail) {
+    const hint = signAccountHintWith(accountHintSecret(), tokenHash, accountEmail);
+    params.set("cuenta", hint.cuenta);
+    params.set("cf", hint.cf);
+  }
   return `${siteUrl()}/auth/confirmar?${params.toString()}`;
 }
 
@@ -47,10 +53,12 @@ export function confirmLink(tokenHash: string, type: string, next = "/app", acco
  * El rol va en app_metadata (no lo puede cambiar el usuario); el trigger handle_new_user lo lee de ahí.
  * Con `invite` se le envía por email un enlace para entrar y crear su contraseña; sin él, la cuenta queda
  * confirmada y la persona entrará con el enlace de acceso, con "enlace por email" o recuperando la contraseña.
+ * Nunca con un email de ADMIN_EMAILS, y la cuenta queda marcada (`app_metadata.created_by`) para que no se ascienda a admin.
  */
-export async function createUserAsAdmin(opts: { email: string; fullName: string; role: Exclude<UserRole, "admin">; invite: boolean }): Promise<{ userId: string; existed: boolean; role: UserRole | null; mailed?: boolean }> {
+export async function createUserAsAdmin(opts: { email: string; fullName: string; role: Exclude<UserRole, "admin">; invite: boolean; inviteMail?: { subject: string; text: string; label: string; next: string } }): Promise<{ userId: string; existed: boolean; role: UserRole | null; mailed?: boolean }> {
   const admin = createAdminClient();
   const email = opts.email.trim().toLowerCase();
+  if (isAdminEmail(email)) throw new Error(RESERVED);
 
   const existing = await findAccountByEmail(email);
   if (existing) return { userId: existing.id, existed: true, role: existing.role };
@@ -58,10 +66,14 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
   if (opts.invite) {
     const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: opts.fullName } } });
     if (error || !data.user || !data.properties?.hashed_token) throw new Error(authErrorEs(error, "No se pudo invitar a ese email."));
-    await admin.auth.admin.updateUserById(data.user.id, { app_metadata: { role: opts.role } });
-    const link = confirmLink(data.properties.hashed_token, data.properties.verification_type, "/app", maskEmail(email));
+    await admin.auth.admin.updateUserById(data.user.id, { app_metadata: { role: opts.role, created_by: "panel" } });
+    // `inviteMail`: texto propio (p. ej. la invitación de un responsable a su equipo, S3-3).
+    const m = opts.inviteMail;
+    const link = confirmLink(data.properties.hashed_token, data.properties.verification_type, m?.next ?? "/app", email);
     const r = await sendEmail(
-      simpleMail(email, "Te damos la bienvenida a Viralizamos", `Hola ${opts.fullName}, te hemos creado una cuenta en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Viralizamos", href: link }),
+      m
+        ? simpleMail(email, m.subject, m.text, { label: m.label, href: link })
+        : simpleMail(email, "Te damos la bienvenida a Viralizamos", `Hola ${opts.fullName}, te hemos creado una cuenta en Viralizamos. Entra con el botón de abajo (enlace de un solo uso, caduca en 1 hora) y crea tu contraseña desde Mi cuenta.`, { label: "Entrar en Viralizamos", href: link }),
     );
     return { userId: data.user.id, existed: false, role: null, mailed: r.ok };
   }
@@ -70,7 +82,7 @@ export async function createUserAsAdmin(opts: { email: string; fullName: string;
     email,
     email_confirm: true,
     user_metadata: { full_name: opts.fullName },
-    app_metadata: { role: opts.role },
+    app_metadata: { role: opts.role, created_by: "panel" },
   });
   if (error || !data.user) throw new Error(authErrorEs(error, "No se pudo crear el usuario."));
   return { userId: data.user.id, existed: false, role: null };
@@ -115,7 +127,7 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
   const admin = createAdminClient();
   const acc = await findAccountByEmail(emailRaw);
   if (!acc) throw new Error("No hay ninguna cuenta con ese email.");
-  if (acc.role === "admin") throw new Error("No se generan enlaces de acceso para cuentas de administrador.");
+  if (acc.role === "admin" || isAdminEmail(acc.email)) throw new Error("No se generan enlaces de acceso para cuentas de administrador.");
   if (acc.role !== "creator" && acc.role !== "artist") throw new Error("Esa cuenta aún no tiene perfil.");
   if (acc.role === "artist") {
     const { count } = await admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", acc.id).neq("status", "removed");
@@ -128,5 +140,5 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
   if (!(await logActivity(actorId, "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
     throw new Error("No se ha podido registrar el enlace de acceso en la actividad: por seguridad no se entrega. Inténtalo de nuevo.");
   }
-  return confirmLink(data.properties.hashed_token, data.properties.verification_type, dest, maskEmail(acc.email));
+  return confirmLink(data.properties.hashed_token, data.properties.verification_type, dest, acc.email);
 }

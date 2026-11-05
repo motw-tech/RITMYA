@@ -3,6 +3,8 @@ import Link from "next/link";
 import { CARD } from "../../card";
 import { ConfirmLinkForm, ResendForm } from "./forms";
 import { safeNext } from "@/lib/safe-next";
+import { getAuthUser } from "@/lib/auth";
+import { accountHintSecret, accountIdWith, maskEmail, readAccountHintWith } from "@/lib/account-hint";
 
 export const metadata: Metadata = { title: "Confirmar", robots: { index: false, follow: false } };
 
@@ -24,13 +26,27 @@ const TITLES: Record<LinkType, { title: string; text: string; button: string }> 
  *   El enlace solo se gasta al pulsar el botón, así que los robots que previsualizan enlaces no lo consumen.
  * - Sin él: "Revisa tu correo" tras registrarse, con reenvío del email.
  */
-export default async function ConfirmarPage({ searchParams }: { searchParams: Promise<{ email?: string; token_hash?: string; type?: string; next?: string; cuenta?: string }> }) {
+export default async function ConfirmarPage({ searchParams }: { searchParams: Promise<{ email?: string; token_hash?: string; type?: string; next?: string; cuenta?: string; cf?: string }> }) {
   const sp = await searchParams;
   const type = TYPES.find((t) => t === sp.type);
   if (sp.token_hash && type) {
     const t = TITLES[type];
-    // Solo la versión enmascarada que pone el propio enlace ("m***@dominio.com").
-    const account = sp.cuenta && /^[^\s<>"]{1,4}\*\*\*@[a-z0-9.-]{3,200}$/i.test(sp.cuenta) ? sp.cuenta : undefined;
+    const tokenHash = sp.token_hash.slice(0, 200);
+    // Solo si el enlace lo generamos nosotros: la cuenta enmascarada ("m***@dominio.com") va firmada y atada a este
+    // token (account-hint). Los enlaces de las plantillas de Supabase no la llevan y no se enseña nada.
+    let hint: { masked: string; id: string } | null = null;
+    try {
+      hint = readAccountHintWith(accountHintSecret(), tokenHash, sp.cuenta, sp.cf);
+    } catch {
+      hint = null;
+    }
+    const account = hint?.masked;
+    // Si en este navegador ya hay otra cuenta abierta, se avisa antes de sustituirla (verifyEmailLink la sustituye).
+    let openAccount: string | undefined;
+    if (hint) {
+      const user = await getAuthUser();
+      if (user?.email && accountIdWith(accountHintSecret(), user.email) !== hint.id) openAccount = maskEmail(user.email);
+    }
     return (
       <div className={CARD}>
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{t.title}</h1>
@@ -40,7 +56,12 @@ export default async function ConfirmarPage({ searchParams }: { searchParams: Pr
             Vas a entrar como <strong className="text-white">{account}</strong>
           </p>
         )}
-        <ConfirmLinkForm tokenHash={sp.token_hash.slice(0, 200)} type={type} next={safeNext(sp.next)} button={t.button} />
+        {openAccount && (
+          <p className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+            Ahora tienes abierta la cuenta <strong className="text-white">{openAccount}</strong>; al continuar entrarás con otra.
+          </p>
+        )}
+        <ConfirmLinkForm tokenHash={tokenHash} type={type} next={safeNext(sp.next)} button={t.button} />
         <p className="mt-4 text-xs text-white/65">Si no has pedido este enlace, cierra esta página: no pasa nada.</p>
       </div>
     );
