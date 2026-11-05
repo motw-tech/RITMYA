@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { adminEarningKindLabel, adminPayoutStatusLabel } from "@/lib/admin-labels";
@@ -12,10 +13,9 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 
 /**
  * Exportación contable en CSV (#182): cobros, movimientos de creadores, movimientos de organizaciones y facturas,
- * por rango de fechas, con los totales por concepto al final. Solo admins; cada descarga queda registrada.
+ * por rango de fechas, con los totales por concepto al final. Solo admins con permiso de dinero («Pagar cobros» o
+ * «Mover dinero»): lleva datos fiscales y personales. Cada descarga queda registrada.
  * Formato pensado para Excel en español: separador «;», importes con coma decimal y BOM UTF-8.
- * TODO(decisión de producto pendiente, S3-4): cualquier admin, también uno de solo lectura, puede descargar estos
- * datos contables y personales. No se exige ningún permiso hasta decidir cuál (p. ej. «Mover dinero»).
  */
 export const dynamic = "force-dynamic";
 
@@ -38,6 +38,8 @@ const toCsv = (rows: Cell[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(";
 
 export async function GET(req: Request) {
   const s = await requireRole("admin");
+  if (!hasPermission(s.profile, "money.pay") && !hasPermission(s.profile, "money.adjust"))
+    return new Response("Para descargar la exportación contable necesitas el permiso «Pagar cobros» o «Mover dinero».", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const url = new URL(req.url);
   const p = params.safeParse(Object.fromEntries(url.searchParams));
   if (!p.success) return new Response("Parámetros no válidos: tipo, desde y hasta (AAAA-MM-DD).", { status: 400 });

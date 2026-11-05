@@ -164,7 +164,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         <Pagination base="/app/admin/dinero" params={params} page={page} size={size} total={count} shown={payouts.length} label="cobros" />
       </Card>
 
-      <ExportCard />
+      {canPay || canAdjust ? <ExportCard /> : null}
     </>
   );
 }
