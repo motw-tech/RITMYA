@@ -43,6 +43,30 @@ export function privateFolder(prefix: string): string | null {
   return owner && /^[0-9a-f-]{36}$/i.test(owner) && folder && folder in PRIVATE_QUOTAS ? folder : null;
 }
 
+/** Extensiones que exige la política de Storage en cada carpeta del bucket privado (lower(name) ~ '\.(…)$'). */
+export const PRIVATE_EXTENSIONS: Record<string, string[]> = {
+  videos: ["mp4", "mov", "webm"],
+  stats: ["mp4", "mov", "webm"],
+  facturas: ["pdf", "jpg", "jpeg", "png"],
+};
+
+/**
+ * Antes de subir: si el nombre no acaba en una extensión que admita la carpeta, Storage lo rechaza con un 403 que
+ * parece un problema de permisos (un .m4v, o un PDF sin extensión). Devuelve el mensaje claro, o null si vale.
+ */
+export function extensionError(prefix: string, name: string): string | null {
+  const folder = privateFolder(prefix);
+  const allowed = folder ? PRIVATE_EXTENSIONS[folder] : null;
+  if (!allowed) return null;
+  const ext = safeFileName(name).split(".").slice(1).pop() ?? "";
+  if (ext && allowed.includes(ext)) return null;
+  const list = allowed.filter((e) => e !== "jpeg").map((e) => `.${e}`);
+  const wanted = `${list.slice(0, -1).join(", ")} o ${list[list.length - 1]}`;
+  return ext
+    ? `Ese archivo es .${ext} y aquí solo se admiten ${wanted}. Expórtalo en uno de esos formatos (o cámbiale la extensión si ya lo es) y vuelve a subirlo.`
+    : `El archivo no tiene extensión: ponle ${wanted} al final del nombre (según lo que sea) y vuelve a subirlo.`;
+}
+
 export function quotaFull(folder: string, files: number, bytes: number): boolean {
   const q = PRIVATE_QUOTAS[folder];
   return !!q && (files >= q.files || bytes >= q.bytes);

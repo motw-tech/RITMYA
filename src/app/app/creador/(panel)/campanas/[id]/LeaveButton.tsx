@@ -24,7 +24,7 @@ export function LeaveButton({ campaignId, accepted, payOn = "approval" }: { camp
       <input id={`${id}-reason`} className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       <div className="mt-2 flex gap-2">
         <button type="button" className="btn-secondary text-xs text-danger" disabled={pending} onClick={() => start(async () => { const r = await withdrawApplication({ campaign_id: campaignId, reason }); if (r.ok) setOpen(false); else setMsg({ ok: false, text: r.error ?? "No se ha podido completar." }); })}>{pending ? "…" : accepted ? "Sí, dejar la campaña" : "Sí, retirar"}</button>
-        <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>No</button>
+        <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>No</button>
       </div>
       <FormMessage msg={msg} className="mt-1 text-xs" />
     </div>

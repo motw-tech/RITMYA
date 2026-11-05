@@ -24,7 +24,9 @@ export default async function CreatorStats() {
   const s = await requireRole("creator");
   // Totales agregados en SQL, sin el tope de 500 movimientos (#auditoría I10).
   const [bundle, panel, groups, totals, supabase] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getEarningBreakdown(s.userId), getVideoTotals(s.userId), createClient()]);
-  const { data: uploads } = await supabase.from("stats_uploads").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false });
+  const { data: uploads, error: uploadsError } = await supabase.from("stats_uploads").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false });
+  // Si falla la lectura, lanza (error.tsx) en vez de decir que no has subido ninguna grabación.
+  if (uploadsError) throw new Error("No se han podido leer tus grabaciones de estadísticas.");
   const main = bundle ? primaryAccount(bundle.accounts) : null;
   const rows = bySound(groups);
   const bonusTotal = totalByKind(groups, "bonus");
@@ -44,9 +46,9 @@ export default async function CreatorStats() {
       <Banner icon="stats" title="Tus" highlight="estadísticas" subtitle="Lo que has ganado por cada sound y la audiencia que vemos en tus cuentas. Cuanto más verificada, mejor precio." />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Vincula una cuenta"} />
+        <Tile icon="stats" label="Mediana de views (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Vincula una cuenta"} />
         <Tile icon="referrals" label="Audiencia principal" value={audienceLabel ?? "—"} hint={`Factor × ${Number(bundle?.creator.audience_factor ?? 1).toLocaleString("es-ES")}`} />
-        <Tile icon="money" label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos cobrados`} tone="brand" />
+        <Tile icon="money" label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo`} tone="brand" />
         <Tile icon="sparkles" label="Ganado en bonus" value={formatMoney(bonusTotal)} hint="Por superar el objetivo de views" tone="ok" />
       </div>
 

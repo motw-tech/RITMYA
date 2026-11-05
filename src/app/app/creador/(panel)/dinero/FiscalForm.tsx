@@ -81,7 +81,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <input id={`${id}-name`} className="input" value={v.fiscal_name} onChange={(e) => set({ fiscal_name: e.target.value })} required autoComplete="name" {...err("fiscal_name")} />
       </div>
       <div>
-        <label className="label" htmlFor={`${id}-tax`}>{v.is_company ? "CIF" : "NIF / NIE / pasaporte"}</label>
+        <label className="label" htmlFor={`${id}-tax`}>{v.is_company ? (v.country === "ES" ? "CIF" : "Identificador fiscal") : v.country === "ES" ? "NIF / NIE" : "Identificador fiscal o pasaporte"}</label>
         <input id={`${id}-tax`} className="input" value={v.tax_id} onChange={(e) => set({ tax_id: e.target.value.toUpperCase() })} required {...err("tax_id")} />
       </div>
       <div className="sm:col-span-2">

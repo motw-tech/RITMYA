@@ -5,7 +5,7 @@ import { getCommissions, getPanelContent } from "@/lib/config";
 import { withdrawFee } from "@/lib/economics";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
-import { fillPanelText } from "@/lib/panel-content";
+import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
 import { ibanFixable } from "@/lib/creator/fiscal";
@@ -27,8 +27,8 @@ export default async function CreatorMoney() {
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
   const minCents = panel.payout_min_eur * 100;
   const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
-  // Sin {payout_days}: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
-  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: "cuando quieras" });
+  // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
   const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${panel.payout_min_eur} € disponibles.` : undefined;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
@@ -45,12 +45,12 @@ export default async function CreatorMoney() {
           value={formatMoney(summary.pending_cents + summary.awaiting_publication_cents)}
           hint={
             [
-              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a 30 días` : "",
+              summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${flow.bonus_day} días` : "",
               summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
               summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
               summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
               summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
-            ].filter(Boolean).join(" · ") || "Bonus a 30 días y retenidos"
+            ].filter(Boolean).join(" · ") || `Bonus a ${flow.bonus_day} días y retenidos`
           }
         />
         <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />

@@ -26,8 +26,11 @@ export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = nu
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
         {(ps === "pending" || ps === "failed") && v.publish_deadline_at && (
           <span className={late ? "font-semibold text-danger" : ""}>
+            {/* Solo se anula lo que aún no está pagado ni con el pago pendiente (misma regla que expire_unpublished_approvals). */}
             {late
-              ? `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Si no lo publicas antes del ${formatDateTimeEs(publishCutoff(v.publish_deadline_at).toISOString())} (${PUBLISH_GRACE_DAYS} días después), se anula y no se paga.`
+              ? !v.earning_id && !v.payment_pending_at
+                ? `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Si no lo publicas antes del ${formatDateTimeEs(publishCutoff(v.publish_deadline_at).toISOString())} (${PUBLISH_GRACE_DAYS} días después), se anula y no se paga.`
+                : `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Publícalo cuanto antes.`
               : `Publícalo antes del ${formatDateTimeEs(v.publish_deadline_at)}`}
           </span>
         )}

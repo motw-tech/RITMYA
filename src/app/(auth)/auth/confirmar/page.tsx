@@ -67,7 +67,8 @@ export default async function ConfirmarPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const email = sp.email && sp.email.length <= 254 ? sp.email : undefined;
+  // Solo un email con forma de email: la página no pinta texto libre de la URL.
+  const email = sp.email && sp.email.length <= 254 && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(sp.email) ? sp.email : undefined;
   return (
     <div className={CARD}>
       <h1 className="text-2xl font-bold">Revisa tu correo</h1>

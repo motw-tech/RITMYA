@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { supabasePublicEnv } from "@/lib/env";
-import { privateFolder, quotaErrorText, quotaFull, storagePath, uploadErrorText } from "@/lib/upload-rules";
+import { extensionError, privateFolder, quotaErrorText, quotaFull, storagePath, uploadErrorText } from "@/lib/upload-rules";
 
 export { storagePath, uploadErrorText } from "@/lib/upload-rules";
 
@@ -193,6 +193,14 @@ export function useUpload(bucket: "privado" | "media") {
     setError(null);
     if (opts?.accept && !opts.accept.test(file.type)) {
       setError(opts.acceptText ?? "Formato no admitido.");
+      setState("error");
+      return null;
+    }
+    // La política de Storage exige la extensión de cada carpeta: sin esto, un .m4v o un PDF sin extensión daban un 403
+    // que parecía de permisos.
+    const badExt = bucket === "privado" ? extensionError(prefix, file.name) : null;
+    if (badExt) {
+      setError(badExt);
       setState("error");
       return null;
     }

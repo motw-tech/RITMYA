@@ -376,7 +376,7 @@ export async function deleteCreator(id: string, confirmBalanceCents?: number): P
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
   const r = await removeCreatorAccount(id, s.userId, confirmBalanceCents ? "Baja desde el admin con saldo sin cobrar (confirmado)" : "Baja desde el admin", { confirmBalanceCents });
   if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error}${r.unpaidCents ? " Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle (el cobro se crea desde su ficha)." : ""}`, balanceCents: r.balanceCents };
-  if (!r.ok) return { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.openPayout ? "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." : r.error };
   await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");

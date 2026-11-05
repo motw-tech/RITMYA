@@ -4,6 +4,7 @@ import { homeFor, requireSession } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
 import { termsPending } from "@/lib/terms";
 import { TermsForm } from "./TermsForm";
+import { signOut } from "@/app/(auth)/actions";
 
 export const metadata: Metadata = { title: "Términos y privacidad" };
 
@@ -25,6 +26,9 @@ export default async function TerminosPage({ searchParams }: { searchParams: Pro
         </p>
         <TermsForm next={dest} role={s.profile.role} />
       </div>
+      <form action={signOut} className="mt-4 text-center">
+        <button className="text-xs text-muted hover:underline">Cerrar sesión</button>
+      </form>
     </div>
   );
 }

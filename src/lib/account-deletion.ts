@@ -24,10 +24,11 @@ export async function removeCreatorAccount(
   actorId: string,
   reason: string,
   opts: { confirmBalanceCents?: number } = {},
-): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number; unpaidCents?: number; awaitingCents?: number }> {
+): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number; unpaidCents?: number; awaitingCents?: number; openPayout?: boolean }> {
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", userId).in("status", ["requested", "invoice_received"]).limit(1);
-  if (open?.length) return { ok: false, error: "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." };
+  // El texto va dirigido al creador (lo ve en Mi cuenta); el admin muestra el suyo con `openPayout`.
+  if (open?.length) return { ok: false, openPayout: true, error: "Tienes un cobro en curso: espera a que te lo paguemos o escríbenos a hola@viralizamos.es si necesitas borrar la cuenta antes." };
 
   const { data: summary, error: se } = await admin.rpc("creator_money_summary", { p_creator: userId });
   if (se) return { ok: false, error: "No se ha podido comprobar el saldo. Inténtalo de nuevo." };

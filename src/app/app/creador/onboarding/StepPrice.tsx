@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
+import { PriceSlider } from "@/components/app/creator/PriceSlider";
 import type { CreatorAccount } from "@/lib/database.types";
 import { AUDIENCE_COUNTRIES, creatorPricing, formatEur, formatNumber, type PricingParams } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
@@ -55,13 +55,13 @@ export function StepPrice({ pending, error, run, go, accounts, params, audience,
           </p>
           <dl className="mt-3 grid gap-1 text-xs text-white/75 sm:grid-cols-3">
             <div><dt className="text-dim">Views medias por vídeo ({platformLabel(ref.platform)})</dt><dd className="text-white">{formatNumber(ref.views)}</dd></div>
-            <div><dt className="text-dim">Orientación</dt><dd className="text-white">{params.cpm_eur} € por cada 1.000 views</dd></div>
+            <div><dt className="text-dim">Orientación</dt><dd className="text-white">{Number(params.cpm_eur).toLocaleString("es-ES")} € por cada 1.000 views</dd></div>
             <div><dt className="text-dim">Audiencia {AUDIENCE_COUNTRIES.find(([v]) => v === audience)?.[1] ?? audience}</dt><dd className="text-white">× {pricing.factor.toLocaleString("es-ES")}</dd></div>
           </dl>
-          <p className="mt-3 text-xs text-white/70">Puedes fijar entre {min} € y {max} €. Un precio más bajo te consigue más campañas; más alto, menos pero mejor pagadas.</p>
+          <p className="mt-3 text-xs text-white/70">Puedes fijar entre {formatEur(min * 100)} y {formatEur(max * 100)}. Un precio más bajo te consigue más campañas; más alto, menos pero mejor pagadas.</p>
         </div>
       ) : (
-        <div className="rounded-lg border border-white/10 p-4 text-sm text-white/70">No tenemos views medidas para sugerirte un precio. Pon el tuyo entre {min} € y {max} €; cuando vincules y midamos tu cuenta, te sugeriremos uno.</div>
+        <div className="rounded-lg border border-white/10 p-4 text-sm text-white/70">No tenemos views medidas para sugerirte un precio. Pon el tuyo entre {formatEur(min * 100)} y {formatEur(max * 100)}; cuando vincules y midamos tu cuenta, te sugeriremos uno.</div>
       )}
 
       <div>
@@ -72,7 +72,7 @@ export function StepPrice({ pending, error, run, go, accounts, params, audience,
       <StepError error={error} />
       <div className="flex gap-2">
         <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(3)}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => savePrice({ price_eur: clampEur(price, min, max), audience_country: audience }), () => router.push("/app/creador"))}>
+        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => savePrice({ price_eur: Number.isFinite(price) ? price : 0, audience_country: audience }), () => router.push("/app/creador"))}>
           {pending ? "Guardando…" : "Enviar perfil a revisión"}
         </button>
       </div>

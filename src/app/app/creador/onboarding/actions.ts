@@ -143,6 +143,10 @@ export async function savePrice(input: { price_eur: number; audience_country: st
   if ("error" in st) return fail(st.error);
   // El último paso no se salta los anteriores (nombre, cuentas y contenido): el paso guardado tiene que ser el 4.
   if (st.step < 4) return fail("Antes completa los pasos anteriores del asistente.");
+  // Las cuentas se pueden quitar volviendo atrás: sin ninguna, el perfil no se envía a revisión.
+  const { count, error: accErr } = await createAdminClient().from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId).neq("link_status", "unlinked");
+  if (accErr) return fail(toUserError(accErr, "onboarding: cuentas"));
+  if (!count) return fail("Añade al menos una cuenta en el paso 2 antes de enviar tu perfil.");
   const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur }, { onboarding: true });
   if (!r.ok) return fail(r.error ?? "No se ha podido guardar.", r.field);
   revalidatePath("/app/creador", "layout");

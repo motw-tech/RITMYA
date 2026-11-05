@@ -1,4 +1,5 @@
 "use server";
+import { recomputeCreatorPrice } from "@/lib/metrics";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -337,6 +338,12 @@ export async function setLinkStatus(_prev: ActionState, formData: FormData): Pro
     .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null, ...unlink })
     .eq("id", p.data.account_id);
   if (error) return { error: dbErrorMessage(error) };
+  // Vincular o desvincular a mano cambia las cuentas que cuentan para el precio sugerido (igual que verifyLink).
+  try {
+    await recomputeCreatorPrice(acc.creator_id);
+  } catch (e) {
+    reportError("setLinkStatus: recalcular precio", e, { creator: acc.creator_id });
+  }
   await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });
   let info: string | undefined;
   if (acc.link_status !== p.data.status) {

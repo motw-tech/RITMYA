@@ -53,8 +53,10 @@ export interface CreatorCampaignView {
   canUpload: boolean;
   maxReached: boolean;
   overdue: boolean;
-  /** Dentro y aún sin ningún vídeo que cuente para el plazo del primer vídeo. */
+  /** Dentro, aún sin ningún vídeo que cuente para el plazo del primer vídeo, puede subir y el plazo no ha pasado. */
   firstVideoDue: boolean;
+  /** Dentro y sin primer vídeo, pero con el plazo congelado (pausa de la campaña u organización, o perfil sin aprobar). */
+  firstVideoFrozen: boolean;
   /** Puede proponer o aceptar una contraoferta; si no, el motivo. */
   canPropose: boolean;
   reason?: string;
@@ -86,7 +88,12 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
   else if (creator?.review_status !== "approved") reason = "Tu perfil tiene que estar aprobado para proponer.";
+  // En pausa (ella o su organización) no es que ya no admita creadores: podrá seguir cuando se reanude.
+  else if (paused && !isIn) reason = app ? "En pausa: podrás responder cuando se reanude." : "En pausa: podrás proponer tu precio cuando se reanude.";
+  else if (c.status === "finished" && !isIn) reason = "La campaña ha terminado.";
+  else if (c.status === "cancelled" && !isIn) reason = "La campaña se ha cancelado.";
   else if (availability !== "abierta" && !isIn) reason = availabilityReason(availability, c.end_date);
+  const needsFirstVideo = isIn && !!app?.deadline_at && !mine.some(countsForDeadline);
   return {
     c,
     app: app ?? null,
@@ -102,7 +109,10 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     // Solo si aún puede cumplirlo: con la campaña terminada o en pausa (ella o la organización) no se puede subir, y
     // sin el perfil aprobado su plazo tampoco corre (al reanudar o volver a aprobarle se alarga).
     overdue: isIn && !!app && !paused && creator?.review_status === "approved" && availability !== "terminada" && isOverdue(app, mine, new Date(), c.status),
-    firstVideoDue: isIn && !!app?.deadline_at && !mine.some(countsForDeadline),
+    // Solo si puede subir ya y el plazo no ha pasado (si ha pasado, lo dice `overdue`).
+    firstVideoDue: needsFirstVideo && canUpload && new Date(app!.deadline_at!) >= new Date(),
+    // En pausa (campaña u organización) o sin el perfil aprobado el plazo no corre: se alarga al reanudar o aprobarle.
+    firstVideoFrozen: needsFirstVideo && (paused || creator?.review_status !== "approved") && (c.status === "approved" || c.status === "active" || c.status === "paused") && availability !== "terminada",
     budgetShort,
     canPropose: !reason,
     reason,

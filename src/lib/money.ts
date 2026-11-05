@@ -56,11 +56,16 @@ export async function getMoneySummary(userId: string): Promise<MoneySummary> {
 
 export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
   const supabase = await createClient();
-  const [{ data: earnings }, { data: payouts }, summary] = await Promise.all([
+  const [{ data: earnings, error: e1 }, { data: payouts, error: e2 }, summary] = await Promise.all([
     supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
     supabase.from("payouts").select("*").eq("creator_id", userId).order("requested_at", { ascending: false }),
     getMoneySummary(userId),
   ]);
+  // Si falla la lectura, lanza (error.tsx) en vez de enseñar «no hay movimientos» o permitir pedir un cobro repetido.
+  if (e1 || e2) {
+    reportError("getMyEarnings", e1 ?? e2, { userId });
+    throw new Error("No se han podido leer tus movimientos.");
+  }
   return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
 }
 
@@ -72,7 +77,10 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
 export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("creator_video_totals", { p_creator: userId });
-  if (error) reportError("creator_video_totals", error, { userId });
+  if (error) {
+    reportError("creator_video_totals", error, { userId });
+    throw new Error("No se han podido leer tus vídeos.");
+  }
   const t = (data as unknown as Partial<CreatorVideoTotals> | null) ?? {};
   return { videos: Number(t.videos ?? 0), paid: Number(t.paid ?? 0), cents: Number(t.cents ?? 0) };
 }

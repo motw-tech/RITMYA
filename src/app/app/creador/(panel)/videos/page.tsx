@@ -58,7 +58,7 @@ export default async function CreatorVideos() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
-        <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos cobrados en todas tus campañas`} tone="brand" />
+        <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo en todas tus campañas`} tone="brand" />
       </div>
 
       {running.length ? (

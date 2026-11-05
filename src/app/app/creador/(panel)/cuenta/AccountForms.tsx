@@ -29,9 +29,10 @@ export function AccessForms({ email, provider, hasPassword, emailStatus }: { ema
  * (disponible o pendiente, también por debajo del mínimo de cobro) se muestra el importe y hay que confirmarlo
  * expresamente (#310, D1-2): se envía ese importe y el servidor solo sigue si coincide. Lo mismo con vídeos aprobados
  * sin pagar, que con la baja ya no se pagan (`confirmCents` = saldo + esos vídeos). Con historial de pagos se
- * anonimiza y se conservan los registros económicos que obliga la ley. En modo vista no se ofrece.
+ * anonimiza y se conservan los registros económicos que obliga la ley. En modo vista no se ofrece. Con un cobro en
+ * curso (`openPayout`) la baja no se puede hacer (removeCreatorAccount la para): se avisa y el botón queda desactivado.
  */
-export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents ?? 0, awaiting = null, lostBonus = null, viewing = false }: { hasPassword: boolean; balance: { cents: number; label: string; available: string; pending: string } | null; confirmCents?: number; awaiting?: string | null; lostBonus?: string | null; viewing?: boolean }) {
+export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents ?? 0, awaiting = null, lostBonus = null, viewing = false, openPayout = false }: { hasPassword: boolean; balance: { cents: number; label: string; available: string; pending: string } | null; confirmCents?: number; awaiting?: string | null; lostBonus?: string | null; viewing?: boolean; openPayout?: boolean }) {
   const id = useId();
   const [confirm, setConfirm] = useState("");
   const [password, setPassword] = useState("");
@@ -46,8 +47,9 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
         <form action={signOut}>
           <button className="btn-secondary text-xs"><Icon name="logout" size={14} /> {viewing ? "Volver al admin" : "Cerrar sesión"}</button>
         </form>
-        {!open && !viewing && <button type="button" className="btn-ghost text-xs text-danger" onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
+        {!open && !viewing && <button type="button" className="btn-ghost text-xs text-danger" disabled={openPayout} aria-describedby={openPayout ? `${id}-payout` : undefined} onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
       </div>
+      {openPayout && !viewing && <p id={`${id}-payout`} className="text-xs text-subtle">Tienes un cobro en curso: no puedes borrar la cuenta hasta que te lo paguemos. Si lo necesitas antes, escríbenos a hola@viralizamos.es.</p>}
       {!viewing && <SignOutEverywhere />}
       {open && (
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm" role="group" aria-labelledby={`${id}-title`}>

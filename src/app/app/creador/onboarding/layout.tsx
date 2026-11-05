@@ -2,6 +2,7 @@ import { AuthShell } from "@/app/(auth)/AuthShell";
 import { getAuthContent, getAuthVideos, getHeroVideos, getTheme } from "@/lib/config";
 import { getSession } from "@/lib/auth";
 import { stopViewAs } from "@/lib/view-as";
+import { signOut } from "@/app/(auth)/actions";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 
@@ -20,6 +21,11 @@ export default async function OnboardingLayout({ children }: { children: React.R
       {/* En el asistente no se reproducen vídeos de fondo: solo las portadas. */}
       <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note} motion={false}>
         {children}
+        {!session?.viewingAs && (
+          <form action={signOut} className="mt-6 text-center">
+            <button className="text-xs text-white/70 hover:text-white hover:underline">Cerrar sesión</button>
+          </form>
+        )}
       </AuthShell>
       {session?.viewingAs && (
         <Suspense>

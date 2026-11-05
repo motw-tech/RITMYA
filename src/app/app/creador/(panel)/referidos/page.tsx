@@ -3,9 +3,10 @@ import { requireRole } from "@/lib/auth";
 import { getCommissions } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
 import { getEarningBreakdown, referralBySource, totalByKind } from "@/lib/money";
-import { formatEur } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { referralLink } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { reportError } from "@/lib/db";
 import { ShareLink } from "./ShareLink";
 import { formatDateEs } from "@/lib/dates";
 
@@ -20,7 +21,16 @@ export default async function CreatorReferrals() {
   const code = bundle?.creator.referral_code ?? "";
   // Los referidos se leen con la clave de servicio: la RLS no deja ver fichas ajenas, y aquí solo mostramos nombre y estado.
   const admin = createAdminClient();
-  const { data: referred } = await admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", s.userId).order("referred_at", { ascending: false });
+  const { data: rows, error } = await admin.from("creators").select("user_id, display_name, review_status, review_note, referred_at").eq("referred_by", s.userId).order("referred_at", { ascending: false });
+  // Si falla la lectura, lanza (error.tsx) en vez de decir «todavía no has invitado a nadie».
+  if (error) {
+    reportError("referidos: invitados", error, { userId: s.userId });
+    throw new Error("No se han podido leer tus invitados.");
+  }
+  // Invitados que se dieron de baja (cuenta anonimizada, con la marca de removeCreatorAccount): siguen en la lista por
+  // lo que ya te generaron, pero no cuentan como invitados.
+  const referred = (rows ?? []).map((r) => ({ ...r, gone: r.review_status === "suspended" && r.review_note === "Cuenta dada de baja" }));
+  const active = referred.filter((r) => !r.gone);
   const refTotal = totalByKind(groups, "referral");
   const bySource = referralBySource(groups);
 
@@ -29,8 +39,8 @@ export default async function CreatorReferrals() {
       <Banner icon="referrals" title="Invita y" highlight="gana" subtitle={`Trae a otros creadores: ${pct(commissions.referral_first_pct)} de su primera campaña y ${pct(commissions.referral_lifetime_pct)} de todas las siguientes, para siempre.`} />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon="referrals" label="Creadores invitados" value={referred?.length ?? 0} hint={`${referred?.filter((r) => r.review_status === "approved").length ?? 0} aprobados`} />
-        <Tile icon="money" label="Ganado con referidos" value={formatEur(refTotal)} hint="Lo paga Viralizamos, no tu invitado" tone="ok" />
+        <Tile icon="referrals" label="Creadores invitados" value={active.length} hint={`${active.filter((r) => r.review_status === "approved").length} aprobados`} />
+        <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Viralizamos, no tu invitado" tone="ok" />
         <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint="Primera campaña + de por vida" tone="brand" />
       </div>
 
@@ -44,7 +54,7 @@ export default async function CreatorReferrals() {
 
           <Panel>
             <SectionTitle icon="referrals">Tus invitados</SectionTitle>
-            {referred?.length ? (
+            {referred.length ? (
               <ul className="divide-y divide-white/10 text-sm">
                 {referred.map((r) => (
                   <li key={r.user_id} className="flex items-center gap-3 py-2.5">
@@ -52,8 +62,8 @@ export default async function CreatorReferrals() {
                       <p className="font-medium">{r.display_name || "Creador"}</p>
                       <p className="text-xs text-subtle">Se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
                     </div>
-                    <StatusPill status={r.review_status} />
-                    <span className="w-20 text-right font-semibold">{formatEur(bySource.get(r.user_id) ?? 0)}</span>
+                    {r.gone ? <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Dado de baja</span> : <StatusPill status={r.review_status} />}
+                    <span className="w-20 text-right font-semibold">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
                   </li>
                 ))}
               </ul>

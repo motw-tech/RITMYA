@@ -44,13 +44,20 @@ export function ResendForm({ email: initial }: { email?: string }) {
   const [state, action, pending] = useActionState(resendConfirmation, {} as AuthState);
   const [email, setEmail] = useState(initial ?? "");
   const [left, setLeft] = useState(0);
+  // La espera empieza solo cuando el reenvío ha salido bien (si falla, puede corregir el email y reintentar ya):
+  // se ajusta al cambiar la respuesta, durante el render (sin efecto).
+  const [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    setAnswered(state);
+    if (state.info) setLeft(WAIT);
+  }
   useEffect(() => {
     if (left <= 0) return;
     const t = setTimeout(() => setLeft((x) => x - 1), 1000);
     return () => clearTimeout(t);
   }, [left]);
   return (
-    <form action={action} onSubmit={() => setLeft(WAIT)} className="mt-4 space-y-3">
+    <form action={action} className="mt-4 space-y-3">
       <div>
         <label className="mb-1.5 block text-sm font-semibold" htmlFor="resend-email">Correo electrónico</label>
         <input className="vz-auth-input" id="resend-email" name="email" type="email" required autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />

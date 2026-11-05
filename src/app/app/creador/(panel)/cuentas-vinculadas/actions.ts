@@ -128,6 +128,8 @@ export async function cancelLink(input: { platform: string }): Promise<ActionRes
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
+  const blocked = await creatorCannot(s.userId, "link");
+  if (blocked) return fail(blocked);
   const { data, error } = await createAdminClient()
     .from("creator_accounts")
     .update({ link_code: null, link_status: "pending", link_note: null, link_requested_at: null })
@@ -150,6 +152,8 @@ export async function unlinkAccount(input: { platform: string }): Promise<Action
   const s = await requireRole("creator");
   const p = z.object({ platform: platformSchema }).safeParse(input);
   if (!p.success) return fail("Red no válida.");
+  const blocked = await creatorCannot(s.userId, "link");
+  if (blocked) return fail(blocked);
   const busy = await accountInUse(s.userId, p.data.platform);
   if (busy) return fail(busy);
   const { data, error } = await createAdminClient()

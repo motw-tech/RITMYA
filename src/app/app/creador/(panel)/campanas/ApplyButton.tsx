@@ -6,6 +6,7 @@ import { Icon } from "@/components/app/icons";
 import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { formatEur } from "@/lib/pricing";
+import { applicationStatusOf } from "@/lib/economics";
 import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
@@ -20,20 +21,22 @@ export interface ProposalRange {
 
 interface Props {
   campaignId: string;
-  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string } | null;
+  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string; message?: string | null } | null;
   canApply: boolean;
   reason?: string;
   /** Redes de la campaña y si el creador tiene cuenta vinculada en cada una. */
   platforms: { value: string; linked: boolean }[];
   /** Rango permitido por red, según las views de su cuenta vinculada y la orientación de la campaña. */
   ranges: Record<string, ProposalRange>;
+  /** Estado de la campaña: una propuesta cerrada al terminarla no es un rechazo del artista. */
+  campaignStatus?: string;
 }
 
 /**
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges }: Props) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus }: Props) {
   const router = useRouter();
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
@@ -43,7 +46,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
   const maxEur = range.maxCents / 100;
   const [open, setOpen] = useState(false);
   const [eur, setEur] = useState<number>(range.startCents / 100);
-  const [message, setMessage] = useState("");
+  // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
+  const [message, setMessage] = useState(app?.message ?? "");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const price = clampEur(eur, minEur, maxEur);
@@ -69,6 +73,10 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
       </div>
     );
   // El motivo, si el artista o Viralizamos lo escribieron, se enseña junto al estado (#149).
+  // Cerrada al terminar la campaña: no es un rechazo del artista (misma regla que el listado).
+  const closedByCampaign = app?.status === "rejected" && applicationStatusOf(app, campaignStatus).label !== "Rechazado";
+  if (app?.status === "rejected" && closedByCampaign)
+    return <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/70">{applicationStatusOf(app, campaignStatus).label}</span>;
   if (app?.status === "rejected")
     return (
       <div className="flex flex-col items-start gap-1 text-xs">
@@ -86,7 +94,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
           <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
             {pending ? "Aceptando…" : `Aceptar ${formatEur(app.counter_cents)}`}
           </button>
-          <button type="button" className="btn-secondary text-xs" disabled={!canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
+          <button type="button" className="btn-secondary text-xs" disabled={pending || !canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
         {!canApply && reason ? <p className="text-[11px] text-dim">{reason}</p> : null}
         <FormMessage msg={msg} className="text-xs" />
@@ -140,7 +148,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
       </div>
       <div className="flex gap-2">
         <button type="button" className="btn-primary text-xs" disabled={pending} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
-        <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+        <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
       </div>
       <FormMessage msg={msg} className="text-xs" />
     </div>

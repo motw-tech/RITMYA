@@ -93,7 +93,7 @@ export function PanelForm({ initial, defaults }: { initial: PanelContent; defaul
         <h2 className="mb-3 text-base font-semibold">Mi dinero y Estadísticas</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Mínimo para pedir cobro (€)" help="Mayor que 0."><input type="number" min="1" step="1" className="input" value={payoutMin} onChange={(e) => setPayoutMin(e.target.value)} aria-invalid={errors?.payout_min_eur ? true : undefined} /><RowError errors={errors} prefix="payout_min_eur" /></Field>
-          <Field label="Cuándo se piden cobros" help="Se inserta en frases: «Pedimos cobros …»"><input className="input" value={v.payout_days} onChange={(e) => set({ payout_days: e.target.value })} /></Field>
+          <Field label="Cuándo se piden cobros" help="Ya no se usa: el creador pide el cobro cuando quiere, así que en su panel {payout_days} siempre dice «cuando quieras»."><input className="input" value={v.payout_days} onChange={(e) => set({ payout_days: e.target.value })} /></Field>
           <Field label="Texto junto al botón de pedir cobro"><textarea className="input min-h-20" value={v.payout_note} onChange={(e) => set({ payout_note: e.target.value })} /></Field>
           <Field label="Texto sobre la factura"><textarea className="input min-h-20" value={v.invoice_note} onChange={(e) => set({ invoice_note: e.target.value })} /></Field>
           <div className="sm:col-span-2"><Field label="Instrucciones para grabar las estadísticas"><textarea className="input min-h-24" value={v.stats_instructions} onChange={(e) => set({ stats_instructions: e.target.value })} /></Field></div>

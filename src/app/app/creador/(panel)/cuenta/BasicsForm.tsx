@@ -50,6 +50,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
             accept="image/jpeg,image/png,image/webp,image/gif"
             file={null}
             className="btn-secondary cursor-pointer text-xs"
+            disabled={disabled || state === "uploading"}
             onFile={async (f) => {
               if (!f) return;
               const up = await upload(f, `avatars/${userId}`, { maxMb: 5, accept: /^image\/(jpeg|png|webp|gif)$/, acceptText: "Sube una imagen jpg, png, webp o gif." });
@@ -61,7 +62,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
           >
             <Icon name="upload" size={14} /> {state === "uploading" ? "Subiendo…" : "Cambiar foto"}
           </FileField>
-          {preview && <button type="button" className="vz-text-btn block text-xs text-dim hover:text-danger" onClick={() => { setPreview(null); setAvatarPath(null); }}>Quitar foto</button>}
+          {preview && !disabled && <button type="button" className="vz-text-btn block text-xs text-dim hover:text-danger" onClick={() => { setPreview(null); setAvatarPath(null); }}>Quitar foto</button>}
           {(avatarPath !== undefined) && <p className="text-[11px] text-dim">Pulsa Guardar para aplicar el cambio.</p>}
           <FormMessage msg={error ? { ok: false, text: error } : null} className="text-xs" />
         </div>
