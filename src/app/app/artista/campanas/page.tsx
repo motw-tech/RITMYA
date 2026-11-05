@@ -3,7 +3,7 @@ import { Banner, EmptyState, Panel, SectionTitle } from "@/components/app/creato
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
+import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
@@ -14,8 +14,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   const s = await requireRole("artist");
   const { f = "all" } = await searchParams;
   const bundle = await getMyOrg(s);
-  const campaigns = bundle ? await getOrgCampaigns(bundle.org.id) : [];
-  const supabase = await createClient();
+  const [campaigns, supabase] = await Promise.all([bundle ? getOrgCampaignList(bundle.org.id) : [], createClient()]);
   const ids = campaigns.map((c) => c.id);
   // Solo columnas ligeras para contar (#257), por lotes de campañas y paginando: sin el tope de 1000 filas ni URLs
   // demasiado largas con muchas campañas.
@@ -30,13 +29,20 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     // del menú (orgPendingCounts) y el filtro «Publicación por revisar» de la campaña.
     all<{ campaign_id: string }>((c, a, b) => supabase.from("campaign_videos").select("campaign_id").in("campaign_id", c).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null).order("id").range(a, b)),
   ]);
-  const by = <T extends { campaign_id: string | null }>(xs: T[] | null, id: string): T[] => (xs ?? []).filter((x) => x.campaign_id === id);
+  // Agrupadas por campaña en una sola pasada (antes, un filter por campaña y lista).
+  const group = <T extends { campaign_id: string | null }>(xs: T[] | null): Map<string, T[]> => {
+    const m = new Map<string, T[]>();
+    for (const x of xs ?? []) if (x.campaign_id) (m.get(x.campaign_id) ?? m.set(x.campaign_id, []).get(x.campaign_id)!).push(x);
+    return m;
+  };
+  const [appsBy, videosBy, txsBy, pubsBy] = [group(apps), group(videos), group(txs), group(pubs)];
+  const by = <T,>(m: Map<string, T[]>, id: string): T[] => m.get(id) ?? [];
   const n = (xs: { status: string }[], st: string) => xs.filter((x) => x.status === st).length;
   const toReview = campaigns
     .map((c) => {
-      const a = by(apps, c.id);
-      const v = by(videos, c.id);
-      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), pubsToReview: by(pubs, c.id).length, approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
+      const a = by(appsBy, c.id);
+      const v = by(videosBy, c.id);
+      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), pubsToReview: by(pubsBy, c.id).length, approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
     })
     .filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval || x.waiting);
   const open = (st: string) => (OPEN_CAMPAIGN_STATES as string[]).includes(st);
@@ -91,9 +97,9 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((c) => {
             const st = CAMPAIGN_STATUS[c.status];
-            const a = by(apps, c.id);
-            const v = by(videos, c.id);
-            const spent = by(txs, c.id).reduce((x, t) => x + (t.budget_used_cents ?? 0), 0);
+            const a = by(appsBy, c.id);
+            const v = by(videosBy, c.id);
+            const spent = by(txsBy, c.id).reduce((x, t) => x + (t.budget_used_cents ?? 0), 0);
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}

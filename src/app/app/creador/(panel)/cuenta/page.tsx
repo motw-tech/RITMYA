@@ -94,7 +94,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
         </Panel>
         <Panel className="lg:col-span-2">
           <SectionTitle icon="alert">Sesión y cuenta</SectionTitle>
-          <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(dm.availableCents), pending: formatMoney(dm.pendingCents) } : null} awaiting={dm.awaitingCents ? formatMoney(dm.awaitingCents) : null} lostBonus={dm.lostBonusCents ? formatMoney(dm.lostBonusCents) : null} viewing={!!s.viewingAs} />
+          <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(dm.availableCents), pending: formatMoney(dm.pendingCents) } : null} confirmCents={dm.confirmCents} awaiting={dm.awaitingCents ? formatMoney(dm.awaitingCents) : null} lostBonus={dm.lostBonusCents ? formatMoney(dm.lostBonusCents) : null} viewing={!!s.viewingAs} />
         </Panel>
       </div>
     </>

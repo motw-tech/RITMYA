@@ -27,11 +27,17 @@ export interface MoneySummary {
 
 const EMPTY: CreatorMoneySummary = { generated_cents: 0, available_cents: 0, reserved_cents: 0, pending_cents: 0, paid_gross_cents: 0, paid_net_cents: 0, requested_net_cents: 0, requested_gross_cents: 0, open_payouts: 0 };
 
-/** Solo el resumen (creator_money_summary), sin descargar movimientos ni cobros: para Inicio. */
+/**
+ * Solo el resumen (creator_money_summary), sin descargar movimientos ni cobros: para Inicio. Si falla, lanza (la
+ * página muestra su error.tsx) en lugar de enseñar 0 € como si fuera el saldo.
+ */
 export async function getMoneySummary(userId: string): Promise<MoneySummary> {
   const supabase = await createClient();
   const { data: totals, error } = await supabase.rpc("creator_money_summary", { p_creator: userId });
-  if (error) reportError("creator_money_summary", error, { userId });
+  if (error) {
+    reportError("creator_money_summary", error, { userId });
+    throw new Error("No se ha podido leer tu saldo.");
+  }
   const t = (totals as unknown as CreatorMoneySummary | null) ?? EMPTY;
   return {
     generated_cents: t.generated_cents,

@@ -83,12 +83,34 @@ export const adminMfaStatus = cache(async (): Promise<{ ok: boolean; enrolled: b
   return { ok: !required || current === "aal2", enrolled, current };
 });
 
+/**
+ * Id (`sub`) del token de la cookie, SIN verificar: solo sirve para adelantar la lectura del perfil mientras getUser()
+ * valida la sesión. No se usa getClaims(): con claves simétricas (HS256) llama por dentro a getUser() y serializaría
+ * dos viajes al servidor de Auth. Solo se lee access_token (no session.user) para no disparar el aviso de @supabase/ssr.
+ */
+async function unverifiedUserId(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const payload = data.session?.access_token.split(".")[1];
+    if (!payload) return null;
+    const sub = (JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sub?: unknown }).sub;
+    return typeof sub === "string" && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+type ProfileRead = { data: Profile | null; error: { message: string } | null };
+
 const loadSession = cache(async (): Promise<{ user: User | null; session: SessionInfo | null }> => {
-  const user = await getAuthUser();
+  const supabase = await createClient();
+  const readProfile = async (id: string): Promise<ProfileRead> => await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
+  // getUser() sigue siendo la validación: el perfil adelantado solo se usa si es del mismo usuario que valida Auth.
+  const guess = await unverifiedUserId(supabase);
+  const [user, early] = await Promise.all([getAuthUser(), guess ? readProfile(guess) : Promise.resolve(null)]);
   if (!user) return { user: null, session: null };
 
-  const supabase = await createClient();
-  const { data: found, error } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  const { data: found, error } = early && guess === user.id ? early : await readProfile(user.id);
   if (error) console.error("[auth] error leyendo el perfil", user.id, error.message);
   let profile: Profile | null = found ?? (error ? null : await createMissingProfile(user));
   if (!profile) return { user, session: null };

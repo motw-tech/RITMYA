@@ -14,7 +14,7 @@ import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusLabel, link
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { CreatorAccountRow, CreatorAccountStatusForm, CreatorProfileForm, CreatorReviewForm } from "./CreatorAdminForms";
+import { CreatorAccountRow, CreatorAccountStatusForm, CreatorProfileForm, CreatorReviewForm, DeletedCreatorPayoutForm } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { earningStatusText, payoutBreakdown } from "@/lib/money";
 import type { CreatorMoneySummary } from "@/lib/database.types";
@@ -33,6 +33,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const canAdjust = hasPermission(s.profile, "money.adjust");
   const canDelete = hasPermission(s.profile, "creator.delete");
   const canLinks = hasPermission(s.profile, "access.links");
+  const canPay = hasPermission(s.profile, "money.pay");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
@@ -66,11 +67,18 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const strikes = must(strikesRes, "avisos") ?? [];
   const priv = must(privRes, "notas internas");
   const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
-  const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name").eq("user_id", creator.referred_by).maybeSingle() : null;
-  const referrer: { user_id: string; display_name: string | null } | null = referrerRes ? must(referrerRes, "padrino") : null;
+  const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name, fiscal").eq("user_id", creator.referred_by).maybeSingle() : null;
+  const referrer: { user_id: string; display_name: string | null; fiscal: unknown } | null = referrerRes ? must(referrerRes, "padrino") : null;
   const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const email = userRes?.user?.email ?? "";
   const provider = userRes?.user?.app_metadata?.provider ?? "email";
+  // Cuenta dada de baja (anonimizada): la misma marca que lee creator_deleted en la base de datos.
+  const deleted = userRes?.user?.app_metadata?.deleted === true || /^baja-.+@usuarios\.viralizamos\.invalid$/.test(email);
+  const openPayout = payouts.some((p) => p.status === "requested" || p.status === "invoice_received");
+  // Mismo IBAN o NIF que su padrino: create_referral_commission no le genera comisión (autorreferido).
+  const norm = (x?: string | null) => (x ?? "").replace(/[\s.-]/g, "").toUpperCase();
+  const refFiscal = (referrer?.fiscal ?? null) as { iban?: string; tax_id?: string } | null;
+  const sameAsReferrer = !!refFiscal && ((!!norm(fiscal?.iban) && norm(fiscal?.iban) === norm(refFiscal.iban)) || (!!norm(fiscal?.tax_id) && norm(fiscal?.tax_id) === norm(refFiscal.tax_id)));
   const scrapingEnabled = !!process.env.APIFY_TOKEN;
   const audienceLabel = AUDIENCE_COUNTRIES.find(([c]) => c === creator.audience_country)?.[1] ?? creator.audience_country;
   // Misma cuenta principal que en la lista de creadores (#268).
@@ -189,6 +197,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
+            {canPay && deleted && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && !!fiscal?.iban} />}
             {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
             {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
@@ -290,6 +299,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             <p className="text-sm">Código: <code className="font-mono">{creator.referral_code ?? "—"}</code></p>
             {creator.referral_code && <p className="mt-1 break-all text-xs text-muted">{referralLink(creator.referral_code)}</p>}
             <p className="mt-2 text-sm">Invitado por: {referrer ? <Link href={`/app/admin/creadores/${referrer.user_id}`} className="text-brand hover:underline">{referrer.display_name || "creador"}</Link> : <span className="text-muted">nadie</span>}</p>
+            {sameAsReferrer && <p className="mt-1 text-xs text-warn">Mismo IBAN o NIF que su padrino: no genera comisión de referido.</p>}
             <p className="mt-2 text-sm">Ha invitado a {referredRes.count ?? referred.length}{(referredRes.count ?? 0) > referred.length ? ` (se muestran ${referred.length})` : ""}:</p>
             {referred.length ? (
               <ul className="mt-1 space-y-1 text-xs">

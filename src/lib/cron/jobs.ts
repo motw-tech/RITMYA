@@ -63,7 +63,8 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       continue;
     }
     const late = new Date(a.deadline_at).getTime() < now;
-    const key = `${late ? "draft-late" : "draft-24h"}:${a.id}`;
+    // Con el plazo en la clave: si cambia (reanudar una pausa lo alarga), el aviso del plazo nuevo también sale.
+    const key = `${late ? "draft-late" : "draft-24h"}:${a.id}:${new Date(a.deadline_at).getTime()}`;
     const due = when(a.deadline_at);
     // Cada aviso se reserva por separado (creador y equipo): si uno falla, se reintenta solo ese (sendOnce).
     await sendOnce(key, async () => {
@@ -87,20 +88,21 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
   }
 
   // 2. Publicación: borradores aprobados sin enlace (o con un enlace no válido) cerca o fuera del plazo. Todos, por
-  // páginas con orden total (plazo, id); las campañas por lotes de 200 ids. Lanza si algo falla.
+  // páginas con orden total (plazo, id); las campañas por lotes de 200 ids. Lanza si algo falla. En una campaña pausada
+  // no se avisa: el plazo no corre (al reanudar se alarga lo que duró la pausa).
   const vids = await fetchAll((from, to) =>
     admin.from("campaign_videos").select("id, campaign_id, creator_id, publish_deadline_at").eq("status", "approved").in("publication_status", ["pending", "failed"]).not("publish_deadline_at", "is", null).lte("publish_deadline_at", soon).gte("publish_deadline_at", weekAgo).order("publish_deadline_at").order("id").range(from, to),
   );
-  const vCamps = new Map((await inChunks(vids.map((v) => v.campaign_id), (ids) => admin.from("campaigns").select("id, name, org_id").in("id", ids))).map((c) => [c.id, c]));
+  const vCamps = new Map((await inChunks(vids.map((v) => v.campaign_id), (ids) => admin.from("campaigns").select("id, name, org_id, status").in("id", ids))).map((c) => [c.id, c]));
   for (const v of vids) {
     const c = vCamps.get(v.campaign_id);
-    if (!c || !v.publish_deadline_at) continue;
+    if (!c || !v.publish_deadline_at || c.status === "paused") continue;
     if (outOfTime()) {
       deferred++;
       continue;
     }
     const late = new Date(v.publish_deadline_at).getTime() < now;
-    const key = `${late ? "pub-late" : "pub-24h"}:${v.id}`;
+    const key = `${late ? "pub-late" : "pub-24h"}:${v.id}:${new Date(v.publish_deadline_at).getTime()}`;
     const due = when(v.publish_deadline_at);
     await sendOnce(key, async () => {
       const email = await userEmail(v.creator_id);

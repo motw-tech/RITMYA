@@ -34,25 +34,23 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const { aviso } = await searchParams;
   const admin = createAdminClient();
   // Todas las filas (paginando, #auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
-  const [cRes, apps, videos] = await Promise.all([
+  const [cRes, apps, videos, flow] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
     fetchAll((from, to) => admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
     fetchAll((from, to) => admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).order("id").range(from, to)),
+    getCampaignFlow(),
   ]);
   const c = must(cRes, "campaña");
   if (!c) notFound();
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
-  // Por lotes de 200 ids (#auditoría I8).
-  const [creatorRows, accountRows] = await Promise.all([
+  // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
+  // campaña (no org_balances() de todas).
+  const [creatorRows, accountRows, budget, orgRes, balanceRes] = await Promise.all([
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
-  ]);
-  // Solo el saldo de la organización de la campaña (no org_balances() de todas).
-  const [budget, orgRes, balanceRes, flow] = await Promise.all([
     campaignBudget(c.id),
     admin.from("organizations").select("id, name, service_pct").eq("id", c.org_id).maybeSingle(),
     admin.rpc("org_balance", { p_org: c.org_id }),
-    getCampaignFlow(),
   ]);
   const org = must(orgRes, "organización");
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);

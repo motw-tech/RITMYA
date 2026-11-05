@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { FISCAL_COUNTRIES } from "@/lib/niches";
@@ -13,7 +12,6 @@ import { saveFiscal } from "./actions";
  * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar.
  */
 export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean }) {
-  const router = useRouter();
   const id = useId();
   // Lo último guardado: «Cancelar» vuelve a esto y descarta lo que se estaba editando.
   const [saved, setSaved] = useState<FiscalInput>(() => ({
@@ -66,7 +64,6 @@ export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Part
             setSaved(v);
             setPassword("");
             setEditing(false);
-            router.refresh();
           }
         });
       }}

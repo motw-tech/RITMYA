@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(28);
+select plan(30);
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -117,7 +117,11 @@ select is((select count(*)::int from public.campaign_videos where id in ('cf0000
   'F2 caducan los aprobados sin publicar (o con la publicación fallida) 7 días después del plazo');
 select is((select count(*)::int from public.campaign_videos where id in ('cf000000-0000-4000-a000-0000000000b3', 'cf000000-0000-4000-a000-0000000000b4') and status = 'approved'), 2,
   'F2 no caducan los que aún están en plazo ni los pendientes de verificar');
-select is((select status from public.campaign_videos where id = 'cf000000-0000-4000-a000-0000000000b7'), 'rejected', 'F2 también caduca el aprobado sin pagar con la publicación retirada');
+-- Un retirado se publicó y verificó: no caduca solo (lo decide el admin; 20261105140200).
+select is((select status from public.campaign_videos where id = 'cf000000-0000-4000-a000-0000000000b7'), 'approved', 'F2 el aprobado con la publicación retirada no caduca solo');
+select is(public.release_approved_video('cf000000-0000-4000-a000-0000000000b7', null, 'system', 'Caducada') , null::jsonb, 'F2 ni con la caducidad automática (system)');
+select is((public.release_approved_video('cf000000-0000-4000-a000-0000000000b7', 'cf444444-4444-4444-4444-444444444444', 'admin', 'Retirado y sin pagar') ->> 'price_cents')::int, 5000,
+  'F2 el admin sí puede liberarlo');
 select is((public.release_approved_video('cf000000-0000-4000-a000-0000000000b4', 'cf444444-4444-4444-4444-444444444444', 'admin', 'El creador no lo va a publicar') ->> 'price_cents')::int, 5000,
   'F2 el admin libera el compromiso de un aprobado sin pagar ni verificar');
 select throws_like($$ select public.release_approved_video('cf000000-0000-4000-a000-0000000000b4', 'cf444444-4444-4444-4444-444444444444', 'admin', 'Otra vez') $$,

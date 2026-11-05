@@ -21,6 +21,9 @@ insert into public.creator_accounts (creator_id, platform, handle, link_status, 
   ('22222222-2222-2222-2222-222222222222', 'tiktok', 'padrino.b', 'linked', now());
 -- A fue invitado por B (referido).
 update public.creators set referred_by = '22222222-2222-2222-2222-222222222222' where user_id = '11111111-1111-1111-1111-111111111111';
+-- El padrino con sus propios datos de cobro: con el mismo IBAN o NIF que su invitado sería un autorreferido y no
+-- generaría comisión (20261105140200).
+update public.creators set fiscal = fiscal || '{"tax_id":"Y1234567X","iban":"ES7620770024003102575766"}' where user_id = '22222222-2222-2222-2222-222222222222';
 insert into public.organizations (id, name, service_pct) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Test', 20);
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', 'org@test.local', 'owner', 'active');

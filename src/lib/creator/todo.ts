@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/db";
 import { availabilityOf } from "@/lib/creator/campaign";
@@ -11,8 +12,21 @@ import { uploadState } from "@/lib/creator/rules";
  * subir la nueva versión (D1-4): no en campañas terminadas, cerradas o sin bolsa para su precio.
  */
 
+/**
+ * Memorizadas por petición (el menú y el Inicio piden lo mismo a la vez): React cache compara argumentos por
+ * identidad, así que la lista de ids va como clave estable (ordenada y unida). availabilityOf recibe filas de
+ * campaña (objetos) y no se memoriza.
+ */
+const idsKey = (ids: string[]) => [...new Set(ids)].sort().join(",");
+const fromKey = (key: string) => (key ? key.split(",") : []);
+
 /** Campañas (de entre `campaignIds`) en las que el creador puede subir ahora, con la regla de la ficha y submit_video. */
-async function uploadableCampaigns(userId: string, campaignIds: string[]): Promise<Set<string>> {
+function uploadableCampaigns(userId: string, campaignIds: string[]): Promise<Set<string>> {
+  return uploadableByKey(userId, idsKey(campaignIds));
+}
+
+const uploadableByKey = cache(async (userId: string, key: string): Promise<Set<string>> => {
+  const campaignIds = fromKey(key);
   const out = new Set<string>();
   if (!campaignIds.length) return out;
   const admin = createAdminClient();
@@ -30,10 +44,15 @@ async function uploadableCampaigns(userId: string, campaignIds: string[]): Promi
     if (u.canUpload && !u.budgetShort) out.add(c.id);
   }
   return out;
-}
+});
 
 /** Campañas (de entre `campaignIds`) que siguen abiertas: solo ahí se puede aceptar o responder una contraoferta. */
-async function openCampaigns(campaignIds: string[]): Promise<Set<string>> {
+function openCampaigns(campaignIds: string[]): Promise<Set<string>> {
+  return openByKey(idsKey(campaignIds));
+}
+
+const openByKey = cache(async (key: string): Promise<Set<string>> => {
+  const campaignIds = fromKey(key);
   const out = new Set<string>();
   if (!campaignIds.length) return out;
   const { data: camps, error } = await createAdminClient().from("campaigns").select("id, status, end_date, budget_cents, max_creators").in("id", campaignIds);
@@ -41,7 +60,7 @@ async function openCampaigns(campaignIds: string[]): Promise<Set<string>> {
   const avail = await availabilityOf(camps ?? []);
   for (const c of camps ?? []) if (avail.get(c.id)?.availability === "abierta") out.add(c.id);
   return out;
-}
+});
 
 export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed";
 
@@ -93,12 +112,13 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   if (e1) reportError("creatorTodo: contraofertas", e1, { userId });
   if (e2) reportError("creatorTodo: vídeos", e2, { userId });
   const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id)])];
-  const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name").in("id", ids) : { data: [] as { id: string; name: string }[] };
-  const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
-  const [open, openCounters] = await Promise.all([
+  // Nombres y disponibilidad a la vez.
+  const [{ data: camps }, open, openCounters] = await Promise.all([
+    ids.length ? admin.from("campaigns").select("id, name").in("id", ids) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     uploadableCampaigns(userId, [...new Set((vids ?? []).filter((v) => v.status === "changes_requested").map((v) => v.campaign_id))]),
     openCampaigns([...new Set((apps ?? []).map((a) => a.campaign_id))]),
   ]);
+  const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   const items: CreatorTodoItem[] = [
     ...(vids ?? [])
       .filter((v) => v.status === "approved")

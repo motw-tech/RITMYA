@@ -124,9 +124,12 @@ export const countsForDeadline = (v: { status: string }) => v.status !== "reject
  * Fuera de plazo: aceptado, con plazo vencido y sin ningún vídeo que cuente (#152). Una sola regla para el panel del
  * artista, la ficha del creador, el aviso de plazo de la tarea diaria y admin_counts (SQL application_overdue) (#330).
  */
-/** Plazo vencido sin vídeo que cuente. Solo en campañas vivas: terminada o cancelada ya no se puede cumplir (igual que application_overdue). */
+/**
+ * Plazo vencido sin vídeo que cuente. Solo en campañas aprobadas o en marcha (igual que application_overdue): terminada
+ * o cancelada ya no se puede cumplir, y en pausa el plazo no corre (al reanudar se alarga lo que duró la pausa).
+ */
 export function isOverdue(app: { status: string; deadline_at: string | null }, videos: { status: string }[], now = new Date(), campaignStatus?: string): boolean {
-  if (campaignStatus && !["approved", "active", "paused"].includes(campaignStatus)) return false;
+  if (campaignStatus && !["approved", "active"].includes(campaignStatus)) return false;
   if (app.status !== "accepted" || !app.deadline_at) return false;
   if (new Date(app.deadline_at) >= now) return false;
   return !videos.some(countsForDeadline);

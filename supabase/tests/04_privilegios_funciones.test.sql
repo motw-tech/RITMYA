@@ -17,7 +17,7 @@ select is_empty($$ select sig from fns where has_function_privilege('anon', oid,
 
 select set_eq($$ select sig from fns where has_function_privilege('authenticated', oid, 'execute') $$,
   array['is_admin()', 'my_role()', 'is_org_member(uuid)', 'is_active()', 'my_org_ids()', 'my_campaign_ids()', 'is_service()', 'my_pending_stats()',
-        'creator_campaigns()', 'creator_money_summary(uuid)', 'creator_video_totals(uuid)'],
+        'creator_campaigns(uuid)', 'creator_money_summary(uuid)', 'creator_video_totals(uuid)'],
   'authenticated solo ejecuta la lista blanca');
 
 select is_empty($$ select sig from fns where not has_function_privilege('service_role', oid, 'execute') order by 1 $$,

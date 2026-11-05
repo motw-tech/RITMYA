@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { pickPrimaryAccount } from "@/lib/pricing";
 import type { Creator, CreatorAccount } from "@/lib/database.types";
@@ -10,7 +11,8 @@ export interface CreatorBundle {
   accounts: CreatorAccount[];
 }
 
-export async function getMyCreator(userId: string): Promise<CreatorBundle | null> {
+/** Sin caché: para releer justo después de crear la ficha (onboarding). */
+export async function getMyCreatorFresh(userId: string): Promise<CreatorBundle | null> {
   const supabase = await createClient();
   const [{ data: creator }, { data: accounts }] = await Promise.all([
     supabase.from("creators").select("*").eq("user_id", userId).maybeSingle(),
@@ -19,6 +21,9 @@ export async function getMyCreator(userId: string): Promise<CreatorBundle | null
   if (!creator) return null;
   return { creator, accounts: accounts ?? [] };
 }
+
+/** Ficha y cuentas del creador, memorizadas durante la petición (layout y página la piden a la vez). */
+export const getMyCreator = cache(getMyCreatorFresh);
 
 /**
  * Cuenta que se enseña como métrica principal: la medida automáticamente con más views (pickPrimaryAccount) y, si

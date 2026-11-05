@@ -71,14 +71,18 @@ async function bundleFor(memberships: OrganizationMember[], membership: Organiza
  * Null si no pertenece a ninguna. Acepta la sesión o el id.
  */
 export async function getMyOrg(who: SessionInfo | string, opts: { orgId?: string } = {}): Promise<OrgBundle | null> {
-  const userId = typeof who === "string" ? who : who.userId;
+  return myOrg(typeof who === "string" ? who : who.userId, opts.orgId);
+}
+
+/** Memorizada por petición con argumentos primitivos (layout y página la piden a la vez). */
+const myOrg = cache(async (userId: string, orgId: string | undefined): Promise<OrgBundle | null> => {
   const memberships = await myMemberships(userId);
   if (!memberships.length) return null;
   const store = await cookies();
-  const wanted = opts.orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;
+  const wanted = orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;
   const membership = memberships.find((m) => m.org_id === wanted) ?? memberships[0];
   return bundleFor(memberships, membership);
-}
+});
 
 /** Organización de una campaña si el usuario es miembro (los enlaces de los emails abren aunque no sea la activa). */
 export async function getOrgForCampaign(who: SessionInfo, campaignId: string): Promise<OrgBundle | null> {
@@ -92,6 +96,18 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   const supabase = await createClient();
   const { data } = await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false });
+  return data ?? [];
+}
+
+/** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). */
+export async function getOrgCampaignList(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("campaigns")
+    .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url")
+    .eq("org_id", orgId)
+    .neq("status", "draft")
+    .order("created_at", { ascending: false });
   return data ?? [];
 }
 

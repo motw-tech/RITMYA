@@ -29,6 +29,13 @@ export async function POST(req: NextRequest) {
     return new NextResponse("Firma no válida", { status: 400 });
   }
   const event = redsysEvent(n);
+  // Solo se abona una autorización normal (tipo 0). Cualquier otra operación del TPV sobre el mismo pedido
+  // (preautorización, anulación, confirmación hecha a mano en el panel de Redsys…) no es un pago: se registra y ya.
+  const type = String(n.raw.Ds_TransactionType ?? n.raw.DS_TRANSACTIONTYPE ?? "0").trim();
+  if (!event && type !== "0") {
+    reportError("pago redsys: tipo de operación no esperado", new Error(`tipo ${type}`), { order: n.orderRef });
+    return new NextResponse("OK", { status: 200 });
+  }
   const r = event ? await recordPaymentEvent("redsys", event) : await completePayment("redsys", n);
   return r.retry ? new NextResponse("Error", { status: 500 }) : new NextResponse("OK", { status: 200 });
 }

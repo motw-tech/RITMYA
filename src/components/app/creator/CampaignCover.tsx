@@ -3,7 +3,8 @@ import { formatMoney } from "@/lib/pricing";
 
 /**
  * Portada de campaña: vídeo en bucle si lo hay, si no imagen/GIF, si no degradado.
- * `lazy` (listados): el vídeo solo se descarga y reproduce cuando la tarjeta está en pantalla y sin «reducir movimiento» (#258).
+ * `lazy` (listados): el vídeo solo se descarga y reproduce cuando la tarjeta está en pantalla y sin «reducir movimiento» (#258),
+ * y la imagen se carga diferida (en la ficha, la portada está arriba y no se difiere).
  */
 export function CampaignCover({ image, video, className = "", rounded = "rounded-2xl", lazy = false }: { image: string | null; video: string | null; className?: string; rounded?: string; lazy?: boolean }) {
   return (
@@ -14,7 +15,7 @@ export function CampaignCover({ image, video, className = "", rounded = "rounded
         <video src={video} poster={image ?? undefined} className="h-full w-full object-cover" muted autoPlay loop playsInline preload="metadata" aria-hidden="true" />
       ) : image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" className="h-full w-full object-cover" />
+        <img src={image} alt="" className="h-full w-full object-cover" loading={lazy ? "lazy" : undefined} decoding="async" />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-5xl opacity-70" aria-hidden="true">🎵</div>
       )}

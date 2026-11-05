@@ -108,11 +108,14 @@ export function bonusLostText(result: "void" | "missed", campaign: string, note:
 /**
  * Dinero de un creador que pide la baja (G5), a partir de creator_money_summary: el saldo sin cobrar que tiene que
  * confirmar (disponible + pendiente, sin los bonus pendientes, que se anulan con la baja), lo que espera a que se
- * verifique la publicación y el bonus que pierde (pendiente + en juego).
+ * verifique la publicación y el bonus que pierde (pendiente + en juego). `confirmCents` = saldo + vídeos sin pagar.
  */
 export function deletionMoney(m: { available_cents?: number | null; pending_cents?: number | null; pending_bonus_cents?: number | null; awaiting_publication_cents?: number | null; bonus_possible_cents?: number | null }) {
   const available = Math.max(0, m.available_cents ?? 0);
   const pendingBonus = Math.max(0, m.pending_bonus_cents ?? 0);
   const pending = Math.max(0, (m.pending_cents ?? 0) - pendingBonus);
-  return { balanceCents: available + pending, availableCents: available, pendingCents: pending, awaitingCents: Math.max(0, m.awaiting_publication_cents ?? 0), lostBonusCents: pendingBonus + Math.max(0, m.bonus_possible_cents ?? 0) };
+  const awaiting = Math.max(0, m.awaiting_publication_cents ?? 0);
+  // Lo que hay que confirmar para darse de baja: el saldo sin cobrar y los vídeos aprobados sin pagar (con la baja ya
+  // no se pagan: release_creator_commitments y pay_video).
+  return { balanceCents: available + pending, availableCents: available, pendingCents: pending, awaitingCents: awaiting, lostBonusCents: pendingBonus + Math.max(0, m.bonus_possible_cents ?? 0), confirmCents: available + pending + awaiting };
 }

@@ -7,7 +7,7 @@ import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { deleteAccountAdmin, refreshMetrics, setAccountStatus, setReviewStatus, updateAccountAdmin, updateCreatorProfile } from "../actions";
+import { deleteAccountAdmin, refreshMetrics, requestPayoutForDeleted, setAccountStatus, setReviewStatus, updateAccountAdmin, updateCreatorProfile } from "../actions";
 import { formatDateTimeEs } from "@/lib/dates";
 
 /**
@@ -228,6 +228,26 @@ export function CreatorAccountStatusForm({ creatorId, status }: { creatorId: str
         </>
       ) : (
         <ConfirmButton label="Desbloquear acceso" name="status" value="active" pending={pending} confirmLabel="Sí, desbloquear" effect="Podrá volver a entrar. Recibirá un correo avisándole." />
+      )}
+      <FormMsg state={state} />
+    </form>
+  );
+}
+
+/**
+ * Cobro de un creador dado de baja con saldo disponible: ya no puede entrar a pedirlo, así que se crea desde aquí.
+ * Sin datos de cobro no se puede: hay que pedírselos (el botón lo explica).
+ */
+export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal }: { creatorId: string; availableLabel: string; hasFiscal: boolean }) {
+  const [state, action, pending] = useActionState(requestPayoutForDeleted, {} as ActionState);
+  return (
+    <form action={action} className="mt-4 space-y-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-xs">
+      <input type="hidden" name="id" value={creatorId} />
+      <p>Cuenta dada de baja con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</p>
+      {hasFiscal ? (
+        <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={`Se crea un cobro de ${availableLabel} (menos la comisión de gestión) con sus datos de cobro. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
+      ) : (
+        <p className="text-warn">No tiene datos de cobro (NIF e IBAN): pídeselos por correo antes de crear el cobro.</p>
       )}
       <FormMsg state={state} />
     </form>

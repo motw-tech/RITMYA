@@ -14,7 +14,6 @@ const LIMITS = { name: 120, url: 300, contact_email: 200, contact_phone: 40, fis
 
 /** Datos de la organización: solo los cambia el responsable (#148); los demás los ven. */
 export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boolean }) {
-  const router = useRouter();
   const { readOnly, flash } = usePanel();
   const [v, setV] = useState({
     name: org.name,
@@ -49,7 +48,6 @@ export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boole
           if (r.ok) {
             setMsg(null);
             flash({ ok: true, text: r.info ?? "Guardado." });
-            router.refresh();
           } else setMsg({ ok: false, text: r.error ?? "Error" });
         });
       }}
@@ -88,7 +86,6 @@ export interface TeamMember {
 
 /** Lista del equipo; el responsable cambia roles y quita a quien se ha ido (#148). */
 export function TeamList({ orgId, members, canManage }: { orgId: string; members: TeamMember[]; canManage: boolean }) {
-  const router = useRouter();
   const { readOnly, flash } = usePanel();
   const [arm, setArm] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
@@ -100,7 +97,6 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
         setMsg(null);
         setArm(null);
         flash({ ok: true, text: r.info ?? "Hecho." });
-        router.refresh();
       } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
   const manage = canManage && !readOnly;
@@ -164,7 +160,8 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
             flash({ ok: true, text: r.info ?? "Hecho." });
             setName("");
             setEmail("");
-            router.refresh();
+            // inviteTeammate ya revalida (re-render en la misma respuesta); requestTeammate no, así que ahí se refresca.
+            if (!canInvite) router.refresh();
           } else setMsg({ ok: false, text: r.error ?? "Error" });
         });
       }}

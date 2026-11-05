@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { CAMPAIGN_LIMITS } from "@/lib/campaign-form";
@@ -13,7 +12,6 @@ import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 type Msg = { ok: boolean; text: string } | null;
 
 function useAction() {
-  const router = useRouter();
   const { flash } = usePanel();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
@@ -24,7 +22,6 @@ function useAction() {
         setMsg(null);
         flash({ ok: true, text: r.info ?? "Hecho." });
         done?.();
-        router.refresh();
       } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
   return { pending, msg, run };

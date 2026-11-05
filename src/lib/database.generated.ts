@@ -1086,6 +1086,7 @@ export type Database = {
       cron_notice_queue: {
         Row: {
           attempts: number
+          claimed_at: string | null
           created_at: string
           done_at: string | null
           id: number
@@ -1094,6 +1095,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          claimed_at?: string | null
           created_at?: string
           done_at?: string | null
           id?: number
@@ -1102,6 +1104,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          claimed_at?: string | null
           created_at?: string
           done_at?: string | null
           id?: number
@@ -2410,6 +2413,10 @@ export type Database = {
           id: string
         }[]
       }
+      admin_request_payout: {
+        Args: { p_actor: string; p_creator: string; p_fee_pct: number }
+        Returns: Json
+      }
       admin_set_campaign_budget: {
         Args: { p_actor: string; p_budget?: number; p_campaign: string }
         Returns: Json
@@ -2519,6 +2526,15 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      claim_cron_notices: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          id: number
+          kind: string
+          payload: Json
+        }[]
+      }
       claim_payout_transfer: {
         Args: { p_actor: string; p_payout: string }
         Returns: Json
@@ -2569,7 +2585,7 @@ export type Database = {
         Returns: Json
       }
       creator_campaigns: {
-        Args: never
+        Args: { p_id?: string }
         Returns: {
           artist_name: string | null
           brief: string | null

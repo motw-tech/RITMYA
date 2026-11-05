@@ -103,6 +103,7 @@ describe("baja del creador y bonus perdido (G5, G6)", () => {
       pendingCents: 2000,
       awaitingCents: 8000,
       lostBonusCents: 5000,
+      confirmCents: 11000,
     });
     expect(deletionMoney({}).balanceCents).toBe(0);
   });

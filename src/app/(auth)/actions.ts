@@ -91,9 +91,11 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const parsed = signInSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los campos" };
   const d = parsed.data;
-  // Por IP (todos los intentos) y por cuenta (solo los fallos; se borra al acertar).
-  const accountKey = emailKey("login", d.email);
-  const [ipOk, accountOk] = await Promise.all([hitLimit(ipKey("login", await clientIp()), LIMITS.loginIp), underLimit(accountKey, LIMITS.loginEmail)]);
+  // Por IP (todos los intentos) y por cuenta desde esa IP (solo los fallos; se borra al acertar). La cuenta va unida
+  // a la IP para que nadie pueda dejar fuera a otra persona fallando a propósito con su email desde otro sitio.
+  const ip = await clientIp();
+  const accountKey = `${emailKey("login", d.email)}|${ip}`;
+  const [ipOk, accountOk] = await Promise.all([hitLimit(ipKey("login", ip), LIMITS.loginIp), underLimit(accountKey, LIMITS.loginEmail)]);
   if (!ipOk || !accountOk) return { error: RATE_LIMITED };
 
   const supabase = await createClient();
@@ -114,8 +116,11 @@ async function mailAllowed(scope: string, mail: string) {
   ]);
 }
 
-/** Errores que no se enseñan para no revelar si la cuenta existe (se registran en los logs). */
-const isRateLimit = (code?: string, status?: number) => status === 429 || code === "over_email_send_rate_limit" || code === "over_request_rate_limit";
+/*
+ * Los errores de Supabase (incluido el 429 por enviar dos correos seguidos al mismo email) no se enseñan: solo
+ * ocurren cuando la cuenta existe, así que mostrarlos revelaría qué emails están registrados. Se registran en los
+ * logs y se responde con el mensaje genérico; los abusos los corta nuestro propio límite (mailAllowed).
+ */
 
 export async function sendMagicLink(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const e = email.safeParse(formData.get("email"));
@@ -127,8 +132,7 @@ export async function sendMagicLink(_prev: AuthState, formData: FormData): Promi
     options: { emailRedirectTo: callbackUrl(String(formData.get("next") ?? "/app")), shouldCreateUser: false },
   });
   if (error) {
-    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error) };
-    console.warn("[auth] enlace no enviado:", error.code, error.message);
+        console.warn("[auth] enlace no enviado:", error.code, error.message);
   }
   return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para entrar. Revisa tu correo (y la carpeta de spam)." };
 }
@@ -140,8 +144,7 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(e.data, { redirectTo: callbackUrl("/auth/nueva-contrasena") });
   if (error) {
-    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error), values: { email: e.data } };
-    console.warn("[auth] recuperación no enviada:", error.code, error.message);
+        console.warn("[auth] recuperación no enviada:", error.code, error.message);
   }
   return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Revisa tu correo (y la carpeta de spam).", values: { email: e.data } };
 }
@@ -153,8 +156,7 @@ export async function resendConfirmation(_prev: AuthState, formData: FormData): 
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({ type: "signup", email: e.data, options: { emailRedirectTo: callbackUrl("/app", true) } });
   if (error) {
-    if (isRateLimit(error.code, error.status)) return { error: authErrorEs(error) };
-    console.warn("[auth] confirmación no reenviada:", error.code, error.message);
+        console.warn("[auth] confirmación no reenviada:", error.code, error.message);
   }
   return { info: "Si tu cuenta está pendiente de confirmar, te hemos reenviado el email. Puede tardar un par de minutos." };
 }

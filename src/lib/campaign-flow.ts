@@ -93,7 +93,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   if (d.action === "counter") {
     const closed = canCounterProposal(app.status, c.status);
     if (closed) return { ok: false, error: closed };
-    const budget = await campaignBudget(c.id);
+    const budget = await campaignBudget(c.id).catch(() => null);
+    if (!budget) return { ok: false, error: "No se ha podido comprobar la bolsa de la campaña. Inténtalo de nuevo." };
     const problem = counterOfferProblem(d.counter_cents, app.proposed_cents, budget.free_cents);
     if (problem) return { ok: false, error: problem };
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
@@ -222,7 +223,13 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   const admin = createAdminClient();
   const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   if (!c) return;
-  const [budget, balance] = await Promise.all([campaignBudget(campaignId), orgBalance(c.org_id)]);
+  // Aviso posterior al cargo (ya hecho): si no se puede leer la bolsa o el saldo, no se avisa con 0 € y no rompe la acción.
+  const totals = await Promise.all([campaignBudget(campaignId), orgBalance(c.org_id)]).catch((e) => {
+    reportError("notifyPublicationCharge", e, { campaignId });
+    return null;
+  });
+  if (!totals) return;
+  const [budget, balance] = totals;
   const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
   const who = by === "admin" ? "Viralizamos ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
   await notifyOrg(c.org_id, `Cargo de ${formatMoney(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${formatMoney(priceCents)} cargados a vuestro saldo (queda ${formatMoney(balance)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
@@ -264,27 +271,38 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
 
 /* ---------- Dinero de la organización ---------- */
 
-/** Saldo de una organización = suma de todos sus movimientos (calculada en SQL, sin tope de filas). */
+/*
+ * Totales de dinero: si la consulta falla, LANZAN (no devuelven 0 €, que se leería como un saldo real). En las
+ * páginas lo recoge su error.tsx; en las acciones, quien llama lo convierte en un mensaje.
+ */
+
+/** Saldo de una organización = suma de todos sus movimientos (calculada en SQL, sin tope de filas). Lanza si falla. */
 export async function orgBalance(orgId: string): Promise<number> {
   const { data, error } = await createAdminClient().rpc("org_balance", { p_org: orgId });
   if (error) {
     reportError("org_balance", error, { orgId });
-    return 0;
+    throw new Error("No se ha podido leer el saldo de la organización.");
   }
   return Number(data ?? 0);
 }
 
-/** Saldo libre = saldo − lo que aún pueden gastar las campañas abiertas con bolsa. */
+/** Saldo libre = saldo − lo que aún pueden gastar las campañas abiertas con bolsa. Lanza si falla. */
 export async function orgFreeBalance(orgId: string): Promise<number> {
   const { data, error } = await createAdminClient().rpc("org_free_balance", { p_org: orgId });
-  if (error) reportError("org_free_balance", error, { orgId });
+  if (error) {
+    reportError("org_free_balance", error, { orgId });
+    throw new Error("No se ha podido leer el saldo libre de la organización.");
+  }
   return Number(data ?? 0);
 }
 
-/** Desglose del saldo de la organización (ingresos, servicio, vídeos, devoluciones y ajustes). */
+/** Desglose del saldo de la organización (ingresos, servicio, vídeos, devoluciones y ajustes). Lanza si falla. */
 export async function orgMoneySummary(orgId: string): Promise<OrgMoneySummary> {
   const { data, error } = await createAdminClient().rpc("org_money_summary", { p_org: orgId });
-  if (error) reportError("org_money_summary", error, { orgId });
+  if (error) {
+    reportError("org_money_summary", error, { orgId });
+    throw new Error("No se ha podido leer el saldo de la organización.");
+  }
   return (data as unknown as OrgMoneySummary) ?? { balance_cents: 0, deposits_cents: 0, fees_cents: 0, charges_cents: 0, refunds_cents: 0, adjustments_cents: 0, movements: 0, credit_limit_cents: 0 };
 }
 
@@ -304,10 +322,13 @@ export async function earningKinds(ids: (string | null | undefined)[]): Promise<
   return out;
 }
 
-/** Bolsa de la campaña: gastado (en neto), pendiente de aprobar y libre. Misma base que el control al aprobar. */
+/** Bolsa de la campaña: gastado (en neto), pendiente de aprobar y libre. Misma base que el control al aprobar. Lanza si falla. */
 export async function campaignBudget(campaignId: string): Promise<CampaignBudget> {
   const { data, error } = await createAdminClient().rpc("campaign_budget", { p_campaign: campaignId });
-  if (error) reportError("campaign_budget", error, { campaignId });
+  if (error) {
+    reportError("campaign_budget", error, { campaignId });
+    throw new Error("No se ha podido leer la bolsa de la campaña.");
+  }
   return (data as unknown as CampaignBudget) ?? { budget_cents: null, spent_cents: 0, pending_cents: 0, pending_videos: 0, free_cents: null, charges_cents: 0 };
 }
 
@@ -496,15 +517,18 @@ const QUEUE_MAX_ATTEMPTS = 5;
 /**
  * Envía los avisos pendientes de la cola cron_notice_queue (campañas terminadas por fecha y aprobados caducados) con
  * hora límite: lo que no cabe, o falla, se reintenta en la siguiente pasada. Cada correo va con sendOnce, así que
- * repetir un aviso a medias (tras un corte) no duplica lo que ya salió.
+ * repetir un aviso a medias (tras un corte) no duplica lo que ya salió. Las filas se reclaman antes de enviarlas
+ * (claim_cron_notices: for update skip locked, reclamo de 10 minutos): dos pasadas a la vez no se pisan, y una no da
+ * por hecho un aviso que la otra está enviando (y que puede fallar).
  */
 export async function drainCronNotices(opts: { deadline: number; limit?: number }) {
   const admin = createAdminClient();
   // Limpieza: los avisos hechos hace más de 30 días ya no sirven.
   const { error: cleanError } = await admin.from("cron_notice_queue").delete().not("done_at", "is", null).lt("done_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
   if (cleanError) reportError("cola de avisos: limpieza", cleanError);
-  const { data, error } = await admin.from("cron_notice_queue").select("id, kind, payload, attempts").is("done_at", null).order("id", { ascending: true }).limit(opts.limit ?? 500);
+  const { data: claimed, error } = await admin.rpc("claim_cron_notices", { p_limit: opts.limit ?? 500 });
   if (error) throw new Error(error.message);
+  const data = [...(claimed ?? [])].sort((a, b) => a.id - b.id);
   let sent = 0;
   let retry = 0;
   let deferred = 0;
@@ -512,6 +536,9 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
   for (const q of data ?? []) {
     if (Date.now() > opts.deadline - 15_000) {
       deferred++;
+      // Sin tiempo: se suelta el reclamo para que la siguiente pasada lo envíe sin esperar a que caduque.
+      const { error: rError } = await admin.from("cron_notice_queue").update({ claimed_at: null }).eq("id", q.id).is("done_at", null);
+      if (rError) reportError("cola de avisos: soltar", rError, { id: q.id });
       continue;
     }
     let done = false;
@@ -531,10 +558,10 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
       errors++;
       reportError("cola de avisos: sin enviar tras varios intentos", new Error(q.kind), { id: q.id });
     } else retry++;
-    const { error: uError } = await admin.from("cron_notice_queue").update({ attempts, done_at: close ? new Date().toISOString() : null }).eq("id", q.id);
+    const { error: uError } = await admin.from("cron_notice_queue").update({ attempts, done_at: close ? new Date().toISOString() : null, claimed_at: null }).eq("id", q.id);
     if (uError) reportError("cola de avisos: marcar", uError, { id: q.id });
   }
-  return { queued_notices: data?.length ?? 0, notices_done: sent, notices_retry: retry, notices_deferred: deferred, errors };
+  return { queued_notices: data.length, notices_done: sent, notices_retry: retry, notices_deferred: deferred, errors };
 }
 
 /* ---------- Creadores dentro ---------- */

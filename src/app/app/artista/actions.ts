@@ -79,9 +79,10 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     await log(g.s.userId, "campaign.org_approve", c.id, { note: noteChanged ? note : undefined });
     if (c.budget_cents != null) {
       // Margen = saldo libre + crédito permitido, igual que al aprobar vídeos y al ampliar la bolsa.
-      const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+      // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
+      const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
+      if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`);
     refresh(c.id);

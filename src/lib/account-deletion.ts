@@ -10,9 +10,11 @@ import { deletionMoney } from "@/lib/bonus";
  * en lugar de borrarse. Si no hay ninguna actividad económica, se borra entera. En ambos casos se eliminan de
  * Storage los archivos personales que no justifican ningún pago.
  *
- * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, la baja se para y devuelve el importe
- * (`balanceCents`); solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). En ese caso se
- * conservan sus datos fiscales (IBAN) para poder pagarle. Los vídeos aprobados que aún no ha publicado se liberan.
+ * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, o vídeos aprobados sin pagar, la baja se
+ * para y devuelve el importe a confirmar (`balanceCents` = saldo + vídeos sin pagar; `unpaidCents` = solo el saldo);
+ * solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). Con saldo se conservan sus datos
+ * fiscales (IBAN) para poder pagarle (el admin le crea el cobro desde su ficha). Los vídeos aprobados sin pagar se
+ * liberan: con la baja ya no se pagan ni se cargan a la organización (release_creator_commitments y pay_video).
  * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
  */
 export async function removeCreatorAccount(
@@ -20,7 +22,7 @@ export async function removeCreatorAccount(
   actorId: string,
   reason: string,
   opts: { confirmBalanceCents?: number } = {},
-): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number }> {
+): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number; unpaidCents?: number; awaitingCents?: number }> {
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", userId).in("status", ["requested", "invoice_received"]).limit(1);
   if (open?.length) return { ok: false, error: "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." };
@@ -30,9 +32,16 @@ export async function removeCreatorAccount(
   // Los bonus pendientes no cuentan como saldo: con la baja se anulan (G5), igual que los que están en juego.
   const money = deletionMoney((summary ?? {}) as Parameters<typeof deletionMoney>[0]);
   const balanceCents = money.balanceCents;
-  if (balanceCents > 0 && opts.confirmBalanceCents !== balanceCents) {
-    const extra = `${money.awaitingCents ? ` Tiene ${formatMoney(money.awaitingCents)} en vídeos aprobados que se pagan al verificar la publicación (los que aún no ha publicado se liberan con la baja).` : ""}${money.lostBonusCents ? ` Pierde ${formatMoney(money.lostBonusCents)} de bonus en juego.` : ""}`;
-    return { ok: false, balanceCents, error: `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(money.availableCents)} disponibles y ${formatMoney(money.pendingCents)} pendientes).${extra}` };
+  // Se confirma el saldo sin cobrar y lo que tiene en vídeos aprobados sin pagar (sin publicar, con el enlace por
+  // verificar o esperando saldo de la organización): con la baja esos vídeos se liberan y ya no se pagan
+  // (release_creator_commitments y pay_video).
+  if (money.confirmCents > 0 && opts.confirmBalanceCents !== money.confirmCents) {
+    const parts = [
+      balanceCents ? `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(money.availableCents)} disponibles y ${formatMoney(money.pendingCents)} pendientes).` : "",
+      money.awaitingCents ? `Tiene ${formatMoney(money.awaitingCents)} en vídeos aprobados sin pagar (sin publicar, con el enlace por verificar o esperando el pago): con la baja no se pagan.` : "",
+      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus en juego.` : "",
+    ];
+    return { ok: false, balanceCents: money.confirmCents, unpaidCents: balanceCents, awaitingCents: money.awaitingCents, error: parts.filter(Boolean).join(" ") };
   }
 
   const count = async (table: "earnings" | "payouts" | "campaign_videos" | "campaign_applications", col: string) => {
@@ -64,9 +73,9 @@ export async function removeCreatorAccount(
     return { ok: true, mode: "deleted" };
   }
 
-  // Vídeos aprobados que ya no se publicarán: se liberan de la bolsa de la organización (#310).
+  // Vídeos aprobados sin pagar: se liberan de la bolsa y del saldo comprometido de la organización (#310).
   const { error: re } = await admin.rpc("release_creator_commitments", { p_creator: userId, p_actor: actorId === userId ? null : actorId, p_reason: "" });
-  if (re) return { ok: false, error: "No se han podido liberar sus vídeos aprobados sin publicar. Inténtalo de nuevo." };
+  if (re) return { ok: false, error: "No se han podido liberar sus vídeos aprobados sin pagar. Inténtalo de nuevo." };
   // Bonus en juego o pendientes de sus vídeos publicados: se anulan (G5). El reservado vuelve a la bolsa y el pendiente
   // se cancela, con lo que su cargo vuelve a la organización.
   const { data: voided, error: ve } = await admin.rpc("void_creator_bonuses", { p_creator: userId, p_actor: actorId === userId ? null : actorId });
@@ -100,7 +109,7 @@ export async function removeCreatorAccount(
     const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
     if (e4) reportError("baja: identidades OAuth", e4, { userId });
   }
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, bonus_voided: voided ?? null });
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null });
   return { ok: true, mode: "anonymized" };
 }
 

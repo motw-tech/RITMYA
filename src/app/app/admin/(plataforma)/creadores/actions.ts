@@ -371,10 +371,38 @@ export async function deleteCreator(id: string, confirmBalanceCents?: number): P
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
   const r = await removeCreatorAccount(id, s.userId, confirmBalanceCents ? "Baja desde el admin con saldo sin cobrar (confirmado)" : "Baja desde el admin", { confirmBalanceCents });
-  if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error} Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle.`, balanceCents: r.balanceCents };
+  if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error}${r.unpaidCents ? " Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle (el cobro se crea desde su ficha)." : ""}`, balanceCents: r.balanceCents };
   if (!r.ok) return { ok: false, error: r.error };
   await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");
   return { ok: true, info: r.mode === "anonymized" ? "Tenía historial de pagos: la cuenta se ha anonimizado y bloqueado, y se conservan sus movimientos y cobros." : "Cuenta borrada." };
+}
+
+/**
+ * Cobro de un creador dado de baja (ya no puede entrar a pedirlo): crea el cobro de todo su disponible en su nombre
+ * (función admin_request_payout → request_payout, con el admin como actor). Exige «Pagar cobros». No mueve dinero:
+ * pagarlo sigue el flujo de Dinero → Cobros (factura o pago sin factura, y la doble aprobación por encima del umbral).
+ */
+export async function requestPayoutForDeleted(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { error: denied };
+  const parsed = z.object({ id: uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Identificador no válido." };
+  const { getCommissions } = await import("@/lib/config");
+  const com = await getCommissions();
+  const { data, error } = await createAdminClient().rpc("admin_request_payout", { p_creator: parsed.data.id, p_actor: s.userId, p_fee_pct: com.creator_withdraw_pct });
+  if (error) {
+    if (error.hint === "no_fiscal") return { error: "No tiene datos de cobro (NIF e IBAN): hay que pedírselos por correo antes de crear el cobro." };
+    if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
+    if (error.hint === "below_minimum") return { error: "No tiene saldo disponible para cobrar." };
+    return { error: dbErrorMessage(error) };
+  }
+  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
+  await audit(s.userId, "payout.requested_for_deleted", "payout", r.payout_id, { creator_id: parsed.data.id, amount_cents: r.amount_cents, fee_cents: r.fee_cents, net_cents: r.net_cents });
+  revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
+  revalidatePath("/app/admin/dinero");
+  revalidatePath("/app/admin");
+  return { ok: true, info: `Cobro creado: ${formatMoney(r.amount_cents)} − ${com.creator_withdraw_pct} % de gestión = ${formatMoney(r.net_cents)} a pagar. Págalo desde Dinero → Cobros.` };
 }

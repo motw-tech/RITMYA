@@ -18,18 +18,19 @@ export const metadata = { title: "Inicio" };
 
 export default async function CreatorHome() {
   const s = await requireRole("creator");
-  const [bundle, panel] = await Promise.all([getMyCreator(s.userId), getPanelContent()]);
-  if (!bundle) redirect("/app/creador/onboarding");
-  const { creator, accounts } = bundle;
-  const main = primaryAccount(accounts);
   const supabase = await createClient();
-  const [todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+  const [bundle, panel, todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+    getMyCreator(s.userId),
+    getPanelContent(),
     creatorTodo(s.userId),
     getMoneySummary(s.userId),
     getVideoTotals(s.userId),
     supabase.from("stats_uploads").select("status").eq("creator_id", s.userId),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
   ]);
+  if (!bundle) redirect("/app/creador/onboarding");
+  const { creator, accounts } = bundle;
+  const main = primaryAccount(accounts);
   const fiscal = (creator.fiscal ?? null) as { tax_id?: string } | null;
   const name = creator.display_name || s.profile.full_name || "";
   const suspended = creator.review_status === "suspended";

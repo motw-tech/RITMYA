@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
-import { getMyCreator } from "@/lib/creators";
+import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
 import { getPricingParams } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
@@ -19,7 +19,7 @@ export default async function OnboardingPage() {
     // La ficha de creador la crea un trigger al registrarse; si faltara (p. ej. alta por redes), la creamos aquí.
     // En modo vista no se escribe nada.
     if (!s.viewingAs) await ensureProfile(s.userId, "creator", s.profile.full_name ?? s.email.split("@")[0]);
-    bundle = await getMyCreator(s.userId);
+    bundle = await getMyCreatorFresh(s.userId);
     if (!bundle) redirect("/app/sin-perfil");
   }
   const { creator, accounts } = bundle;

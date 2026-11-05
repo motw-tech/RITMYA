@@ -157,8 +157,10 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   await audit(s.userId, "campaign.update", "campaign", id.data, { before, after: next });
   let info: string | undefined;
   if (next.budget_cents != null && next.budget_cents !== before.budget_cents) {
-    const balance = await orgBalance(next.org_id);
-    if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
+    // Solo un aviso tras guardar: si no se puede leer el saldo, se dice en lugar de compararlo con 0 €.
+    const balance = await orgBalance(next.org_id).catch(() => null);
+    if (balance == null) info = "Guardado, pero no se ha podido leer el saldo de la organización para compararlo con la bolsa.";
+    else if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
   }
   revalidatePath(`/app/admin/campanas/${id.data}`);
   revalidatePath("/app/admin/campanas");

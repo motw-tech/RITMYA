@@ -120,7 +120,7 @@ select ok(exists (select 1 from public.csp_reports where blocked_uri = 'https://
 
 -- ---------- Privilegios ----------
 select ok(has_function_privilege('authenticated', 'public.is_admin()', 'execute')
-          and has_function_privilege('authenticated', 'public.creator_campaigns()', 'execute')
+          and has_function_privilege('authenticated', 'public.creator_campaigns(uuid)', 'execute')
           and not has_function_privilege('anon', 'public.is_admin()', 'execute')
           and not has_function_privilege('authenticated', 'public.creator_deleted(uuid)', 'execute')
           and not has_function_privilege('authenticated', 'public.record_csp_report(text, text, text, text)', 'execute')

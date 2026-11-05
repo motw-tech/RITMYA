@@ -63,7 +63,7 @@ export interface CreatorCampaignView {
 /** Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238). */
 export async function creatorCampaignView(userId: string, id: string, creator: Creator | null, accounts: CreatorAccount[]): Promise<CreatorCampaignView | null> {
   const supabase = await createClient();
-  const { data: c } = await supabase.rpc("creator_campaigns").eq("id", id).maybeSingle();
+  const { data: c } = await supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle();
   if (!c) return null;
   const [{ data: app }, { data: videos }, params, avail] = await Promise.all([
     supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).eq("creator_id", userId).maybeSingle(),

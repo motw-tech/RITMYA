@@ -85,7 +85,7 @@ export default async function CreatorCampaigns() {
 function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app: CampaignApplication | null; net: number | null; spent: number; status: { label: string; tone: string } | null; state: string | null }) {
   return (
     <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
-      <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" />
+      <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">

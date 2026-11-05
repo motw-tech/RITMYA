@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
@@ -9,9 +8,8 @@ import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
 type Msg = { ok: boolean; text: string } | null;
 
-/** Lanza una acción, muestra el resultado a nivel de página (sobrevive al refresh) y refresca. */
+/** Lanza una acción y muestra el resultado a nivel de página (sobrevive al re-render que trae la propia acción con revalidatePath). */
 function useRun() {
-  const router = useRouter();
   const { flash } = usePanel();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
@@ -22,7 +20,6 @@ function useRun() {
         setMsg(null);
         flash({ ok: true, text: r.info ?? okText ?? "Hecho." });
         after?.();
-        router.refresh();
       } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
   return { pending, msg, setMsg, run };

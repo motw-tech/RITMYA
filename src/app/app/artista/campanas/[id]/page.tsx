@@ -57,25 +57,28 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147).
-  const bundle = await getOrgForCampaign(s, id);
-  if (!bundle) notFound();
   const supabase = await createClient();
-  const { data: c } = await supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).neq("status", "draft").maybeSingle();
-  if (!c) notFound();
+  // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña y
+  // los vídeos (con RLS) se piden a la vez y la campaña se valida después contra la organización.
+  const [bundle, { data: campaign }, lite, approvedFull] = await Promise.all([
+    getOrgForCampaign(s, id),
+    supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
+    // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
+    fetchAll((from, to) => supabase.from("campaign_videos").select("id, creator_id, application_id, status, publication_status").eq("campaign_id", id).order("id").range(from, to)),
+    // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
+    fetchAll((from, to) => supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("status", "approved").order("id").range(from, to)),
+  ]);
+  if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
+  const c = campaign;
   const isOwner = memberCan(bundle.membership.role, "money");
   const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
   const page = Math.max(1, Number(sp.p) || 1);
 
-  const countVideos = (f: (typeof VIDEO_FILTERS)[number]) => {
-    let q = supabase.from("campaign_videos").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).in("status", f.statuses);
-    if (f.pub) q = q.in("publication_status", f.pub);
-    if (f.review) q = q.not("verification", "is", null);
-    if (creatorFilter) q = q.eq("creator_id", creatorFilter);
-    return q;
-  };
-  const filterCounts = await Promise.all(VIDEO_FILTERS.map(countVideos));
-  const countOf = (key: string) => filterCounts[VIDEO_FILTERS.findIndex((f) => f.key === key)]?.count ?? 0;
+  // Contadores de los filtros en memoria (antes, 7 consultas count): «review» exige verificación, que solo traen los aprobados.
+  const countVideos = (f: (typeof VIDEO_FILTERS)[number]) =>
+    (f.review ? approvedFull.filter((v) => v.verification != null) : lite).filter((v) => f.statuses.includes(v.status) && (!f.pub || (f.pub as readonly (string | null)[]).includes(v.publication_status)) && (!creatorFilter || v.creator_id === creatorFilter)).length;
+  const filterCounts = VIDEO_FILTERS.map(countVideos);
+  const countOf = (key: string) => filterCounts[VIDEO_FILTERS.findIndex((f) => f.key === key)] ?? 0;
   // Sin filtro elegido: lo que toca revisar (borradores y, si no hay, publicaciones).
   const filter = VIDEO_FILTERS.find((f) => f.key === sp.estado) ?? (!countOf("pendientes") && countOf("publicacion") ? VIDEO_FILTERS.find((f) => f.key === "publicacion")! : VIDEO_FILTERS[0]);
   let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
@@ -83,18 +86,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [apps, { data: videos, count: videoTotal }, lite, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, approvedFull, flow] = await Promise.all([
+  const [apps, { data: videos, count: videoTotal }, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, flow] = await Promise.all([
     fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at").order("id").range(from, to)),
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
-    // Para contadores por creador y fuera de plazo: solo columnas ligeras de todos los vídeos (#257).
-    fetchAll((from, to) => supabase.from("campaign_videos").select("id, creator_id, application_id, status").eq("campaign_id", c.id).order("id").range(from, to)),
     fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
     campaignBudget(c.id),
     orgFreeBalance(bundle.org.id),
     supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
-    fetchAll((from, to) => supabase.from("campaign_videos").select("*").eq("campaign_id", c.id).eq("status", "approved").order("id").range(from, to)),
     getCampaignFlow(),
   ]);
   const admin = createAdminClient();
@@ -347,7 +346,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
                   {VIDEO_FILTERS.map((f, i) => (
                     <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>
-                      {f.label} <span className="ml-1 text-white/60">{filterCounts[i]?.count ?? 0}</span>
+                      {f.label} <span className="ml-1 text-white/60">{filterCounts[i] ?? 0}</span>
                     </Link>
                   ))}
                   {creatorFilter && (

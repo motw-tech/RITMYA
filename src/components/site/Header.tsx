@@ -3,23 +3,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
-import { createClient } from "@/lib/supabase/client";
 import type { NavContent } from "@/lib/site-content";
 
 /**
  * ¿Hay sesión? Se resuelve en el navegador (la sesión de Supabase vive en cookies del cliente), así el layout
- * público no lee cookies en el servidor y las páginas pueden servirse estáticas desde la caché.
+ * público no lee cookies en el servidor y las páginas pueden servirse estáticas desde la caché. supabase-js solo se
+ * descarga si hay cookie de sesión (sb-<ref>-auth-token, o partida en .0, .1… por @supabase/ssr): sin ella no hay sesión.
  */
+const SESSION_COOKIE = /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=[^;]/;
+
 function useSignedIn() {
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
+    if (!SESSION_COOKIE.test(document.cookie)) return;
     let alive = true;
-    const supabase = createClient();
-    supabase.auth.getSession().then(({ data }) => alive && setSignedIn(!!data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => alive && setSignedIn(!!session));
+    let unsubscribe: (() => void) | undefined;
+    import("@/lib/supabase/client").then(({ createClient }) => {
+      if (!alive) return;
+      const supabase = createClient();
+      supabase.auth.getSession().then(({ data }) => alive && setSignedIn(!!data.session));
+      const { data } = supabase.auth.onAuthStateChange((_e, session) => alive && setSignedIn(!!session));
+      unsubscribe = () => data.subscription.unsubscribe();
+    });
     return () => {
       alive = false;
-      data.subscription.unsubscribe();
+      unsubscribe?.();
     };
   }, []);
   return signedIn;

@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { useUpload } from "@/components/app/creator/useUpload";
@@ -11,7 +10,6 @@ import { attachInvoice, requestPayout } from "./actions";
 export { FiscalForm } from "./FiscalForm";
 
 export function RequestPayoutButton({ disabled, reason }: { disabled: boolean; reason?: string }) {
-  const router = useRouter();
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   return (
@@ -25,7 +23,6 @@ export function RequestPayoutButton({ disabled, reason }: { disabled: boolean; r
           start(async () => {
             const r = await requestPayout();
             setMsg(r.ok ? { ok: true, text: "Cobro solicitado. Ahora sube tu factura." } : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
-            if (r.ok) router.refresh();
           })
         }
       >
@@ -38,7 +35,6 @@ export function RequestPayoutButton({ disabled, reason }: { disabled: boolean; r
 
 /** Subir (o sustituir mientras no esté pagado) la factura del cobro abierto (#38). */
 export function InvoiceUpload({ payoutId, userId, replacing }: { payoutId: string; userId: string; replacing?: boolean }) {
-  const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(!replacing);
   const [file, setFile] = useState<File | null>(null);
@@ -78,7 +74,6 @@ export function InvoiceUpload({ payoutId, userId, replacing }: { payoutId: strin
               setNumber("");
               // Subida o sustitución: se cierra el formulario y queda el aviso con la opción de sustituirla.
               setOpen(false);
-              router.refresh();
             }
           })
         }

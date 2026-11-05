@@ -128,6 +128,7 @@ describe("vídeos", () => {
     expect(isOverdue({ ...app, deadline_at: "2026-11-20T00:00:00Z" }, [], now)).toBe(false);
     expect(isOverdue(app, [], now, "finished")).toBe(false);
     expect(isOverdue(app, [], now, "active")).toBe(true);
+    expect(isOverdue(app, [], now, "paused")).toBe(false);
   });
   it("#143 avisos de bolsa al cruzar el 80 % y el 100 %", () => {
     expect(budgetThresholdCrossed(1000, 700, 850)).toBe(80);

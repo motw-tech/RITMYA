@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAccountAuth, homeFor, requireSession, type SessionInfo } from "@/lib/auth";
+import { adminMfaStatus, getAccountAuth, homeFor, requireSession, type SessionInfo } from "@/lib/auth";
 import { authErrorEs } from "@/lib/auth-errors";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { reauthenticate } from "@/lib/reauth";
@@ -29,6 +29,9 @@ async function credentialSession(): Promise<{ error: string } | { s: SessionInfo
   const s = await requireSession();
   if (s.viewingAs) return { error: VIEW_ONLY };
   if (s.profile.status === "suspended") return { error: SUSPENDED };
+  // Un admin con verificación en dos pasos solo cambia credenciales con la sesión verificada (aal2): con solo la
+  // contraseña (robada) no puede cambiarla ni cambiar el email, aunque esto vaya con la service role.
+  if (s.profile.role === "admin" && !(await adminMfaStatus()).ok) return { error: "Antes de cambiar tus credenciales, verifica tu sesión con el código de tu app de autenticación (vuelve a entrar en el panel)." };
   return { s };
 }
 
