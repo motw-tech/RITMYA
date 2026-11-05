@@ -19,7 +19,7 @@ export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sec
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
  * Se pueden sustituir desde Admin → Web → Legal. Variables disponibles (se rellenan al mostrar):
- *   {titular} {email} {comision_servicio} {comision_retirada} {referidos_primera} {referidos_vida} {bonus_bolsa} {cobro_minimo}
+ *   {titular} {email} {comision_servicio} {comision_retirada} {referidos_primera} {referidos_vida} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
  * Describen lo que hace hoy la plataforma; revisarlos con un asesor antes de lanzar.
  */
 export const LEGAL_DEFAULTS: Record<LegalSectionId, string> = {
@@ -76,12 +76,12 @@ Puedes pedir acceso, rectificación, supresión, oposición, limitación y porta
 
 Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de página. Si algún día usamos cookies que necesiten tu consentimiento, te lo pediremos antes y podrás retirarlo desde ese mismo enlace.`,
 
-  terminos: `- Propones tu precio por vídeo en cada campaña. Si el artista lo acepta, ese es el importe que cobras por cada vídeo aprobado.
+  terminos: `- Propones tu precio por vídeo en cada campaña. Si el artista lo acepta, ese es el importe que cobras por cada vídeo aprobado. Si la campaña tiene un CPM fijado por el artista, tu precio es tu media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma): lo ves antes de apuntarte y no se negocia.
 - Antes de publicar subes el vídeo para revisión. Solo lo publicas en tu cuenta cuando el artista lo aprueba; si pide cambios, los haces y lo vuelves a enviar.
 - Una vez aprobado, publícalo y pega el enlace en tu panel dentro del plazo que te indicamos al aprobarlo. Si pasan 7 días desde ese plazo sin publicarlo, la aprobación caduca y ese vídeo no se paga.
 - El importe de cada vídeo se suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación). Para cobrar, lo pides desde tu panel con tus datos fiscales y tu factura cuando tu saldo disponible llega al mínimo de cobro que ves en tu panel (actualmente, {cobro_minimo}). Al retirar se descuenta un {comision_retirada} % de gestión, que ves antes de confirmar el cobro.
-- Si te das de baja, te pagamos el saldo que tengas (disponible o pendiente); los vídeos aprobados que aún no se te han abonado (sin publicar o con la publicación por verificar) y los bonus en juego ya no se pagan.
-- Los vídeos que destacan pueden recibir un bonus por rendimiento, en las condiciones que se indiquen en cada caso.
+- Si te das de baja, te pagamos el saldo que tengas (disponible o pendiente); los vídeos aprobados que aún no se te han abonado (sin publicar o con la publicación por verificar) y los premios aún no repartidos ya no se pagan.
+- Bolsa de premios: en cada campaña con bolsa, el {bonus_bolsa} % se reserva para premiar a los 3 creadores con mejor resultado: las views de su mejor vídeo a los 7 días de publicarlo, en proporción a su media de views. El 1.º recibe el {premio_1} %, el 2.º el {premio_2} % y el 3.º el {premio_3} % de la bolsa de la campaña. Solo cuentan los vídeos aprobados, publicados y verificados; a igualdad, gana quien publicó antes. Se reparte al cerrar la campaña y se suma a tu saldo disponible. Las cuentas suspendidas o dadas de baja no reciben premio.
 - Si invitas a otros creadores, puedes recibir un {referidos_primera} % de su primera campaña y un {referidos_vida} % de las siguientes, según el programa de referidos vigente.
 - No hay exclusividad: puedes trabajar con quien quieras.
 - Eres responsable de tus obligaciones fiscales y de tener los derechos del contenido que publicas, salvo la canción de la campaña.`,
@@ -89,7 +89,8 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
   "terminos-artistas": `- Viralizamos cobra un {comision_servicio} % de servicio sobre cada ingreso de saldo (porcentaje general; las condiciones de tu organización pueden ser otras y las ves en tu panel). El resto queda como saldo para pagar vídeos.
 - Al aceptar la propuesta de un creador te comprometes a pagar su precio por cada vídeo aprobado, con cargo a tu saldo.
 - Revisas cada vídeo antes de que se publique: lo apruebas o pides cambios.
-- Bonus por rendimiento: al aprobar cada vídeo se reserva automáticamente de la bolsa de la campaña su bonus (un porcentaje del precio del vídeo), hasta un máximo del {bonus_bolsa} % de la bolsa. Se paga al creador si el vídeo llega a su objetivo de views; si no, lo reservado vuelve a la bolsa.
+- Bolsa de premios: de la bolsa de cada campaña, el {bonus_bolsa} % queda reservado para premios y el resto paga los vídeos. Al cerrar la campaña se premia a los 3 creadores con mejor resultado (views de su mejor vídeo a los 7 días, en proporción a su media de views): {premio_1} %, {premio_2} % y {premio_3} % de la bolsa, con cargo a tu saldo desde lo reservado. Lo que no se adjudique (por ejemplo, con menos de 3 participantes) vuelve a tu saldo libre.
+- Si fijas un CPM en la campaña, cada creador cobra su media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma) en lugar del precio que proponga.
 - El saldo que no uses sigue disponible en tu cuenta para próximas campañas. Para devoluciones o cancelaciones, escríbenos a {email}.
 - Garantizas que tienes los derechos de la canción que promocionas y que el brief cumple la ley.`,
 };

@@ -4,7 +4,7 @@ import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
 import { todayMadrid } from "@/lib/creator/rules";
-import { formatMoney, formatNumber } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -41,8 +41,23 @@ function Err({ errors, name }: { errors?: Record<string, string>; name: string }
   return m ? <p className="mt-1 text-xs text-danger">{m}</p> : null;
 }
 
-export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string> }) {
+/**
+ * CPM de la campaña: `editable` false = se ve pero no se cambia aquí (se envía el actual). `pricing`: redondeo, mínimo
+ * y máximo de Parámetros para el ejemplo (los mismos que aplica la base de datos).
+ */
+export interface CampaignFieldsCpm {
+  editable: boolean;
+  note?: string;
+  pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">;
+}
+
+const cpmText = (n: number | null | undefined) => (n == null ? "" : String(n));
+
+export function CampaignFields({ v, budget, errors, cpm = { editable: true } }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm }) {
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
+  const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
+  const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
+  const cpmExample = cpmValue != null && Number.isFinite(cpmValue) ? cpmPriceCents(20_000, cpmValue, cpm.pricing) : null;
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
   // Redes (#290): casillas, enviadas juntas en un campo oculto ("tiktok,instagram") para no perder valores.
   const [platforms, setPlatforms] = useState<string[]>(v?.platforms?.length ? v.platforms.filter((p) => p !== "facebook") : ["tiktok"]);
@@ -111,11 +126,29 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
         <Err errors={errors} name="budget_eur" />
-        <p className="help">{budget.note ?? "Va íntegra a creadores: cada vídeo aprobado ocupa en la bolsa su precio acordado y, si tiene bonus, la reserva de ese bonus. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
+        <p className="help">{budget.note ?? "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
           <p className="help text-warn">La bolsa supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
         )}
+      </div>
+      <div>
+        <label className="label" htmlFor="cpm_eur">CPM (€ por 1.000 views, opcional)</label>
+        {cpm.editable ? (
+          <input className="input" id="cpm_eur" name="cpm_eur" type="number" inputMode="decimal" step="0.01" min={CAMPAIGN_CPM_LIMITS.min} max={CAMPAIGN_CPM_LIMITS.max} value={cpmEur} onChange={(e) => setCpmEur(e.target.value)} placeholder="Sin CPM" aria-describedby="cpm_eur-help" />
+        ) : (
+          <>
+            <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
+            <p className="py-2 text-sm font-medium">{v?.cpm_eur != null ? `${formatMoney(Math.round(Number(v.cpm_eur) * 100))} por 1.000 views` : "Sin CPM"}</p>
+          </>
+        )}
+        <Err errors={errors} name="cpm_eur" />
+        <p id="cpm_eur-help" className="help">
+          {cpm.note ??
+            (cpmExample != null
+              ? `Cada creador cobra su media de views / 1.000 × CPM, sin negociar (con el redondeo y los mínimos y máximos de la plataforma). Ej.: con 20.000 views de media, ${formatMoney(cpmExample)} por vídeo.`
+              : "Vacío: cada creador propone su precio. Con CPM, cobra su media de views / 1.000 × CPM, sin negociar.")}
+        </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -127,7 +160,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step="1" min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">Solo informa al creador; él propone su precio.</p>
+          <p className="help">Solo informa al creador; él propone su precio. Con CPM no se usa.</p>
         </div>
       </div>
       <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />

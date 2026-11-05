@@ -36,7 +36,7 @@ export default async function CreatorMoney() {
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y bonus si superas el objetivo. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días desde tu factura.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días desde tu factura.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
@@ -52,7 +52,7 @@ export default async function CreatorMoney() {
               summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
               summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
               summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
-            ].filter(Boolean).join(" · ") || `Bonus a ${flow.bonus_day} días y retenidos`
+            ].filter(Boolean).join(" · ") || "Pendiente de verificar y retenido"
           }
         />
         <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />
@@ -114,7 +114,7 @@ export default async function CreatorMoney() {
                 ))}
               </ul>
             ) : (
-              <EmptyState icon="money" title="Aún no hay movimientos" text="Aquí aparecerá cada vídeo aprobado, cada bonus y lo que generen tus referidos." action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>} />
+              <EmptyState icon="money" title="Aún no hay movimientos" text="Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos." action={<Link href="/app/creador/campanas" className="btn-secondary text-xs">Ver campañas</Link>} />
             )}
           </Panel>
         </div>
@@ -145,8 +145,8 @@ export default async function CreatorMoney() {
               cols={2}
               steps={[
                 flow.pay_on === "publication"
-                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` }
-                  : { n: "1", title: "Vídeo aprobado", text: `Su precio fijo pasa a tu saldo disponible. El bonus, a los ${flow.bonus_day} días.` },
+                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
+                  : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
                 { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Se descuenta el ${feePct} % de gestión.` },
                 { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Viralizamos. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },

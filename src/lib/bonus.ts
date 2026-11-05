@@ -1,5 +1,9 @@
 /**
- * Bonus por rendimiento (#289, #34, #178). Las reglas que valen para el dinero están en SQL
+ * Bonus por vídeo del sistema anterior (#289, #34, #178). Desde 20261105190400_bolsa_ranking.sql las campañas nuevas
+ * no crean bonus: premian al top 3 con la bolsa de premios (src/lib/prizes.ts). Esto queda para terminar los bonus que
+ * siguen en juego en las campañas anteriores.
+ *
+ * Bonus por rendimiento. Las reglas que valen para el dinero están en SQL
  * (set_application_bonus_target, approve_video y evaluate_video_bonus); aquí están los mismos cálculos para
  * enseñarlos antes de aceptar o grabar, y los textos.
  *

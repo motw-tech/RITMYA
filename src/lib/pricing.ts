@@ -244,3 +244,42 @@ export function proposalRangeFor(
   const start = profilePriceCents ? Math.min(r.maxCents, Math.max(r.minCents, Math.round(profilePriceCents / 100) * 100)) : r.suggestedCents;
   return { ...r, startCents: start, confirmed: suggested != null };
 }
+
+/* ---------- CPM de la campaña (20261105190500_cpm_campana.sql) ---------- */
+
+/** Límites del CPM de una campaña: los mismos que el CPM global de Parámetros (€ por 1.000 views). */
+export const CAMPAIGN_CPM_LIMITS = { min: 0.1, max: 1000 } as const;
+
+/**
+ * Precio por vídeo en una campaña con CPM (misma regla que cpm_price_cents en SQL): media de views / 1000 × CPM,
+ * redondeado a múltiplos de round_to_eur y entre min_eur y max_eur. Sin factor de audiencia (el CPM lo fija el
+ * artista). null sin media o sin CPM.
+ */
+export function cpmPriceCents(
+  medianViews: number | null | undefined,
+  cpmEur: number | null | undefined,
+  params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> = DEFAULT_PRICING,
+): number | null {
+  if (!medianViews || medianViews <= 0 || !cpmEur || cpmEur <= 0) return null;
+  const round = Math.max(params.round_to_eur, 1);
+  const min = Math.max(params.min_eur, 0);
+  const max = Math.max(params.max_eur, min);
+  const eur = Math.min(max, Math.max(min, Math.round(((medianViews / 1000) * cpmEur) / round) * round));
+  return eur > 0 ? Math.round(eur * 100) : null;
+}
+
+/**
+ * Media de views que cuenta para el precio con CPM (y para el ranking): la misma que creator_reference_median en SQL
+ * (cuentas medidas de la red del producto; primero las vinculadas, luego la red de la propuesta, luego TikTok).
+ */
+export function cpmMedianFor(accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], platform: string): number | null {
+  const sorted = accounts
+    .filter((a) => PRODUCT_PLATFORMS.includes(a.platform) && (a.median_views_30d ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        Number(b.link_status === "linked") - Number(a.link_status === "linked") ||
+        Number(b.platform === platform) - Number(a.platform === platform) ||
+        Number(b.platform === "tiktok") - Number(a.platform === "tiktok"),
+    );
+  return sorted[0]?.median_views_30d ?? null;
+}

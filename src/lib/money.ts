@@ -163,7 +163,7 @@ export function bySound(groups: EarningGroup[]): SoundRow[] {
   return [...map.values()].sort((a, b) => b.fixed_cents + b.bonus_cents - (a.fixed_cents + a.bonus_cents));
 }
 
-export const earningKindLabel: Record<Earning["kind"], string> = { video: "Vídeo aprobado", bonus: "Bonus por views", referral: "Referido", adjustment: "Ajuste" };
+export const earningKindLabel: Record<Earning["kind"], string> = { video: "Vídeo aprobado", bonus: "Premio o bonus", referral: "Referido", adjustment: "Ajuste" };
 export const earningStatusLabel: Record<Earning["status"], string> = { pending: "Pendiente", available: "Disponible", paid: "Pagado", cancelled: "Cancelado" };
 /** Estado visible de un movimiento: los disponibles que ya están en un cobro abierto se ven como "Reservado en cobro" (#105). */
 export function earningStatusText(e: Pick<Earning, "status" | "payout_id">): string {

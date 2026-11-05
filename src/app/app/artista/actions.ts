@@ -175,6 +175,8 @@ export interface CampaignFormState {
 
 /** Propuesta de campaña nueva: queda «En revisión» hasta que Viralizamos la apruebe (los creadores no la ven). */
 const BUDGET_OWNER_ONLY = "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Deja el campo vacío y pídeselo.";
+/** El CPM fija lo que cobra cada creador (mueve dinero): como la bolsa, solo el responsable. */
+const CPM_OWNER_ONLY = "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización. Déjalo como estaba y pídeselo.";
 
 export async function createCampaignOrg(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
   const raw = Object.fromEntries(formData);
@@ -186,6 +188,7 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).
   if (p.data.budget_eur != null && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
+  if (p.data.cpm_eur != null && !memberCan(g.member.role, "money")) return { error: CPM_OWNER_ONLY, fieldErrors: { cpm_eur: CPM_OWNER_ONLY } };
   const pastEnd = endDateProblem(p.data.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   // Sin brief no se envía a revisión (#F12).
@@ -239,6 +242,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
     const changes = campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const);
     if ("budget_cents" in changes && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
+    if ("cpm_eur" in changes && !memberCan(g.member.role, "money")) return { error: CPM_OWNER_ONLY, fieldErrors: { cpm_eur: CPM_OWNER_ONLY } };
     // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
     // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
     if (!Object.keys(changes).length && (c.status === "pending_approval" || (c.status === "pending_review" && !c.review_note))) return { ok: true, info: "No has cambiado nada." };
@@ -258,6 +262,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
 
   const changes = campaignDiff(c, next, CHANGE_REQUEST_FIELDS);
   if (!Object.keys(changes).length) return { ok: true, info: "No has cambiado nada." };
+  if ("cpm_eur" in changes && !memberCan(g.member.role, "money")) return { error: CPM_OWNER_ONLY, fieldErrors: { cpm_eur: CPM_OWNER_ONLY } };
   // La propuesta nueva sustituye a la pendiente (índice único: una sola abierta por campaña). Si no se puede guardar
   // la nueva, la anterior se restaura: nunca te quedas sin ninguna.
   const { data: replaced } = await admin.from("campaign_change_requests").update({ status: "cancelled", admin_note: "Sustituida por una propuesta nueva" }).eq("campaign_id", c.id).eq("status", "pending").select("id");

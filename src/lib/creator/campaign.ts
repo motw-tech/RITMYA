@@ -5,7 +5,7 @@ import { getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
-import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount } from "@/lib/database.types";
+import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
 import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
@@ -64,6 +64,11 @@ export interface CreatorCampaignView {
   ranges: Record<string, { minCents: number; maxCents: number; startCents: number; confirmed: boolean }>;
   /** Participa (dentro o con vídeos): ve el ranking de la campaña (#102). */
   participant: boolean;
+  /**
+   * Campaña con CPM (20261105190500): su CPM y, por red, la media de views que cuenta y el precio que cobraría (el
+   * mismo cálculo que hace la base de datos al proponer). null sin CPM.
+   */
+  cpm: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
 }
 
 /** Todo lo que necesita la ficha de campaña del creador, con las reglas de negocio fuera de la vista (#238). */
@@ -84,6 +89,7 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
   const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params)]));
+  const cpm = c.cpm_eur != null ? { cpmEur: Number(c.cpm_eur), prices: await cpmPrices(userId, c.id, platforms.map((p) => p.value)) } : null;
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
@@ -119,5 +125,23 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     platforms,
     ranges,
     participant: isIn || mine.length > 0,
+    cpm,
   };
+}
+
+/** Media de views y precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */
+async function cpmPrices(userId: string, campaignId: string, platforms: string[]): Promise<Record<string, { median: number | null; cents: number | null }>> {
+  const admin = createAdminClient();
+  const rows = await Promise.all(
+    platforms.map(async (p) => {
+      const platform = p as Platform;
+      const [m, price] = await Promise.all([
+        admin.rpc("creator_reference_median", { p_creator: userId, p_platform: platform }),
+        admin.rpc("campaign_cpm_price_cents", { p_campaign: campaignId, p_creator: userId, p_platform: platform }),
+      ]);
+      if (m.error || price.error) throw new Error((m.error ?? price.error)!.message);
+      return [p, { median: m.data ?? null, cents: price.data ?? null }] as const;
+    }),
+  );
+  return Object.fromEntries(rows);
 }

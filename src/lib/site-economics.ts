@@ -3,54 +3,53 @@
  * para que la calculadora de /precios, el ejemplo de /artistas y el slider de la home no se contradigan.
  */
 import { serviceFee } from "@/lib/economics";
-import { bonusCents, bonusPoolCents } from "@/lib/bonus";
+import { prizeAmounts, prizePoolCents } from "@/lib/prizes";
 import { suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 
 export interface CampaignEstimate {
   budgetEur: number;
   feeEur: number;
-  /** Saldo que queda para pagar vídeos tras el % de servicio. */
+  /** Saldo (bolsa de la campaña) tras el % de servicio. */
   balanceEur: number;
-  /** Vídeos que caben en el saldo al precio medio, descontada la reserva de bonus (0 si no llega para ninguno). */
+  /** Vídeos que caben en la parte de la bolsa para vídeos al precio medio (0 si no llega para ninguno). */
   videos: number;
-  /** Bonus que se reservaría de la bolsa al aprobar esos vídeos (como máximo; lo que no se gana vuelve a la bolsa). */
-  bonusReservedEur: number;
+  /** Bolsa de premios: lo que se reserva para el top 3 (0 sin premios). */
+  prizeReservedEur: number;
+  /** Premio de cada puesto (1.º, 2.º, 3.º). */
+  prizesEur: number[];
   views: number;
   /** CPM previsto sobre lo que paga el artista (0 si no hay views). */
   cpmEur: number;
 }
 
-/** Bonus por rendimiento (Parámetros): % del precio que se reserva por vídeo y tope de la bolsa para bonus. */
-export interface BonusReserve {
-  pctOfPrice: number;
+/** Bolsa de premios (Parámetros): % de la bolsa reservado y reparto por puesto (% de la bolsa). */
+export interface PrizeReserve {
   poolPct: number;
+  split: number[];
 }
 
 /**
- * Ingreso → servicio de Viralizamos (servicePct %) → saldo (bolsa) → vídeos al precio medio de cada creador.
- * Con `bonus`, cada vídeo aprobado reserva además su bonus en la bolsa como approve_video: bonusCents del precio, sin
- * pasar del tope bonusPoolCents ni de lo que quede en la bolsa (nunca impide aprobar). Es el peor caso: lo que no se
- * gana vuelve a la bolsa, y los creadores sin objetivo de views no reservan nada.
+ * Ingreso → servicio de Viralizamos (servicePct %) → saldo (bolsa) → bolsa de premios (prizes.poolPct %, como
+ * campaign_prize_reserved) y el resto, vídeos al precio medio de cada creador.
  * Views esperadas por vídeo = precio / CPM de referencia × 1.000 (la inversa del precio sugerido).
  */
-export function estimateCampaign(budgetEur: number, servicePct: number, avgPriceEur: number, referenceCpmEur: number, bonus?: BonusReserve): CampaignEstimate {
+export function estimateCampaign(budgetEur: number, servicePct: number, avgPriceEur: number, referenceCpmEur: number, prizes?: PrizeReserve): CampaignEstimate {
   const { fee_cents, net_cents } = serviceFee(Math.round(budgetEur * 100), servicePct);
   const balanceEur = net_cents / 100;
   const price = Math.round(avgPriceEur * 100);
-  const perVideo = bonus ? (bonusCents(price, bonus.pctOfPrice) ?? 0) : 0;
-  const cap = bonus ? (bonusPoolCents(net_cents, bonus.poolPct) ?? 0) : 0;
-  let videos = 0;
-  let used = 0;
-  let reserved = 0;
-  while (price > 0 && used + price <= net_cents) {
-    used += price;
-    const r = Math.max(0, Math.min(perVideo, cap - reserved, net_cents - used));
-    used += r;
-    reserved += r;
-    videos++;
-  }
+  const reserved = prizes ? (prizePoolCents(net_cents, prizes.poolPct) ?? 0) : 0;
+  const videos = price > 0 ? Math.max(0, Math.floor((net_cents - reserved) / price)) : 0;
   const views = referenceCpmEur > 0 ? videos * (avgPriceEur / referenceCpmEur) * 1000 : 0;
-  return { budgetEur, feeEur: fee_cents / 100, balanceEur, videos, bonusReservedEur: reserved / 100, views, cpmEur: views > 0 ? (budgetEur / views) * 1000 : 0 };
+  return {
+    budgetEur,
+    feeEur: fee_cents / 100,
+    balanceEur,
+    videos,
+    prizeReservedEur: reserved / 100,
+    prizesEur: prizes ? prizeAmounts(net_cents, prizes.split).map((c) => c / 100) : [],
+    views,
+    cpmEur: views > 0 ? (budgetEur / views) * 1000 : 0,
+  };
 }
 
 /** Precio sugerido (en euros) para una mediana de views, con la misma regla que el alta del creador (factor de país 1). */

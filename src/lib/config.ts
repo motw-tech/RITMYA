@@ -221,10 +221,12 @@ export interface Commissions {
   artist_pct: number;
   /** % de gestión que se descuenta al creador cuando retira su dinero. */
   creator_withdraw_pct: number;
-  fixed_pool_pct: number;
-  bonus_pool_pct: number;
-  bonus_multiplier: number;
-  bonus_pct_of_price: number;
+  /** Bolsa de premios: % de la bolsa de cada campaña reservado para premiar al top 3 del ranking (el resto paga los vídeos). */
+  prize_pool_pct: number;
+  /** Reparto de la bolsa de premios: % de la bolsa para el 1.º, 2.º y 3.º (suman prize_pool_pct). */
+  prize_first_pct: number;
+  prize_second_pct: number;
+  prize_third_pct: number;
   /** Referidos: % de la primera campaña del invitado para quien le invitó. */
   referral_first_pct: number;
   /** Referidos: % de por vida de las campañas del invitado (un solo nivel). */
@@ -234,10 +236,10 @@ export interface Commissions {
 const DEFAULT_COMMISSIONS: Commissions = {
   artist_pct: 20,
   creator_withdraw_pct: 10,
-  fixed_pool_pct: 80,
-  bonus_pool_pct: 20,
-  bonus_multiplier: 2,
-  bonus_pct_of_price: 30,
+  prize_pool_pct: 20,
+  prize_first_pct: 10,
+  prize_second_pct: 6,
+  prize_third_pct: 4,
   referral_first_pct: 5,
   referral_lifetime_pct: 2.5,
 };

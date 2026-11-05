@@ -150,6 +150,16 @@ export interface CampaignBudget {
   bonus_reserved_cents?: number;
   bonus_charged_cents?: number;
   bonus_pool_cents?: number | null;
+  /** Bolsa de premios (20261105190400): % y reparto con los que nació la campaña (null = sistema anterior). */
+  prize_pool_pct?: number | null;
+  prize_split?: number[] | null;
+  /** floor(bolsa × prize_pool_pct %): lo que se reparte en premios (null sin bolsa o sin premios). */
+  prize_pool_cents?: number | null;
+  /** Lo que aún está reservado (0 tras repartir o si la campaña no está publicada). Ya descontado de free_cents. */
+  prize_reserved_cents?: number;
+  prizes_settled_at?: string | null;
+  prizes_awarded_cents?: number | null;
+  prizes_released_cents?: number | null;
 }
 export interface CreatorMoneySummary {
   generated_cents: number;

@@ -298,6 +298,73 @@ export type Database = {
           },
         ]
       }
+      campaign_prizes: {
+        Row: {
+          amount_cents: number
+          campaign_id: string
+          created_at: string
+          creator_id: string
+          earning_id: string | null
+          id: string
+          median_views: number
+          pct: number
+          rank: number
+          ratio: number
+          video_id: string | null
+          views_7d: number
+        }
+        Insert: {
+          amount_cents: number
+          campaign_id: string
+          created_at?: string
+          creator_id: string
+          earning_id?: string | null
+          id?: string
+          median_views: number
+          pct: number
+          rank: number
+          ratio: number
+          video_id?: string | null
+          views_7d: number
+        }
+        Update: {
+          amount_cents?: number
+          campaign_id?: string
+          created_at?: string
+          creator_id?: string
+          earning_id?: string | null
+          id?: string
+          median_views?: number
+          pct?: number
+          rank?: number
+          ratio?: number
+          video_id?: string | null
+          views_7d?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_prizes_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_prizes_earning_id_fkey"
+            columns: ["earning_id"]
+            isOneToOne: false
+            referencedRelation: "earnings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_prizes_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_videos: {
         Row: {
           application_id: string | null
@@ -519,6 +586,7 @@ export type Database = {
           closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
@@ -539,6 +607,13 @@ export type Database = {
           platform_pct: number
           platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
+          prize_pool_pct: number | null
+          prize_split: number[] | null
+          prizes_awarded_cents: number | null
+          prizes_no_balance_at: string | null
+          prizes_note: string | null
+          prizes_released_cents: number | null
+          prizes_settled_at: string | null
           review_note: string | null
           rules: string | null
           song_title: string | null
@@ -558,6 +633,7 @@ export type Database = {
           closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
@@ -578,6 +654,13 @@ export type Database = {
           platform_pct?: number
           platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
+          prize_pool_pct?: number | null
+          prize_split?: number[] | null
+          prizes_awarded_cents?: number | null
+          prizes_no_balance_at?: string | null
+          prizes_note?: string | null
+          prizes_released_cents?: number | null
+          prizes_settled_at?: string | null
           review_note?: string | null
           rules?: string | null
           song_title?: string | null
@@ -597,6 +680,7 @@ export type Database = {
           closed_reason?: string | null
           cover_url?: string | null
           cover_video_url?: string | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
@@ -617,6 +701,13 @@ export type Database = {
           platform_pct?: number
           platforms?: Database["public"]["Enums"]["platform"][]
           price_per_video_cents?: number | null
+          prize_pool_pct?: number | null
+          prize_split?: number[] | null
+          prizes_awarded_cents?: number | null
+          prizes_no_balance_at?: string | null
+          prizes_note?: string | null
+          prizes_released_cents?: number | null
+          prizes_settled_at?: string | null
           review_note?: string | null
           rules?: string | null
           song_title?: string | null
@@ -2599,6 +2690,16 @@ export type Database = {
           total: number
         }[]
       }
+      admin_prize_unmeasured: {
+        Args: { p_limit?: number }
+        Returns: {
+          base_at: string
+          campaign_id: string
+          creator_id: string
+          id: string
+          views_measured_at: string
+        }[]
+      }
       admin_request_payout: {
         Args: { p_actor: string; p_creator: string; p_fee_pct: number }
         Returns: Json
@@ -2690,7 +2791,36 @@ export type Database = {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
       }
+      campaign_cpm_price_cents: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
+      }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
+      campaign_prize_reserved: {
+        Args: { p_campaign: string }
+        Returns: number
+      }
+      campaign_prize_standings: {
+        Args: { p_campaign: string; p_final?: boolean }
+        Returns: {
+          avatar_url: string
+          creator_id: string
+          measured: boolean
+          median_views: number
+          name: string
+          prize_cents: number
+          published_at: string
+          rank: number
+          ratio: number
+          video_id: string
+          views: number
+        }[]
+      }
+      campaign_prizes_wait: { Args: { p_campaign: string }; Returns: string }
       campaign_setting: {
         Args: { p_default: string; p_key: string }
         Returns: string
@@ -2755,6 +2885,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      cpm_price_cents: {
+        Args: { p_cpm: number; p_median: number }
+        Returns: number
+      }
       create_payout_batch: {
         Args: {
           p_actor: string
@@ -2780,6 +2914,7 @@ export type Database = {
           closed_reason: string | null
           cover_url: string | null
           cover_video_url: string | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
@@ -2800,6 +2935,13 @@ export type Database = {
           platform_pct: number
           platforms: Database["public"]["Enums"]["platform"][]
           price_per_video_cents: number | null
+          prize_pool_pct: number | null
+          prize_split: number[] | null
+          prizes_awarded_cents: number | null
+          prizes_no_balance_at: string | null
+          prizes_note: string | null
+          prizes_released_cents: number | null
+          prizes_settled_at: string | null
           review_note: string | null
           rules: string | null
           song_title: string | null
@@ -3071,6 +3213,21 @@ export type Database = {
         Args: { p: Database["public"]["Enums"]["platform"] }
         Returns: string
       }
+      pricing_param: {
+        Args: { p_default: number; p_key: string }
+        Returns: number
+      }
+      prize_campaigns_due: {
+        Args: never
+        Returns: {
+          id: string
+          status: string
+        }[]
+      }
+      prize_settings: {
+        Args: never
+        Returns: Record<string, unknown>
+      }
       publish_deadline_videos: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -3189,6 +3346,10 @@ export type Database = {
           p_status: string
           p_without_invoice?: boolean
         }
+        Returns: Json
+      }
+      settle_campaign_prizes: {
+        Args: { p_actor?: string; p_campaign: string }
         Returns: Json
       }
       storage_cleanup_candidates: {

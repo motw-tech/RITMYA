@@ -49,7 +49,7 @@ export default async function CreatorStats() {
         <Tile icon="stats" label="Mediana de views (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Vincula una cuenta"} />
         <Tile icon="referrals" label="Audiencia principal" value={audienceLabel ?? "—"} hint={`Factor × ${Number(bundle?.creator.audience_factor ?? 1).toLocaleString("es-ES")}`} />
         <Tile icon="money" label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo`} tone="brand" />
-        <Tile icon="sparkles" label="Ganado en bonus" value={formatMoney(bonusTotal)} hint="Por superar el objetivo de views" tone="ok" />
+        <Tile icon="sparkles" label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios (y bonus de campañas anteriores)" tone="ok" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">

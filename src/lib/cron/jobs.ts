@@ -13,6 +13,7 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import { PUBLISH_GRACE_DAYS, publishCutoff, todayMadrid } from "@/lib/creator/rules";
 import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
 import { closePastEvents } from "@/lib/event-flow";
+import { settlePrizes } from "@/lib/prize-settle";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -249,8 +250,18 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
     ]);
     return { ...out, errors };
   },
-  /** Diario, después de medir: bonus a 30 días. */
-  bonus: async () => ({ ...(await evaluateBonuses()), ...(await pendingBonusSummary()) }),
+  /**
+   * Diario, después de medir: reparte la bolsa de premios de las campañas cerradas (top 3 por views a 7 días frente a
+   * la media de cada creador) y termina los bonus por vídeo que siguen en juego de campañas anteriores.
+   */
+  bonus: async () => {
+    const deadline = Date.now() + 240_000;
+    return runParts([
+      ["bolsa de premios", async () => ({ ...(await settlePrizes({ deadline })) })],
+      // Lo que queda de la hora límite común (maxDuration = 300 s).
+      ["bonus por vídeo", async () => ({ ...(await evaluateBonuses({ budgetMs: Math.max(30_000, deadline - Date.now()) })), ...(await pendingBonusSummary()) })],
+    ]);
+  },
   /**
    * Diario: avisos de plazos y, además (#F2, #F3), termina las campañas con la fecha de fin pasada y caduca los vídeos
    * aprobados sin publicar 7 días después de su plazo de publicación (liberando lo comprometido en la bolsa). Los

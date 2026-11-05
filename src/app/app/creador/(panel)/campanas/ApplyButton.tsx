@@ -5,11 +5,14 @@ import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, formatNumber } from "@/lib/pricing";
 import { applicationStatusOf } from "@/lib/economics";
 import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
+
+/** «5 €» o «4,50 €» por cada 1.000 views. */
+const formatCpm = (eur: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: eur % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(eur);
 
 export interface ProposalRange {
   minCents: number;
@@ -30,13 +33,15 @@ interface Props {
   ranges: Record<string, ProposalRange>;
   /** Estado de la campaña: una propuesta cerrada al terminarla no es un rechazo del artista. */
   campaignStatus?: string;
+  /** Campaña con CPM: el precio no se propone; sale de su media de views en cada red (null si no la tiene medida). */
+  cpm?: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
 }
 
 /**
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus }: Props) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null }: Props) {
   const router = useRouter();
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
@@ -50,7 +55,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [message, setMessage] = useState(app?.message ?? "");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
-  const price = clampEur(eur, minEur, maxEur);
+  // Con CPM, el precio de la red elegida (euros enteros: el redondeo de Parámetros es de 1 € o más).
+  const cpmPrice = cpm ? (cpm.prices[platform] ?? { median: null, cents: null }) : null;
+  const price = cpmPrice ? Math.round((cpmPrice.cents ?? 0) / 100) : clampEur(eur, minEur, maxEur);
 
   const openWith = (cents: number | null) => {
     setMsg(null);
@@ -111,7 +118,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (!open)
     return (
       <div className="flex flex-col items-start gap-1">
-        <button type="button" className="btn-primary text-xs" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>Proponer mi precio</button>
+        <button type="button" className="btn-primary text-xs" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>{cpm ? "Apuntarme" : "Proponer mi precio"}</button>
         {!canApply && reason ? (
           <span className="text-[11px] text-dim">{reason}</span>
         ) : !linked.length ? (
@@ -134,20 +141,36 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </div>
         </fieldset>
       )}
-      <div className="flex items-baseline justify-between">
-        <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
-        <p className="font-display text-2xl font-extrabold text-brand" aria-hidden>{formatEur(price * 100)}</p>
-      </div>
-      <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
-      <p className="text-subtle">
-        {range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.
-      </p>
+      {cpm && cpmPrice ? (
+        <>
+          <div className="flex items-baseline justify-between">
+            <p className="font-semibold">Tu precio por vídeo</p>
+            <p className="font-display text-2xl font-extrabold text-brand">{cpmPrice.cents ? formatEur(cpmPrice.cents) : "—"}</p>
+          </div>
+          <p className="text-subtle">
+            {cpmPrice.cents && cpmPrice.median
+              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatEur(cpmPrice.cents)} por vídeo aprobado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
+              : `Esta campaña paga por CPM y aún no tenemos medida tu media de views en ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="flex items-baseline justify-between">
+            <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
+            <p className="font-display text-2xl font-extrabold text-brand" aria-hidden>{formatEur(price * 100)}</p>
+          </div>
+          <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
+          <p className="text-subtle">
+            {range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.
+          </p>
+        </>
+      )}
       <div>
         <label className="label" htmlFor={`${id}-msg`}>Mensaje para el artista (opcional)</label>
         <textarea id={`${id}-msg`} className="input text-xs" rows={2} placeholder="Por qué encajas, qué idea tienes…" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} />
       </div>
       <div className="flex gap-2">
-        <button type="button" className="btn-primary text-xs" disabled={pending} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
+        <button type="button" className="btn-primary text-xs" disabled={pending || (!!cpmPrice && !cpmPrice.cents)} onClick={submit}>{pending ? "Enviando…" : `${cpm ? "Apuntarme a" : "Enviar propuesta de"} ${formatEur(price * 100)}`}</button>
         <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
       </div>
       <FormMessage msg={msg} className="text-xs" />

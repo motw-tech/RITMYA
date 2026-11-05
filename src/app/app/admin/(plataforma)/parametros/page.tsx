@@ -45,7 +45,7 @@ export default async function AdminParams() {
           <CommissionsForm initial={cfg.commissions} version={cfg.commissionsAt} />
           {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(cfg.commissionsAt)}.</p>}
         </Card>
-        <Card title="Vídeos: publicación y bonus">
+        <Card title="Vídeos: publicación">
           {flowVersion === undefined || !flow.ok ? (
             <p role="alert" className="text-sm text-danger">No se ha podido leer el flujo actual: recarga la página antes de cambiarlo.</p>
           ) : (

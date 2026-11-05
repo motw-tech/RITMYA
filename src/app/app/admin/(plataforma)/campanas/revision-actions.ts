@@ -106,6 +106,11 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
   if (p.data.approve) {
     if (c.status === "finished" || c.status === "cancelled") return { ok: false, error: "La campaña está cerrada." };
     for (const k of CHANGE_REQUEST_FIELDS) if (k in changes) patch[k] = changes[k].to ?? null;
+    // El CPM fija lo que cobra cada creador: aplicarlo es una decisión de dinero (como la bolsa).
+    if ("cpm_eur" in patch) {
+      const deniedMoney = permissionError(s.profile, "money.adjust");
+      if (deniedMoney) return { ok: false, error: `${deniedMoney} (la propuesta cambia el CPM).` };
+    }
     // Las mismas reglas que al editar la campaña, sobre el resultado combinado (#341).
     const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "accepted");
     if (countError) return { ok: false, error: dbErrorMessage(countError) };

@@ -32,7 +32,7 @@ export function adminEarningKindLabel(e: { kind: EarningKind; amount_cents: numb
     case "video":
       return "Vídeo aprobado";
     case "bonus":
-      return "Bonus por views";
+      return "Premio o bonus";
     case "referral":
       return "Comisión de referido";
   }

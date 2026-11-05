@@ -8,7 +8,9 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { cancellationReason, creatorFacingBudget, deliveryLabel } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { formatEur, formatNumber } from "@/lib/pricing";
+import { campaignPrizeInfo } from "@/lib/prize-data";
+import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
 import { campaignRanking, rankingOrNull } from "@/lib/ranking";
@@ -34,7 +36,13 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
   // Ranking de la campaña: solo para quien participa (#102).
-  const [ranking, flow] = await Promise.all([v.participant ? rankingOrNull(campaignRanking(c.id)) : Promise.resolve([]), getCampaignFlow()]);
+  // Bolsa de premios: la ve cualquier creador que vea la campaña (importes y ranking provisional). Si falla la lectura,
+  // se dice en su panel en vez de ocultarla.
+  const [ranking, flow, prizes] = await Promise.all([
+    v.participant ? rankingOrNull(campaignRanking(c.id)) : Promise.resolve([]),
+    getCampaignFlow(),
+    campaignPrizeInfo(c).catch(() => "error" as const),
+  ]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
@@ -83,7 +91,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
               <p className="text-sm text-subtle">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
             ) : (
-              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} />
+              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} />
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
@@ -156,9 +164,27 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
               {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{formatDateEs(c.end_date)}</strong></li>}
               {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
-              <BonusHint creatorId={s.userId} platform={appPlatform} priceCents={app?.agreed_cents ?? app?.proposed_cents ?? v.ranges[appPlatform]?.startCents ?? null} fixed={v.isIn ? { target: app?.bonus_target_views ?? null, cents: app?.bonus_cents ?? null } : null} />
+              {v.cpm && (
+                <li className="py-2 text-white/70">
+                  <div className="flex items-center justify-between gap-3"><span>Precio por CPM</span><strong className="text-white">{formatEur(Math.round(v.cpm.cpmEur * 100))} / 1.000 views</strong></div>
+                  <p className="mt-0.5 text-xs text-white/45">
+                    {v.cpm.prices[appPlatform]?.cents && v.cpm.prices[appPlatform]?.median
+                      ? `Con tu media de ${formatNumber(v.cpm.prices[appPlatform].median)} views cobras ${formatEur(v.isIn && app?.agreed_cents ? app.agreed_cents : v.cpm.prices[appPlatform].cents)} por vídeo.`
+                      : "El precio sale de tu media de views en tu cuenta vinculada: aún no la tenemos medida."}
+                    {v.isIn && app?.agreed_cents ? ` Tu precio quedó fijado al aceptarte: ${formatEur(app.agreed_cents)}.` : ""}
+                  </p>
+                </li>
+              )}
+              {/* Bonus por vídeo de campañas anteriores a la bolsa de premios: solo el que se fijó al aceptarle. */}
+              {c.prize_pool_pct == null && v.isIn && <BonusHint target={app?.bonus_target_views ?? null} cents={app?.bonus_cents ?? null} bonusDay={flow.bonus_day} />}
             </ul>
           </Panel>
+          {prizes && (
+            <Panel>
+              <SectionTitle icon="money">Bolsa de premios: top {prizes === "error" ? 3 : prizes.split.length || 3}</SectionTitle>
+              {prizes === "error" ? <p className="text-sm text-subtle">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} meId={s.userId} limit={5} audience="creator" />}
+            </Panel>
+          )}
           <Panel>
             <SectionTitle icon="sparkles" aside="Puntos de esta campaña">Top creadores</SectionTitle>
             {v.participant && !ranking ? <p className="text-sm text-subtle">No hemos podido cargar el ranking. Inténtalo de nuevo en unos minutos.</p> : v.participant ? <CampaignLeaderboard rows={ranking ?? []} meId={s.userId} /> : <p className="text-sm text-subtle">El ranking de la campaña lo ven los creadores que participan en ella.</p>}
