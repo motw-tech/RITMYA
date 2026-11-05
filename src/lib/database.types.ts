@@ -38,6 +38,9 @@ export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 export type EmailStatus = "sent" | "failed" | "skipped";
 export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config" | "strike_penalty" | "payout_batch_cancel" | "payout_return" | "admin_permissions" | "admin_revoke";
 export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed" | "cancelled";
+export type EventKind = "recording" | "concert" | "other";
+export type EventStatus = "draft" | "pending_review" | "published" | "closed" | "cancelled";
+export type EventApplicationStatus = "pending" | "accepted" | "rejected" | "withdrawn";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {
@@ -61,6 +64,8 @@ type Overrides = {
   email_log: { status: EmailStatus };
   contact_replies: { email_status: EmailStatus };
   money_approvals: { kind: MoneyApprovalKind; status: MoneyApprovalStatus };
+  events: { kind: EventKind; status: EventStatus };
+  event_applications: { status: EventApplicationStatus };
 };
 
 /** Sustituye el tipo de las columnas indicadas conservando si son opcionales o admiten null. */
@@ -117,6 +122,8 @@ export type PayoutBatch = Row<"payout_batches">;
 export type ContactReply = Row<"contact_replies">;
 export type EmailLog = Row<"email_log">;
 export type MoneyApproval = Row<"money_approvals">;
+export type EventRow = Row<"events">;
+export type EventApplication = Row<"event_applications">;
 
 /** Resultados de las funciones de lectura agregada (devuelven jsonb). */
 export interface OrgMoneySummary {
