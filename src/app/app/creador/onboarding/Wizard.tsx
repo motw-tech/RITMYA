@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import type { CreatorAccount } from "@/lib/database.types";
 import type { PricingParams } from "@/lib/pricing";
+import type { CreatorMinimum } from "@/lib/creator/minimum";
 import { StepBasics } from "./StepBasics";
 import { StepAccounts } from "./StepAccounts";
 import { StepNiche } from "./StepNiche";
@@ -20,7 +21,7 @@ export interface CreatorInput {
 const STEPS = ["Tú", "Cuentas", "Nicho", "Precio"];
 
 /** Asistente de alta en 4 pasos (#238): cada paso es su propio componente. */
-export function Wizard({ initialStep, creator, accounts: initialAccounts, params, scrapingEnabled }: { initialStep: number; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; scrapingEnabled: boolean }) {
+export function Wizard({ initialStep, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {
   const [step, setStep] = useState(Math.max(1, initialStep));
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -56,9 +57,9 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
       </ol>
 
       {step === 1 && <StepBasics {...shared} initial={basics} onSaved={setBasics} />}
-      {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} />}
+      {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
       {step === 3 && <StepNiche {...shared} initial={niche} onSaved={setNiche} />}
-      {step === 4 && <StepPrice {...shared} accounts={accounts} params={params} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
+      {step === 4 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
     </div>
   );
 }

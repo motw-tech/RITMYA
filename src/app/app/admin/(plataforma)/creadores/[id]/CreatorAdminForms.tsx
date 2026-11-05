@@ -14,7 +14,7 @@ import { formatDateTimeEs } from "@/lib/dates";
  * Revisión del perfil (#170, #183, #265): lista de requisitos para aprobar; «Pedir cambios» (nota obligatoria) y
  * «Rechazar» (definitivo, con confirmación) son acciones distintas; «Ocultar a artistas» no bloquea el acceso.
  */
-export function CreatorReviewForm({ creatorId, status, note, checklist }: { creatorId: string; status: ReviewStatus; note: string; checklist: { label: string; ok: boolean }[] }) {
+export function CreatorReviewForm({ creatorId, status, note, checklist }: { creatorId: string; status: ReviewStatus; note: string; checklist: { label: string; ok: boolean; key?: string }[] }) {
   const [state, action, pending] = useActionState(setReviewStatus, {} as ActionState);
   const missing = checklist.filter((c) => !c.ok);
   return (
@@ -50,6 +50,13 @@ export function CreatorReviewForm({ creatorId, status, note, checklist }: { crea
         <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-xs">
           <p className="text-warn">{state.confirm}</p>
           <input type="hidden" name="force" value="1" />
+          {state.fieldErrors?.min_note !== undefined && (
+            <div>
+              <label className="label" htmlFor="review-min-note">Motivo de la excepción (interno)</label>
+              <textarea id="review-min-note" name="min_note" className="input min-h-16" maxLength={500} placeholder="Por qué entra sin llegar al mínimo de TikTok" {...fieldA11y(state, "min_note")} />
+              <FieldError state={state} name="min_note" />
+            </div>
+          )}
           <button name="status" value="approved" className="btn-primary text-xs" disabled={pending}>Sí, aprobar igualmente</button>
         </div>
       )}

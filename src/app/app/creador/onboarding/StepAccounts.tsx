@@ -5,12 +5,14 @@ import { formatNumber } from "@/lib/pricing";
 import { ENABLED_PLATFORMS, platformInfo, platformLabel, type ProductPlatform } from "@/lib/platforms";
 import { finishAccountsStep, measureAccount, removeAccount, saveManualAccount } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
+import { MinimumPanel } from "./MinimumPanel";
+import type { CreatorMinimum } from "@/lib/creator/minimum";
 
 /**
  * Paso 2: cuentas. Las redes salen de PLATFORMS (las mismas que Cuentas vinculadas, #109). Una cuenta medida
  * automáticamente queda como «medida» (no «verificada»: eso es la vinculación con el código en la bio, #32).
  */
-export function StepAccounts({ pending, error, run, go, accounts, setAccounts, scrapingEnabled }: StepProps & { accounts: CreatorAccount[]; setAccounts: (fn: (xs: CreatorAccount[]) => CreatorAccount[]) => void; scrapingEnabled: boolean }) {
+export function StepAccounts({ pending, error, run, go, accounts, setAccounts, scrapingEnabled, minimum }: StepProps & { accounts: CreatorAccount[]; setAccounts: (fn: (xs: CreatorAccount[]) => CreatorAccount[]) => void; scrapingEnabled: boolean; minimum: CreatorMinimum }) {
   const id = useId();
   const [platform, setPlatform] = useState<ProductPlatform>("tiktok");
   const [handle, setHandle] = useState("");
@@ -61,6 +63,8 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
           ))}
         </ul>
       )}
+
+      <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
 
       <div className="rounded-lg border border-dashed border-white/20 p-4">
         <div className="grid gap-3 sm:grid-cols-[140px_1fr]">

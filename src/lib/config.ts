@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { draftMode } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
+import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -274,6 +275,21 @@ export async function readMoneyConfig(): Promise<
 /** Versión (updated_at) de los parámetros de precio vigentes, o null si nunca se han guardado. */
 export async function getPricingVersion(): Promise<string | null> {
   return (await readPrivate("pricing")).updatedAt;
+}
+
+/* ---------- Mínimo para entrar como creador (TikTok) ---------- */
+
+/** Mínimo vigente (Admin → Parámetros). La regla que se comprueba al enviar y aprobar es creator_minimum_status (SQL). */
+export const getCreatorMinimum = async () => numericObject<CreatorMinimum>(await getPrivate("creator_minimum"), DEFAULT_CREATOR_MINIMUM);
+
+/** Igual, con su versión, para el formulario de Parámetros: si la lectura falla, el error (no los valores por defecto). */
+export async function readCreatorMinimum(): Promise<{ ok: true; minimum: CreatorMinimum; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("creator_minimum");
+    return { ok: true, minimum: numericObject<CreatorMinimum>(r.value, DEFAULT_CREATOR_MINIMUM), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
 }
 
 /* ---------- Panel de creador ---------- */

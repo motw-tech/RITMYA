@@ -7,7 +7,7 @@ import { Showcase } from "@/components/site/Showcase";
 import { Steps } from "@/components/site/Steps";
 import { Stories } from "@/components/site/Stories";
 import { GoodbyeNotice } from "@/components/site/GoodbyeNotice";
-import { fillVars, getClosing, getCommissions, getFaq, getHero, getHeroVideos, getHomeStats, getPricingParams, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getHeroVideos, getHomeStats, getPricingParams, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
 import { formatCompact, formatInt, formatPct } from "@/lib/format";
 import { jsonLd, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
 
@@ -24,7 +24,7 @@ const EXAMPLE_FEED: FeedItem[] = [
 ];
 
 export default async function HomePage() {
-  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing, commissions, pricing] = await Promise.all([
+  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing, commissions, pricing, minimum] = await Promise.all([
     getHomeStats(),
     getFaq(),
     getTestimonials(),
@@ -36,6 +36,7 @@ export default async function HomePage() {
     getClosing(),
     getCommissions(),
     getPricingParams(),
+    getCreatorMinimum(),
   ]);
   // Píldora de cifras: solo las que son mayores que 0 (nunca "+0").
   const pill = [
@@ -43,7 +44,7 @@ export default async function HomePage() {
     stats.videos > 0 && { n: formatInt(stats.videos), t: "vídeos publicados" },
     stats.views > 0 && { n: formatCompact(stats.views), t: "views conseguidas" },
   ].filter(Boolean) as { n: string; t: string }[];
-  const vars = { comision_retirada: formatPct(commissions.creator_withdraw_pct).replace(" %", ""), comision_servicio: formatPct(commissions.artist_pct).replace(" %", "") };
+  const vars = { comision_retirada: formatPct(commissions.creator_withdraw_pct).replace(" %", ""), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }

@@ -894,22 +894,38 @@ export type Database = {
         Row: {
           internal_note: string | null
           internal_rating: number | null
+          min_override_at: string | null
+          min_override_by: string | null
+          min_override_note: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           internal_note?: string | null
           internal_rating?: number | null
+          min_override_at?: string | null
+          min_override_by?: string | null
+          min_override_note?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           internal_note?: string | null
           internal_rating?: number | null
+          min_override_at?: string | null
+          min_override_by?: string | null
+          min_override_note?: string | null
           updated_at?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "creator_private_min_override_by_fkey"
+            columns: ["min_override_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "creator_private_user_id_fkey"
             columns: ["user_id"]
@@ -2685,6 +2701,19 @@ export type Database = {
           p_platform: Database["public"]["Enums"]["platform"]
         }
         Returns: boolean
+      }
+      creator_minimum_status: {
+        Args: { p_creators: string[] }
+        Returns: {
+          creator_id: string
+          followers: number
+          handle: string
+          median_views: number
+          min_avg_views: number
+          min_followers: number
+          override_at: string
+          status: string
+        }[]
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
       creator_ranking: {

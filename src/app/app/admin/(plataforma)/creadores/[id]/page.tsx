@@ -48,7 +48,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
     admin.from("creators").select("user_id, display_name, review_status, referred_at", { count: "exact" }).eq("referred_by", id).limit(100),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
-    admin.from("creator_private").select("internal_note, internal_rating").eq("user_id", id).maybeSingle(),
+    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
     // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
@@ -282,6 +282,22 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
 
         <div className="min-w-0 space-y-6">
           <Card title="Revisión">
+            {(() => {
+              // Mínimo para entrar (TikTok): visible también sin permiso de gestión. Los ya aprobados no se tocan.
+              const min = checklist.find((c) => c.key === "minimum");
+              if (!min) return null;
+              return (
+                <div className={`mb-4 rounded-lg border px-3 py-2 text-xs ${min.ok ? "border-ok/40 bg-ok/5" : "border-warn/40 bg-warn/5"}`}>
+                  <p className={min.ok ? "text-ok" : "text-warn"}>
+                    {min.ok ? "✓" : "✗"} {min.label}
+                    {!min.ok && creator.review_status === "approved" && " (ya estaba aprobado: sigue igual)"}
+                  </p>
+                  {priv?.min_override_at && (
+                    <p className="mt-1 text-muted">Aprobado sin el mínimo el {formatDateTimeEs(priv.min_override_at)}: «{priv.min_override_note}».</p>
+                  )}
+                </div>
+              );
+            })()}
             {deleted ? <p className="text-sm text-muted">Cuenta dada de baja: ya no se revisa.</p> : canManage ? <CreatorReviewForm creatorId={id} status={creator.review_status} note={creator.review_note ?? ""} checklist={checklist} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
           </Card>
           <Card title={`Avisos y penalizaciones (${strikes.length})`}>
