@@ -235,15 +235,16 @@ export function CreatorAccountStatusForm({ creatorId, status }: { creatorId: str
 }
 
 /**
- * Cobro de un creador dado de baja con saldo disponible: ya no puede entrar a pedirlo, así que se crea desde aquí.
+ * Cobro de un creador dado de baja o con la cuenta bloqueada con saldo disponible: ya no puede entrar a pedirlo, así
+ * que se crea desde aquí.
  * Sin datos de cobro no se puede: hay que pedírselos (el botón lo explica).
  */
-export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal }: { creatorId: string; availableLabel: string; hasFiscal: boolean }) {
+export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal, deleted = true }: { creatorId: string; availableLabel: string; hasFiscal: boolean; deleted?: boolean }) {
   const [state, action, pending] = useActionState(requestPayoutForDeleted, {} as ActionState);
   return (
     <form action={action} className="mt-4 space-y-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-xs">
       <input type="hidden" name="id" value={creatorId} />
-      <p>Cuenta dada de baja con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</p>
+      <p>Cuenta {deleted ? "dada de baja" : "bloqueada"} con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</p>
       {hasFiscal ? (
         <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={`Se crea un cobro de ${availableLabel} (menos la comisión de gestión) con sus datos de cobro. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
       ) : (

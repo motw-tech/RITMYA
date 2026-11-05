@@ -4,6 +4,7 @@
  * Se usa en cliente (límites de los campos) y en servidor (validación con zod).
  */
 import { z } from "zod";
+import { todayMadrid } from "@/lib/creator/rules";
 
 export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
 
@@ -67,6 +68,15 @@ export const campaignContentSchema = z
   .refine((d) => d.suggested_min_eur == null || d.suggested_max_eur == null || d.suggested_min_eur <= d.suggested_max_eur, { message: "La orientación mínima no puede ser mayor que la máxima.", path: ["suggested_max_eur"] });
 
 export type CampaignContentInput = z.infer<typeof campaignContentSchema>;
+
+/**
+ * Fecha de fin ya pasada (en hora de Madrid, como se guarda end_date): nadie podría apuntarse. Al editar, una fecha
+ * que no cambia no se vuelve a comprobar (para poder corregir otros campos de una campaña ya en marcha).
+ */
+export function endDateProblem(end: string | null | undefined, previous?: string | null, today = todayMadrid()): string | null {
+  if (!end || end === previous) return null;
+  return end < today ? "La fecha de fin no puede ser anterior a hoy." : null;
+}
 
 /** Columnas de la tabla campaigns que salen del formulario de contenido. */
 export function campaignContentRow(d: CampaignContentInput) {

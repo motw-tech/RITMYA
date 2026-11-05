@@ -8,7 +8,7 @@ import { notifyOrg, userContact } from "@/lib/notify";
 import { formatMoney } from "@/lib/pricing";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError } from "@/lib/admin-rules";
+import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
 import { saveConfig } from "@/lib/config-write";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
@@ -134,7 +134,9 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                           ? await execReturnPayout(approver.userId, { id: String(p.id), reason: String(p.reason ?? "") })
                           : row.kind === "admin_permissions"
                             ? await execAdminPermissions(approver.userId, p as unknown as AdminPermissionsInput, row.requested_by)
-                            : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                            : row.kind === "admin_revoke"
+                              ? await execRevokeAdmin(approver.userId, String(p.id), row.requested_by)
+                              : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
   await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
@@ -433,7 +435,10 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   const r = data as { delta_cents: number; balance_cents: number };
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
-  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}.` };
+  // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
+  const delta = `${r.delta_cents > 0 ? "+" : "−"}${formatMoney(Math.abs(r.delta_cents))}`;
+  await notifyOrg(d.org_id, `Movimiento anulado: ${delta}`, `Viralizamos ha anulado un movimiento de vuestro saldo (${d.reason}): ${delta}. Saldo actual: ${formatMoney(r.balance_cents)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 
 /** Crédito permitido de una organización (saldo negativo que admite al pagar vídeos y bonus) (#316). */
@@ -533,6 +538,31 @@ export async function execAdminPermissions(actorId: string, d: AdminPermissionsI
   await audit(actorId, "admin.permissions", "profile", d.id, { before: { admin_permissions: target.admin_permissions }, after: { admin_permissions: d.next }, ...(requestedBy ? { requested_by: requestedBy } : {}) });
   revalidatePath("/app/admin/equipo");
   return { ok: true, info: "Permisos guardados." };
+}
+
+/**
+ * Revoca a un admin (directo o al aprobarlo otra persona) con las mismas comprobaciones que al pedirlo: marca
+ * app_metadata.admin_revoked (ADMIN_EMAILS no lo vuelve a promocionar), le quita el rol y los permisos y le deja una
+ * ficha de creador vacía, como indica el README (Administradores).
+ */
+export async function execRevokeAdmin(actorId: string, targetId: string, requestedBy?: string): Promise<ActionState> {
+  const admin = createAdminClient();
+  const [{ data: admins, error }, threshold] = await Promise.all([admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active"), dualApprovalThresholdCents()]);
+  if (error) return { error: dbErrorMessage(error) };
+  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId, threshold != null);
+  if (blocked) return { error: blocked };
+  const target = admins!.find((a) => a.id === targetId)!;
+  const { data: authUser, error: authError } = await admin.auth.admin.getUserById(targetId);
+  if (authError) return { error: dbErrorMessage(authError) };
+  const { error: metaError } = await admin.auth.admin.updateUserById(targetId, { app_metadata: { ...(authUser.user?.app_metadata ?? {}), admin_revoked: true, role: "creator" } });
+  if (metaError) return { error: dbErrorMessage(metaError) };
+  const { error: upError } = await admin.from("profiles").update({ role: "creator", admin_permissions: null }).eq("id", targetId).eq("role", "admin");
+  if (upError) return { error: dbErrorMessage(upError) };
+  const { error: cError } = await admin.from("creators").upsert({ user_id: targetId }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (cError) reportError("revocar admin: ficha de creador", cError, { targetId });
+  await audit(actorId, "admin.revoked", "profile", targetId, { before: { role: "admin", admin_permissions: target.admin_permissions }, after: { role: "creator" }, ...(requestedBy ? { requested_by: requestedBy } : {}) });
+  revalidatePath("/app/admin/equipo");
+  return { ok: true, info: "Admin revocado: ya no puede entrar en el admin (ADMIN_EMAILS no lo volverá a promocionar). Quita también su email de ADMIN_EMAILS si estaba." };
 }
 
 export async function execDualApprovalConfig(actorId: string, d: DualApprovalInput): Promise<ActionState> {

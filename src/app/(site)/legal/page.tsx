@@ -28,6 +28,7 @@ export default async function LegalPage() {
     comision_retirada: num(commissions.creator_withdraw_pct),
     referidos_primera: num(commissions.referral_first_pct),
     referidos_vida: num(commissions.referral_lifetime_pct),
+    bonus_bolsa: num(commissions.bonus_pool_pct),
   };
   const holder = [
     ["Titular", legal.holder_name],

@@ -46,7 +46,8 @@ export async function saveAccountBasics(input: { display_name: string; country: 
   }
   const { error } = await admin.from("creators").update({ display_name: p.data.display_name, ...(avatarUrl !== undefined ? { avatar_url: avatarUrl } : {}) }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveAccountBasics"));
-  const { error: e2 } = await admin.from("profiles").update({ full_name: p.data.display_name, country: p.data.country }).eq("id", s.userId);
+  // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
+  const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
   if (e2) return fail(toUserError(e2, "saveAccountBasics: perfil", "Se ha guardado tu nombre de creador, pero no tu país. Inténtalo de nuevo."));
   // Fotos que ya no se usan (la anterior y las subidas sin guardar).
   const keep = avatarUrl === undefined ? avatarPathFromUrl(current?.avatar_url ?? null, s.userId) : avatarUrl ? p.data.avatar_path : null;

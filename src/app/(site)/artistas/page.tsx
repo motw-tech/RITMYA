@@ -20,7 +20,7 @@ const EXAMPLE_PRICE = 80;
 
 export default async function ArtistasPage() {
   const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("artistas")]);
-  const e = estimateCampaign(EXAMPLE_BUDGET, commissions.artist_pct, EXAMPLE_PRICE, pricing.cpm_eur);
+  const e = estimateCampaign(EXAMPLE_BUDGET, commissions.artist_pct, EXAMPLE_PRICE, pricing.cpm_eur, { pctOfPrice: commissions.bonus_pct_of_price, poolPct: commissions.bonus_pool_pct });
   return (
     <>
       <Hero
@@ -41,10 +41,10 @@ export default async function ArtistasPage() {
           items={[
             { title: "Creadores con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales antes de aceptar su propuesta." },
             { title: "Apruebas antes de publicar", text: "Cada creador sube su vídeo para revisión. Lo apruebas o pides cambios. Nada sale sin tu OK." },
-            { title: "Presupuesto cerrado", text: "Ingresas saldo y cada vídeo aprobado se paga con él al precio acordado. Lo que no uses sigue en tu saldo." },
+            { title: "Presupuesto cerrado", text: "Ingresas saldo y cada vídeo aprobado se paga con él al precio acordado, más el bonus que se reserva de la bolsa. Lo que no uses sigue en tu saldo." },
             { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo. Aceptas, haces una contraoferta o rechazas, como en una compra." },
             { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos en revisión y dinero de cada campaña, en una pantalla y con tu equipo." },
-            { title: "Bonus por rendimiento", text: "Los vídeos que mejor funcionan pueden recibir un bonus por rendimiento, además de su precio." },
+            { title: "Bonus por rendimiento", text: `Los vídeos que mejor funcionan pueden recibir un bonus por rendimiento, además de su precio. Se reserva automáticamente de la bolsa al aprobar cada vídeo (hasta el ${formatPct(commissions.bonus_pool_pct)} de la bolsa); lo que no se gana vuelve a la bolsa.` },
           ]}
         />
       </Section>
@@ -58,6 +58,7 @@ export default async function ArtistasPage() {
                 <tr><th scope="row" className="py-2 text-left font-normal">Ingreso</th><td className="py-2 text-right font-semibold">{formatEur(e.budgetEur)}</td></tr>
                 <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Viralizamos ({formatPct(commissions.artist_pct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
                 <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
+                {e.bonusReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Reserva para bonus (máx. {formatPct(commissions.bonus_pool_pct)} de la bolsa)</th><td className="py-2 text-right">{formatEur(e.bonusReservedEur)}</td></tr>}
                 <tr>
                   <th scope="row" className="py-2 text-left font-normal">Estimación a {formatEur(EXAMPLE_PRICE)} por vídeo</th>
                   <td className="py-2 text-right font-semibold">
@@ -66,7 +67,7 @@ export default async function ArtistasPage() {
                 </tr>
               </tbody>
             </table>
-            <p className="help mt-3">Misma cuenta que la calculadora de precios. Las views dependen de los creadores que aceptes; el % de servicio es el general.</p>
+            <p className="help mt-3">Misma cuenta que la calculadora de precios. Las views dependen de los creadores que aceptes; el % de servicio es el general. Lo reservado para bonus que no se gana vuelve a la bolsa.</p>
           </div>
           <div className="card">
             <h3 className="font-semibold">Frente al clipping</h3>

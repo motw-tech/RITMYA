@@ -13,7 +13,15 @@ export function ConfirmLinkForm({ tokenHash, type, next, button }: { tokenHash: 
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="next" value={next} />
       <FormMessage error={state.error} />
-      {state.error && (
+      {state.error && type === "recovery" && (
+        <p className="text-xs text-white/70">
+          <Link href="/recuperar" className="underline hover:text-white">
+            Pide otro enlace
+          </Link>{" "}
+          para crear una contraseña nueva.
+        </p>
+      )}
+      {state.error && type !== "recovery" && (
         <p className="text-xs text-white/70">
           Puedes{" "}
           <Link href="/entrar" className="underline hover:text-white">

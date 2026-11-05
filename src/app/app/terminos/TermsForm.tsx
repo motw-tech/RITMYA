@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { acceptTerms, type AuthState } from "@/app/(auth)/actions";
 
-export function TermsForm({ next }: { next: string }) {
+export function TermsForm({ next, role }: { next: string; role?: string }) {
   const [state, action, pending] = useActionState(acceptTerms, {} as AuthState);
   return (
     <form action={action} className="mt-5 space-y-4">
@@ -12,7 +12,7 @@ export function TermsForm({ next }: { next: string }) {
         <input type="checkbox" name="consent" required className="mt-1 accent-[var(--brand)]" />
         <span>
           Acepto los{" "}
-          <Link href="/legal#terminos" className="underline" target="_blank">
+          <Link href={role === "artist" ? "/legal#terminos-artistas" : "/legal#terminos"} className="underline" target="_blank">
             términos
           </Link>{" "}
           y la{" "}

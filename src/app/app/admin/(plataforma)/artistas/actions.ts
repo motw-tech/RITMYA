@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accessLinkFor, createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
-import { mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { campaignStatusMail, mailInfo, mailsInfo, memberRemovedMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { notifyOrg } from "@/lib/notify";
+import { after } from "next/server";
 import { formatMoney } from "@/lib/pricing";
-import { hello } from "@/lib/notify-text";
+import { deliverableEmail, hello } from "@/lib/notify-text";
 import { siteUrl } from "@/lib/env";
-import { checked, dbErrorMessage } from "@/lib/db";
+import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { getCommissions } from "@/lib/config";
@@ -153,10 +155,53 @@ export async function updateOrganization(_prev: ActionState, formData: FormData)
   if (!(await saveInternalNote(id.data, p.data.internal_note))) return { error: "Datos guardados, pero no la nota interna." };
   // Qué cambió, antes → después (#158).
   await audit(s.userId, "org.update", "organization", id.data, { before: { ...before, service_pct: Number(before.service_pct) }, after: row });
+  if (p.data.status && p.data.status !== before.status) await notifyOrgPause(id.data, p.data.status === "paused");
   revalidatePath(`/app/admin/artistas/${id.data}`);
   revalidatePath("/app/admin/artistas");
   revalidatePath("/app/artista", "layout");
   return { ok: true };
+}
+
+/**
+ * Pausa o reactivación de una organización: aviso a su equipo (panel y correo) y a los creadores con una propuesta
+ * aceptada en sus campañas abiertas. Los correos salen después de responder (no frenan el guardado).
+ */
+async function notifyOrgPause(orgId: string, paused: boolean) {
+  const admin = createAdminClient();
+  await notifyOrg(
+    orgId,
+    paused ? "Organización en pausa" : "Organización reactivada",
+    paused
+      ? "Viralizamos ha puesto vuestra organización en pausa: mientras tanto no se aceptan creadores ni se aprueban vídeos, y los plazos de los creadores ya aceptados se congelan. Podéis seguir añadiendo saldo; si tenéis dudas, escribidnos."
+      : "Viralizamos ha reactivado vuestra organización: ya podéis volver a aceptar creadores y aprobar vídeos, y los plazos de los creadores siguen donde se quedaron.",
+    "/app/artista",
+    { kind: paused ? "org_paused" : "org_resumed" },
+  );
+  const { data: apps, error } = await admin
+    .from("campaign_applications")
+    .select("creator_id, campaigns!inner(id, name, org_id, status)")
+    .eq("status", "accepted")
+    .eq("campaigns.org_id", orgId)
+    .in("campaigns.status", ["approved", "active", "paused"]);
+  if (error) return reportError("pausa de organización: creadores", error, { orgId });
+  const pairs = (apps ?? []).map((a) => ({ creator: a.creator_id, campaign: a.campaigns as unknown as { id: string; name: string } }));
+  if (!pairs.length) return;
+  const ids = [...new Set(pairs.map((x) => x.creator))];
+  const text = paused
+    ? "La organización de esta campaña está en pausa: tus plazos se congelan hasta que se reactive y no pierdes tu plaza. Te avisaremos cuando vuelva a estar en marcha."
+    : "La organización de esta campaña vuelve a estar en marcha: tus plazos siguen contando desde donde se quedaron.";
+  after(async () => {
+    const [{ data: users, error: uErr }, { data: cs }] = await Promise.all([admin.rpc("auth_users_by_ids", { p_ids: ids }), admin.from("creators").select("user_id, display_name").in("user_id", ids)]);
+    if (uErr) return reportError("pausa de organización: emails", uErr, { orgId });
+    const emails = new Map((users ?? []).map((u) => [u.id, deliverableEmail(u.email)]));
+    const names = new Map((cs ?? []).map((c) => [c.user_id, c.display_name ?? "creador"]));
+    const mails = pairs.flatMap((x) => {
+      const to = emails.get(x.creator);
+      return to ? [campaignStatusMail(to, names.get(x.creator) ?? "creador", x.campaign.name, text, `${siteUrl()}/app/creador/campanas`)] : [];
+    });
+    const r = await sendEmails(mails, { org_id: orgId });
+    if (r.failed) await logActivity(null, "email.failed", "email", `org:${orgId}`, { errors: r.errors });
+  });
 }
 
 /**
@@ -211,7 +256,19 @@ async function inviteMemberInternal(actorId: string, orgId: string, emailRaw: st
     return { error: e instanceof Error ? e.message : "No se pudo crear el usuario" };
   }
 
-  const { error } = await admin.from("organization_members").upsert({ org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active", invited_by: actorId, joined_at: new Date().toISOString() }, { onConflict: "org_id,email" });
+  // Una fila por persona y organización (único org_id + user_id): si ya estaba con otra fila (p. ej. con el email
+  // anterior a un cambio), se reutiliza esa en vez de chocar con el único al insertar otra por email.
+  const member = { org_id: orgId, user_id: userId, email, full_name: fullName, role, status: "active" as const, invited_by: actorId, joined_at: new Date().toISOString() };
+  const { data: byUser, error: byUserError } = await admin.from("organization_members").select("id").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
+  if (byUserError) return { error: dbErrorMessage(byUserError) };
+  let error;
+  if (byUser) {
+    // Otra fila con este email (sin cuenta o de la misma persona) sobra.
+    await admin.from("organization_members").delete().eq("org_id", orgId).eq("email", email).neq("id", byUser.id).or(`user_id.is.null,user_id.eq.${userId}`);
+    ({ error } = await admin.from("organization_members").update(member).eq("id", byUser.id));
+  } else {
+    ({ error } = await admin.from("organization_members").upsert(member, { onConflict: "org_id,email" }));
+  }
   if (error) return { error: dbErrorMessage(error) };
   const sendMail = sendMailRequested || !canSeeLink || existed;
   await audit(actorId, "org.invite", "organization", orgId, { email, role, user_id: userId, existing_account: existed, link_shown: canSeeLink, mail: sendMail });

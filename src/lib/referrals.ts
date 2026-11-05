@@ -8,11 +8,22 @@ export const REF_RE = /^[a-z0-9]{6,12}$/i;
 /** Una cuenta solo recibe padrino en su alta: si tiene más de estos minutos, nunca se le asigna. */
 const MAX_ACCOUNT_AGE_MIN = 10;
 
-/** ¿Existe ese código de referido? (para no decir "vienes invitado" con un código inventado). */
+/**
+ * Padrino válido para ese código: un creador que no está dado de baja ni bloqueado (perfil suspendido o cuenta
+ * bloqueada). La baja deja el perfil «suspended» y la cuenta bloqueada, así que basta con mirar los dos estados.
+ */
+async function activeReferrer(code: string): Promise<{ user_id: string } | null> {
+  const admin = createAdminClient();
+  const { data } = await admin.from("creators").select("user_id, review_status").eq("referral_code", code.toLowerCase()).maybeSingle();
+  if (!data || data.review_status === "suspended") return null;
+  const { data: profile } = await admin.from("profiles").select("status").eq("id", data.user_id).maybeSingle();
+  return profile && profile.status !== "suspended" ? { user_id: data.user_id } : null;
+}
+
+/** ¿Existe ese código de referido? (para no decir "vienes invitado" con un código inventado o de una cuenta de baja). */
 export async function referralCodeExists(code: string | null | undefined): Promise<boolean> {
   if (!code || !REF_RE.test(code)) return false;
-  const { data } = await createAdminClient().from("creators").select("user_id").eq("referral_code", code.toLowerCase()).maybeSingle();
-  return !!data;
+  return !!(await activeReferrer(code));
 }
 
 /**
@@ -23,7 +34,7 @@ export async function referralCodeExists(code: string | null | undefined): Promi
 export async function applyReferral(userId: string, code: string | null | undefined, source: "signup" | "oauth"): Promise<boolean> {
   if (!code || !REF_RE.test(code)) return false;
   const admin = createAdminClient();
-  const { data: referrer } = await admin.from("creators").select("user_id").eq("referral_code", code.toLowerCase()).maybeSingle();
+  const referrer = await activeReferrer(code);
   if (!referrer || referrer.user_id === userId) return false;
   const [{ data: me }, { data: profile }, { count: earnings }, { count: applications }] = await Promise.all([
     admin.from("creators").select("referred_by").eq("user_id", userId).maybeSingle(),

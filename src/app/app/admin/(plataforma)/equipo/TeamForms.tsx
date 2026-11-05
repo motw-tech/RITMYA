@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/action-state";
 import { ADMIN_PERMISSIONS } from "@/lib/admin-permissions";
 import { FormMsg } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { setAdminPermissions, setDualApproval } from "./actions";
+import { revokeAdmin, setAdminPermissions, setDualApproval } from "./actions";
 
 export function PermissionsForm({ id, name, current, disabled }: { id: string; name: string; current: string[] | null; disabled: boolean }) {
   const [state, action, pending] = useActionState(setAdminPermissions, {} as ActionState);
@@ -45,6 +45,17 @@ export function DualApprovalForm({ current, disabled }: { current: number | null
       </div>
       {!disabled && <button className="btn-primary text-xs" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>}
       <FormMsg state={state} okText="" className="w-full" />
+    </form>
+  );
+}
+
+export function RevokeAdminForm({ id, name }: { id: string; name: string }) {
+  const [state, action, pending] = useActionState(revokeAdmin, {} as ActionState);
+  return (
+    <form action={action} className="mt-3 border-t border-border pt-3">
+      <input type="hidden" name="id" value={id} />
+      <ConfirmButton label="Revocar admin" className="btn-ghost text-xs text-danger" pending={pending} confirmLabel="Sí, revocar" effect={`${name} deja de ser admin y no podrá entrar en el admin. Queda registrado.`} />
+      <FormMsg state={state} okText="" />
     </form>
   );
 }

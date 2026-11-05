@@ -23,7 +23,7 @@ export default async function TerminosPage({ searchParams }: { searchParams: Pro
         <p className="mt-2 text-sm text-muted">
           {s.profile.terms_accepted_at ? "Hemos actualizado los términos y la política de privacidad. Revísalos y acéptalos para seguir usando Viralizamos." : "Para usar Viralizamos necesitamos que aceptes los términos y la política de privacidad."}
         </p>
-        <TermsForm next={dest} />
+        <TermsForm next={dest} role={s.profile.role} />
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { adminEmails, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
 import { creatorPricing } from "@/lib/pricing";
 import { logActivity } from "@/lib/db";
 import type { ReviewStatus } from "@/lib/database.types";
@@ -77,8 +77,8 @@ export async function saveProfileAndPrice(
     await logActivity(s.userId, from === "rejected" ? "creator.resubmit" : "creator.submitted", "creator", s.userId);
     notifyLater("perfil enviado a revisión", async () => {
       await sendEmail(creatorSubmittedMail(s.email, name));
-      const admins = adminEmails();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${price} €/vídeo). Revísalo en Admin → Bandeja.` }));
+      const admins = await adminRecipients();
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${price} €/vídeo). Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
     });
   }
   return ok({ submitted });

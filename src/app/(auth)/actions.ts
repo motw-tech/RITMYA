@@ -17,7 +17,7 @@ import { endViewAs } from "@/lib/view-as";
 import { getTermsVersion } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
-import { logActivity } from "@/lib/db";
+import { logActivity, reportError } from "@/lib/db";
 
 export interface AuthState {
   error?: string;
@@ -133,6 +133,7 @@ export async function sendMagicLink(_prev: AuthState, formData: FormData): Promi
   });
   if (error) {
         console.warn("[auth] enlace no enviado:", error.code, error.message);
+        reportError("auth.magic_link_send", error);
   }
   return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para entrar. Revisa tu correo (y la carpeta de spam)." };
 }
@@ -145,6 +146,7 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
   const { error } = await supabase.auth.resetPasswordForEmail(e.data, { redirectTo: callbackUrl("/auth/nueva-contrasena") });
   if (error) {
         console.warn("[auth] recuperación no enviada:", error.code, error.message);
+        reportError("auth.recovery_send", error);
   }
   return { info: "Si hay una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Revisa tu correo (y la carpeta de spam).", values: { email: e.data } };
 }
@@ -157,6 +159,7 @@ export async function resendConfirmation(_prev: AuthState, formData: FormData): 
   const { error } = await supabase.auth.resend({ type: "signup", email: e.data, options: { emailRedirectTo: callbackUrl("/app", true) } });
   if (error) {
         console.warn("[auth] confirmación no reenviada:", error.code, error.message);
+        reportError("auth.confirmation_resend", error);
   }
   return { info: "Si tu cuenta está pendiente de confirmar, te hemos reenviado el email. Puede tardar un par de minutos." };
 }

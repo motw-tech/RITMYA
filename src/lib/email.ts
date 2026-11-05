@@ -2,6 +2,8 @@ import "server-only";
 import { siteUrl } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError, toJson } from "@/lib/db";
+import { cache } from "react";
+import { deliverableEmail } from "@/lib/notify-text";
 
 /**
  * Envío de correos transaccionales con Resend (API REST, sin SDK).
@@ -321,10 +323,11 @@ export function campaignStatusMail(to: string, name: string, campaign: string, t
 
 /* ---------- Aviso al admin ---------- */
 
-export function contactNotificationMail(to: string[], d: { name: string; email: string; kind: string; message: string }): Mail {
+/** Aviso interno a los admins. `href` = página del admin donde se atiende (ruta relativa; por defecto, Mensajes). */
+export function contactNotificationMail(to: string[], d: { name: string; email: string; kind: string; message: string }, href = "/app/admin/mensajes"): Mail {
   const title = `Nuevo mensaje de contacto (${d.kind})`;
   const ps = [`<strong>${esc(d.name)}</strong> · ${esc(d.email)}`, esc(d.message).replace(/\n/g, "<br>")];
-  return build("admin.contact", to, `[Viralizamos] ${title}`, title, ps, { label: "Ver en el admin", href: `${siteUrl()}/app/admin/mensajes` }, d.email);
+  return build("admin.contact", to, `[Viralizamos] ${title}`, title, ps, { label: "Ver en el admin", href: `${siteUrl()}${href}` }, d.email);
 }
 
 /** Respuesta del equipo a un mensaje de contacto (#177). */
@@ -335,6 +338,38 @@ export function contactReplyMail(to: string, name: string, body: string, origina
 }
 
 export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/**
+ * Destinatarios de los avisos internos: los perfiles con role = 'admin' y status = 'active' (con su email de Auth).
+ * ADMIN_EMAILS solo si no hay ninguno (p. ej. antes del primer admin), quitando los emails que ya tienen cuenta: si
+ * fueran de un admin activo estarían arriba, así que son admins revocados, suspendidos o aún sin promocionar.
+ * Se cachea por petición (React `cache`); fuera de una petición se lee cada vez.
+ */
+export const adminRecipients = cache(async (): Promise<string[]> => {
+  const admin = createAdminClient();
+  try {
+    const { data: profs, error } = await admin.from("profiles").select("id").eq("role", "admin").eq("status", "active");
+    if (error) throw error;
+    const ids = (profs ?? []).map((p) => p.id);
+    if (ids.length) {
+      const { data: users, error: uErr } = await admin.rpc("auth_users_by_ids", { p_ids: ids });
+      if (uErr) throw uErr;
+      const list = [...new Set((users ?? []).map((u) => deliverableEmail(u.email)).filter((e): e is string => !!e))];
+      if (list.length) return list;
+    }
+    const fallback: string[] = [];
+    for (const e of adminEmails()) {
+      const { data: found, error: fErr } = await admin.rpc("find_user_by_email", { p_email: e });
+      if (fErr) throw fErr;
+      if (!found?.length) fallback.push(e);
+    }
+    return fallback;
+  } catch (e) {
+    // Sin leer la base de datos no sabemos quién está revocado: mejor no avisar que avisar a quien ya no debe.
+    reportError("adminRecipients", e);
+    return [];
+  }
+});
 
 /** Correo sencillo con la plantilla de la marca y un botón al panel. */
 export function simpleMail(to: string, title: string, text: string, cta: Cta = { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` }, template = "simple"): Mail {

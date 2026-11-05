@@ -23,6 +23,8 @@ const FILTERS: [string, string][] = [
 ];
 
 const filters = z.object({
+  // «Ver todos» de «Cuentas por verificar» en la bandeja: creadores con una vinculación pendiente (admin_pending_ids).
+  pendiente: z.enum(["vinculaciones"]).optional().catch(undefined),
   estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended"]).catch("all"),
   q: z.string().trim().max(80).catch(""),
   pagina: z.string().optional(),
@@ -36,13 +38,18 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   const { page, from, size } = pageRange(f.pagina);
   const admin = createAdminClient();
   // Búsqueda por nombre, email, usuario de redes o país, con el total para paginar (#184, #188).
-  const hits = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: size, p_offset: from }), "búsqueda de creadores") ?? [];
+  const search = (limit: number, offset: number) =>
+    f.pendiente
+      ? admin.rpc("admin_pending_ids", { p_kind: f.pendiente, p_limit: limit, p_offset: offset }).then((r) => ({ ...r, data: r.data?.map((x) => ({ user_id: x.id, total: x.total })) ?? null }))
+      : admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: limit, p_offset: offset });
+  const hits = must(await search(size, from), "búsqueda de creadores") ?? [];
   const ids = hits.map((h) => h.user_id);
   const total = Number(hits[0]?.total ?? 0);
+  const params = f.pendiente ? { pendiente: f.pendiente } : { estado: f.estado, q: f.q || undefined };
   // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
   if (!hits.length && page > 1) {
-    const probe = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: 1, p_offset: 0 }), "búsqueda de creadores") ?? [];
-    redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params: { estado: f.estado, q: f.q || undefined } });
+    const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
+    redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params });
   }
   const [creatorsRes, accountsRes, profilesRes, emails] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
@@ -55,13 +62,17 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   const accByCreator = new Map<string, CreatorAccount[]>();
   for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
   const profById = new Map((must(profilesRes, "perfiles") ?? []).map((p) => [p.id, p]));
-  const params = { estado: f.estado, q: f.q || undefined };
 
   return (
     <>
       <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <FilterPills base="/app/admin/creadores" params={params} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
+        {f.pendiente && (
+          <p className="w-full text-sm">
+            Creadores con cuentas por verificar <Link href="/app/admin/creadores" className="badge bg-brand-soft text-brand">✕<span className="sr-only"> (quitar filtro)</span></Link>
+          </p>
+        )}
+        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined }} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
           <input type="hidden" name="estado" value={f.estado} />
           <label className="sr-only" htmlFor="buscar-creador">Buscar creadores</label>
@@ -71,7 +82,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
       </div>
 
       {!creators.length ? (
-        <Empty title={f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
+        <Empty title={f.pendiente ? "No hay cuentas por verificar" : f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">

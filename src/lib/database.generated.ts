@@ -194,6 +194,7 @@ export type Database = {
           id: string
           note: string | null
           org_id: string
+          request_id: string | null
           requested_by: string | null
           status: string
         }
@@ -206,6 +207,7 @@ export type Database = {
           id?: string
           note?: string | null
           org_id: string
+          request_id?: string | null
           requested_by?: string | null
           status?: string
         }
@@ -218,6 +220,7 @@ export type Database = {
           id?: string
           note?: string | null
           org_id?: string
+          request_id?: string | null
           requested_by?: string | null
           status?: string
         }
@@ -1009,6 +1012,7 @@ export type Database = {
           suggested_override_cents: number | null
           suggested_price_cents: number | null
           suggested_pricing_at: string | null
+          unapproved_at: string | null
           updated_at: string
           user_id: string
         }
@@ -1036,6 +1040,7 @@ export type Database = {
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null
           suggested_pricing_at?: string | null
+          unapproved_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1063,6 +1068,7 @@ export type Database = {
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null
           suggested_pricing_at?: string | null
+          unapproved_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1190,6 +1196,9 @@ export type Database = {
           id: string
           kind: string
           payout_id: string | null
+          reconciled_at: string | null
+          reconciled_by: string | null
+          reconciled_note: string | null
           request_id: string | null
           sound: string | null
           source_creator_id: string | null
@@ -1211,6 +1220,9 @@ export type Database = {
           id?: string
           kind: string
           payout_id?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciled_note?: string | null
           request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
@@ -1232,6 +1244,9 @@ export type Database = {
           id?: string
           kind?: string
           payout_id?: string | null
+          reconciled_at?: string | null
+          reconciled_by?: string | null
+          reconciled_note?: string | null
           request_id?: string | null
           sound?: string | null
           source_creator_id?: string | null
@@ -1734,6 +1749,7 @@ export type Database = {
           id: string
           instagram_url: string | null
           name: string
+          paused_at: string | null
           service_pct: number
           spotify_url: string | null
           status: string
@@ -1754,6 +1770,7 @@ export type Database = {
           id?: string
           instagram_url?: string | null
           name: string
+          paused_at?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -1774,6 +1791,7 @@ export type Database = {
           id?: string
           instagram_url?: string | null
           name?: string
+          paused_at?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -2030,6 +2048,7 @@ export type Database = {
           paid_by: string | null
           payment_reference: string | null
           requested_at: string
+          returned_at: string | null
           status: string
           transfer_attempt: number
           transfer_claimed_at: string | null
@@ -2052,6 +2071,7 @@ export type Database = {
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
+          returned_at?: string | null
           status?: string
           transfer_attempt?: number
           transfer_claimed_at?: string | null
@@ -2074,6 +2094,7 @@ export type Database = {
           paid_by?: string | null
           payment_reference?: string | null
           requested_at?: string
+          returned_at?: string | null
           status?: string
           transfer_attempt?: number
           transfer_claimed_at?: string | null
@@ -2413,6 +2434,15 @@ export type Database = {
           id: string
         }[]
       }
+      admin_pending_ids: {
+        Args: { p_kind: string; p_limit?: number; p_offset?: number }
+        Returns: {
+          id: string
+          items: number
+          oldest: string
+          total: number
+        }[]
+      }
       admin_request_payout: {
         Args: { p_actor: string; p_creator: string; p_fee_pct: number }
         Returns: Json
@@ -2516,6 +2546,7 @@ export type Database = {
           campaign_id: string
           creators_in: number
           free_cents: number
+          org_paused: boolean
         }[]
       }
       cancel_budget_request: {
@@ -2712,6 +2743,7 @@ export type Database = {
           p_campaign: string
           p_cents: number
           p_note: string
+          p_request_id?: string
         }
         Returns: Json
       }
@@ -2845,6 +2877,15 @@ export type Database = {
         Args: { p: Database["public"]["Enums"]["platform"] }
         Returns: string
       }
+      publish_deadline_videos: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          campaign_id: string
+          creator_id: string
+          id: string
+          publish_deadline_at: string
+        }[]
+      }
       raise_unavailable: {
         Args: { p_availability: string; p_end: string }
         Returns: undefined
@@ -2910,6 +2951,10 @@ export type Database = {
       }
       resolve_payment_incident: {
         Args: { p_actor: string; p_incident: string; p_note: string }
+        Returns: Json
+      }
+      resolve_referral_orphan: {
+        Args: { p_actor: string; p_earning: string; p_note: string }
         Returns: Json
       }
       return_payout: {

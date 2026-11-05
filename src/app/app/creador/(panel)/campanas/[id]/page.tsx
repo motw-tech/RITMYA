@@ -12,7 +12,7 @@ import { formatEur } from "@/lib/pricing";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
 import { campaignRanking, rankingOrNull } from "@/lib/ranking";
-import { AVAILABILITY_LABEL } from "@/lib/creator/rules";
+import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
 import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
@@ -36,7 +36,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   // Ranking de la campaña: solo para quien participa (#102).
   const [ranking, flow] = await Promise.all([v.participant ? rankingOrNull(campaignRanking(c.id)) : Promise.resolve([]), getCampaignFlow()]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
-  const paused = c.status === "paused";
+  const paused = v.paused;
   const pill = paused ? { label: "En pausa", tone: AVAILABILITY_LABEL.cerrada.tone } : v.isIn && v.availability !== "terminada" && v.availability !== "cerrada" ? AVAILABILITY_LABEL.abierta : AVAILABILITY_LABEL[v.availability];
   // Por qué no puede subir: su perfil (no la campaña), la pausa o que la campaña ya no admite vídeos.
   const review = bundle?.creator?.review_status;
@@ -81,7 +81,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             ) : (
               <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} />
             )}
-            {app && ["requested", "countered", "accepted"].includes(app.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} />}
+            {app && ["requested", "countered", "accepted"].includes(app.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
             {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
             {cancelled ? (
               <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Viralizamos han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>
@@ -131,7 +131,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               </div>
               {v.isIn && v.maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
               {!v.canUpload && noUploadText && <p className="mb-3 text-xs text-subtle">{noUploadText}</p>}
-              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} />
+              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlockText(review)} />
             </Panel>
           )}
         </div>

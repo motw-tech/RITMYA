@@ -38,7 +38,9 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   if (code) {
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    // Con varios flujos PKCE a la vez (p. ej. dos pestañas), Supabase añade `sb_flow_id` para saber qué verificador usar.
+    const flowId = searchParams.get("sb_flow_id");
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
     if (error) {
       console.warn("[auth/callback] exchangeCodeForSession:", error.code, error.message);
       return fail(error.code ?? "enlace");

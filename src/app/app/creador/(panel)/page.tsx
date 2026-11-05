@@ -135,7 +135,7 @@ export default async function CreatorHome() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Punto de partida de tus propuestas · sugerido ${formatEur(creator.suggested_price_cents)}` : "Punto de partida de tus propuestas"} tone="brand" />
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
-        <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados en todas tus campañas`} />
+        <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados con ${totals.paid} cobrados en todas tus campañas`} />
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 

@@ -8,7 +8,9 @@ import { getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
-import { acceptBudgetProblem, campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { bonusCents } from "@/lib/bonus";
+import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { formatMoney, formatNumber } from "@/lib/pricing";
@@ -86,7 +88,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [apps, { data: videos, count: videoTotal }, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, flow] = await Promise.all([
+  const [apps, { data: videos, count: videoTotal }, txs, budget, freeOrg, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
     fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", c.id).order("created_at").order("id").range(from, to)),
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
@@ -95,6 +97,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", c.id).eq("status", "pending").maybeSingle(),
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     getCampaignFlow(),
+    // Para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla). Sin configuración, sin estimación.
+    getCommissions().catch(() => null),
   ]);
   const admin = createAdminClient();
   const all = apps;
@@ -122,7 +126,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   const free = budget.free_cents;
   const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
-  const exhausted = c.budget_cents != null && budget.spent_cents >= c.budget_cents;
+  // Agotada con lo gastado más lo comprometido (vídeos aprobados que se pagan al publicarse y bonus reservados).
+  const exhausted = c.budget_cents != null && budgetUsedCents(budget) >= c.budget_cents;
+  const poolLeft = bonusPoolLeft(budget);
   // Con la fecha de fin pasada ya no entran creadores aunque la tarea diaria aún no la haya terminado (accept_application).
   const today = todayMadrid();
   const openNo = campaignOpenForCreators(c.status, c.end_date, today);
@@ -265,7 +271,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                     {[...pendingProps, ...countered].map((a) => {
                       const isCounter = a.status === "countered";
                       const perVideo = (isCounter ? a.counter_cents : a.proposed_cents) ?? 0;
-                      const fit = videosThatFit(free, perVideo);
+                      // Reserva de su posible bonus (como mucho bonus_pct_of_price % del precio; approve_video la limita a la bolsa de bonus).
+                      const possibleBonus = commissions ? bonusCents(perVideo, commissions.bonus_pct_of_price) : null;
+                      const fit = videosThatFit(free, perVideo, possibleBonus, poolLeft);
                       return (
                         <li key={a.id} className="py-4">
                           <div className="flex flex-wrap items-center gap-3">
@@ -282,10 +290,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                           </div>
                           <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/70">
-                            {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{fit != null ? ` (caben ${fit} vídeo${fit === 1 ? "" : "s"} con lo libre, descontando lo pendiente de aprobar)` : ""}.{a.message ? ` · «${a.message}»` : ""}
+                            {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{fit != null ? ` (caben ${fit} vídeo${fit === 1 ? "" : "s"} con lo libre, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus" : ""})` : ""}.{a.message ? ` · «${a.message}»` : ""}
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={suggested} /></div>
+                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={suggested} bonusPct={commissions?.bonus_pct_of_price ?? null} bonusPoolLeftCents={poolLeft} /></div>
                         </li>
                       );
                     })}
@@ -407,7 +415,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" showStatus={false} />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} bonusCents={app?.bonus_target_views != null ? app.bonus_cents : null} bonusPoolLeftCents={poolLeft} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} />
                             </div>
                           )}
                           {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={price} paid={!unpaid} /></div>}
@@ -430,7 +438,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             {tab === "dinero" && (
               <>
-                <p className="mb-4 text-xs text-white/60">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos y bonus, con las anulaciones descontadas). Solo cuentan los vídeos aprobados y cada uno cobra exactamente su precio. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
+                <p className="mb-4 text-xs text-white/60">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos y bonus, con las anulaciones descontadas). Solo cuentan los vídeos aprobados: cada uno cobra su precio y, si llega al objetivo de views, su bonus (reservado en la bolsa al aprobarlo). <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
                 {accepted.length || charged.size || bonusOf.size ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">

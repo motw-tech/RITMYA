@@ -14,6 +14,10 @@ describe("estado de las tareas programadas (#313)", () => {
     expect(cronState({ started_at: h(2), finished_at: h(1.9), ok: true, error: null, summary: { errors: 3 } }, NOW)).toMatchObject({ state: "item_errors" });
     expect(cronState({ started_at: h(2), finished_at: h(1.9), ok: false, error: "boom", summary: null }, NOW)).toEqual({ state: "failed", detail: "boom" });
   });
+  it("la conciliación con diferencias no sale como correcta", () => {
+    expect(cronState({ started_at: h(2), finished_at: h(1.9), ok: true, error: null, summary: { ok: true, issues: 0 } }, NOW).state).toBe("ok");
+    expect(cronState({ started_at: h(2), finished_at: h(1.9), ok: true, error: null, summary: { ok: false, issues: 2 } }, NOW)).toMatchObject({ state: "item_errors" });
+  });
   it("sin cerrar: en marcha unos minutos, cortada después", () => {
     expect(cronState({ started_at: h(0.05), finished_at: null, ok: null, error: null, summary: null }, NOW).state).toBe("running");
     expect(cronState({ started_at: h(1), finished_at: null, ok: null, error: null, summary: null }, NOW).state).toBe("unfinished");

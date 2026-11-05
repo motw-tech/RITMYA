@@ -44,7 +44,8 @@ export async function saveBasics(input: { display_name: string; country: string 
   const admin = createAdminClient();
   const { error } = await admin.from("creators").update({ display_name: p.data.display_name }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "onboarding: nombre"));
-  const { error: e2 } = await admin.from("profiles").update({ full_name: p.data.display_name, country: p.data.country }).eq("id", s.userId);
+  // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
+  const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
   if (e2) return fail(toUserError(e2, "onboarding: país"));
   const e3 = await advanceTo(s.userId, 2);
   return e3 ? fail(e3) : ok();
@@ -140,6 +141,8 @@ export async function savePrice(input: { price_eur: number; audience_country: st
   const s = await requireRole("creator");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
+  // El último paso no se salta los anteriores (nombre, cuentas y contenido): el paso guardado tiene que ser el 4.
+  if (st.step < 4) return fail("Antes completa los pasos anteriores del asistente.");
   const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur }, { onboarding: true });
   if (!r.ok) return fail(r.error ?? "No se ha podido guardar.", r.field);
   revalidatePath("/app/creador", "layout");

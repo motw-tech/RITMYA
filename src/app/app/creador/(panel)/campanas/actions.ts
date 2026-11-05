@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
@@ -115,8 +115,8 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
       const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
       if (!c) return;
       await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dejado la campaña «${c.name}»${reason}. Sus vídeos ya aprobados se mantienen.`, p.data.campaign_id);
-      const admins = adminEmails();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${reason}.` }));
+      const admins = await adminRecipients();
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${reason}.` }, `/app/admin/campanas/${p.data.campaign_id}`));
     });
   }
   revalidatePath("/app/creador", "layout");

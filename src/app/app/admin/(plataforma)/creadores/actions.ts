@@ -87,6 +87,10 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const { data: before, error: readError } = await admin.from("creators").select("review_status, rejected_final, review_note").eq("user_id", id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Creador no encontrado." };
+  // Una cuenta dada de baja no se revisa: aprobarla la volvería a enseñar a los artistas (misma marca que la BD).
+  const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: id });
+  if (goneError) return { error: dbErrorMessage(goneError) };
+  if (gone) return { error: "Este creador dio de baja su cuenta: ya no se puede cambiar su revisión." };
 
   let missing: string[] = [];
   if (status === "approved") {

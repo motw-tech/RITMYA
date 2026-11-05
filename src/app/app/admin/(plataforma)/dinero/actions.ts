@@ -105,6 +105,13 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
   }
   if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
   const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
+  // Rechazar o devolver a «falta factura» un cobro con un pago pendiente de aprobación dejaría la petición colgando
+  // (y al aprobarse pagaría un cobro rechazado): primero hay que decidirla o retirarla.
+  if (p.data.status === "rejected" || p.data.status === "requested") {
+    const waiting = await pendingPayoutApproval(p.data.id);
+    if (waiting && "error" in waiting) return { error: waiting.error };
+    if (waiting) return { error: `Este cobro tiene una aprobación pendiente: «${waiting.summary}». Decídela o retírala en «Aprobaciones de dinero pendientes» antes de cambiar su estado.` };
+  }
   if (p.data.status === "paid") {
     const admin = createAdminClient();
     const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref").eq("id", p.data.id).maybeSingle();

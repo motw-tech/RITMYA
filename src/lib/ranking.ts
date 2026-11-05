@@ -36,7 +36,7 @@ async function compute(campaignId: string | null, since: string | null, until: s
  * se lanza dentro de la caché para no guardarlo 5 minutos como una clasificación vacía: quien lo pinta usa
  * `rankingOrNull` y enseña un aviso.
  */
-const cached = unstable_cache((campaignId: string | null, since: string | null, until: string | null) => compute(campaignId, since, until), ["creator-ranking-v3"], { revalidate: 300, tags: ["ranking"] });
+const cached = unstable_cache((campaignId: string | null, since: string | null, until: string | null) => compute(campaignId, since, until), ["creator-ranking-v4"], { revalidate: 300, tags: ["ranking"] });
 
 /** El ranking o null si no se ha podido calcular (para enseñar un aviso en vez de una clasificación vacía). */
 export async function rankingOrNull(p: Promise<RankRow[]>): Promise<RankRow[] | null> {

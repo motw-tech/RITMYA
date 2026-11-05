@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
-import { cleanIban, ibanError, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { cleanIban, ibanError, ibanFixable, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { fiscalSchema, nichesSchema } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
@@ -57,6 +57,18 @@ describe("datos fiscales (#233)", () => {
     expect(ibanError("ES91 2100 0418 4502 0005 133")).toMatch(/24 caracteres/);
     expect(cleanIban("es91 2100-0418")).toBe("ES9121000418");
     expect(maskIban("ES9121000418450200051332")).toBe("ES91 ···· 1332");
+  });
+  it("solo IBAN de la zona SEPA", () => {
+    expect(ibanError("DE89 3704 0044 0532 0130 00")).toBeNull();
+    expect(ibanError("BR18 0036 0305 0000 1000 9795 493C 1")).toMatch(/zona SEPA/);
+    expect(isSepaIban("GB82WEST12345698765432")).toBe(true);
+  });
+  it("IBAN corregible con el cobro abierto solo tras una devolución sin remesa ni Adyen", () => {
+    const base = { returned_at: "2026-11-01T10:00:00Z", batch_id: null, transfer_provider_ref: null, transfer_claimed_at: null };
+    expect(ibanFixable(base)).toBe(true);
+    expect(ibanFixable({ ...base, returned_at: null })).toBe(false);
+    expect(ibanFixable({ ...base, batch_id: "b" })).toBe(false);
+    expect(ibanFixable({ ...base, transfer_claimed_at: "2026-11-02T10:00:00Z" })).toBe(false);
   });
   it("NIF, NIE y CIF españoles", () => {
     expect(spanishTaxIdError("12345678Z")).toBeNull();

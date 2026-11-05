@@ -9,9 +9,10 @@ import { saveFiscal } from "./actions";
 
 /**
  * Datos de cobro (#99, #233): validación por campo (IBAN con dígito de control, NIF español) y, si cambia el IBAN,
- * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar.
+ * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar, salvo que la transferencia se haya devuelto
+ * (`ibanReturned`): entonces se corrige y se le vuelve a pagar al nuevo. Solo cuentas con IBAN de la zona SEPA.
  */
-export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean }) {
+export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = false }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean; ibanReturned?: boolean }) {
   const id = useId();
   // Lo último guardado: «Cancelar» vuelve a esto y descarta lo que se estaba editando.
   const [saved, setSaved] = useState<FiscalInput>(() => ({
@@ -107,7 +108,9 @@ export function FiscalForm({ initial, hasPassword, openPayout }: { initial: Part
         <label className="label" htmlFor={`${id}-iban`}>IBAN donde quieres cobrar</label>
         <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
         <p id={`${id}-iban-help`} className="help">
-          {openPayout && initial?.iban ? "Tienes un cobro en curso: lo pagamos a este IBAN. Podrás cambiarlo cuando esté pagado." : ibanHint ?? "Solo lo usamos para hacerte la transferencia."}
+          {openPayout && initial?.iban
+            ? "Tienes un cobro en curso: lo pagamos a este IBAN. Podrás cambiarlo cuando esté pagado."
+            : ibanHint ?? (ibanReturned ? "Tu banco nos devolvió la última transferencia: corrige aquí tu IBAN y te la volvemos a enviar a la cuenta nueva." : "Solo lo usamos para hacerte la transferencia. De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…).")}
         </p>
       </div>
       {ibanChanged && (

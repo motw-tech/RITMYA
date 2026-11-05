@@ -6,9 +6,9 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
-import { adminEmails, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
-import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
+import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { formatMoney } from "@/lib/pricing";
@@ -35,9 +35,9 @@ function refresh(campaignId?: string | null) {
   revalidatePath("/app/creador", "layout");
 }
 
-function mailAdmins(kind: string, from: { name: string; email: string }, message: string) {
-  const admins = adminEmails();
-  if (admins.length) return sendEmail(contactNotificationMail(admins, { name: from.name, email: from.email, kind, message }));
+async function mailAdmins(kind: string, from: { name: string; email: string }, message: string, href?: string) {
+  const admins = await adminRecipients();
+  if (admins.length) return sendEmail(contactNotificationMail(admins, { name: from.name, email: from.email, kind, message }, href));
   return Promise.resolve({ ok: false });
 }
 
@@ -84,7 +84,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       const credit = org?.credit_limit_cents ?? 0;
       if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
     }
-    await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`);
+    await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
     return { ok: true, info: `Campaña aprobada. Los creadores ya pueden apuntarse.${info ? ` ${info}` : ""}` };
   }
@@ -94,7 +94,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   if (error) return fail(dbErrorMessage(error));
   await log(g.s.userId, "campaign.org_note", c.id, { note });
   // Viralizamos se entera de cada comentario nuevo (#150).
-  const r = await mailAdmins("comentario de campaña", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}»: ${note || "(comentario borrado)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`);
+  const r = await mailAdmins("comentario de campaña", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}»: ${note || "(comentario borrado)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`, `/app/admin/campanas/${c.id}`);
   refresh(c.id);
   return { ok: true, info: r.ok ? "Guardado y enviado a Viralizamos." : "Guardado. Viralizamos lo verá en la campaña." };
 }
@@ -136,12 +136,12 @@ export async function pauseCampaignOrg(input: { campaign_id: string; pause: bool
 }
 
 /* ---------- Bolsa (#48) ---------- */
-export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: number; note?: string }): Promise<Result> {
-  const p = z.object({ campaign_id: uuid, amount_eur: z.number({ error: "Indica el importe en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional() }).safeParse(input);
+export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: number; note?: string; request_id?: string }): Promise<Result> {
+  const p = z.object({ campaign_id: uuid, amount_eur: z.number({ error: "Indica el importe en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(), request_id: uuid.optional() }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
   if (!g.ok) return denied(g);
-  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, p.data.amount_eur * 100, p.data.note);
+  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, p.data.amount_eur * 100, p.data.note, p.data.request_id);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
   return r;
@@ -176,6 +176,8 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!g.ok) return { error: g.error };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error) };
+  const pastEnd = endDateProblem(p.data.end_date);
+  if (pastEnd) return { error: pastEnd };
   // Sin brief no se envía a revisión (#F12).
   const noBrief = briefProblem(p.data.brief);
   if (noBrief) return { error: noBrief };
@@ -190,7 +192,7 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear la campaña.") };
   await log(g.s.userId, "campaign.org_create", data.id, { org_id: g.orgId, budget_cents: row.budget_cents });
   const { data: org } = await admin.from("organizations").select("name").eq("id", g.orgId).maybeSingle();
-  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con una bolsa de ${formatMoney(row.budget_cents)}` : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`);
+  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con una bolsa de ${formatMoney(row.budget_cents)}` : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
   refresh(data.id);
   redirect(`/app/artista/campanas/${data.id}?creada=1`);
 }
@@ -214,6 +216,8 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
   const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? c.budget_cents / 100 : "" } : raw);
   if (!p.success) return { error: firstIssue(p.error) };
+  const pastEnd = endDateProblem(p.data.end_date, c.end_date);
+  if (pastEnd) return { error: pastEnd };
   const next = campaignContentRow(p.data);
   const note = typeof raw.change_note === "string" ? raw.change_note.trim().slice(0, 1000) : "";
   const who = { name: g.s.profile.full_name ?? g.s.email, email: g.s.email };
@@ -236,7 +240,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     if (error) return { error: dbErrorMessage(error) };
     if (!rows?.length) return { error: "La campaña acaba de cambiar de estado. Recarga la página." };
     await log(g.s.userId, "campaign.org_update", c.id, { changes, from: c.status });
-    await mailAdmins("campaña editada", who, `«${next.name}» editada por la organización: vuelve a revisión.\nCambios: ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ") || "ninguno (reenvío)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`);
+    await mailAdmins("campaña editada", who, `«${next.name}» editada por la organización: vuelve a revisión.\nCambios: ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ") || "ninguno (reenvío)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
     return { ok: true, info: "Guardado. Viralizamos la revisa antes de publicarla; te avisamos por email." };
   }
@@ -252,7 +256,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     return { error: dbErrorMessage(error) };
   }
   await log(g.s.userId, "campaign.change_requested", c.id, { changes });
-  await mailAdmins("cambios de campaña", who, `«${c.name}»: piden cambiar ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ")}.${note ? `\n\n${note}` : ""}\n\nApruébalos en la bandeja del admin.`);
+  await mailAdmins("cambios de campaña", who, `«${c.name}»: piden cambiar ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ")}.${note ? `\n\n${note}` : ""}\n\nApruébalos en la bandeja del admin.`, `/app/admin/campanas/${c.id}`);
   refresh(c.id);
   return { ok: true, info: "Cambios enviados a Viralizamos. Se aplicarán cuando los apruebe; mientras, los creadores ven la versión actual." };
 }
@@ -308,7 +312,7 @@ export async function updateMyOrg(input: { org_id: string; name: string; spotify
   // Registro de cambios y aviso a Viralizamos si tocan datos de facturación.
   await logActivity(g.s.userId, "org.updated_by_member", "organization", d.org_id, { changes });
   if (Object.keys(changes).some((k) => FISCAL_FIELDS.has(k))) {
-    await mailAdmins("datos de facturación", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${next.name}: han cambiado ${Object.keys(changes).join(", ")}.\n${Object.entries(changes).map(([k, v]) => `${k}: ${v?.from ?? "—"} → ${v?.to ?? "—"}`).join("\n")}`);
+    await mailAdmins("datos de facturación", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${next.name}: han cambiado ${Object.keys(changes).join(", ")}.\n${Object.entries(changes).map(([k, v]) => `${k}: ${v?.from ?? "—"} → ${v?.to ?? "—"}`).join("\n")}`, `/app/admin/artistas/${d.org_id}`);
   }
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: "Guardado." };
@@ -398,10 +402,16 @@ export async function answerInvitation(input: { member_id: string; accept: boole
   const s = await requireRole("artist");
   const admin = createAdminClient();
   const patch = p.data.accept ? { status: "active" as const, joined_at: new Date().toISOString() } : { status: "removed" as const };
-  const { data: rows, error } = await admin.from("organization_members").update(patch).eq("id", p.data.member_id).eq("user_id", s.userId).eq("status", "invited").select("org_id");
+  const { data: rows, error } = await admin.from("organization_members").update(patch).eq("id", p.data.member_id).eq("user_id", s.userId).eq("status", "invited").select("org_id, invited_by, full_name, email");
   if (error) return fail(dbErrorMessage(error));
   if (!rows?.length) return fail("Esa invitación ya no está pendiente.");
   await logActivity(s.userId, p.data.accept ? "org.invite_accepted" : "org.invite_declined", "organization", rows[0].org_id, { member_id: p.data.member_id });
+  // Aviso en el panel a quien invitó (solo a esa persona).
+  const who = rows[0].full_name || rows[0].email;
+  if (rows[0].invited_by) {
+    const { error: nErr } = await admin.from("org_notifications").insert({ org_id: rows[0].org_id, user_id: rows[0].invited_by, kind: p.data.accept ? "invite_accepted" : "invite_declined", title: p.data.accept ? `${who} ha aceptado la invitación` : `${who} ha rechazado la invitación`, body: p.data.accept ? `${who} ya forma parte del equipo.` : `${who} no ha aceptado entrar en el equipo. Si fue un error, puedes volver a invitarle.`, href: "/app/artista/organizacion" });
+    if (nErr) reportError("answerInvitation: aviso", nErr, { member: p.data.member_id });
+  }
   if (p.data.accept) (await cookies()).set(ACTIVE_ORG_COOKIE, rows[0].org_id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/app/artista", maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: p.data.accept ? "Invitación aceptada." : "Invitación rechazada." };
@@ -463,7 +473,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
   if (owners.length) {
     await sendEmails(owners.map((o) => simpleMail(o.email, `Petición de acceso: ${p.data.name}`, text, { label: "Invitar", href: `${siteUrl()}/app/artista/organizacion` })), { org_id: p.data.org_id });
   } else {
-    await mailAdmins("invitar al equipo", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Organización"} (sin responsable): dar acceso a ${p.data.name} (${p.data.email}).`);
+    await mailAdmins("invitar al equipo", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Organización"} (sin responsable): dar acceso a ${p.data.name} (${p.data.email}).`, `/app/admin/artistas/${p.data.org_id}`);
   }
   return { ok: true, info: owners.length ? "Pedido. Hemos avisado al responsable de tu organización." : "Pedido. Viralizamos le dará acceso." };
 }

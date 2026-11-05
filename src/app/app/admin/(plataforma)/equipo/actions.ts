@@ -7,8 +7,8 @@ import { mailsInfo, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { ADMIN_PERMISSIONS, ALL_PERMISSIONS, hasPermission, permissionError, type AdminPermission } from "@/lib/admin-permissions";
-import { dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, permissionApprovers, permissionsChangeApproval, permissionsChangeError } from "@/lib/admin-rules";
-import { dualApprovalThresholdCents, execAdminPermissions, execDualApprovalConfig, requestApproval } from "@/lib/money-ops";
+import { dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, permissionApprovers, permissionsChangeApproval, permissionsChangeError, revokeAdminError, revokeAdminNeedsApproval } from "@/lib/admin-rules";
+import { dualApprovalThresholdCents, execAdminPermissions, execDualApprovalConfig, execRevokeAdmin, requestApproval } from "@/lib/money-ops";
 import { invalid, optionalNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -50,6 +50,33 @@ export async function setAdminPermissions(_prev: ActionState, formData: FormData
   if (r.error) return r;
   const notice = await notifyAdmins(approvers.map((a) => a.id), `Petición pendiente: permisos de admin`, `${s.profile.full_name || s.email} ha pedido: ${what.toLowerCase()}. Tiene que aprobarlo otra persona con «Gestionar admins» desde Cobros y movimientos → Aprobaciones de dinero.`);
   return { ok: true, info: `${needs === "self_grant" ? "Son permisos para ti" : "Debilita la doble aprobación"}: queda pendiente de que otra persona con «Gestionar admins» lo apruebe. ${notice}` };
+}
+
+/**
+ * Revocar a un admin (le quita el rol de admin; queda como cuenta normal). Exige «Gestionar admins»; no a uno mismo;
+ * siempre queda alguien con «Gestionar admins» y, con la doble aprobación activa, dos personas que aprueben. Si la
+ * persona tiene permisos que sostienen la doble aprobación, lo aprueba otra persona con «Gestionar admins» (S3-1).
+ */
+export async function revokeAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "admins.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error);
+  const [{ data: admins, error }, threshold] = await Promise.all([activeAdmins(), dualApprovalThresholdCents()]);
+  if (error) return { error: dbErrorMessage(error) };
+  const blocked = revokeAdminError(admins ?? [], s.userId, p.data.id, threshold != null);
+  if (blocked) return { error: blocked };
+  const target = admins!.find((a) => a.id === p.data.id)!;
+  if (!revokeAdminNeedsApproval(target, threshold != null)) return execRevokeAdmin(s.userId, p.data.id);
+  const approvers = permissionApprovers(admins ?? [], s.userId);
+  if (!approvers.length) return { error: "Con la doble aprobación activa, revocar a alguien con «Gestionar admins», «Pagar cobros» o «Mover dinero» lo tiene que aprobar otra persona con «Gestionar admins», y ahora no hay nadie. Da antes ese permiso a otra persona." };
+  const name = (await authEmails([p.data.id])).get(p.data.id) || "un admin";
+  const what = `Revocar a ${name} como admin`;
+  const r = await requestApproval(s.userId, "admin_revoke", 0, { id: p.data.id }, what);
+  if (r.error) return r;
+  const notice = await notifyAdmins(approvers.map((a) => a.id), "Petición pendiente: revocar un admin", `${s.profile.full_name || s.email} ha pedido: ${what.toLowerCase()}. Tiene que aprobarlo otra persona con «Gestionar admins» desde Cobros y movimientos → Aprobaciones de dinero.`);
+  return { ok: true, info: `Debilita la doble aprobación: queda pendiente de que otra persona con «Gestionar admins» lo apruebe. ${notice}` };
 }
 
 /**

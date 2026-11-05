@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { checked, logActivity, reportError } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
+import { notifyOrg } from "@/lib/notify";
+import { siteUrl } from "@/lib/env";
 
 /**
  * Baja de un creador (#19, #35). Los registros económicos (movimientos, cobros, facturas, vídeos aprobados)
@@ -83,7 +85,13 @@ export async function removeCreatorAccount(
 
   // Anonimizar: fuera los datos personales que no hacen falta para la contabilidad.
   const now = new Date().toISOString();
+  // Antes de anonimizar: en qué campañas estaba dentro y con qué nombre, para avisar a cada organización.
+  const [{ data: leftApps }, { data: me }] = await Promise.all([
+    admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "accepted"),
+    admin.from("creators").select("display_name").eq("user_id", userId).maybeSingle(),
+  ]);
   checked("baja: retirar propuestas", await admin.from("campaign_applications").update({ status: "withdrawn", counter_note: "Cuenta dada de baja", decided_at: now }).eq("creator_id", userId).in("status", ["requested", "countered", "accepted"]));
+  await notifyOrgsOfLeave(userId, me?.display_name ?? "Un creador", (leftApps ?? []).map((a) => a.campaign_id));
   checked("baja: rechazar vídeos pendientes", await admin.from("campaign_videos").update({ status: "rejected", org_comment: "El creador dio de baja su cuenta" }).eq("creator_id", userId).in("status", ["submitted", "changes_requested"]));
   checked("baja: cuentas sociales", await admin.from("creator_accounts").delete().eq("creator_id", userId));
   checked("baja: estadísticas", await admin.from("stats_uploads").delete().eq("creator_id", userId));
@@ -111,6 +119,23 @@ export async function removeCreatorAccount(
   }
   await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null });
   return { ok: true, mode: "anonymized" };
+}
+
+/**
+ * Aviso a cada organización de las campañas en las que estaba dentro (el mismo que «deja la campaña»): sus vídeos en
+ * revisión se descartan. Un fallo no para la baja (queda en el registro de errores).
+ */
+async function notifyOrgsOfLeave(userId: string, name: string, campaignIds: string[]) {
+  if (!campaignIds.length) return;
+  const { data: camps, error } = await createAdminClient().from("campaigns").select("id, name, org_id").in("id", [...new Set(campaignIds)]);
+  if (error) return reportError("baja: avisar a las organizaciones", error, { userId });
+  for (const c of camps ?? []) {
+    try {
+      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dado de baja su cuenta y deja la campaña «${c.name}». Sus vídeos en revisión se descartan.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
+    } catch (e) {
+      reportError("baja: avisar a la organización", e, { userId, campaignId: c.id });
+    }
+  }
 }
 
 /** Borra los archivos de las carpetas indicadas salvo los de `keep`. */

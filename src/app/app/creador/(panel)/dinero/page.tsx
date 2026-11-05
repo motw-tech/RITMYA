@@ -8,6 +8,7 @@ import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, pa
 import { fillPanelText } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
+import { ibanFixable } from "@/lib/creator/fiscal";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -92,7 +93,7 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
             {!hasFiscal && <p className="mb-4 text-sm text-subtle">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
-            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout} />
+            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
           </Panel>
 
           <Panel>

@@ -7,7 +7,7 @@
 const IBAN_LENGTH: Record<string, number> = {
   AD: 24, AT: 20, BE: 16, BG: 22, CH: 21, CY: 28, CZ: 24, DE: 22, DK: 18, EE: 20, ES: 24, FI: 18, FR: 27, GB: 22, GI: 23,
   GR: 27, HR: 21, HU: 28, IE: 22, IS: 26, IT: 27, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MT: 31, NL: 18, NO: 15, PL: 28,
-  PT: 25, RO: 24, SE: 24, SI: 19, SK: 24, SM: 27, DO: 28, BR: 29,
+  PT: 25, RO: 24, SE: 24, SI: 19, SK: 24, SM: 27, VA: 22, DO: 28, BR: 29,
 };
 
 export const cleanIban = (v: string) => v.replace(/[\s-]+/g, "").toUpperCase();
@@ -24,8 +24,32 @@ export function ibanError(raw: string): string | null {
     const n = ch >= "A" && ch <= "Z" ? String(ch.charCodeAt(0) - 55) : ch;
     for (const d of n) rest = (rest * 10 + Number(d)) % 97;
   }
-  return rest === 1 ? null : "El IBAN no es correcto (los dígitos de control no cuadran). Revísalo.";
+  if (rest !== 1) return "El IBAN no es correcto (los dígitos de control no cuadran). Revísalo.";
+  return sepaIbanError(iban);
 }
+
+/**
+ * Países con IBAN de la zona SEPA: los cobros se pagan solo por transferencia SEPA (remesa o Adyen). UE, EEE, Suiza,
+ * Reino Unido, Mónaco, San Marino, Andorra, Ciudad del Vaticano y Gibraltar.
+ */
+export const SEPA_IBAN_COUNTRIES: ReadonlySet<string> = new Set([
+  "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+  "NL", "PL", "PT", "RO", "SE", "SI", "SK", "IS", "LI", "NO", "CH", "GB", "MC", "SM", "AD", "VA", "GI",
+]);
+
+export const isSepaIban = (raw: string | null | undefined) => SEPA_IBAN_COUNTRIES.has(cleanIban(raw ?? "").slice(0, 2));
+
+/** null si el IBAN es de la zona SEPA; si no, el motivo para el creador. */
+export function sepaIbanError(raw: string): string | null {
+  return isSepaIban(raw) ? null : "De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…). Indica una cuenta de uno de esos países.";
+}
+
+/**
+ * ¿Puede corregir el IBAN con este cobro abierto? Solo si la transferencia se devolvió (returned_at) y no está ya en
+ * una remesa ni en una transferencia de Adyen (se pagaría al IBAN anterior).
+ */
+export const ibanFixable = (p: { returned_at: string | null; batch_id: string | null; transfer_provider_ref: string | null; transfer_claimed_at: string | null }) =>
+  !!p.returned_at && !p.batch_id && !p.transfer_provider_ref && !p.transfer_claimed_at;
 
 /** "ES12 3456 …" con los 4 últimos visibles: para avisos y registros. */
 export const maskIban = (raw: string | null | undefined) => {

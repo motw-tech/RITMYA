@@ -5,11 +5,11 @@ import { requireRole } from "@/lib/auth";
 import { reauthenticate } from "@/lib/reauth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCommissions, getPanelContent } from "@/lib/config";
-import { adminEmails, contactNotificationMail, sendEmail, simpleMail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { logActivity, toJson } from "@/lib/db";
-import { maskIban } from "@/lib/creator/fiscal";
+import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
 import { fiscalSchema, firstIssue, type FiscalInput } from "@/lib/creator/validation";
 import { creatorCannot, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
@@ -31,8 +31,11 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
   const before = (row.fiscal ?? null) as { iban?: string } | null;
   const ibanChanged = !!before?.iban && before.iban !== p.data.iban;
   if (ibanChanged) {
-    const { count } = await admin.from("payouts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]);
-    if ((count ?? 0) > 0) return fail("Tienes un cobro en curso: lo pagamos al IBAN con el que lo pediste. Podrás cambiarlo cuando esté pagado (o escríbenos desde Ayuda si es urgente).", "iban");
+    // Con un cobro en curso no se cambia, salvo que la transferencia se devolviera (IBAN mal o cerrado) y no esté ya
+    // en una remesa ni en una transferencia de Adyen: se le vuelve a pagar al IBAN corregido.
+    const { data: open, error: e1 } = await admin.from("payouts").select("returned_at, batch_id, transfer_provider_ref, transfer_claimed_at").eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]);
+    if (e1) return fail(toUserError(e1, "saveFiscal: cobros"));
+    if ((open ?? []).some((x) => !ibanFixable(x))) return fail("Tienes un cobro en curso: lo pagamos al IBAN con el que lo pediste. Podrás cambiarlo cuando esté pagado (o escríbenos desde Ayuda si es urgente).", "iban");
     const reauth = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
     if (reauth) return fail(reauth, "password");
   }
@@ -58,10 +61,10 @@ export async function requestPayout(): Promise<ActionResult> {
   const { data, error } = await createAdminClient().rpc("request_payout", { p_creator: s.userId, p_fee_pct: com.creator_withdraw_pct, p_min_cents: Math.round(panel.payout_min_eur * 100) });
   if (error) return fail(error.code === "23505" ? "Ya tienes un cobro en curso. Espera a que se pague." : toUserError(error, "requestPayout", "No se pudo crear el cobro. Inténtalo de nuevo."));
   const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
-  const admins = adminEmails();
+  const admins = await adminRecipients();
   if (admins.length) {
     notifyLater("requestPayout", () =>
-      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${formatMoney(r.amount_cents)} generados − ${com.creator_withdraw_pct} % gestión (${formatMoney(r.fee_cents)}) = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` })),
+      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${formatMoney(r.amount_cents)} generados − ${com.creator_withdraw_pct} % gestión (${formatMoney(r.fee_cents)}) = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }, "/app/admin/dinero")),
     );
   }
   revalidatePath("/app/creador/dinero");

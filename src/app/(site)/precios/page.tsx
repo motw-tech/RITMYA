@@ -57,7 +57,7 @@ export default async function PreciosPage() {
       </Section>
 
       <Section eyebrow="Calculadora" title="¿Qué da de sí tu presupuesto?" intro="Mueve el presupuesto y el precio medio por vídeo: verás cuánto queda como saldo para vídeos y una estimación de vídeos y views.">
-        <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} />
+        <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} bonus={{ pctOfPrice: commissions.bonus_pct_of_price, poolPct: commissions.bonus_pool_pct }} />
       </Section>
 
       <CtaBand title="Cómo funciona una campaña, paso a paso" text="Propuestas de los creadores, revisión de cada vídeo antes de publicarse y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />

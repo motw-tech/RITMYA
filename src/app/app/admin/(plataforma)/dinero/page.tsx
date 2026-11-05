@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { Remesas } from "./Remesas";
 import { IncidenciasPago } from "./IncidenciasPago";
+import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { adminPayoutStatusLabel, waitingFor } from "@/lib/admin-labels";
@@ -87,7 +88,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       </div>
 
       {/* Incidencias de la pasarela sin resolver (#309). */}
-      <IncidenciasPago canResolve={canPay} />
+      <IncidenciasPago canResolve={canPay || canAdjust} />
+      {/* Diferencias de la conciliación, con enlace a cada cobro, organización, campaña o creador. */}
+      <Conciliacion canAdjust={canAdjust} />
       <Remesas />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
@@ -132,7 +135,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     </p>
                     <p className="text-xs text-muted">
                       Pedido el {formatDateTimeEs(p.requested_at)}
-                      {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.updated_at)}` : ""}
+                      {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}

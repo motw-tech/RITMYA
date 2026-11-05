@@ -36,7 +36,7 @@ export type PaymentProviderId = "redsys" | "adyen";
 export type PaymentOrderStatus = "created" | "paid" | "failed" | "cancelled";
 export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 export type EmailStatus = "sent" | "failed" | "skipped";
-export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config" | "strike_penalty" | "payout_batch_cancel" | "payout_return" | "admin_permissions";
+export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config" | "strike_penalty" | "payout_batch_cancel" | "payout_return" | "admin_permissions" | "admin_revoke";
 export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed" | "cancelled";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
@@ -173,9 +173,10 @@ export interface AdminMoneyTotals {
   open_payouts: number;
   open_payouts_net_cents: number;
 }
-/** creator_video_totals: vídeos aprobados y ganado con ellos (movimientos de vídeo no cancelados). */
+/** creator_video_totals: vídeos aprobados (como el ranking), cobrados (movimientos de vídeo no cancelados) y ganado con ellos. */
 export interface CreatorVideoTotals {
   videos: number;
+  paid: number;
   cents: number;
 }
 
@@ -205,4 +206,6 @@ export interface AdminCounts {
   invoices_overdue: number;
   emails_failed: number;
   approvals: number;
+  /** Incidencias de la pasarela sin resolver (payment_incidents). */
+  payment_incidents: number;
 }

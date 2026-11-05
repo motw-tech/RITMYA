@@ -16,6 +16,18 @@ const show = (k: string, v: unknown) => {
   return s.length > 140 ? `${s.slice(0, 140)}…` : s;
 };
 
+const LIMIT = 30;
+
+/** «Se muestran 30 de 45 · ver todos →» cuando la lista se corta (como las demás tarjetas de la bandeja). */
+function More({ shown, total, href }: { shown: number; total: number | null; href: string }) {
+  if (total == null || total <= shown) return null;
+  return (
+    <Link href={href} className="btn-ghost mb-4 text-xs">
+      Se muestran {shown} de {total} · ver todos →
+    </Link>
+  );
+}
+
 /**
  * Bandeja del admin: lo que proponen las organizaciones desde su panel (#144, #48). Se pinta dentro de la
  * Bandeja (src/app/app/admin/(plataforma)/page.tsx) y no ocupa nada si no hay pendientes.
@@ -29,10 +41,10 @@ export async function CampaignReviewInbox() {
   // revisar; con una sola lista limitada a 30, muchas devueltas dejaban fuera una campaña recién enviada.
   const sel = "id, name, org_id, budget_cents, submitted_at, review_note";
   const [inReviewRes, returnedRes, changesRes, budgetsRes] = await Promise.all([
-    admin.from("campaigns").select(sel).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(30),
-    admin.from("campaigns").select(sel).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(30),
-    admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at").eq("status", "pending").order("created_at").limit(30),
-    admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at").eq("status", "pending").order("created_at").limit(30),
+    admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(LIMIT),
+    admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(LIMIT),
+    admin.from("campaign_change_requests").select("id, campaign_id, org_id, changes, note, created_at", { count: "exact" }).eq("status", "pending").order("created_at").limit(LIMIT),
+    admin.from("campaign_budget_requests").select("id, campaign_id, org_id, amount_cents, note, created_at", { count: "exact" }).eq("status", "pending").order("created_at").limit(LIMIT),
   ]);
   const inReview = must(inReviewRes, "campañas en revisión") ?? [];
   // Las devueltas con comentarios esperan a la organización (no cuentan en la bandeja): van aparte.
@@ -55,7 +67,7 @@ export async function CampaignReviewInbox() {
     <Card title="Campañas de las organizaciones" className="mb-6">
       {!!inReview.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReview.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReviewRes.count ?? inReview.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {inReview.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -67,11 +79,12 @@ export async function CampaignReviewInbox() {
               </li>
             ))}
           </ul>
+          <More shown={inReview.length} total={inReviewRes.count} href="/app/admin/campanas?estado=pending_review" />
         </>
       )}
       {!!returned.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Devueltas: esperando a la organización ({returned.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Devueltas: esperando a la organización ({returnedRes.count ?? returned.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {returned.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -83,11 +96,12 @@ export async function CampaignReviewInbox() {
               </li>
             ))}
           </ul>
+          <More shown={returned.length} total={returnedRes.count} href="/app/admin/campanas?estado=pending_review" />
         </>
       )}
       {!!changes.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Cambios en campañas publicadas ({changes.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Cambios en campañas publicadas ({changesRes.count ?? changes.length})</p>
           <ul className="mb-4 divide-y divide-border text-sm">
             {changes.map((r) => (
               <li key={r.id} className="py-2.5">
@@ -106,11 +120,12 @@ export async function CampaignReviewInbox() {
               </li>
             ))}
           </ul>
+          <More shown={changes.length} total={changesRes.count} href="/app/admin/campanas?pendiente=cambios" />
         </>
       )}
       {!!budgets.length && (
         <>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ampliaciones de bolsa pendientes de ingreso ({budgets.length})</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Ampliaciones de bolsa pendientes de ingreso ({budgetsRes.count ?? budgets.length})</p>
           <ul className="divide-y divide-border text-sm">
             {budgets.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -122,6 +137,7 @@ export async function CampaignReviewInbox() {
               </li>
             ))}
           </ul>
+          <More shown={budgets.length} total={budgetsRes.count} href="/app/admin/campanas?pendiente=ampliaciones" />
         </>
       )}
     </Card>

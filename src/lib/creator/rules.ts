@@ -73,9 +73,32 @@ export function uploadState(
   approved: boolean,
 ): { isIn: boolean; canUpload: boolean; budgetShort: boolean } {
   const isIn = app?.status === "accepted";
-  const running = (c.status === "approved" || c.status === "active") && availability !== "terminada";
+  // «cerrada» con la campaña en marcha = su organización está en pausa: como una campaña pausada.
+  const running = (c.status === "approved" || c.status === "active") && availability !== "terminada" && availability !== "cerrada";
   const budgetShort = isIn && c.budget_cents != null && freeCents != null && (freeCents <= 0 || freeCents < (app?.agreed_cents ?? 0));
   return { isIn, canUpload: isIn && running && approved, budgetShort };
+}
+
+/**
+ * Días de margen tras el plazo de publicación: pasados, la tarea diaria anula el borrador aprobado sin publicar y no se
+ * paga (expire_unpublished_approvals con p_days = este valor).
+ */
+export const PUBLISH_GRACE_DAYS = 7;
+
+/** Fecha a partir de la cual un aprobado sin publicar se anula: plazo de publicación + PUBLISH_GRACE_DAYS. */
+export function publishCutoff(deadline: string): Date {
+  return new Date(new Date(deadline).getTime() + PUBLISH_GRACE_DAYS * 86_400_000);
+}
+
+/**
+ * Por qué no puede pegar el enlace de la publicación (submit_publication exige el perfil aprobado), o null si puede.
+ * Mientras tanto su plazo de publicación no corre (al volver a aprobarle se alarga).
+ */
+export function publishBlockText(reviewStatus: string | null | undefined): string | null {
+  if (reviewStatus === "approved") return null;
+  return reviewStatus === "suspended"
+    ? "Tu perfil está suspendido: de momento no puedes pegar el enlace de la publicación. Escríbenos desde Ayuda. Tu plazo para publicar no corre mientras tanto."
+    : "Tu perfil tiene que estar aprobado para pegar el enlace de la publicación. Tu plazo para publicar no corre mientras tanto.";
 }
 
 /** Ventana de los avisos que cuentan para el umbral de 3 (issue_strike: avisos y penalizaciones de los últimos 90 días). */

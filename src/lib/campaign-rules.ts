@@ -67,16 +67,17 @@ export function canExtendBudget(status: CampaignStatus, budgetCents: number | nu
 /* ---------- Propuestas ---------- */
 
 /** Aceptar: solo propuestas «enviadas» (una contraoferta solo la acepta el creador) y con la campaña abierta (#44, #137). */
-export function canAcceptProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+export function canAcceptProposal(app: ApplicationStatus, campaign: CampaignStatus, endDate?: string | null, today?: string): No {
   if (app === "countered") return "Esperando la respuesta del creador a tu contraoferta: solo él puede aceptarla.";
   if (app === "accepted") return "Ya está dentro.";
   if (app !== "requested") return "Esta propuesta está cerrada.";
-  return campaignOpenForCreators(campaign);
+  return campaignOpenForCreators(campaign, endDate, today);
 }
 
-export function canCounterProposal(app: ApplicationStatus, campaign: CampaignStatus): No {
+/** Contraofertar: con la campaña abierta y sin terminar (fecha de fin en hora de Madrid, como accept_application). */
+export function canCounterProposal(app: ApplicationStatus, campaign: CampaignStatus, endDate?: string | null, today?: string): No {
   if (app !== "requested" && app !== "countered") return app === "accepted" ? "Ya está dentro." : "Esta propuesta está cerrada.";
-  return campaignOpenForCreators(campaign);
+  return campaignOpenForCreators(campaign, endDate, today);
 }
 
 /** Rechazar: solo propuestas abiertas; a un creador dentro se le da de baja con motivo (#45). */
@@ -102,9 +103,46 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
 }
 
 /** Cuántos vídeos caben con lo libre a un precio (null si la campaña no tiene bolsa). */
-export function videosThatFit(freeCents: number | null, priceCents: number): number | null {
+export function videosThatFit(freeCents: number | null, priceCents: number, bonusCents?: number | null, bonusPoolLeftCents?: number | null): number | null {
   if (freeCents == null || priceCents <= 0) return null;
-  return Math.max(0, Math.floor(freeCents / priceCents));
+  if (!bonusCents || bonusCents <= 0) return Math.max(0, Math.floor(freeCents / priceCents));
+  // Con bonus, cada aprobación reserva además su bonus (bonusReserveCents): se simula vídeo a vídeo.
+  let free = freeCents;
+  let pool = bonusPoolLeftCents ?? Number.POSITIVE_INFINITY;
+  let n = 0;
+  while (free >= priceCents && n < 10_000) {
+    free -= priceCents;
+    const r = bonusReserveCents(bonusCents, pool, free);
+    free -= r;
+    pool -= r;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Bonus que reserva approve_video al aprobar un vídeo: el bonus del creador, con tope en lo que queda de la bolsa de
+ * bonus (bonus_pool_pct % de la bolsa − lo ya cobrado y reservado) y en lo libre de la bolsa tras el precio del vídeo.
+ * Sin bolsa (`freeAfterPriceCents` null), el bonus entero.
+ */
+export function bonusReserveCents(bonusCents: number | null | undefined, bonusPoolLeftCents: number | null | undefined, freeAfterPriceCents: number | null): number {
+  if (!bonusCents || bonusCents <= 0) return 0;
+  if (freeAfterPriceCents == null) return bonusCents;
+  return Math.max(0, Math.min(bonusCents, bonusPoolLeftCents ?? bonusCents, freeAfterPriceCents));
+}
+
+/** Lo que queda de la bolsa de bonus de una campaña (null sin bolsa). */
+export function bonusPoolLeft(b: { bonus_pool_cents?: number | null; bonus_charged_cents?: number; bonus_reserved_cents?: number }): number | null {
+  if (b.bonus_pool_cents == null) return null;
+  return b.bonus_pool_cents - (b.bonus_charged_cents ?? 0) - (b.bonus_reserved_cents ?? 0);
+}
+
+/**
+ * Bolsa usada: lo gastado más lo comprometido (vídeos aprobados aún sin pagar con pay_on = publication y bonus
+ * reservados). Es lo que cuenta para «Bolsa agotada» y los avisos del 80/100 %.
+ */
+export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number; bonus_reserved_cents?: number }): number {
+  return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0);
 }
 
 /* ---------- Creadores dentro ---------- */

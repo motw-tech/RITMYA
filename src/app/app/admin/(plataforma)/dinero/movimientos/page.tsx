@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { mustCount } from "@/lib/must";
@@ -24,7 +25,9 @@ const filters = z.object({
 
 /** Todos los movimientos de creadores, con filtros (creador, tipo, estado, fechas) y paginación (#184, #188). */
 export default async function MovementsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  // Cambiar el estado de un movimiento exige «Mover dinero»: sin él se ve la lista, pero no los botones.
+  const canAdjust = hasPermission(s.profile, "money.adjust");
   const f = filters.parse(await searchParams);
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -93,7 +96,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
                     <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
                     <td>{earningStatusText(e)}</td>
                     <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
-                    <td className="text-right"><EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} /></td>
+                    <td className="text-right">{canAdjust && <EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} />}</td>
                   </tr>
                 ))}
               </tbody>

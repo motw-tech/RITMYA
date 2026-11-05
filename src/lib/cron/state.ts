@@ -46,6 +46,13 @@ export function itemErrors(summary: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** Diferencias que encontró la conciliación (resumen de la tarea «conciliacion»: `issues`). */
+export function reconcileIssues(summary: unknown): number {
+  if (!summary || typeof summary !== "object") return 0;
+  const n = (summary as Record<string, unknown>).issues;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /** Estado de una tarea a partir de su última ejecución. */
 export function cronState(last: CronRunRow | null, now = Date.now()): { state: CronState; detail: string } {
   if (!last) return { state: "never", detail: "No hay ninguna ejecución registrada. Revisa CRON_SECRET y vercel.json." };
@@ -60,6 +67,9 @@ export function cronState(last: CronRunRow | null, now = Date.now()): { state: C
   if (ago > CRON_MAX_GAP_H) return { state: "late", detail: `La última ejecución fue hace ${Math.floor(ago)} h.` };
   const errors = itemErrors(last.summary);
   if (errors) return { state: "item_errors", detail: `${errors} elemento(s) con error en la última ejecución.` };
+  // Una conciliación con diferencias no es «Correcta»: el detalle está en Dinero → Conciliación.
+  const issues = reconcileIssues(last.summary);
+  if (issues) return { state: "item_errors", detail: `La conciliación encontró ${issues} diferencia(s): revísalas en Dinero → Conciliación.` };
   return { state: "ok", detail: "" };
 }
 

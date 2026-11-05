@@ -18,16 +18,20 @@ export function siteUrl(): string {
   return "http://localhost:3000";
 }
 
-const optional = z.string().trim().min(1).optional();
+/** Una variable vacía (`FOO=` en .env o en Vercel) cuenta como no puesta: no debe tumbar el arranque. */
+const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const optional = z.preprocess(blankToUndefined, z.string().trim().min(1).optional());
 
 const serverSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url("NEXT_PUBLIC_SUPABASE_URL debe ser la URL del proyecto de Supabase"),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1, "Falta NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, "Falta SUPABASE_SERVICE_ROLE_KEY"),
-  NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_SITE_URL: z.preprocess(blankToUndefined, z.string().trim().url().optional()),
   ADMIN_EMAILS: optional,
   // Firma de las cookies del modo «ver como» y de recuperación; si falta se usa la service role key.
   VIEW_AS_SECRET: z.string().trim().min(16, "VIEW_AS_SECRET debe tener al menos 16 caracteres (mejor 32 o más, aleatorios)").optional().or(z.literal("")),
+  // Firma de los formularios de contacto (anti-spam); si falta se usa la service role key.
+  CONTACT_FORM_SECRET: z.string().trim().min(16, "CONTACT_FORM_SECRET debe tener al menos 16 caracteres (mejor 32 o más, aleatorios)").optional().or(z.literal("")),
   // true = todos los admins con verificación en dos pasos.
   REQUIRE_ADMIN_MFA: z.enum(["true", "false"]).optional().or(z.literal("")),
   RESEND_API_KEY: optional,

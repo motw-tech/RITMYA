@@ -24,6 +24,7 @@ export const APPROVAL_PERMISSION: Record<MoneyApprovalKind, AdminPermission> = {
   payout_batch_cancel: "money.pay",
   payout_return: "money.pay",
   admin_permissions: "admins.manage",
+  admin_revoke: "admins.manage",
 };
 
 /** ¿Hace falta la aprobación de otra persona? Cuenta el importe en valor absoluto (un ajuste de −5.000 € también). */
@@ -126,4 +127,22 @@ export function dualApprovalTeamError(admins: AdminRow[]): string | null {
 export function dualApprovalChangeNeedsApproval(currentCents: number | null, nextCents: number | null): boolean {
   if (currentCents == null) return false;
   return nextCents == null || nextCents > currentCents;
+}
+
+/**
+ * Revocar a un admin (quitarle el rol): no a uno mismo, no a quien no es admin activo y sin dejar la plataforma sin
+ * nadie con «Gestionar admins» ni, con la doble aprobación activa, sin dos personas que aprueben pagos y movimientos.
+ */
+export function revokeAdminError(admins: AdminRow[], actorId: string, targetId: string, dualApprovalOn: boolean): string | null {
+  if (actorId === targetId) return "No puedes revocarte a ti mismo: pídeselo a otra persona con «Gestionar admins».";
+  if (!admins.some((a) => a.id === targetId)) return "Ese usuario no es un admin activo.";
+  const rest = admins.filter((a) => a.id !== targetId);
+  if (!rest.some((a) => grants(a.admin_permissions, "admins.manage"))) return "Tiene que quedar al menos un admin con «Gestionar admins».";
+  if (dualApprovalOn) return dualApprovalTeamError(rest);
+  return null;
+}
+
+/** Con la doble aprobación activa, revocar a quien tiene «Gestionar admins», «Pagar cobros» o «Mover dinero» lo aprueba otra persona (S3-1). */
+export function revokeAdminNeedsApproval(target: AdminRow, dualApprovalOn: boolean): boolean {
+  return dualApprovalOn && SENSITIVE_PERMISSIONS.some((p) => grants(target.admin_permissions, p));
 }

@@ -13,8 +13,8 @@ import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { OrgCreditForm, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
-import { ORG_TX_LABEL } from "@/lib/economics";
-import { orgMoneySummary } from "@/lib/campaign-flow";
+import { orgTxLabel } from "@/lib/economics";
+import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
 
@@ -55,7 +55,11 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const depositRows = must(depositsRes, "ingresos") ?? [];
   // Saldo = suma de TODOS los movimientos, en SQL (#17, #52).
   const balance = money.balance_cents;
-  const { data: reversals } = await admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null);
+  // Anulaciones (para tachar lo anulado) y tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta.
+  const [{ data: reversals }, kinds] = await Promise.all([
+    admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null),
+    earningKinds(txs.map((t) => t.earning_id)),
+  ]);
   const reversed = new Set((reversals ?? []).map((t) => t.reversal_of));
   const deposits = depositRows.filter((t) => !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${formatDateEs(t.created_at)} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
 
@@ -129,7 +133,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                 {txs.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="flex-1">
-                      <span className="font-medium">{ORG_TX_LABEL[t.kind]}</span>
+                      <span className="font-medium">{orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null)}</span>
                       <span className="text-muted"> · {formatDateEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}{t.service_pct != null && t.kind === "deposit" ? ` · servicio ${Number(t.service_pct)} %` : ""}{reversed.has(t.id) ? " · anulado" : ""}</span>
                     </span>
                     <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"} ${reversed.has(t.id) ? "line-through opacity-60" : ""}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>

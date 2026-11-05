@@ -4,7 +4,7 @@ import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
-import { countsForMax, uploadState } from "@/lib/creator/rules";
+import { countsForMax, publishBlockText, uploadState } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { creatorReview, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { getVideoTotals } from "@/lib/money";
@@ -43,8 +43,10 @@ export default async function CreatorVideos() {
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
-    return uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, appOf(c.id), review?.review_status === "approved");
+    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, appOf(c.id), review?.review_status === "approved"), orgPaused: !!a?.orgPaused };
   };
+  // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
+  const publishBlock = publishBlockText(review?.review_status);
   // Si no puede subir por su perfil, se lo decimos a él; no es cosa de la campaña.
   const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos." : undefined;
   const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
@@ -56,14 +58,14 @@ export default async function CreatorVideos() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
-        <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint="En todas tus campañas" tone="brand" />
+        <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos cobrados en todas tus campañas`} tone="brand" />
       </div>
 
       {running.length ? (
         <section className="mt-6 space-y-6" aria-labelledby="en-curso">
           <h2 id="en-curso" className="text-sm font-bold uppercase tracking-wide">En curso</h2>
           {running.map((c) => (
-            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable upload={uploadOf(c)} profileBlock={profileBlock} />
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable upload={uploadOf(c)} profileBlock={profileBlock} publishBlock={publishBlock} />
           ))}
         </section>
       ) : !past.length ? (
@@ -80,7 +82,7 @@ export default async function CreatorVideos() {
         <section className="mt-8 space-y-6" aria-labelledby="anteriores">
           <h2 id="anteriores" className="text-sm font-bold uppercase tracking-wide">Anteriores</h2>
           {past.map((c) => (
-            <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable={false} />
+            <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable={false} publishBlock={publishBlock} />
           ))}
         </section>
       )}
@@ -90,7 +92,7 @@ export default async function CreatorVideos() {
 
 const CLOSED: Record<string, string> = { paused: "En pausa", finished: "Terminada", cancelled: "Cancelada" };
 
-function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean }; profileBlock?: string }) {
+function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock, publishBlock }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean; orgPaused?: boolean }; profileBlock?: string; publishBlock?: string | null }) {
   const platform = app?.platform ?? "tiktok";
   const used = videos.filter((v) => countsForMax(v.status)).length;
   const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
@@ -117,11 +119,11 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
         {canSubmit && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
       </div>
       {canSubmit && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
-      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste."}</p>}
+      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
       {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
       {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
-      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} />}
+      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
     </Panel>
   );
 }

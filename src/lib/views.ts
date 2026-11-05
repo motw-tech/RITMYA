@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, mailDone, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { adminRecipients, mailDone, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
@@ -164,7 +164,8 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
     p_by: "system",
     p_ok: ok,
     p_checks: checks,
-    p_note: ok ? null : verdict.notes.join(" "),
+    // La nota la ve el creador en Mis vídeos: solo lo que tiene que corregir.
+    p_note: ok ? null : verdict.fix.join(" "),
     p_published_at: post.publishedAt?.toISOString() ?? null,
     // El enlace que se ha leído: si el creador lo ha cambiado entretanto, no se decide sobre el nuevo.
     p_expected_url: url,
@@ -200,7 +201,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
       await sendEmail(
         ok
           ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.notes.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.fix.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
       );
     }
   });
@@ -464,7 +465,7 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   if (!c) return true;
   const text = `Un vídeo de «${c.name}» ha superado su objetivo de views y tiene un bonus de ${formatMoney(cents)}, pero el saldo de la organización (${formatMoney(balanceCents)}) no llega. El bonus queda reservado y se cobra en cuanto haya saldo.`;
   // Viralizamos y la organización por separado: si falla uno, solo ese se reintenta.
-  const admins = await sendOnce(`bonus-no-balance:${videoId}:admins`, async () => listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
+  const admins = await sendOnce(`bonus-no-balance:${videoId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
   // El aviso a la organización (panel + email) no se repite aunque falle algún correo: queda en la bandeja de correos.
   const org = await sendOnce(`bonus-no-balance:${videoId}:org`, async () => {
     await notifyOrg(c.org_id, `Bonus pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
@@ -478,7 +479,7 @@ async function notifyBonusUnmeasured(campaignId: string, videoId: string): Promi
   const { data: c, error } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!c) return true;
-  return listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Bonus sin views medidas · ${c.name}`, `Un vídeo de «${c.name}» tiene un bonus en juego y ya ha pasado su día, pero no tenemos sus views medidas. El bonus no se decide hasta que anotes las views a mano en la campaña (o lo marques como retirado). Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }))));
+  return listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Bonus sin views medidas · ${c.name}`, `Un vídeo de «${c.name}» tiene un bonus en juego y ya ha pasado su día, pero no tenemos sus views medidas. El bonus no se decide hasta que anotes las views a mano en la campaña (o lo marques como retirado). Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }))));
 }
 
 /** Texto para el creador cuando su publicación está verificada pero la organización aún no tiene saldo para pagarla. */
@@ -499,7 +500,7 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       if (!v || !c) return true;
       const text = `La publicación de un vídeo de «${c.name}» está verificada, pero el saldo de la organización no llega para pagar al creador (${formatMoney(v.price_cents)}). El pago queda pendiente y se hace en cuanto haya saldo.`;
       // Viralizamos y la organización por separado: al reintentar, la parte que ya salió no se repite.
-      const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
+      const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
         await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
         return true;
@@ -631,7 +632,7 @@ export async function notifyPublicationRemoved(videoId: string, r: RemovedResult
       });
       const admins =
         !r.payment_dropped ||
-        (await sendOnce(`${key}:admins`, async () => listDone(await sendEmails(adminEmails().map((to) => simpleMail(to, `Publicación retirada con el pago pendiente · ${name}`, `Un vídeo de «${name}» se ha marcado como retirado de la red y su pago al creador (${price}) esperaba saldo de la organización: ese pago ya no se hará. Si el vídeo sigue publicado, restaura la publicación desde la campaña y se volverá a intentar. Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${v.campaign_id}` }))))));
+        (await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación retirada con el pago pendiente · ${name}`, `Un vídeo de «${name}» se ha marcado como retirado de la red y su pago al creador (${price}) esperaba saldo de la organización: ese pago ya no se hará. Si el vídeo sigue publicado, restaura la publicación desde la campaña y se volverá a intentar. Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${v.campaign_id}` }))))));
       return creator && admins;
     });
   } catch (e) {

@@ -11,6 +11,7 @@ import { userContact } from "@/lib/notify";
 import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
+import { isSepaIban } from "@/lib/creator/fiscal";
 import { inChunks } from "@/lib/paginate";
 
 /**
@@ -59,6 +60,9 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   const fiscal = (id: string) => ((creators.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
   const bad = payouts.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
   if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi dinero.` };
+  // Una remesa SEPA solo admite IBAN de la zona SEPA: los demás se rechazarían en el banco.
+  const outside = payouts.filter((x) => !isSepaIban(fiscal(x.creator_id).iban));
+  if (outside.length) return { ok: false, error: `IBAN fuera de la zona SEPA en: ${outside.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Solo pagamos a cuentas SEPA: pídeles una cuenta de la zona SEPA en Mi dinero.` };
 
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
   const reference = `VZ${stamp}`;

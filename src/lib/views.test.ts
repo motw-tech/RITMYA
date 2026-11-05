@@ -34,7 +34,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 vi.mock("@/lib/email", () => ({
-  adminEmails: () => ["admin@test.local"],
+  adminRecipients: async () => ["admin@test.local"],
   sendEmail: async (m: { to: string; title: string }) => {
     sent.push(m);
     return failMail ? { ok: false, error: "Resend 500" } : { ok: true };

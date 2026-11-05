@@ -2,7 +2,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { adminEarningKindLabel, adminPayoutStatusLabel } from "@/lib/admin-labels";
-import { ORG_TX_LABEL } from "@/lib/economics";
+import { ORG_TX_LABEL, orgTxLabel } from "@/lib/economics";
+import { earningKinds } from "@/lib/campaign-flow";
 import { earningStatusText } from "@/lib/money";
 import { formatDateEs, madridDayEndIso, madridDayStartIso, madridYmd } from "@/lib/dates";
 import { z } from "@/lib/validation";
@@ -96,13 +97,21 @@ export async function GET(req: Request) {
     const list = await fetchAll((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").order("id").range(a, b));
     const orgs = await orgInfo();
     rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
+    // Tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta, como en el panel de la organización.
+    const kinds = await earningKinds(list.map((x) => x.earning_id));
     for (const x of list) {
       const o = orgs.get(x.org_id);
-      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, ORG_TX_LABEL[x.kind], x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id, x.reversal_of]);
+      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id, x.reversal_of]);
     }
     rows.push([]);
+    // Cada anulación suma en el tipo del movimiento que anula (un ingreso anulado resta de ingresos), como
+    // org_money_summary. El original puede quedar fuera de las fechas: se lee aparte.
+    const kindOf = new Map<string, OrgTxKind>(list.map((x) => [x.id, x.kind]));
+    const missing = [...new Set(list.map((x) => x.reversal_of).filter((r): r is string => !!r && !kindOf.has(r)))];
+    if (missing.length) for (const r of await inChunks(missing, (ids) => admin.from("org_transactions").select("id, kind").in("id", ids))) kindOf.set(r.id, r.kind);
+    const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
     for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
-      const xs = list.filter((x) => x.kind === k);
+      const xs = list.filter((x) => totalKind(x) === k);
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }
   } else {

@@ -17,10 +17,10 @@ import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
  * Una sola función SQL para todas (campaigns_availability), por lotes de 200 ids; si falla, lanza (la página muestra
  * su error en lugar de dar por abiertas o cerradas campañas que no ha podido comprobar).
  */
-export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>> {
+export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" | "end_date" | "budget_cents" | "max_creators">[]): Promise<Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean }>> {
   const admin = createAdminClient();
   const ids = campaigns.map((c) => c.id);
-  const out = new Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number }>();
+  const out = new Map<string, { availability: Availability; spent: number; free: number | null; creatorsIn: number; orgPaused: boolean }>();
   if (!ids.length) return out;
   const rows = await inChunks(ids, (chunk) => admin.rpc("campaigns_availability", { p_ids: chunk }));
   const byId = new Map(rows.map((r) => [r.campaign_id, r]));
@@ -29,7 +29,9 @@ export async function availabilityOf(campaigns: Pick<Campaign, "id" | "status" |
     const creatorsIn = r?.creators_in ?? 0;
     const free = c.budget_cents == null || r?.free_cents == null ? null : Number(r.free_cents);
     const spent = c.budget_cents != null && free != null ? Math.max(0, c.budget_cents - free) : 0;
-    out.set(c.id, { availability: campaignAvailability(c, creatorsIn, free), spent, free, creatorsIn });
+    // Organización en pausa: como una campaña pausada (campaign_availability la da por cerrada).
+    const orgPaused = !!r?.org_paused;
+    out.set(c.id, { availability: campaignAvailability(orgPaused ? { ...c, status: "paused" } : c, creatorsIn, free), spent, free, creatorsIn, orgPaused });
   }
   return out;
 }
@@ -39,6 +41,8 @@ export interface CreatorCampaignView {
   app: CampaignApplication | null;
   videos: CampaignVideo[];
   availability: Availability;
+  /** En pausa: la campaña o su organización (los plazos no corren y no se puede subir). */
+  paused: boolean;
   /** Comprometido de la bolsa (bolsa − libre), para la barra. */
   spent: number;
   creatorsIn: number;
@@ -71,7 +75,8 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     getPricingParams(),
     availabilityOf([c]),
   ]);
-  const { availability, spent, free, creatorsIn } = avail.get(c.id)!;
+  const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
+  const paused = c.status === "paused" || orgPaused;
   const mine = videos ?? [];
   const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
@@ -87,14 +92,16 @@ export async function creatorCampaignView(userId: string, id: string, creator: C
     app: app ?? null,
     videos: mine,
     availability,
+    paused,
     spent,
     creatorsIn,
     isIn,
     canUpload,
     maxReached,
     // Misma regla que el panel del artista, el admin y el aviso de plazo (#330): los rechazados y anulados no cuentan.
-    // Solo si aún puede cumplirlo: con la campaña terminada o en pausa no se puede subir (la pausa alarga el plazo).
-    overdue: isIn && !!app && c.status !== "paused" && availability !== "terminada" && isOverdue(app, mine, new Date(), c.status),
+    // Solo si aún puede cumplirlo: con la campaña terminada o en pausa (ella o la organización) no se puede subir, y
+    // sin el perfil aprobado su plazo tampoco corre (al reanudar o volver a aprobarle se alarga).
+    overdue: isIn && !!app && !paused && creator?.review_status === "approved" && availability !== "terminada" && isOverdue(app, mine, new Date(), c.status),
     firstVideoDue: isIn && !!app?.deadline_at && !mine.some(countsForDeadline),
     budgetShort,
     canPropose: !reason,

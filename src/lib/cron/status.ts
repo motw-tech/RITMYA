@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, sendEmails, simpleMail } from "@/lib/email";
+import { adminRecipients, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { reportError } from "@/lib/db";
 import { claimNotice, releaseNotice } from "@/lib/cron/run";
@@ -38,7 +38,7 @@ export async function alertCronProblems(opts: { exclude?: string } = {}): Promis
   const all = await cronStatus();
   const problems = all.filter((s) => s.job !== opts.exclude && cronProblem(s.state));
   if (!problems.length) return { problems: 0, notified: false };
-  const admins = adminEmails();
+  const admins = await adminRecipients();
   if (!admins.length) return { problems: problems.length, notified: false };
   // Una reserva por día, tarea y estado: si más tarde falla otra tarea (o la misma de otra forma), también se avisa.
   const day = new Date().toISOString().slice(0, 10);

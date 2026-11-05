@@ -154,8 +154,17 @@ export default async function AdminInbox() {
           </Section>
         )}
 
+        {(counts.payment_incidents ?? 0) > 0 && (
+          <Section title="Incidencias de la pasarela sin resolver" total={counts.payment_incidents} shown={counts.payment_incidents}>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <p className="flex-1 text-muted">Pagos cobrados sin abonar, devoluciones o contracargos. El saldo de la organización no se cambia solo: revisa cada una y márcala como resuelta.</p>
+              <Link href="/app/admin/dinero" className="btn-secondary text-xs">Revisar</Link>
+            </div>
+          </Section>
+        )}
+
         {counts.emails_failed > 0 && (
-          <Section title="Correos que no han llegado (últimos 7 días)" total={counts.emails_failed} shown={emails.length}>
+          <Section title="Correos que no han llegado (últimos 7 días)" total={counts.emails_failed} shown={emails.length} href="/app/admin/correos">
             <ul className="divide-y divide-border text-sm">
               {emails.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -195,7 +204,7 @@ export default async function AdminInbox() {
         </Section>
 
         {counts.links > 0 && (
-          <Section title="Cuentas por verificar" total={counts.links} shown={links.length} href="/app/admin/creadores">
+          <Section title="Cuentas por verificar" total={counts.links} shown={links.length} href="/app/admin/creadores?pendiente=vinculaciones">
             <ul className="divide-y divide-border">
               {links.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
@@ -211,7 +220,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.videos_submitted > 0 && (
-          <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas">
+          <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas?pendiente=videos">
             <p className="mb-2 text-xs text-muted">Los revisa la organización; si tardan, puedes aprobarlos o pedir cambios tú desde la campaña.</p>
             <ul className="divide-y divide-border text-sm">
               {videos.map((v) => (
@@ -225,7 +234,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.publications_review > 0 && (
-          <Section title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas">
+          <Section title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas?pendiente=publicaciones">
             <p className="mb-2 text-xs text-muted">La comprobación automática no pudo confirmar el enlace (o no hay Apify). Revísalo en la campaña: verificado paga si el abono es al publicar.</p>
             <ul className="divide-y divide-border text-sm">
               {publications.map((v) => (
@@ -239,7 +248,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.bonus_unmeasured > 0 && (
-          <Section title="Vídeos con bonus en juego sin views medidas" total={counts.bonus_unmeasured} shown={unmeasured.length} href="/app/admin/campanas">
+          <Section title="Vídeos con bonus en juego sin views medidas" total={counts.bonus_unmeasured} shown={unmeasured.length} href="/app/admin/campanas?pendiente=bonus">
             <p className="mb-2 text-xs text-muted">Están cerca de su día del bonus (o ya lo han pasado) y no tenemos views recientes. Sin medición el bonus no se decide: anota las views en la campaña («Anotar views») o márcalo como retirado.</p>
             <ul className="divide-y divide-border text-sm">
               {unmeasured.map((v) => (
@@ -253,7 +262,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.publications_unpaid > 0 && (
-          <Section title="Publicaciones verificadas sin saldo para pagar" total={counts.publications_unpaid} shown={unpaid.length} href="/app/admin/campanas">
+          <Section title="Publicaciones verificadas sin saldo para pagar" total={counts.publications_unpaid} shown={unpaid.length} href="/app/admin/campanas?pendiente=sin-saldo">
             <p className="mb-2 text-xs text-muted">La organización no tenía saldo al verificar la publicación: el pago al creador se hace solo en cuanto lo tenga (se reintenta a diario).</p>
             <ul className="divide-y divide-border text-sm">
               {unpaid.map((v) => (
@@ -267,7 +276,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.overdue > 0 && (
-          <Section title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length}>
+          <Section title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length} href="/app/admin/campanas?pendiente=plazos">
             <ul className="divide-y divide-border text-sm">
               {overdue.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -292,7 +301,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.applications > 0 && (
-          <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas">
+          <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas?pendiente=propuestas">
             <ul className="divide-y divide-border text-sm">
               {apps.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -310,7 +319,7 @@ export default async function AdminInbox() {
             <ul className="divide-y divide-border text-sm">
               {payouts.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <><PrivateFileLink path={p.invoice_path} label="factura recibida" /> <span className={`text-xs ${olderThanDays(p.updated_at, 7) ? "text-danger" : "text-muted"}`}>{waitingFor(p.updated_at)}</span></> : <>esperando factura <span className="text-xs text-muted">{waitingFor(p.requested_at)}</span></>}</span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${p.creator_id}`} className="font-medium text-brand hover:underline">{name(p.creator_id)}</Link> · pagar {formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? ` (${formatMoney(p.amount_cents)} bruto)` : ""} · {p.invoice_path ? <><PrivateFileLink path={p.invoice_path} label="factura recibida" /> <span className={`text-xs ${olderThanDays(p.invoice_received_at ?? p.updated_at, 7) ? "text-danger" : "text-muted"}`}>{waitingFor(p.invoice_received_at ?? p.updated_at)}</span></> : <>esperando factura <span className="text-xs text-muted">{waitingFor(p.requested_at)}</span></>}</span>
                   <Link href={`/app/admin/dinero?creador=${p.creator_id}`} className="btn-secondary text-xs">Gestionar</Link>
                 </li>
               ))}
@@ -319,7 +328,7 @@ export default async function AdminInbox() {
         )}
 
         {counts.invoices_overdue > 0 && (
-          <Section title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length}>
+          <Section title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length} href="/app/admin/dinero/facturas">
             <ul className="divide-y divide-border text-sm">
               {invoices.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">

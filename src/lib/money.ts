@@ -65,15 +65,16 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
 }
 
 /**
- * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). Son los
- * movimientos de vídeo no cancelados (los mismos que suman al saldo), contados en SQL.
+ * Vídeos aprobados y ganado con ellos: una sola fuente para Inicio, Mis vídeos y Estadísticas (#108). «videos» son
+ * los vídeos aprobados (como el ranking); «paid» y «cents», los movimientos de vídeo no cancelados (los mismos que
+ * suman al saldo), contados en SQL.
  */
 export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("creator_video_totals", { p_creator: userId });
   if (error) reportError("creator_video_totals", error, { userId });
-  const t = (data as unknown as CreatorVideoTotals | null) ?? { videos: 0, cents: 0 };
-  return { videos: Number(t.videos ?? 0), cents: Number(t.cents ?? 0) };
+  const t = (data as unknown as Partial<CreatorVideoTotals> | null) ?? {};
+  return { videos: Number(t.videos ?? 0), paid: Number(t.paid ?? 0), cents: Number(t.cents ?? 0) };
 }
 
 /** Desglose de un cobro: bruto − gestión = neto (lo que se transfiere). Una sola definición para pantallas y correos (#53). */

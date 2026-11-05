@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
+import { todayMadrid } from "@/lib/creator/rules";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 
 /**
@@ -151,7 +152,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
       </div>
       <div>
         <label className="label" htmlFor="end_date">Fin</label>
-        <input className="input" id="end_date" name="end_date" type="date" defaultValue={v?.end_date ?? ""} />
+        <input className="input" id="end_date" name="end_date" type="date" defaultValue={v?.end_date ?? ""} min={v?.end_date && v.end_date < todayMadrid() ? v.end_date : todayMadrid()} />
         <Err errors={errors} name="end_date" />
       </div>
     </>

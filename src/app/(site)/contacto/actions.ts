@@ -3,7 +3,8 @@ import { after } from "next/server";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
+import { adminRecipients, contactNotificationMail, sendEmail, simpleMail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
 import { getLegalVersion, getNav } from "@/lib/config";
 import { CONTACT_LIMITS } from "./limits";
 import { CONTACT_WINDOW_MIN, contactIpHash, contactTokenAge, overContactLimit, signContactToken, tokenVerdict } from "@/lib/contact-guard";
@@ -97,9 +98,11 @@ export async function sendContact(_prev: ContactState, formData: FormData): Prom
     return { ok: false, error: `No se ha podido enviar. Escríbenos a ${fallbackEmail}.`, fields };
   }
 
-  // Aviso a los admins y limpieza de mensajes antiguos, después de responder (el usuario no espera a Resend).
+  // Acuse de recibo, aviso a los admins y limpieza de mensajes antiguos, después de responder (el usuario no espera a
+  // Resend). El acuse va con texto fijo (sin el nombre ni el mensaje) y está cubierto por el límite de arriba.
   after(async () => {
-    const admins = adminEmails();
+    await sendEmail(simpleMail(d.email, "Hemos recibido tu mensaje", "Gracias por escribir a Viralizamos. Hemos recibido tu mensaje y te responderemos a este email lo antes posible. Si no has sido tú, ignora este correo.", { label: "Ir a Viralizamos", href: siteUrl() }, "contact.ack"));
+    const admins = await adminRecipients();
     if (admins.length) await sendEmail(contactNotificationMail(admins, { name: d.name, email: d.email, kind: d.kind, message: d.message }));
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);
