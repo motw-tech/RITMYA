@@ -25,6 +25,13 @@ export function QuickReview({ creatorId, name }: { creatorId: string; name: stri
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{state.confirm}</span>
           <input type="hidden" name="force" value="1" />
+          {state.fieldErrors?.min_note !== undefined && (
+            <>
+              <label className="sr-only" htmlFor={`min-note-${creatorId}`}>Motivo de la excepción (interno)</label>
+              <input id={`min-note-${creatorId}`} name="min_note" className="input max-w-64 text-xs" maxLength={500} placeholder="Motivo de la excepción (interno)" aria-invalid aria-describedby={`min-note-err-${creatorId}`} />
+              <span id={`min-note-err-${creatorId}`} className="text-danger">{state.fieldErrors.min_note}</span>
+            </>
+          )}
           <button name="status" value="approved" className="btn-primary px-3 text-xs" disabled={pending}>Sí, aprobar igualmente</button>
         </span>
       )}

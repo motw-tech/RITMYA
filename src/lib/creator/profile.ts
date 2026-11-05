@@ -8,6 +8,8 @@ import type { ReviewStatus } from "@/lib/database.types";
 import { audienceSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
 import { isRejectedFinal, notifyLater, REJECTED_TEXT, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { minimumStatusFor } from "@/lib/creator-minimum";
+import { minimumSubmitError } from "@/lib/creator/minimum";
 
 /**
  * Perfil y precio del creador en una sola escritura (#115): se valida todo (listas cerradas y precio dentro de los
@@ -54,6 +56,17 @@ export async function saveProfileAndPrice(
 
   const from: ReviewStatus = creator.review_status;
   const next: ReviewStatus = from === "incomplete" && opts.onboarding ? "pending" : from === "rejected" && (opts.resubmit || opts.onboarding) ? "pending" : from;
+  // Mínimo para entrar (TikTok): sin llegar no se envía el perfil a revisión. Misma regla que la pantalla
+  // (creator_minimum_status en la base de datos). Sin cifras leídas es una espera, no un rechazo: no se envía todavía.
+  if (next === "pending" && from !== "pending") {
+    let minimum;
+    try {
+      minimum = await minimumStatusFor(s.userId);
+    } catch (e) {
+      return fail(toUserError(e, "saveProfileAndPrice: mínimo"));
+    }
+    if (minimum.status !== "ok") return fail(minimumSubmitError(minimum), "minimum");
+  }
   const patch = {
     ...(parsed.niches?.success ? { niches: parsed.niches.data } : {}),
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),

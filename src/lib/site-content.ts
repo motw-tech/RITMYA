@@ -339,9 +339,12 @@ export const faqSchema = z.object({
 });
 export type FaqContent = z.infer<typeof faqSchema>;
 
-/** Las respuestas admiten {comision_retirada} y {comision_servicio}: se sustituyen por los porcentajes de Parámetros. */
+/**
+ * Las respuestas admiten {comision_retirada} y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
+ * {minimo_views} (mínimo para entrar como creador, de Parámetros).
+ */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
-  { q: "¿Necesito muchos seguidores para participar?", a: "No. Necesitas una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con la mediana de views de tus últimos vídeos, no con tus seguidores." },
+  { q: "¿Necesito muchos seguidores para participar?", a: "Pedimos un mínimo: {minimo_seguidores} seguidores y una mediana de {minimo_views} views por vídeo en TikTok (últimos 30 días); lo comprobamos al leer tu cuenta. Además, una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con esa mediana de views, no con tus seguidores." },
   { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta. Ese importe se suma a tu saldo cuando se aprueba tu vídeo (o, si así está configurado, al verificar la publicación) y pides el cobro desde tu panel con tu factura. Los vídeos que destacan pueden ganar además un bonus por rendimiento." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
   { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo aprobado cobras íntegro el precio acordado con el artista. Solo cuando retiras tu dinero se descuenta un {comision_retirada} % de gestión, y lo ves antes de pedir el cobro." },

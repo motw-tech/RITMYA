@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
-import { getPricingParams } from "@/lib/config";
+import { getCreatorMinimum, getPricingParams } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
 import { ensureProfile } from "@/lib/admin-users";
@@ -13,7 +13,7 @@ export const maxDuration = 90;
 
 export default async function OnboardingPage() {
   const s = await requireRole("creator");
-  const params = await getPricingParams();
+  const [params, minimum] = await Promise.all([getPricingParams(), getCreatorMinimum()]);
   let bundle = await getMyCreator(s.userId);
   if (!bundle) {
     // La ficha de creador la crea un trigger al registrarse; si faltara (p. ej. alta por redes), la creamos aquí.
@@ -39,6 +39,7 @@ export default async function OnboardingPage() {
         }}
         accounts={accounts}
         params={params}
+        minimum={minimum}
         scrapingEnabled={scrapingEnabled()}
       />
     </div>

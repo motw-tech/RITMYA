@@ -37,7 +37,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
-async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null }) {
+async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null }) {
   const admin = createAdminClient();
   return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
@@ -79,6 +79,8 @@ const reviewSchema = z.object({
   status: z.enum(["pending", "approved", "changes", "rejected", "suspended"]),
   note: z.string().trim().max(500).optional(),
   force: z.literal("1").optional(),
+  // Motivo para aprobar sin llegar al mínimo para entrar (interno: el creador no lo ve). Obligatorio en ese caso.
+  min_note: z.string().trim().max(500).optional(),
 });
 
 /**
@@ -91,7 +93,7 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   if (denied) return { error: denied };
   const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
-  const { id, status, note, force } = parsed.data;
+  const { id, status, note, force, min_note } = parsed.data;
   if (status === "changes" && (note ?? "").length < 3) return { error: "Para pedir cambios escribe qué debe cambiar: es lo que recibirá el creador por correo.", fieldErrors: { note: "Obligatoria para pedir cambios." } };
   const admin = createAdminClient();
   const { data: before, error: readError } = await admin.from("creators").select("review_status, rejected_final, review_note").eq("user_id", id).maybeSingle();
@@ -103,9 +105,31 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   if (gone) return { error: "Este creador dio de baja su cuenta: ya no se puede cambiar su revisión." };
 
   let missing: string[] = [];
+  // Mínimo para entrar (TikTok, creator_minimum_status): aprobar sin llegar exige confirmar y escribir el motivo.
+  let belowMinimum = false;
   if (status === "approved") {
-    missing = (await approvalChecklist(id)).filter((r) => !r.ok).map((r) => r.label.toLowerCase());
-    if (missing.length && !force) return { error: `Le falta: ${missing.join("; ")}.`, confirm: "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste." };
+    let checklist;
+    try {
+      checklist = await approvalChecklist(id);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "No se pudo comprobar el perfil." };
+    }
+    missing = checklist.filter((r) => !r.ok).map((r) => r.label.toLowerCase());
+    belowMinimum = checklist.some((r) => r.key === "minimum" && !r.ok);
+    const minNoteMissing = belowMinimum && (min_note ?? "").length < 3;
+    if (missing.length && (!force || minNoteMissing)) {
+      return {
+        error: `Le falta: ${missing.join("; ")}.`,
+        confirm: belowMinimum
+          ? "¿Aprobarlo igualmente? No llega al mínimo para entrar: escribe el motivo de la excepción. Los artistas lo verán así y quedará registrado que lo forzaste, con tu nombre y el motivo (el creador no lo ve)."
+          : "¿Aprobarlo igualmente? Los artistas lo verán así y quedará registrado que lo forzaste.",
+        ...(belowMinimum ? { fieldErrors: { min_note: force ? "Escribe el motivo de la excepción (al menos 3 caracteres)." : "Motivo de la excepción: obligatorio para aprobar sin el mínimo." } } : {}),
+      };
+    }
+    if (belowMinimum) {
+      // La excepción se guarda antes que la aprobación: nunca hay un aprobado sin el mínimo y sin motivo registrado.
+      if (!(await saveCreatorPrivate(id, { min_override_note: min_note, min_override_at: new Date().toISOString(), min_override_by: s.userId }))) return { error: "No se ha podido registrar el motivo de la excepción. Inténtalo de nuevo." };
+    }
   }
 
   // «Pedir cambios» y «Rechazar» comparten review_status = rejected; rejected_final distingue el rechazo definitivo
@@ -114,7 +138,7 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const rejectedFinal = status === "rejected";
   const { error } = await admin.from("creators").update({ review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }).eq("user_id", id);
   if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}) });
+  await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}), ...(belowMinimum ? { minimum_override: min_note } : {}) });
 
   // Correo al creador. "Pendiente" no avisa.
   const info: string[] = [];

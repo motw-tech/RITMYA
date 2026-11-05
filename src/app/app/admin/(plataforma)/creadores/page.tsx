@@ -11,6 +11,9 @@ import { authEmails } from "@/lib/admin-data";
 import { z } from "@/lib/validation";
 import type { CreatorAccount } from "@/lib/database.types";
 import { DeleteCreatorButton } from "./DeleteCreatorButton";
+import { minimumStatusOf, type MinimumRow } from "@/lib/creator-minimum";
+import { MINIMUM_SHORT } from "@/lib/creator/minimum";
+import { reportError } from "@/lib/db";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 
 const FILTERS: [string, string][] = [
@@ -51,11 +54,16 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
     const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
     redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params });
   }
-  const [creatorsRes, accountsRes, profilesRes, emails] = await Promise.all([
+  const [creatorsRes, accountsRes, profilesRes, emails, minimums] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
     ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as { id: string; country: string | null; status: string }[], error: null }),
     authEmails(ids),
+    // Mínimo para entrar (TikTok): si no se puede leer, la columna lo dice en vez de dar a nadie por bueno.
+    minimumStatusOf(ids).catch((e) => {
+      reportError("admin creadores: mínimo", e);
+      return null as Map<string, MinimumRow> | null;
+    }),
   ]);
   const byId = new Map((must(creatorsRes, "creadores") ?? []).map((c) => [c.user_id, c]));
   const creators = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
@@ -92,6 +100,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-3">Creador</th>
                 <th className="px-4 py-3">Cuenta principal</th>
                 <th className="px-4 py-3 text-right">Mediana views</th>
+                <th className="px-4 py-3">Mínimo TikTok</th>
                 <th className="px-4 py-3 text-right">Sugerido</th>
                 <th className="px-4 py-3 text-right">Precio</th>
                 <th className="px-4 py-3">Audiencia</th>
@@ -124,6 +133,21 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       {main && <div className="text-xs text-muted">{main.verified ? "verificado" : "sin verificar"}</div>}
                     </td>
                     <td className="px-4 py-3 text-right">{formatNumber(main?.median_views_30d)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {(() => {
+                        if (!minimums) return <span className="text-muted">No se pudo comprobar</span>;
+                        const m = minimums.get(c.user_id);
+                        if (!m) return <span className="text-muted">—</span>;
+                        const tone = m.status === "ok" ? "bg-ok/15 text-ok" : m.status === "below" ? "bg-warn/15 text-warn" : "bg-background text-muted";
+                        return (
+                          <>
+                            <span className={`badge ${tone}`}>{MINIMUM_SHORT[m.status]}</span>
+                            {m.followers != null && <div className="mt-0.5 text-[11px] text-muted">{formatNumber(m.followers)} seg. · {formatNumber(m.medianViews)} views</div>}
+                            {m.status !== "ok" && m.overrideAt && c.review_status === "approved" && <div className="text-[11px] text-muted">aprobado con excepción</div>}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, Features, Hero, Section } from "@/components/site/ui";
-import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
+import { getCommissions, getCreatorMinimum, getPageMeta, getPricingParams } from "@/lib/config";
 import { formatEur, formatInt, formatPct } from "@/lib/format";
 import { platformsSentence } from "@/lib/site-platforms";
 import { pageMetadata } from "@/lib/seo";
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const EXAMPLE_VIEWS = 18000;
 
 export default async function CreadoresPage() {
-  const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores")]);
+  const [commissions, pricing, meta, minimum] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores"), getCreatorMinimum()]);
   const example = suggestedPriceEur(EXAMPLE_VIEWS, pricing);
   const cpm = formatEur(pricing.cpm_eur, pricing.cpm_eur % 1 ? 2 : 0);
   return (
@@ -54,7 +54,8 @@ export default async function CreadoresPage() {
           {[
             `Cuenta activa en ${platformsSentence()}, con vídeos publicados recientemente.`,
             "Contenido con cara: tú delante de la cámara, no edits anónimos.",
-            "Una mediana de views razonable. No hace falta ser grande; hace falta ser real.",
+            // Mínimo de Admin → Parámetros (el mismo que comprueba el alta). Por ahora solo cuenta TikTok.
+            `Al menos ${formatInt(minimum.min_followers)} seguidores y una mediana de ${formatInt(minimum.min_avg_views)} views por vídeo en TikTok (últimos 30 días). Lo comprobamos al leer tu cuenta.`,
           ].map((t) => (
             <li key={t} className="card text-sm text-muted">
               {t}
