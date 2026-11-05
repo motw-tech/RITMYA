@@ -142,6 +142,8 @@ select throws_like($$ select public.set_payout_status((select id from public.pay
   '%estado final%', '#11 un cobro pagado no se reabre');
 
 -- ---------- Anulaciones (#55, #160) ----------
+-- Anular un ingreso no puede dejar el saldo por debajo del crédito (20261105150100): antes se repone saldo.
+insert into public.org_transactions (org_id, kind, amount_cents, reason) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', 30000, 'Saldo para la prueba de anulación');
 select is((public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') ->> 'delta_cents')::int,
   -24000, 'anular un ingreso revierte también su comisión');
 select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), null, 'otra vez') $$,

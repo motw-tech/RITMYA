@@ -49,7 +49,7 @@ insert into public.campaign_videos (id, campaign_id, creator_id, application_id,
   ('d4000000-0000-4000-a000-0000000000f2', 'd4000000-0000-4000-a000-0000000000c1', 'd4444444-4444-4444-4444-444444444444', pg_temp.app('d4000000-0000-4000-a000-0000000000c1', 'd4444444-4444-4444-4444-444444444444'),
    'd4444444-4444-4444-4444-444444444444/videos/f2.mp4', 'approved', 5000, 'pending', now() + interval '1 day'),
   ('d4000000-0000-4000-a000-0000000000f3', 'd4000000-0000-4000-a000-0000000000c3', 'd4222222-2222-2222-2222-222222222222', pg_temp.app('d4000000-0000-4000-a000-0000000000c3', 'd4222222-2222-2222-2222-222222222222'),
-   'd4222222-2222-2222-2222-222222222222/videos/f3.mp4', 'approved', 5000, 'pending', now() - interval '10 days'),
+   'd4222222-2222-2222-2222-222222222222/videos/f3.mp4', 'approved', 5000, 'pending', now() + interval '1 day'),
   ('d4000000-0000-4000-a000-0000000000f4', 'd4000000-0000-4000-a000-0000000000c3', 'd4222222-2222-2222-2222-222222222222', pg_temp.app('d4000000-0000-4000-a000-0000000000c3', 'd4222222-2222-2222-2222-222222222222'),
    'd4222222-2222-2222-2222-222222222222/videos/f4.mp4', 'approved', 5000, 'pending', now() + interval '1 day'),
   ('d4000000-0000-4000-a000-0000000000f5', 'd4000000-0000-4000-a000-0000000000c4', 'd4111111-1111-1111-1111-111111111111', pg_temp.app('d4000000-0000-4000-a000-0000000000c4', 'd4111111-1111-1111-1111-111111111111'),
@@ -89,6 +89,8 @@ select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') -
 select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'paid')::int, 0, 'y «paid» los cobrados');
 
 -- ---------- Creador sin aprobar ----------
+-- f3 vence ahora (con el plazo vencido desde el principio lo caducaría la primera pasada, con el creador aún aprobado).
+update public.campaign_videos set publish_deadline_at = now() - interval '10 days' where id = 'd4000000-0000-4000-a000-0000000000f3';
 update public.creators set review_status = 'suspended' where user_id = 'd4222222-2222-2222-2222-222222222222';
 select isnt((select unapproved_at from public.creators where user_id = 'd4222222-2222-2222-2222-222222222222'), null, 'suspender al creador guarda unapproved_at');
 select ok(not public.application_overdue((select a from public.campaign_applications a where a.id = pg_temp.app('d4000000-0000-4000-a000-0000000000c2', 'd4222222-2222-2222-2222-222222222222'))),
