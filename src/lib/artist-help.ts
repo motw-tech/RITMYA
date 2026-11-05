@@ -16,21 +16,32 @@ export const DEFAULT_ARTIST_HELP: ArtistHelp = {
   intro: "Cómo funciona tu panel: campañas, bolsa, negociación con creadores, plazos, avisos y facturas.",
   faq: [
     { category: "Campañas", q: "¿Cómo creo una campaña?", a: "Desde Mis campañas → Nueva campaña. Rellena el brief, el sound, el material, las fechas y la bolsa. Viralizamos la revisa antes de publicarla; hasta entonces los creadores no la ven y puedes seguir editándola." },
-    { category: "Campañas", q: "¿Puedo cambiar una campaña ya publicada?", a: "Sí: «Proponer cambios» en la campaña. Viralizamos aprueba los cambios antes de que los vean los creadores. La bolsa se amplía aparte con «Ampliar bolsa»." },
-    { category: "Campañas", q: "¿Qué pasa si pauso o cancelo?", a: "En pausa no entran creadores, no se suben vídeos ni se aprueban; avisamos a los creadores dentro y la puedes reanudar cuando quieras (si la pausó Viralizamos, habla con nosotros). Al cancelar se cierran las propuestas y participaciones con el motivo que escribas; antes hay que revisar los vídeos pendientes. Lo ya aprobado sigue pagado." },
-    { category: "Dinero", q: "¿Qué es la bolsa?", a: "El dinero que destinas a los creadores de una campaña. Va íntegra a ellos: cada vídeo aprobado descuenta exactamente el precio acordado con ese creador. Dentro de la campaña no hay comisiones." },
+    { category: "Campañas", q: "¿Puedo cambiar una campaña ya publicada?", a: "Sí: «Proponer cambios» en la campaña. Viralizamos aprueba los cambios antes de que los vean los creadores. Si la campaña tiene bolsa, se amplía aparte con «Ampliar bolsa» (solo el responsable)." },
+    { category: "Campañas", q: "¿Qué pasa si pauso o cancelo?", a: "En pausa no entran creadores, no se suben vídeos ni se aprueban; avisamos a los creadores dentro y la puedes reanudar cuando quieras (si la pausó Viralizamos, habla con nosotros). Cancelar o «Terminar campaña» lo hace el responsable: se cierran las propuestas y participaciones con el motivo que escribas; antes hay que revisar los vídeos pendientes. Lo ya aprobado no se pierde: se paga {pay_when}." },
+    { category: "Dinero", q: "¿Qué es la bolsa?", a: "El dinero que destinas a los creadores de una campaña. Va íntegra a ellos: cada vídeo aprobado ocupa en la bolsa el precio acordado con ese creador (se paga {pay_when}) y, si tiene bonus, también la reserva de su bonus hasta que se cobra o se libera. Dentro de la campaña no hay comisiones." },
     { category: "Dinero", q: "¿Cuánto cobra Viralizamos?", a: "Un % de servicio sobre cada ingreso que haces (lo ves en Saldo y facturas como línea aparte). Lo que queda es tu saldo para campañas." },
     { category: "Dinero", q: "¿Cómo amplío la bolsa?", a: "En la cabecera de la campaña, «Ampliar bolsa» (solo el responsable). Si tienes saldo libre se aplica al momento; si no, queda pendiente y se aplica sola cuando registremos tu ingreso." },
-    { category: "Dinero", q: "¿Qué es el saldo libre?", a: "Tu saldo menos lo que aún pueden gastar tus campañas abiertas (bolsa − gastado). Es lo que puedes comprometer en bolsas nuevas o ampliaciones." },
+    { category: "Dinero", q: "¿Qué es el saldo libre?", a: "Tu saldo menos lo que aún pueden gastar tus campañas abiertas (bolsa − gastado − comprometido: vídeos en revisión, aprobados sin pagar y bonus reservados). Es lo que puedes comprometer en bolsas nuevas o ampliaciones." },
     { category: "Creadores", q: "¿Cómo funciona la negociación?", a: "Cada creador propone su precio por vídeo. Puedes aceptarlo, hacer una contraoferta (en euros enteros) o rechazarlo con un motivo que verá. Una contraoferta solo la puede aceptar el creador." },
     { category: "Creadores", q: "¿Qué plazo tiene un creador?", a: "Desde que lo aceptas tiene el plazo de la campaña para subir su primer vídeo. Si no entrega, aparece «Fuera de plazo» en Inicio y en Creadores dentro." },
     { category: "Creadores", q: "¿Cuándo doy un aviso o una baja?", a: "Un aviso (plazo, brief o calidad) solo a creadores dentro de la campaña, uno cada 14 días por campaña. Con 3 avisos en 90 días Viralizamos revisa su cuenta. La baja saca al creador de la campaña con motivo y cierra sus vídeos pendientes." },
-    { category: "Vídeos", q: "¿Qué pasa al aprobar un vídeo?", a: "Se paga al creador el precio acordado y se descuenta de la bolsa y de tu saldo. Si lo aprobaste por error, el responsable puede anularlo en las 48 h siguientes si el creador aún no ha pedido el cobro; después, escríbenos." },
+    { category: "Vídeos", q: "¿Qué pasa al aprobar un vídeo?", a: "Su precio queda comprometido en la bolsa y se paga al creador {pay_when}, descontándose de tu saldo; si tiene bonus, se reserva en la bolsa. Si lo aprobaste por error, el responsable puede anularlo en las 48 h siguientes mientras no esté publicado ni el creador haya pedido el cobro; después, escríbenos." },
     { category: "Vídeos", q: "¿Por qué tengo que escribir un comentario para pedir cambios o rechazar?", a: "Para que el creador sepa qué cambiar o por qué no. Rechazar es definitivo para ese vídeo." },
-    { category: "Equipo", q: "¿Qué puede hacer cada persona del equipo?", a: "El responsable gestiona el equipo, los datos de la organización y el dinero (ampliar bolsa, cancelar, anular aprobaciones). Los miembros proponen y editan campañas, deciden propuestas y revisan vídeos." },
+    { category: "Equipo", q: "¿Qué puede hacer cada persona del equipo?", a: "El responsable gestiona el equipo, los datos de la organización y el dinero (ampliar la bolsa y anular ampliaciones pendientes, cancelar o terminar campañas, anular aprobaciones). Los miembros proponen y editan campañas, deciden propuestas y revisan vídeos." },
     { category: "Facturas", q: "¿Dónde están mis facturas?", a: "En Saldo y facturas. Cada factura de Viralizamos se descarga desde ahí; también puedes exportar tus movimientos en CSV." },
   ],
 };
+
+/**
+ * {pay_when} en la ayuda del artista: cuándo se paga el vídeo aprobado según Admin → Parámetros → Vídeos y bonus
+ * (pay_on). Sin dato, una frase válida en ambos casos.
+ */
+export function artistPayWhen(payOn?: "approval" | "publication"): string {
+  return payOn === "publication" ? "cuando el creador lo publica y se comprueba" : payOn === "approval" ? "al aprobarlo" : "al aprobarlo o, si así está configurado, cuando se publica";
+}
+
+/** Rellena {pay_when} en un texto de la ayuda del artista. */
+export const fillArtistHelp = (text: string, payOn?: "approval" | "publication") => text.replaceAll("{pay_when}", artistPayWhen(payOn));
 
 export async function getArtistHelp(): Promise<ArtistHelp> {
   const { data } = await createAdminClient().from("config").select("value").eq("key", ARTIST_HELP_KEY).maybeSingle();

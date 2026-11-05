@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Banner, EmptyState, LinkRow, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { getMyOrg } from "@/lib/orgs";
+import { getMyOrg, pendingInvitations } from "@/lib/orgs";
+import { must } from "@/lib/must";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
 import { orgBalance } from "@/lib/campaign-flow";
@@ -19,10 +20,18 @@ export default async function ArtistHome() {
   // Sin nombre, el saludo no deja una coma colgando (#253).
   const hello = first ? `Hola, ${first}` : "Hola";
   if (!bundle) {
+    // Con una invitación pendiente, el layout ya la enseña arriba: basta con aceptarla.
+    const invites = await pendingInvitations(s.userId);
     return (
       <>
         <Banner icon="home" title={hello} subtitle="Tu cuenta todavía no está asignada a ningún artista, sello o distribuidora." />
-        <Notice tone="warn" title="Falta vincular tu cuenta">Escríbenos a {panel.support_email} y te añadimos al equipo de tu organización en un momento.</Notice>
+        {invites.length ? (
+          <Notice tone="info" title="Tienes una invitación pendiente">Acepta la invitación de arriba y tendrás acceso al panel de {invites.length === 1 ? invites[0].orgName : "tu organización"}.</Notice>
+        ) : (
+          <Notice tone="warn" title="Falta vincular tu cuenta">
+            {panel.support_email ? <>Escríbenos a <a href={`mailto:${panel.support_email}`} className="underline">{panel.support_email}</a></> : "Escríbenos"} y te añadimos al equipo de tu organización en un momento.
+          </Notice>
+        )}
       </>
     );
   }
@@ -51,6 +60,9 @@ export default async function ArtistHome() {
     // Fuera de plazo: la regla común de SQL (application_overdue), igual que el admin y la tarea de plazos.
     admin.rpc("org_overdue_applications", { p_org: org.id, p_limit: LIST }),
   ]);
+  // Una lectura que falla lanza (must, como en el panel del creador): no puede pasar por «no hay nada pendiente».
+  const reads: [{ data: unknown; error: { message: string } | null }, string][] = [[recentQ, "campañas recientes"], [pendingQ, "campañas por aprobar"], [runningQ, "campañas en marcha"], [approvedQ, "campañas aprobadas"], [inReviewQ, "campañas en revisión"], [totalQ, "campañas"], [propsQ, "propuestas"], [countersQ, "contraofertas"], [toReviewQ, "vídeos por revisar"], [changesQ, "vídeos con cambios"], [pubReviewQ, "publicaciones por revisar"], [overdueQ, "fuera de plazo"]];
+  for (const [q, ctx] of reads) must(q, ctx);
   const campaigns = recentQ.data ?? [];
   const pending = pendingQ.data ?? [];
   const props = propsQ.data ?? [];

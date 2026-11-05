@@ -4,11 +4,11 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { getOrgForCampaign } from "@/lib/orgs";
+import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
-import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
@@ -62,13 +62,15 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const supabase = await createClient();
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña y
   // los vídeos (con RLS) se piden a la vez y la campaña se valida después contra la organización.
-  const [bundle, { data: campaign }, lite, approvedFull] = await Promise.all([
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
     fetchAll((from, to) => supabase.from("campaign_videos").select("id, creator_id, application_id, status, publication_status").eq("campaign_id", id).order("id").range(from, to)),
     // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
     fetchAll((from, to) => supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("status", "approved").order("id").range(from, to)),
+    // La organización activa (la del layout, memorizada por petición): si la campaña es de otra, se nombra en la cabecera.
+    getMyOrg(s),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -132,6 +134,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Con la fecha de fin pasada ya no entran creadores aunque la tarea diaria aún no la haya terminado (accept_application).
   const today = todayMadrid();
   const openNo = campaignOpenForCreators(c.status, c.end_date, today);
+  // Campaña llena: misma regla que accept_application (aceptados >= max_creators). Tampoco se contraoferta.
+  const fullNo = c.max_creators != null && accepted.length >= c.max_creators ? `Ya tienes ${accepted.length} creadores, el máximo de la campaña.` : null;
+  // Organización de la campaña en pausa: el plazo del primer vídeo no corre (como al creador).
+  const orgPaused = bundle.org.status !== "active";
+  const deadlineFrozen = c.status === "paused" || (orgPaused && (c.status === "approved" || c.status === "active"));
   const extendNo = canExtendBudget(c.status, c.budget_cents);
   const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134). Los bonus se cargan
@@ -161,7 +168,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const uid = creatorOfVideo.get(vid);
     if (uid) chargedByCreator.set(uid, (chargedByCreator.get(uid) ?? 0) + n);
   }
-  const overdueOf = (a: (typeof all)[number]) => isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
+  const overdueOf = (a: (typeof all)[number]) => !orgPaused && isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
   const overdue = accepted.filter(overdueOf);
   const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
   const base = `/app/artista/campanas/${c.id}`;
@@ -198,6 +205,15 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     <>
       <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
 
+      {/* El layout avisa de la pausa de la organización activa; si la campaña es de otra pausada, el aviso va aquí. */}
+      {orgPaused && activeOrg?.org.id !== bundle.org.id && (
+        <div className="mb-4">
+          <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
+            Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+          </Notice>
+        </div>
+      )}
+
       {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Viralizamos">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
       {/* Cabecera */}
@@ -206,13 +222,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
-            <span className="text-[11px] text-white/60">{c.start_date ? `del ${formatDateEs(c.start_date)}` : ""}{c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""} · plazo del primer vídeo {deliveryLabel(c.delivery_days)}</span>
+            <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo del primer vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
               <a href={`${base}/export`} className="btn-ghost min-h-11 text-xs" download><Icon name="invoice" size={14} /> CSV</a>
             </span>
           </div>
           <div>
+            {activeOrg?.org.id !== bundle.org.id && <p className="mb-1 text-xs font-semibold text-white/60">Campaña de {bundle.org.name}</p>}
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
             <p className="mt-1 text-sm text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
@@ -253,7 +270,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {TABS.map((tb) => (
               <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-white/[.06] text-white" : "text-white/60 hover:text-white"}`}>
                 <Icon name={tb.icon} size={14} /> {tb.label}
-                {counts[tb.key] > 0 && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-white/10 text-white/80" : "bg-brand text-white"}`}>{counts[tb.key]}<span className="sr-only"> {tb.countLabel}</span></span>}
+                {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-white/10 text-white/80" : "bg-brand text-white"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
               </Link>
             ))}
           </nav>
@@ -261,7 +278,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {tab === "propuestas" && (
               <>
                 <p className="mb-4 text-xs text-white/60">Cada creador propone su precio por vídeo. Acepta, haz contraoferta o rechaza. Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
-                {openNo && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo}</p>}
+                {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">
                     {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Viralizamos la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
@@ -293,7 +310,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{formatMoney(perVideo)}</strong> de la bolsa{fit != null ? ` (caben ${fit} vídeo${fit === 1 ? "" : "s"} con lo libre, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus" : ""})` : ""}.{a.message ? ` · «${a.message}»` : ""}
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={suggested} bonusPct={commissions?.bonus_pct_of_price ?? null} bonusPoolLeftCents={poolLeft} /></div>
+                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={a.proposed_cents} freeCents={free} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={suggested} bonusPct={commissions?.bonus_pct_of_price ?? null} bonusPoolLeftCents={poolLeft} /></div>
                         </li>
                       );
                     })}
@@ -304,7 +321,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                     <summary className="min-h-11 cursor-pointer py-3">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
                     <ul className="mt-2 space-y-1">
                       {closedApps.map((a) => (
-                        <li key={a.id}>{cr(a.creator_id)?.display_name ?? "Creador"} · <span className={applicationStatusOf(a).tone.split(" ")[1]}>{applicationStatusOf(a).label}</span>{a.counter_note ? ` · motivo: ${a.counter_note}` : ""}</li>
+                        <li key={a.id}>{cr(a.creator_id)?.display_name ?? "Creador"} · <span className={applicationStatusOf(a, c.status).tone.split(" ")[1]}>{applicationStatusOf(a, c.status).label}</span>{a.counter_note ? ` · motivo: ${a.counter_note}` : ""}</li>
                       ))}
                     </ul>
                   </details>
@@ -331,11 +348,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <p className="text-white/60">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>
-                        {a.deadline_at && (
-                          <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-white/60"}`}>
-                            {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo del primer vídeo: "}{formatDateTimeEs(a.deadline_at)}{mine.some((v) => v.status !== "rejected" && v.status !== "cancelled") ? " · ya ha subido vídeo" : ""}
-                          </p>
-                        )}
+                        {a.deadline_at && (() => {
+                          const delivered = mine.some(countsForDeadline);
+                          // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
+                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-white/60">Plazo del primer vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
+                          return (
+                            <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-white/60"}`}>
+                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo del primer vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
+                            </p>
+                          );
+                        })()}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Link href={videosHref({ estado: "todos", creador: a.creator_id, p: null })} className="btn-ghost min-h-11 text-xs">Ver sus vídeos</Link>
                           <CreatorTools applicationId={a.id} overdue={late} />
@@ -404,6 +426,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               ) : (
                                 <>Si lo apruebas: cargo a la bolsa <strong className="text-white">{formatMoney(price)}</strong> · recibe el creador <strong className="text-white">{formatMoney(price)}</strong></>
                               )
+                            ) : v.status === "rejected" && (v.org_comment ?? "").startsWith("Aprobación anulada") ? (
+                              // org_reverse_video de un borrador sin pagar: pasa a rechazado sin mover dinero.
+                              <>Aprobación anulada: no se cobró nada.</>
                             ) : v.status === "rejected" ? (
                               <>No aprobado.</>
                             ) : (
@@ -412,7 +437,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
                             {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
                           </p>
-                          <PublicationPanel v={v} by="org" showStatus={false} />
+                          <PublicationPanel v={v} by="org" showStatus={false} readOnly={!!s.viewingAs} />
                           {(v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
                               <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={price} bonusCents={app?.bonus_target_views != null ? app.bonus_cents : null} bonusPoolLeftCents={poolLeft} freeCents={free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} />
@@ -494,7 +519,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="stats">Resultados</SectionTitle>
-            <CampaignPerformance videos={approvedFull} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
+            <CampaignPerformance videos={approvedFull} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
           </Panel>
           <Panel>
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>

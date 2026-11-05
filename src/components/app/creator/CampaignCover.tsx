@@ -23,8 +23,8 @@ export function CampaignCover({ image, video, className = "", rounded = "rounded
   );
 }
 
-/** Barra de bolsa: cuánto queda. */
-export function BudgetBar({ total, spent, label = "disponibles", light = false }: { total: number | null; spent: number; label?: string; light?: boolean }) {
+/** Barra de bolsa: cuánto queda. `usedLabel`: cómo se llama lo usado (p. ej. «Usado» si incluye lo comprometido). */
+export function BudgetBar({ total, spent, label = "disponibles", light = false, usedLabel = "Gastado" }: { total: number | null; spent: number; label?: string; light?: boolean; usedLabel?: string }) {
   if (total == null) return null;
   const left = Math.max(0, total - spent);
   const over = Math.max(0, spent - total);
@@ -39,7 +39,7 @@ export function BudgetBar({ total, spent, label = "disponibles", light = false }
       <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
         <div className={`h-full rounded-full ${over ? "bg-danger" : "bg-gradient-to-r from-brand to-[#ffb199]"}`} style={{ width: `${pct}%` }} />
       </div>
-      <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-dim"}`}>{over ? `Gastado por encima de la bolsa: +${eur(over)}` : `Gastado ${pct} %`}</p>
+      <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-dim"}`}>{over ? `${usedLabel} por encima de la bolsa: +${eur(over)}` : `${usedLabel} ${pct} %`}</p>
     </div>
   );
 }

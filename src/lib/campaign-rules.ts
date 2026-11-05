@@ -150,6 +150,8 @@ export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number;
 /** Motivos de aviso de la organización (#40): una categoría de la lista más el texto. */
 export const WARNING_REASONS = { plazo: "No ha entregado en el plazo acordado", brief: "El vídeo no sigue el brief", calidad: "Calidad insuficiente", otro: "Otro motivo" } as const;
 export type WarningCategory = keyof typeof WARNING_REASONS;
+/** Las mismas categorías dichas al creador, que es quien recibe el aviso por email y lo ve en su cuenta. */
+export const WARNING_REASONS_FOR_CREATOR: Record<WarningCategory, string> = { plazo: "No has entregado en el plazo acordado", brief: "El vídeo no sigue el brief", calidad: "Calidad insuficiente", otro: "Otro motivo" };
 
 export function canRemoveCreator(app: ApplicationStatus): No {
   return app === "accepted" ? null : "Solo se puede dar de baja a creadores que están dentro.";

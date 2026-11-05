@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS } from "@/lib/campaign-form";
+import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
 import { todayMadrid } from "@/lib/creator/rules";
 import { formatMoney, formatNumber } from "@/lib/pricing";
@@ -21,12 +21,13 @@ export interface CampaignFieldsBudget {
   balanceLabel?: string;
 }
 
-function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string }) {
+function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help, error }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string; error?: string }) {
   const [len, setLen] = useState(defaultValue.length);
   return (
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
-      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} onChange={(e) => setLen(e.target.value.length)} />
+      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => setLen(e.target.value.length)} />
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
       <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
   );
@@ -99,7 +100,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
         <Err errors={errors} name="hashtags" />
         <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.</p>
       </div>
-      <LimitedTextarea id="brief" name="brief" label="Brief para los creadores" defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" />
+      <LimitedTextarea id="brief" name="brief" label="Brief para los creadores" defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={`Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         {budget.editable ? (
@@ -108,7 +109,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
         <Err errors={errors} name="budget_eur" />
-        <p className="help">{budget.note ?? "Va íntegra a creadores: cada vídeo aprobado descuenta exactamente su precio. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
+        <p className="help">{budget.note ?? "Va íntegra a creadores: cada vídeo aprobado ocupa en la bolsa su precio acordado y, si tiene bonus, la reserva de ese bonus. El servicio de Viralizamos ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">Ya gastado: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
           <p className="help text-warn">La bolsa supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
@@ -118,6 +119,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
         <div>
           <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
           <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step="1" min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
+          <Err errors={errors} name="suggested_min_eur" />
         </div>
         <div>
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
@@ -126,7 +128,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
           <p className="help">Solo informa al creador; él propone su precio.</p>
         </div>
       </div>
-      <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} />
+      <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />
       <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-3">
         <div>
           <label className="label" htmlFor="max_creators">Máx. creadores</label>
@@ -149,6 +151,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
       <div>
         <label className="label" htmlFor="start_date">Inicio</label>
         <input className="input" id="start_date" name="start_date" type="date" defaultValue={v?.start_date ?? ""} />
+        <Err errors={errors} name="start_date" />
       </div>
       <div>
         <label className="label" htmlFor="end_date">Fin</label>

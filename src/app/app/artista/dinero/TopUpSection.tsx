@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/pricing";
 import { activeProvider, PROVIDER_LABEL, TOPUP_MAX_CENTS, TOPUP_MIN_CENTS } from "@/lib/payments";
 import { TopUpForm } from "./TopUpForm";
 import { formatDateTimeEs, withinDays } from "@/lib/dates";
+import { must } from "@/lib/must";
 
 const ORDER_STATUS: Record<string, { label: string; tone: string }> = {
   created: { label: "Sin completar", tone: "bg-white/10 text-white/60" },
@@ -44,10 +45,13 @@ export async function TopUpSection({ orgId, servicePct, returnRef, returnHint }:
   if (!provider) return null;
   const supabase = await createClient();
   const ref = returnRef && /^[0-9A-Z]{12}$/.test(returnRef) ? returnRef : null;
-  const [{ data: orders }, { data: returned }] = await Promise.all([
+  // Una lectura que falla lanza (must): no puede pasar por «sin pagos» ni ocultar el resultado de la vuelta del pago.
+  const [ordersRes, returnedRes] = await Promise.all([
     supabase.from("payment_orders").select("id, order_ref, amount_cents, status, created_at, error").eq("org_id", orgId).order("created_at", { ascending: false }).limit(5),
-    ref ? supabase.from("payment_orders").select("status, error").eq("org_id", orgId).eq("order_ref", ref).maybeSingle() : Promise.resolve({ data: null }),
+    ref ? supabase.from("payment_orders").select("status, error").eq("org_id", orgId).eq("order_ref", ref).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
+  const orders = must(ordersRes, "pagos");
+  const returned = must(returnedRes, "pago");
   const notice = returnNotice(returned?.status, returnHint, returned?.error);
   return (
     <Panel className="mt-6">

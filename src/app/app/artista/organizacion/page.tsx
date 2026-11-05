@@ -32,7 +32,7 @@ export default async function ArtistOrganization() {
         </Panel>
         <Panel>
           <SectionTitle icon="referrals">Equipo</SectionTitle>
-          <p className="mb-3 text-xs text-white/60"><strong className="text-white/80">Responsable:</strong> equipo, datos de la organización y dinero (ampliar bolsa, cancelar campañas, anular aprobaciones). <strong className="text-white/80">Miembro:</strong> propone y edita campañas, decide propuestas y revisa vídeos.</p>
+          <p className="mb-3 text-xs text-white/60"><strong className="text-white/80">Responsable:</strong> equipo, datos de la organización y dinero (ampliar la bolsa y anular ampliaciones pendientes, cancelar o terminar campañas, anular aprobaciones). <strong className="text-white/80">Miembro:</strong> propone y edita campañas, decide propuestas y revisa vídeos.</p>
           <TeamList orgId={org.id} canManage={isOwner} members={members.map((m) => ({ id: m.id, email: m.email, full_name: m.full_name, role: m.role, status: m.status, isMe: m.id === membership.id }))} />
           <div className="mt-4 border-t border-white/10 pt-4">
             <p className="mb-2 text-sm font-semibold">{isOwner ? "Dar acceso a alguien más" : "¿Alguien más de tu equipo necesita entrar?"}</p>

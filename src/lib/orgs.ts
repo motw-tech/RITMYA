@@ -6,7 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole, type SessionInfo } from "@/lib/auth";
 import { memberCan, PERMISSION_DENIED, type OrgPermission } from "@/lib/campaign-rules";
 import { reportError } from "@/lib/db";
-import type { Campaign, MemberRole, Organization, OrganizationMember, OrgType } from "@/lib/database.types";
+import { must } from "@/lib/must";
+import type { Campaign, CampaignBudget, MemberRole, Organization, OrganizationMember, OrgType } from "@/lib/database.types";
 
 export { ORG_TYPES, orgTypeLabel, CAMPAIGN_STATUS } from "@/lib/org-types";
 
@@ -95,20 +96,35 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
 /** Campañas visibles para la organización: nunca los borradores que prepara Viralizamos (#139). */
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   const supabase = await createClient();
-  const { data } = await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false });
-  return data ?? [];
+  // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas».
+  return must(await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false }), "campañas") ?? [];
 }
 
-/** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). */
+/** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). Lanza si falla. */
 export async function getOrgCampaignList(orgId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const res = await supabase
     .from("campaigns")
     .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url")
     .eq("org_id", orgId)
     .neq("status", "draft")
     .order("created_at", { ascending: false });
-  return data ?? [];
+  return must(res, "campañas") ?? [];
+}
+
+/**
+ * Bolsa (campaign_budget: gastado, en revisión, aprobados sin pagar, bonus reservados y libre) de varias campañas de
+ * la organización en una sola llamada por cada 200 (org_campaign_budgets). Solo service_role: quien llama ya ha
+ * comprobado que la persona es miembro (getMyOrg); la función ignora los ids de otras organizaciones. Lanza si falla.
+ */
+export async function orgCampaignBudgets(orgId: string, campaignIds: string[]): Promise<Map<string, CampaignBudget>> {
+  const admin = createAdminClient();
+  const out = new Map<string, CampaignBudget>();
+  for (let i = 0; i < campaignIds.length; i += 200) {
+    const data = must(await admin.rpc("org_campaign_budgets", { p_org: orgId, p_campaigns: campaignIds.slice(i, i + 200) }), "bolsas de las campañas");
+    for (const [id, b] of Object.entries((data ?? {}) as unknown as Record<string, CampaignBudget>)) out.set(id, b);
+  }
+  return out;
 }
 
 /**

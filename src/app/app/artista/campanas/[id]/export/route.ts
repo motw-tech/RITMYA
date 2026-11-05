@@ -65,8 +65,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       v.views ?? "",
       v.views_7d ?? "",
       v.views_30d ?? "",
-      v.bonus_status ? BONUS_STATUS[v.bonus_status as BonusStatus]?.label ?? v.bonus_status : "",
-      v.bonus_status && v.bonus_status !== "missed" && v.bonus_status !== "void" ? eurCell(v.bonus_reserved_cents ?? 0) : "",
+      // El bonus solo está en juego con el vídeo aprobado (uno anulado o rechazado no lo cobra, como PublicationPanel).
+      v.status === "approved" && v.bonus_status ? BONUS_STATUS[v.bonus_status as BonusStatus]?.label ?? v.bonus_status : "",
+      v.status === "approved" && v.bonus_status && v.bonus_status !== "missed" && v.bonus_status !== "void" ? eurCell(v.bonus_reserved_cents ?? 0) : "",
     ]),
   );
   return csvResponse(`videos-${c.name}-${new Date().toISOString().slice(0, 10)}.csv`, body);

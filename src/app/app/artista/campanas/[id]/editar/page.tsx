@@ -10,6 +10,7 @@ import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { formatDateTimeEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { must } from "@/lib/must";
 import { OrgCampaignForm } from "../../CampaignForm";
 import { CancelChangeRequest } from "./CancelChangeRequest";
 
@@ -20,11 +21,14 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
   const bundle = await getOrgForCampaign(s, id);
   if (!bundle) notFound();
   const supabase = await createClient();
-  const [{ data: c }, { data: pending }, free] = await Promise.all([
+  // Una lectura que falla lanza (must): no puede pasar por «campaña no encontrada» ni por «sin cambios pendientes».
+  const [cRes, pendingRes, free] = await Promise.all([
     supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).neq("status", "draft").maybeSingle(),
     supabase.from("campaign_change_requests").select("id, changes, created_at").eq("campaign_id", id).eq("status", "pending").maybeSingle(),
     orgFreeBalance(bundle.org.id),
   ]);
+  const c = must(cRes, "campaña");
+  const pending = must(pendingRes, "cambios pendientes");
   if (!c) notFound();
   const mode = campaignEditMode(c.status);
   return (
@@ -44,7 +48,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} />
           </Panel>
         </>
       )}

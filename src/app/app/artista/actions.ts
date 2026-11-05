@@ -9,11 +9,13 @@ import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } f
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
-import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS } from "@/lib/campaign-rules";
+import { campaignEditMode, canApproveCampaign, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { spanishTaxIdError } from "@/lib/creator/fiscal";
+import { fieldErrors } from "@/lib/validation";
 import type { Json } from "@/lib/database.types";
 
 export interface Result {
@@ -165,6 +167,8 @@ export interface CampaignFormState {
   ok?: boolean;
   error?: string;
   info?: string;
+  /** Error de cada campo (ruta de zod), para marcarlo junto al campo (CampaignFields). */
+  fieldErrors?: Record<string, string>;
 }
 
 /** Propuesta de campaña nueva: queda «En revisión» hasta que Viralizamos la apruebe (los creadores no la ven). */
@@ -175,12 +179,12 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   const g = await orgGuard({ orgId: orgId.data });
   if (!g.ok) return { error: g.error };
   const p = campaignContentSchema.safeParse(raw);
-  if (!p.success) return { error: firstIssue(p.error) };
+  if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   const pastEnd = endDateProblem(p.data.end_date);
-  if (pastEnd) return { error: pastEnd };
+  if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   // Sin brief no se envía a revisión (#F12).
   const noBrief = briefProblem(p.data.brief);
-  if (noBrief) return { error: noBrief };
+  if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
   const admin = createAdminClient();
   const now = new Date().toISOString();
   const row = campaignContentRow(p.data);
@@ -215,9 +219,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   // En una campaña publicada la bolsa no viaja en el formulario: se conserva la actual.
   // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
   const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? c.budget_cents / 100 : "" } : raw);
-  if (!p.success) return { error: firstIssue(p.error) };
+  if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   const pastEnd = endDateProblem(p.data.end_date, c.end_date);
-  if (pastEnd) return { error: pastEnd };
+  if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   const next = campaignContentRow(p.data);
   const note = typeof raw.change_note === "string" ? raw.change_note.trim().slice(0, 1000) : "";
   const who = { name: g.s.profile.full_name ?? g.s.email, email: g.s.email };
@@ -226,7 +230,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (mode === "direct") {
     // Vuelve a revisión: con brief (#F12). Las propuestas de cambios de campañas ya publicadas no lo exigen.
     const noBrief = briefProblem(next.brief);
-    if (noBrief) return { error: noBrief };
+    if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
     const changes = campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const);
     // Sin cambios no se toca nada: ni se devuelve a revisión una campaña que espera tu aprobación ni se avisa a
     // Viralizamos. Solo se reenvía sin cambios una campaña que Viralizamos devolvió con nota (review_note).
@@ -276,8 +280,25 @@ export async function cancelChangeRequestOrg(requestId: string): Promise<Result>
 }
 
 /* ---------- Datos de la organización (#148, #254) ---------- */
-const orgUrl = (label: string) => z.preprocess(normalizeUrl, z.string().max(300, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).or(z.literal("")).optional());
-const FISCAL_ID = /^([0-9]{8}[A-Z]|[XYZ][0-9]{7}[A-Z]|[ABCDEFGHJKLMNPQRSUVW][0-9]{7}[0-9A-J])$/;
+/**
+ * Enlace de la organización. Un «@usuario» suelto no es un enlace (antes quedaba como https://@usuario): en Instagram y
+ * TikTok se convierte en el enlace del perfil; en el resto se pide el enlace completo.
+ */
+const orgUrl = (label: string, profile?: (handle: string) => string) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && /^@[\w.]{1,60}$/.test(v.trim()) && profile ? profile(v.trim().slice(1)) : normalizeUrl(v)),
+    z.string().max(300, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).refine((u) => !u || !/^https?:\/\/@/i.test(u), `${label}: pega el enlace completo, no solo el @usuario`).or(z.literal("")).optional(),
+  );
+/**
+ * CIF / NIF: español (NIF, NIE o CIF con su control, también con el prefijo ES de IVA intracomunitario) o, si la
+ * organización no es española, su identificador con el código del país delante (FR12345678901, DE123456789…).
+ */
+function fiscalIdProblem(v: string): string | null {
+  if (!v) return null;
+  if (/^[A-Z]{2}/.test(v) && !v.startsWith("ES")) return /^[A-Z]{2}[A-Z0-9]{3,38}$/.test(v) ? null : "CIF / NIF: el identificador extranjero va con el código del país delante y solo letras y números (p. ej. FR12345678901).";
+  const no = spanishTaxIdError(v.startsWith("ES") ? v.slice(2) : v);
+  return no ? `CIF / NIF: ${no.charAt(0).toLowerCase()}${no.slice(1)} Si no es español, pon delante el código del país (p. ej. FR12345678901).` : null;
+}
 const ORG_FIELDS = ["name", "spotify_url", "instagram_url", "tiktok_url", "website", "contact_email", "contact_phone", "fiscal_name", "fiscal_id", "fiscal_address"] as const;
 const FISCAL_FIELDS = new Set(["fiscal_name", "fiscal_id", "fiscal_address", "name"]);
 
@@ -287,18 +308,19 @@ export async function updateMyOrg(input: { org_id: string; name: string; spotify
       org_id: uuid,
       name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120, "Nombre: máximo 120 caracteres"),
       spotify_url: orgUrl("Spotify"),
-      instagram_url: orgUrl("Instagram"),
-      tiktok_url: orgUrl("TikTok"),
+      instagram_url: orgUrl("Instagram", (h) => `https://www.instagram.com/${h}`),
+      tiktok_url: orgUrl("TikTok", (h) => `https://www.tiktok.com/@${h}`),
       website: orgUrl("Web"),
       contact_email: z.string().trim().email("Email de contacto no válido").or(z.literal("")).optional(),
       contact_phone: z.string().trim().max(40, "Teléfono: demasiado largo").regex(/^(\+?[0-9 ()-]{6,})?$/, "Teléfono: solo números, espacios y + al principio").optional(),
       fiscal_name: z.string().trim().max(200, "Razón social: máximo 200 caracteres").optional(),
-      fiscal_id: z.preprocess((v) => (typeof v === "string" ? v.replace(/[\s.-]/g, "").toUpperCase() : v), z.string().max(40).refine((v) => v === "" || FISCAL_ID.test(v), "CIF / NIF: formato no válido (p. ej. B12345678 o 12345678Z)").optional()),
+      fiscal_id: z.preprocess((v) => (typeof v === "string" ? v.replace(/[\s.-]/g, "").toUpperCase() : v), z.string().max(40, "CIF / NIF: demasiado largo").superRefine((v, ctx) => { const no = fiscalIdProblem(v); if (no) ctx.addIssue({ code: "custom", message: no }); }).optional()),
       fiscal_address: z.string().trim().max(300, "Dirección: máximo 300 caracteres").optional(),
     })
     .safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
-  const g = await orgGuard({ orgId: p.data.org_id }, "org_data");
+  // Datos y equipo no mueven dinero ni campañas: se pueden cambiar con la organización en pausa.
+  const g = await orgGuard({ orgId: p.data.org_id }, "org_data", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const d = p.data;
@@ -329,7 +351,7 @@ const INVITES_PER_DAY = 10;
 export async function inviteTeammate(input: { org_id: string; name: string; email: string; role: "owner" | "member" }): Promise<Result> {
   const p = z.object({ org_id: uuid, name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120, "Nombre: máximo 120 caracteres"), email: z.string().trim().toLowerCase().email("Email no válido"), role: z.enum(["owner", "member"]) }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
-  const g = await orgGuard({ orgId: p.data.org_id }, "team");
+  const g = await orgGuard({ orgId: p.data.org_id }, "team", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const { org_id: orgId, email, name, role } = p.data;
@@ -420,7 +442,7 @@ export async function answerInvitation(input: { member_id: string; accept: boole
 export async function removeTeammate(input: { org_id: string; member_id: string }): Promise<Result> {
   const p = z.object({ org_id: uuid, member_id: uuid }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
-  const g = await orgGuard({ orgId: p.data.org_id }, "team");
+  const g = await orgGuard({ orgId: p.data.org_id }, "team", { allowPaused: true });
   if (!g.ok) return denied(g);
   if (p.data.member_id === g.member.id) return fail("No puedes quitarte a ti mismo: pide a otro responsable que lo haga.");
   const admin = createAdminClient();
@@ -435,7 +457,7 @@ export async function removeTeammate(input: { org_id: string; member_id: string 
 export async function setTeammateRole(input: { org_id: string; member_id: string; role: "owner" | "member" }): Promise<Result> {
   const p = z.object({ org_id: uuid, member_id: uuid, role: z.enum(["owner", "member"]) }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
-  const g = await orgGuard({ orgId: p.data.org_id }, "team");
+  const g = await orgGuard({ orgId: p.data.org_id }, "team", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   // El trigger org_members_keep_owner impide dejar la organización sin responsable.
@@ -451,7 +473,7 @@ export async function setTeammateRole(input: { org_id: string; member_id: string
 export async function requestTeammate(input: { org_id: string; name: string; email: string }): Promise<Result> {
   const p = z.object({ org_id: uuid, name: z.string().trim().min(2, "Nombre: mínimo 2 caracteres").max(120), email: z.string().trim().toLowerCase().email("Email no válido") }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
-  const g = await orgGuard({ orgId: p.data.org_id });
+  const g = await orgGuard({ orgId: p.data.org_id }, "campaigns", { allowPaused: true });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
   const { data: existing } = await admin.from("organization_members").select("status").eq("org_id", p.data.org_id).eq("email", p.data.email).maybeSingle();
@@ -543,31 +565,8 @@ export async function warnCreatorOrg(input: { application_id: string; category: 
   if (!g.ok) return denied(g);
   const { data: app } = await createAdminClient().from("campaign_applications").select("creator_id, campaign_id").eq("id", p.data.application_id).maybeSingle();
   if (!app) return fail("No encontrado.");
-  const r = await issueStrike(g.s.userId, "org", { creator_id: app.creator_id, campaign_id: app.campaign_id, kind: "warning", reason: `${WARNING_REASONS[p.data.category]}: ${p.data.reason}` });
+  const r = await issueStrike(g.s.userId, "org", { creator_id: app.creator_id, campaign_id: app.campaign_id, kind: "warning", reason: `${WARNING_REASONS_FOR_CREATOR[p.data.category]}: ${p.data.reason}` });
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(app.campaign_id);
   return { ok: true, count: r.count, info: `Aviso enviado (lleva ${r.count} en los últimos 90 días).` };
-}
-
-/* ---------- Notificaciones del panel (#246) ---------- */
-export async function markNotificationsRead(input: { org_id: string; ids?: string[] }): Promise<Result> {
-  const p = z.object({ org_id: uuid, ids: z.array(uuid).max(200).optional() }).safeParse(input);
-  if (!p.success) return fail("Datos no válidos.");
-  const g = await orgGuard({ orgId: p.data.org_id }, "campaigns", { allowPaused: true });
-  if (!g.ok) return denied(g);
-  const admin = createAdminClient();
-  let ids = p.data.ids;
-  if (!ids) {
-    const { data } = await admin.from("org_notifications").select("id").eq("org_id", p.data.org_id).or(`user_id.is.null,user_id.eq.${g.s.userId}`).order("created_at", { ascending: false }).limit(200);
-    ids = (data ?? []).map((n) => n.id);
-  } else {
-    const { data } = await admin.from("org_notifications").select("id").eq("org_id", p.data.org_id).in("id", ids);
-    ids = (data ?? []).map((n) => n.id);
-  }
-  if (ids.length) {
-    const { error } = await admin.from("org_notification_reads").upsert(ids.map((id) => ({ notification_id: id, user_id: g.s.userId })), { onConflict: "notification_id,user_id", ignoreDuplicates: true });
-    if (error) return fail(dbErrorMessage(error));
-  }
-  revalidatePath("/app/artista", "layout");
-  return { ok: true };
 }

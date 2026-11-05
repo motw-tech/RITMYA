@@ -9,8 +9,10 @@ import { orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { fetchAll } from "@/lib/paginate";
-import { must } from "@/lib/must";
+import { must, mustCount } from "@/lib/must";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { SwitchToOrg } from "../OrgSwitcher";
 import { TopUpSection } from "./TopUpSection";
 
 const PAGE = 30;
@@ -32,6 +34,9 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       </>
     );
   }
+  // Abierta con ?org= de una organización que no es la activa (avisos de saldo y facturas): se dice y se ofrece cambiar.
+  const active = wanted ? await getMyOrg(s) : bundle;
+  const notActive = !!active && active.org.id !== bundle.org.id;
   const supabase = await createClient();
   // Una lectura que falla no puede pasar por «no hay movimientos» o «no hay facturas»: must y fetchAll lanzan (la
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
@@ -43,6 +48,13 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
     orgMoneySummary(bundle.org.id),
   ]);
+  // Página fuera de rango (enlace viejo o a mano): a la última que existe. PostgREST responde PGRST103 si el rango
+  // empieza después del final; se cuenta aparte para saber cuál es la última.
+  if (page > 1 && (txRes.error?.code === "PGRST103" || (!txRes.error && !txRes.data?.length))) {
+    const { count } = mustCount(await supabase.from("org_transactions").select("id", { count: "exact", head: true }).eq("org_id", bundle.org.id), "movimientos");
+    const last = Math.max(1, Math.ceil((count ?? 0) / PAGE));
+    if (last < page) redirect(`/app/artista/dinero?${orgQ}p=${last}`);
+  }
   const txs = must(txRes, "movimientos");
   const txTotal = txRes.count;
   const balance = money.balance_cents;
@@ -58,7 +70,14 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`Cada euro que entra y sale, con su motivo. Tu tarifa de servicio actual es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
+      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`${bundle.org.name}: cada euro que entra y sale, con su motivo. Tu tarifa de servicio actual es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
+      {notActive && (
+        <div className="mb-6">
+          <Notice tone="info" title={`Estás viendo ${bundle.org.name}`} action={<SwitchToOrg orgId={bundle.org.id} href="/app/artista/dinero" readOnly={!!s.viewingAs} />}>
+            No es la organización con la que estás trabajando ({active?.org.name}): el resto del panel sigue mostrando {active?.org.name}.
+          </Notice>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(money.credit_limit_cents)}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
         <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Viralizamos: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />

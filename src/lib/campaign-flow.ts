@@ -381,11 +381,15 @@ export async function closeCampaign(actor: { id: string; name: string; email: st
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("close_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: by, p_reason: reason });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { creators: string[]; from: string };
+  // `inside`: los que estaban dentro (propuesta aceptada); el resto solo tenía una propuesta abierta (sin vídeos).
+  const r = data as { creators: string[]; inside?: string[]; from: string };
   const { data: c } = await admin.from("campaigns").select("name").eq("id", campaignId).maybeSingle();
   const name = c?.name ?? "la campaña";
+  const inside = new Set(r.inside ?? r.creators ?? []);
   for (const id of r.creators ?? []) {
-    mailCreator(id, () => ({ subject: `Campaña cancelada · ${name}`, text: `La campaña «${name}» se ha cancelado. Motivo: ${reason}. Tus vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes se han cerrado.`, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `campaign:${campaignId}`);
+    // Como notifyCampaignFinished: quien solo tenía una propuesta no ha enviado vídeos y recibe un texto sin ellos.
+    const text = inside.has(id) ? `La campaña «${name}» se ha cancelado. Motivo: ${reason}. Tus vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes se han cerrado.` : `La campaña «${name}» se ha cancelado y tu propuesta ya no sigue adelante. Motivo: ${reason}. Sigue atento: hay campañas nuevas cada semana.`;
+    mailCreator(id, () => ({ subject: `Campaña cancelada · ${name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `campaign:${campaignId}`);
   }
   mailAdmins("campaña cancelada", { name: actor.name, email: actor.email }, `«${name}» cancelada por la organización. Motivo: ${reason}. Creadores avisados: ${r.creators?.length ?? 0}.`, `/app/admin/campanas/${campaignId}`);
   return { ok: true, info: `Campaña cancelada. Hemos avisado a ${r.creators?.length ?? 0} creador(es) y a Viralizamos.` };
@@ -585,7 +589,7 @@ export async function removeCreatorFromCampaign(actorId: string, by: "org" | "ad
   const { data: rows, error } = await admin.from("campaign_applications").update({ status: "removed", counter_note: reason, decided_by: actorId, decided_at: new Date().toISOString() }).eq("id", appId).eq("status", "accepted").select("id");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!rows?.length) return { ok: false, error: "Su situación acaba de cambiar. Recarga la página." };
-  const { error: vErr } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: `Baja de la campaña: ${reason}` }).eq("application_id", appId).in("status", ["submitted", "changes_requested"]);
+  const { error: vErr } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: `Baja de la campaña: ${reason}`, decided_by: actorId, decided_at: new Date().toISOString() }).eq("application_id", appId).in("status", ["submitted", "changes_requested"]);
   if (vErr) reportError("baja: rechazar vídeos pendientes", vErr, { appId });
   await logActivity(actorId, `application.removed_by_${by}`, "campaign", app.campaign_id, { application: appId, reason });
   if (c) {

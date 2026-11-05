@@ -120,7 +120,7 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   if (readOnly) return null;
   if (pendingRequest) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div id="ampliar-bolsa" className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-warn/15 px-2.5 py-1 font-semibold text-warn">Ampliación de {formatMoney(pendingRequest.amount_cents)} pendiente de ingreso</span>
         <button type="button" className="btn-ghost min-h-11 text-xs" disabled={pending} onClick={() => run(() => cancelBudgetRequestOrg(pendingRequest.id))}>Anular</button>
         <ResultMsg msg={msg} />
@@ -131,13 +131,14 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   const room = freeOrgCents + creditCents;
   if (!open) return <button id="ampliar-bolsa" type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
   return (
-    <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <form id="ampliar-bolsa" className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <label htmlFor="extend-eur" className="sr-only">Euros que añadir a la bolsa</label>
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <p id="extend-help" className="w-full text-white/60">
-        Saldo libre de la organización: {formatMoney(Math.max(freeOrgCents, 0))}{creditCents > 0 ? ` (más ${formatMoney(creditCents)} de crédito permitido)` : ""}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
+        {/* Margen real (saldo libre + crédito): con el saldo libre en negativo, el crédito ya está en parte usado. */}
+        Puedes ampliar al momento hasta {formatMoney(Math.max(room, 0))}{creditCents > 0 ? ` (saldo libre de la organización más ${formatMoney(creditCents)} de crédito permitido)` : " (saldo libre de la organización)"}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
       </p>
       <ResultMsg msg={msg} className="w-full" />
     </form>

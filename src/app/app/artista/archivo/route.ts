@@ -13,7 +13,7 @@ import { isSafeFilePath } from "@/lib/campaign-rules";
 const UUID = /^[0-9a-f-]{36}$/i;
 
 function deny(status: number, text: string) {
-  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Viralizamos</title><body style="font-family:system-ui;background:#0c0c0e;color:#fff;padding:40px"><p>${text}</p><p><a style="color:#ff5a36" href="javascript:history.back()">Volver</a></p></body>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new NextResponse(`<!doctype html><meta charset="utf-8"><title>Viralizamos</title><body style="font-family:system-ui;background:#0c0c0e;color:#fff;padding:40px"><p>${text}</p><p><a style="color:#ff5a36" href="/app/artista">Volver al panel</a></p></body>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 export async function GET(req: NextRequest) {

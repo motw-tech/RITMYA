@@ -2832,6 +2832,10 @@ export type Database = {
         Returns: string
       }
       org_balance: { Args: { p_org: string }; Returns: number }
+      org_campaign_budgets: {
+        Args: { p_campaigns: string[]; p_org: string }
+        Returns: Json
+      }
       org_balances: {
         Args: never
         Returns: {

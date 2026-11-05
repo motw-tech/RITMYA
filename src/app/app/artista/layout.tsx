@@ -10,6 +10,7 @@ import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
+import { activeProvider } from "@/lib/payments";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
@@ -63,7 +64,13 @@ export default async function ArtistLayout({ children }: { children: React.React
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
       {bundle && bundle.org.status !== "active" && (
         <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
-          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Sí puedes consultarlo todo, cambiar los datos de la organización y el equipo, y leer los avisos.{" "}
+          {/* «Añadir saldo» solo existe con pasarela (TopUpSection); sin ella, el ingreso se hace por transferencia. */}
+          {activeProvider() ? (
+            <>Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.</>
+          ) : (
+            <>Si es por falta de saldo, escríbenos{panel.support_email ? <> a <a href={`mailto:${panel.support_email}`} className="underline">{panel.support_email}</a></> : null} y te indicamos cómo hacer el ingreso por transferencia; si es por otro motivo, escríbenos también.</>
+          )}
         </Notice>
       )}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
