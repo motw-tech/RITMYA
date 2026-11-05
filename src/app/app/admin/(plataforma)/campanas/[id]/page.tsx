@@ -12,48 +12,59 @@ import { olderThanDays } from "@/lib/admin-labels";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
-import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { canRequestChanges } from "@/lib/campaign-rules";
+import { todayMadrid } from "@/lib/creator/rules";
 import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
+import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { hasPermission } from "@/lib/admin-permissions";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  // Sin «Gestionar campañas…» el admin solo consulta; la bolsa se cambia con «Mover dinero».
+  const canManage = hasPermission(s.profile, "platform.manage");
+  const canMoney = hasPermission(s.profile, "money.adjust");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { aviso } = await searchParams;
   const admin = createAdminClient();
-  const [cRes, orgsRes, appsRes, videosRes] = await Promise.all([
+  // Todas las filas (paginando, #auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
+  const [cRes, apps, videos, flow] = await Promise.all([
     admin.from("campaigns").select("*").eq("id", id).maybeSingle(),
-    admin.from("organizations").select("id, name, service_pct").order("name").limit(1000),
-    admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").limit(1000),
-    admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(1000),
+    fetchAll((from, to) => admin.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
+    fetchAll((from, to) => admin.from("campaign_videos").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).order("id").range(from, to)),
+    getCampaignFlow(),
   ]);
   const c = must(cRes, "campaña");
   if (!c) notFound();
-  const orgs = must(orgsRes, "organizaciones") ?? [];
-  const apps = must(appsRes, "propuestas") ?? [];
-  const videos = must(videosRes, "vídeos") ?? [];
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
-  const [creatorsRes, accountsRes] = await Promise.all([
-    creatorIds.length ? admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", creatorIds) : Promise.resolve({ data: [] as { user_id: string; display_name: string | null; suggested_price_cents: number | null; price_cents: number | null; audience_country: string }[], error: null }),
-    creatorIds.length ? admin.from("creator_accounts").select("*").in("creator_id", creatorIds) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
+  // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
+  // campaña (no org_balances() de todas).
+  const [creatorRows, accountRows, budget, orgRes, balanceRes] = await Promise.all([
+    inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country").in("user_id", ids)),
+    inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
+    campaignBudget(c.id),
+    admin.from("organizations").select("id, name, service_pct").eq("id", c.org_id).maybeSingle(),
+    admin.rpc("org_balance", { p_org: c.org_id }),
   ]);
-  const [budget, balancesRes, flow] = await Promise.all([campaignBudget(c.id), admin.rpc("org_balances"), getCampaignFlow()]);
-  const balances = new Map((must(balancesRes, "saldos") ?? []).map((b) => [b.org_id, Number(b.balance_cents ?? 0)]));
-  const orgOptions = orgs.map((o) => ({ id: o.id, name: o.name, balance_cents: balances.get(o.id) ?? 0 }));
+  const org = must(orgRes, "organización");
+  const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
+  // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
+  const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name").order("name").order("id").range(from, to));
+  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, balance_cents: o.id === c.org_id ? balance : undefined }));
   const st = CAMPAIGN_STATUS[c.status];
-  const creators = new Map((must(creatorsRes, "creadores") ?? []).map((x) => [x.user_id, x]));
+  const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
-  for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
+  for (const a of accountRows as CreatorAccount[]) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
   const appById = new Map(apps.map((a) => [a.id, a]));
   const appsWithVideo = new Set(videos.map((v) => v.application_id));
   const cr = (uid: string) => creators.get(uid);
-  const org = orgs.find((o) => o.id === c.org_id);
 
 
   return (
@@ -69,6 +80,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         }
       />
 
+      {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
       {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
@@ -86,7 +98,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         <div className="min-w-0 space-y-6">
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
-            <StatusButtons id={c.id} status={c.status} />
+            {canManage && <StatusButtons id={c.id} status={c.status} />}
             {c.org_note && (
               <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Nota de la organización</p>
@@ -124,11 +136,11 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
                         <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} />
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} />}
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
@@ -156,8 +168,10 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
                       <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} /></div>
-                      <PublicationPanel v={v} by="admin" light />
+                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} /></div>}
+                      {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
+                      {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}
+                      <PublicationPanel v={v} by="admin" light readOnly={!canManage} />
                     </div>
                   );
                 })}
@@ -184,12 +198,16 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             </ol>
           </Card>
           <Card title="Datos de la campaña">
-            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} />
+            {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
+            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} spentCents={budget.spent_cents} budgetLocked={!canMoney} readOnly={!canManage} />
           </Card>
           <History type="campaign" id={c.id} />
-          <Card title="Zona peligrosa">
-            <DeleteCampaignButton id={c.id} name={c.name} />
-          </Card>
+          {/* Borrar exige «Organizaciones y equipos» (deleteCampaign): sin él no se enseña un botón que falla. */}
+          {hasPermission(s.profile, "org.delete") && (
+            <Card title="Zona peligrosa">
+              <DeleteCampaignButton id={c.id} name={c.name} />
+            </Card>
+          )}
         </div>
       </div>
     </>

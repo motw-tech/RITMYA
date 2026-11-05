@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { keepOnSubmit } from "@/lib/keep-form";
 import { useActionState, useState } from "react";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -13,7 +14,7 @@ export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }
   const [measure, setMeasure] = useState(scrapingEnabled);
   const f = (name: string) => ({ id: `nc-${name}`, name, ...fieldA11y(state, name) });
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
       <div>
         <label className="label" htmlFor="nc-full_name">Nombre</label>
         <input className="input" {...f("full_name")} required />

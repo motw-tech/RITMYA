@@ -29,9 +29,16 @@ async function log(actor: string, action: string, key: string, details: unknown)
   await logActivity(actor, action, "config", key, details as Record<string, unknown>);
 }
 
-function refresh() {
-  updateTag(CONFIG_TAG);
-  revalidatePath("/", "layout");
+/**
+ * Publicar o restaurar cambia la web: se invalida la caché de config y todas las páginas. Un borrador (guardar o
+ * descartar) no: la vista previa (Draft Mode) y los editores leen la config sin caché (src/lib/config.ts), así que
+ * basta con refrescar el admin de la web.
+ */
+function refresh(publicChanged: boolean) {
+  if (publicChanged) {
+    updateTag(CONFIG_TAG);
+    revalidatePath("/", "layout");
+  } else revalidatePath("/app/admin/web", "layout");
 }
 
 type ConfigRow = { key: string; value: unknown; updated_at: string };
@@ -118,7 +125,7 @@ export async function saveSection(key: SectionKey, input: unknown, mode: "draft"
   const candidates = new Set<string>();
   for (const r of before ?? []) collectMedia(r.value, candidates);
   await deleteUnreferenced(candidates);
-  refresh();
+  refresh(m.data === "publish");
   return { ok: true, version: m.data === "draft" ? sectionVersion(pub?.updated_at, now) : sectionVersion(now, null) };
 }
 
@@ -140,7 +147,7 @@ export async function discardDraft(key: SectionKey, version?: string): Promise<S
   if (error) return { ok: false, error: error.message };
   await log(s.userId, "config.draft_discard", k.data, null);
   await deleteUnreferenced(collectMedia(before?.value));
-  refresh();
+  refresh(false);
   return { ok: true };
 }
 

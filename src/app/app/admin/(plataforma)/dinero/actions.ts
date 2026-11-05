@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { userContact } from "@/lib/notify";
 import { permissionError } from "@/lib/admin-permissions";
-import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, maybeRequireApproval } from "@/lib/money-ops";
+import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, execReturnPayout, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import { parseCountryShares } from "@/lib/countries";
 import { invalid, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -106,9 +106,19 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
   if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
   const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
   if (p.data.status === "paid") {
-    const { data: payout, error } = await createAdminClient().from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path").eq("id", p.data.id).maybeSingle();
+    const admin = createAdminClient();
+    const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref").eq("id", p.data.id).maybeSingle();
     if (error) return { error: dbErrorMessage(error) };
     if (!payout) return { error: "Cobro no encontrado." };
+    // En una remesa abierta o con la transferencia de Adyen iniciándose no se pide otro pago (E1).
+    if (payout.batch_id) {
+      const { data: b } = await admin.from("payout_batches").select("reference, status").eq("id", payout.batch_id).maybeSingle();
+      if (b && b.status !== "cancelled") return { error: `Este cobro está en la remesa SEPA ${b.reference}: se marca como pagado al confirmar la remesa.` };
+    }
+    if (payout.transfer_provider_ref?.startsWith("pending:")) return { error: "Se está iniciando una transferencia con Adyen para este cobro. Espera unos minutos y recarga." };
+    const waiting = await pendingPayoutApproval(p.data.id);
+    if (waiting && "error" in waiting) return { error: waiting.error };
+    if (waiting) return { error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}». Espera a que se decida.` };
     if (!payout.invoice_path && !input.without_invoice) return { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
     const net = payout.net_cents ?? payout.amount_cents;
     const { name } = await userContact(payout.creator_id);
@@ -116,6 +126,32 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
     if (pending) return pending;
   }
   return execPayoutStatus(s.userId, input);
+}
+
+/**
+ * Transferencia devuelta (E3): el banco o Adyen devuelve el pago de un cobro ya pagado. El cobro vuelve a estar
+ * pendiente de pago con los mismos movimientos (sin nueva comisión) y se avisa al creador. Exige «Pagar cobros» y,
+ * por encima del umbral, la aprobación de otra persona.
+ */
+export async function returnPayout(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { error: denied };
+  const p = z.object({ id: uuid(), reason: z.string().trim().min(3, "Escribe qué ha pasado con la transferencia: lo recibe el creador.").max(300) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { reason: "Motivo" });
+  const { data: payout, error } = await createAdminClient().from("payouts").select("creator_id, amount_cents, net_cents, status").eq("id", p.data.id).maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  if (!payout) return { error: "Cobro no encontrado." };
+  if (payout.status !== "paid") return { error: "Solo se puede marcar como devuelta la transferencia de un cobro pagado." };
+  const waiting = await pendingPayoutApproval(p.data.id);
+  if (waiting && "error" in waiting) return { error: waiting.error };
+  if (waiting) return { error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}».` };
+  const net = payout.net_cents ?? payout.amount_cents;
+  const { name } = await userContact(payout.creator_id);
+  const input = { id: p.data.id, reason: p.data.reason };
+  const pending = await maybeRequireApproval(s.userId, "payout_return", net, input, `Transferencia devuelta: ${formatMoney(net)} de ${name} vuelven a estar pendientes de pago (${p.data.reason})`);
+  if (pending) return pending;
+  return execReturnPayout(s.userId, input);
 }
 
 /** Aprueba o rechaza una operación pendiente de doble aprobación (#264). */
@@ -131,7 +167,7 @@ export async function decideMoneyApproval(_prev: ActionState, formData: FormData
 }
 
 /**
- * URL firmada (5 min) de un archivo del bucket privado. Solo facturas (de cobros y de organizaciones), grabaciones
+ * URL firmada (5 min; 60 min para vídeos y grabaciones) de un archivo del bucket privado. Solo facturas (de cobros y de organizaciones), grabaciones
  * de estadísticas y vídeos de campaña; cada consulta queda en el registro (#157, #158).
  */
 const PRIVATE_PREFIXES = [/^[0-9a-f-]{36}\/(facturas|stats|videos)\/[^/]+$/i, /^orgs\/[0-9a-f-]{36}\/facturas\/[^/]+$/i];
@@ -144,7 +180,8 @@ export async function signedPrivateUrl(path: string): Promise<string | null> {
     return null;
   }
   const admin = createAdminClient();
-  const { data, error } = await admin.storage.from("privado").createSignedUrl(p.data, 300);
+  // Vídeos y grabaciones: 60 min para poder verlos enteros; facturas: 5 min.
+  const { data, error } = await admin.storage.from("privado").createSignedUrl(p.data, /\/(videos|stats)\//.test(p.data) ? 3600 : 300);
   if (error) reportError("signedPrivateUrl", error, { path: p.data });
   await audit(s.userId, "admin.private_file", "storage", p.data, { path: p.data, ok: !!data?.signedUrl });
   return data?.signedUrl ?? null;
@@ -183,6 +220,8 @@ const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "V
 
 export async function reviewStats(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = statsSchema.safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, STATS_LABELS);
   const d = p.data;
@@ -273,6 +312,8 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
 /** Vincula, rechaza o retira la vinculación. El creador sale de la cuenta (no del formulario) y siempre se le avisa (#157, #266). */
 export async function setLinkStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const p = z.object({ account_id: uuid(), status: z.enum(["pending", "linked", "rejected"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
@@ -281,9 +322,12 @@ export async function setLinkStatus(_prev: ActionState, formData: FormData): Pro
   if (!acc) return { error: "Cuenta no encontrada." };
   // Al rechazar, el motivo queda en la cuenta (link_note): el creador lo ve en Cuentas vinculadas y le llega por email.
   if (p.data.status === "rejected" && !p.data.note) return { error: "Escribe el motivo del rechazo: lo verá el creador.", fieldErrors: { note: "Obligatorio al rechazar." } };
+  // «Quitar vinculación» (volver a pendiente) borra también el código y la fecha de la petición, como cuando el
+  // creador cancela: si no, la cuenta reaparecería en «Cuentas por verificar» con el código antiguo.
+  const unlink = p.data.status === "pending" ? { link_code: null, link_requested_at: null } : {};
   const { error } = await admin
     .from("creator_accounts")
-    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null })
+    .update({ link_status: p.data.status, linked_at: p.data.status === "linked" ? new Date().toISOString() : null, link_note: p.data.status === "rejected" ? p.data.note : null, ...unlink })
     .eq("id", p.data.account_id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, `account.${p.data.status}`, "creator_account", p.data.account_id, { creator_id: acc.creator_id, platform: acc.platform, handle: acc.handle, before: { link_status: acc.link_status }, after: { link_status: p.data.status }, note: p.data.note || null });

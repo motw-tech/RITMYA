@@ -93,7 +93,10 @@ export function normalize(key: SectionKey, value: unknown, mode: "draft" | "publ
     v = { ...s, cards: s.cards.map((c) => (c.kind === "review" ? { ...c, stats: undefined } : { ...c, quote: undefined, stats: (c.stats ?? []).filter((t) => t.value) })) };
   }
   if (key === "public.legal" && mode === "publish") {
-    v = { ...(v as object), updated_at: new Date().toISOString().slice(0, 10) };
+    // Fecha visible («Última actualización») y versión exacta: dos publicaciones el mismo día son versiones distintas
+    // y vuelven a pedir la aceptación de los términos (terms-version.ts).
+    const now = new Date().toISOString();
+    v = { ...(v as object), updated_at: now.slice(0, 10), version: now };
   }
   return v;
 }

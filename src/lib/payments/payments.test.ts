@@ -135,6 +135,15 @@ describe("Adyen · HMAC del webhook", () => {
     expect(r.events[1]).toMatchObject({ kind: "chargeback", providerRef: "C1" });
     expect(r.events[1].detail).toContain("Fraud");
   });
+  it("los avisos a favor (devolución fallida, contracargo revertido, prearbitraje ganado) no son devoluciones ni contracargos (E9)", () => {
+    const acfg = adyenConfig({ ADYEN_API_KEY: "k", ADYEN_MERCHANT_ACCOUNT: "TestMerchant", ADYEN_HMAC_KEY: key })!;
+    const sign = (i: AdyenNotificationItem) => ({ NotificationRequestItem: { ...i, additionalData: { hmacSignature: adyenHmac(i, key) } } });
+    const codes = ["REFUND_FAILED", "REFUNDED_REVERSED", "CHARGEBACK_REVERSED", "PREARBITRATION_WON"];
+    const r = parseAdyenWebhook(acfg, { notificationItems: codes.map((c, n) => sign({ ...item, pspReference: `F${n}`, eventCode: c })) });
+    expect(r.events.map((e) => e.kind)).toEqual(["favorable", "favorable", "favorable", "favorable"]);
+    const lost = parseAdyenWebhook(acfg, { notificationItems: [sign({ ...item, pspReference: "L1", eventCode: "PREARBITRATION_LOST" })] });
+    expect(lost.events[0]).toMatchObject({ kind: "chargeback" });
+  });
   it("en live hace falta el prefijo", () => {
     expect(adyenConfig({ ADYEN_API_KEY: "k", ADYEN_MERCHANT_ACCOUNT: "m", ADYEN_HMAC_KEY: "00", ADYEN_ENV: "live" })).toBeNull();
   });

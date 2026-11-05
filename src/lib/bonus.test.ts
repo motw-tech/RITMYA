@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bonusCents, bonusPoolCents, bonusProgress, bonusTargetViews, daysToBonus } from "@/lib/bonus";
+import { bonusCents, bonusPoolCents, bonusProgress, bonusTargetViews, bonusUnmeasured, daysToBonus } from "@/lib/bonus";
 import { cpmCents, videoCost } from "@/lib/campaign-metrics";
 import { madridQuarter, previousQuarter, streakCount, viewsPoints } from "@/lib/ranking-rules";
 
@@ -65,5 +65,53 @@ describe("ranking (#117)", () => {
     expect(streakCount([a("1"), a("2"), x("3"), a("4"), a("5")])).toBe(0);
     expect(streakCount([a("1"), a("2"), a("3"), a("4"), a("5"), a("6"), x("7"), a("8")])).toBe(2);
     expect(streakCount([x("0"), a("1"), a("2"), a("3")])).toBe(1);
+  });
+});
+
+describe("bonus sin views medidas (bandeja del admin, B5)", () => {
+  const DAY = 86_400_000;
+  const now = new Date("2026-12-01T12:00:00Z").getTime();
+  const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+  const base = { status: "approved", publication_status: "verified", bonus_status: "reserved", verified_at: null, missing_checks: 0 };
+  it("lejos del día del bonus no avisa aunque no haya medición", () => {
+    expect(bonusUnmeasured({ ...base, published_at: iso(10 * DAY), views_measured_at: null }, 30, now)).toBe(false);
+  });
+  it("a 3 días o menos del día sin medición reciente, avisa", () => {
+    expect(bonusUnmeasured({ ...base, published_at: iso(28 * DAY), views_measured_at: null }, 30, now)).toBe(true);
+    expect(bonusUnmeasured({ ...base, published_at: iso(28 * DAY), views_measured_at: iso(5 * DAY) }, 30, now)).toBe(true);
+    expect(bonusUnmeasured({ ...base, published_at: iso(28 * DAY), views_measured_at: iso(DAY / 2) }, 30, now)).toBe(false);
+  });
+  it("pasado el día, hace falta la medición que pide evaluate_video_bonus", () => {
+    // Medido ayer (después del día 29): el bonus se puede decidir.
+    expect(bonusUnmeasured({ ...base, published_at: iso(31.5 * DAY), views_measured_at: iso(1 * DAY) }, 30, now)).toBe(false);
+    // Medición anterior al día 29 (y de hace más de 2 días): sigue sin decidir.
+    expect(bonusUnmeasured({ ...base, published_at: iso(40 * DAY), views_measured_at: iso(12 * DAY) }, 30, now)).toBe(true);
+    expect(bonusUnmeasured({ ...base, published_at: iso(31 * DAY), views_measured_at: iso(DAY / 4), missing_checks: 1 }, 30, now)).toBe(true);
+  });
+  it("solo bonus en juego de publicaciones verificadas", () => {
+    expect(bonusUnmeasured({ ...base, bonus_status: "granted", published_at: iso(40 * DAY), views_measured_at: null }, 30, now)).toBe(false);
+    expect(bonusUnmeasured({ ...base, publication_status: "removed", published_at: iso(40 * DAY), views_measured_at: null }, 30, now)).toBe(false);
+  });
+});
+
+describe("baja del creador y bonus perdido (G5, G6)", () => {
+  it("el saldo a confirmar no incluye los bonus pendientes (se anulan con la baja)", async () => {
+    const { deletionMoney } = await import("@/lib/bonus");
+    expect(deletionMoney({ available_cents: 1000, pending_cents: 5000, pending_bonus_cents: 3000, awaiting_publication_cents: 8000, bonus_possible_cents: 2000 })).toEqual({
+      balanceCents: 3000,
+      availableCents: 1000,
+      pendingCents: 2000,
+      awaitingCents: 8000,
+      lostBonusCents: 5000,
+      confirmCents: 11000,
+    });
+    expect(deletionMoney({}).balanceCents).toBe(0);
+  });
+  it("texto del bonus anulado o perdido con el motivo", async () => {
+    const { bonusLostText } = await import("@/lib/bonus");
+    expect(bonusLostText("missed", "Verano", "900 views a los 30 días; el objetivo era 20000")).toBe(
+      "Tu vídeo en «Verano» no ha conseguido el bonus. 900 views a los 30 días; el objetivo era 20000. Si crees que es un error (por ejemplo, el vídeo sigue publicado o las views no cuadran), escríbenos desde Ayuda y lo revisamos.",
+    );
+    expect(bonusLostText("void", "Verano", null)).toMatch(/^Tu vídeo en «Verano» se ha quedado sin bonus\. Si crees/);
   });
 });

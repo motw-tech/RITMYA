@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/env";
 import { platformLabel } from "@/lib/platforms";
-import { allowed, creatorCannot, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
+import { allowed, creatorCannot, creatorDisplayName, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
 /**
@@ -51,14 +51,15 @@ export async function submitVideo(input: { campaign_id: string; file_path?: stri
   const { error } = await admin.rpc("submit_video", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_video_url: null, p_video_key: null, p_file_path: path ?? null, p_caption: p.data.caption || null, p_resubmit_of: p.data.resubmit_of ?? null });
   if (error) return failAndClean(toUserError(error, "submitVideo"));
 
-  const name = s.profile.full_name ?? "Un creador";
   notifyLater("submitVideo", async () => {
-    // Un aviso por creador y campaña cada 10 minutos, aunque suba varios vídeos seguidos (#101).
-    if (!(await allowed("videoMail", `${p.data.campaign_id}:${s.userId}`))) return;
+    // Como mucho un correo por creador y campaña cada 10 minutos, aunque suba varios vídeos seguidos (#101). El aviso
+    // del panel sale siempre, y la nueva versión tras «pedir cambios» no se limita (es la respuesta que espera el artista).
+    const email = !!p.data.resubmit_of || (await allowed("videoMail", `${p.data.campaign_id}:${s.userId}`));
     const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).maybeSingle();
     if (!c) return;
+    const name = await creatorDisplayName(s.userId, s.profile.full_name);
     const { notifyOrg } = await import("@/lib/campaign-flow");
-    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha subido ${p.data.resubmit_of ? "una nueva versión de su borrador" : "el borrador de un vídeo"} a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true });
+    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha subido ${p.data.resubmit_of ? "una nueva versión de su borrador" : "el borrador de un vídeo"} a «${c.name}». Revísalo y apruébalo desde tu panel.`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true, email });
   });
   revalidatePath("/app/creador/videos");
   revalidatePath(`/app/creador/campanas/${p.data.campaign_id}`);

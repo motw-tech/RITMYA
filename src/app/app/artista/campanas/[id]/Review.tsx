@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
@@ -9,9 +8,8 @@ import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
 type Msg = { ok: boolean; text: string } | null;
 
-/** Lanza una acción, muestra el resultado a nivel de página (sobrevive al refresh) y refresca. */
+/** Lanza una acción y muestra el resultado a nivel de página (sobrevive al re-render que trae la propia acción con revalidatePath). */
 function useRun() {
-  const router = useRouter();
   const { flash } = usePanel();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
@@ -22,7 +20,6 @@ function useRun() {
         setMsg(null);
         flash({ ok: true, text: r.info ?? okText ?? "Hecho." });
         after?.();
-        router.refresh();
       } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
   return { pending, msg, setMsg, run };
@@ -43,7 +40,8 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 
 /* ---------- Propuestas ---------- */
 
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; suggestedCents: number | null }) {
+/** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
@@ -52,9 +50,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const [rejectReason, setRejectReason] = useState("");
   const { pending, msg, run } = useRun();
   const ids = useId();
-  if (status !== "requested") return null;
+  if (status !== "requested" && status !== "countered") return null;
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
-  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  // Rechazar (o retirar la contraoferta) se puede siempre que la propuesta siga abierta, también con la campaña
+  // pausada (canRejectProposal); aceptar y contraofertar, solo con la campaña abierta a creadores.
+  const isCounter = status === "countered";
+  const canDecide = !isCounter && !blocked;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
   const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0);
@@ -62,11 +63,13 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
+      {mode === "idle" && blocked && !isCounter && <p className="text-white/60">{blocked}</p>}
+      {mode === "idle" && !blocked && acceptBlocked && !isCounter && <p className="text-white/60">{acceptBlocked}</p>}
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>
-          <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>
-          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>Rechazar</button>
+          {canDecide && !acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
+          {canDecide && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
+          <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>{isCounter ? "Retirar contraoferta" : "Rechazar"}</button>
         </div>
       )}
       {mode === "accept" && (
@@ -92,9 +95,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       )}
       {mode === "reject" && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle")); }}>
+          {isCounter && <p className="w-full text-white/60">Retirar la contraoferta cierra la propuesta (queda rechazada) y se lo decimos al creador.</p>}
           <label htmlFor={`${ids}-r`} className="sr-only">Motivo del rechazo (opcional, lo verá el creador)</label>
           <input id={`${ids}-r`} className="input max-w-72" placeholder="Motivo (opcional, lo verá el creador)" value={rejectReason} maxLength={500} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
-          <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : "Confirmar rechazo"}</button>
+          <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : isCounter ? "Retirar y rechazar" : "Confirmar rechazo"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
         </form>
       )}
@@ -105,8 +109,11 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
 
 /* ---------- Vídeos ---------- */
 
-/** `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede aprobar. */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string }) {
+/**
+ * `priceCents`: lo que se pagará al aprobar (mismo cálculo que la aprobación). `blocked`: motivo por el que no se puede
+ * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
+ */
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, freeCents, blocked, changesBlocked }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -129,9 +136,9 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Puedes anularlo en 48 h mientras el creador no lo publique.</>
+              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} El responsable puede anularlo en 48 h mientras el creador no lo publique.</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} No se puede deshacer desde aquí pasadas 48 h ni cuando el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
           yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}
@@ -144,11 +151,12 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
       ) : (
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Aprobar borrador" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
-          {status === "submitted" && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
+          {status === "submitted" && !changesBlocked && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>
       )}
       {blocked && <p id={`${id}-b`} className="text-white/60">{blocked}</p>}
+      {status === "submitted" && changesBlocked && <p className="text-white/60">{changesBlocked}</p>}
       <ResultMsg msg={msg} />
     </div>
   );

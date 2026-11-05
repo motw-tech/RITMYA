@@ -28,19 +28,24 @@ export interface OrgBundle {
 }
 
 /**
- * Membresías activas del usuario. Una invitación pendiente (`invited`, hecha por el responsable desde el panel)
- * se activa la primera vez que la persona entra; en modo vista no se escribe nada.
+ * Membresías activas del usuario. Una invitación pendiente (`invited`, hecha por el responsable desde el panel) ya
+ * no se activa sola al entrar: la persona la acepta con «Aceptar invitación» (pendingInvitations + answerInvitation,
+ * S3-3).
  */
-const myMemberships = cache(async (userId: string, activate: boolean): Promise<OrganizationMember[]> => {
+const myMemberships = cache(async (userId: string): Promise<OrganizationMember[]> => {
   const admin = createAdminClient();
-  if (activate) {
-    const { error } = await admin.from("organization_members").update({ status: "active", joined_at: new Date().toISOString() }).eq("user_id", userId).eq("status", "invited");
-    if (error) reportError("orgs: activar invitaciones", error, { userId });
-  }
   const { data, error } = await admin.from("organization_members").select("*").eq("user_id", userId).eq("status", "active").order("joined_at");
   if (error) reportError("orgs: membresías", error, { userId });
   return data ?? [];
 });
+
+/** Invitaciones pendientes de aceptar de la persona (con el nombre de la organización y quién invitó). */
+export async function pendingInvitations(userId: string): Promise<{ id: string; orgName: string; role: MemberRole }[]> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("organization_members").select("id, role, organizations(name)").eq("user_id", userId).eq("status", "invited").order("invited_at");
+  if (error) reportError("orgs: invitaciones", error, { userId });
+  return (data ?? []).map((m) => ({ id: m.id, role: m.role, orgName: (m.organizations as { name: string } | null)?.name ?? "una organización" }));
+}
 
 async function bundleFor(memberships: OrganizationMember[], membership: OrganizationMember): Promise<OrgBundle | null> {
   const admin = createAdminClient();
@@ -63,18 +68,21 @@ async function bundleFor(memberships: OrganizationMember[], membership: Organiza
 
 /**
  * Organización con la que trabaja el usuario: la indicada (si es miembro), la de la cookie o la primera.
- * Null si no pertenece a ninguna. Acepta la sesión (para no activar invitaciones en modo vista) o el id.
+ * Null si no pertenece a ninguna. Acepta la sesión o el id.
  */
 export async function getMyOrg(who: SessionInfo | string, opts: { orgId?: string } = {}): Promise<OrgBundle | null> {
-  const userId = typeof who === "string" ? who : who.userId;
-  const activate = typeof who === "string" ? false : !who.viewingAs;
-  const memberships = await myMemberships(userId, activate);
+  return myOrg(typeof who === "string" ? who : who.userId, opts.orgId);
+}
+
+/** Memorizada por petición con argumentos primitivos (layout y página la piden a la vez). */
+const myOrg = cache(async (userId: string, orgId: string | undefined): Promise<OrgBundle | null> => {
+  const memberships = await myMemberships(userId);
   if (!memberships.length) return null;
   const store = await cookies();
-  const wanted = opts.orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;
+  const wanted = orgId ?? store.get(ACTIVE_ORG_COOKIE)?.value;
   const membership = memberships.find((m) => m.org_id === wanted) ?? memberships[0];
   return bundleFor(memberships, membership);
-}
+});
 
 /** Organización de una campaña si el usuario es miembro (los enlaces de los emails abren aunque no sea la activa). */
 export async function getOrgForCampaign(who: SessionInfo, campaignId: string): Promise<OrgBundle | null> {
@@ -91,15 +99,31 @@ export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   return data ?? [];
 }
 
-/** Comprueba pertenencia activa y que la organización no esté pausada (con la clave de servicio, para acciones). */
-export async function assertMember(userId: string, orgId: string): Promise<OrganizationMember> {
+/** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). */
+export async function getOrgCampaignList(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("campaigns")
+    .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url")
+    .eq("org_id", orgId)
+    .neq("status", "draft")
+    .order("created_at", { ascending: false });
+  return data ?? [];
+}
+
+/**
+ * Comprueba pertenencia activa y que la organización no esté pausada (con la clave de servicio, para acciones).
+ * `allowPaused`: solo para recargar saldo, que no mueve dinero ni campañas y es lo que necesita una organización
+ * pausada por falta de saldo.
+ */
+export async function assertMember(userId: string, orgId: string, opts: { allowPaused?: boolean } = {}): Promise<OrganizationMember> {
   const admin = createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin.from("organization_members").select("*").eq("user_id", userId).eq("org_id", orgId).eq("status", "active").maybeSingle(),
     admin.from("organizations").select("status").eq("id", orgId).maybeSingle(),
   ]);
   if (!data || !org) throw new Error("No perteneces a esta organización.");
-  if (org.status !== "active") throw new Error("Tu organización está pausada: habla con Viralizamos.");
+  if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Viralizamos.");
   return data;
 }
 
@@ -127,21 +151,24 @@ export type OrgGuard = { ok: true; s: SessionInfo; member: OrganizationMember; o
 /**
  * Regla de acceso de todas las acciones del panel de la organización, en un solo sitio: rol «artist»
  * (en modo vista, requireRole corta la acción), recurso existente, miembro activo de una organización activa
- * y permiso de su rol en el equipo.
+ * y permiso de su rol en el equipo. `allowPaused` (solo recargas) deja pasar a una organización pausada.
  */
-export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns"): Promise<OrgGuard> {
+export async function orgGuard(t: OrgTarget, perm: OrgPermission = "campaigns", opts: { allowPaused?: boolean } = {}): Promise<OrgGuard> {
   const s = await requireRole("artist");
   const r = await resolveOrgFor(t);
   if (!r) return { ok: false, error: "No encontrado." };
   let member: OrganizationMember;
   try {
-    member = await assertMember(s.userId, r.orgId);
+    member = await assertMember(s.userId, r.orgId, opts);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sin permiso." };
   }
   if (!memberCan(member.role, perm)) return { ok: false, error: PERMISSION_DENIED[perm] };
   return { ok: true, s, member, orgId: r.orgId, campaignId: r.campaignId };
 }
+
+/** Avisos del panel que se ven y se cuentan como «sin leer»: los últimos N, sin fecha (página Avisos y contador). */
+export const ORG_NOTICES_LIMIT = 100;
 
 /**
  * Pendientes de la organización sin descargar filas (#152, #257): campañas por aprobar, propuestas de precio,
@@ -155,7 +182,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
     admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted"),
     admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
-    admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).gte("created_at", new Date(Date.now() - 30 * 86400_000).toISOString()).order("created_at", { ascending: false }).limit(100),
+    admin.from("org_notifications").select("id").eq("org_id", orgId).or(`user_id.is.null,user_id.eq.${userId}`).order("created_at", { ascending: false }).limit(ORG_NOTICES_LIMIT),
   ]);
   let unread = 0;
   if (recent?.length) {
@@ -167,7 +194,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
 }
 
 /** Responsables activos de una organización (para avisos de equipo). */
-export async function orgOwners(orgId: string): Promise<{ email: string; full_name: string | null }[]> {
-  const { data } = await createAdminClient().from("organization_members").select("email, full_name").eq("org_id", orgId).eq("status", "active").eq("role", "owner");
+export async function orgOwners(orgId: string): Promise<{ email: string; full_name: string | null; user_id: string | null }[]> {
+  const { data } = await createAdminClient().from("organization_members").select("email, full_name, user_id").eq("org_id", orgId).eq("status", "active").eq("role", "owner");
   return data ?? [];
 }

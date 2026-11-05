@@ -1,5 +1,6 @@
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { readMoneyConfig } from "@/lib/config";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
@@ -8,7 +9,9 @@ import { configVersion } from "@/lib/config-write";
 import { formatDateTimeEs } from "@/lib/dates";
 
 export default async function AdminParams() {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  // Guardar exige «Cambiar parámetros» (config.edit): sin él se ven los valores con los controles desactivados.
+  const canEdit = hasPermission(s.profile, "config.edit");
   // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
   const [cfg, flow, flowVersion] = await Promise.all([readMoneyConfig(), getCampaignFlow(), configVersion("campaigns").catch(() => undefined)]);
   if (!cfg.ok) {
@@ -25,6 +28,8 @@ export default async function AdminParams() {
   return (
     <>
       <PageTitle title="Precios y comisiones" intro="Reglas del marketplace. Cambian el precio sugerido a los creadores, la calculadora de la web y el reparto de cada campaña. Cada cambio queda en Actividad con el valor anterior." />
+      {!canEdit && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Cambiar parámetros».</p>}
+      <fieldset disabled={!canEdit} className="contents">
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
           <Card title="Precio sugerido por vídeo">
@@ -47,6 +52,7 @@ export default async function AdminParams() {
           )}
         </Card>
       </div>
+      </fieldset>
     </>
   );
 }

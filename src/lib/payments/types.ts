@@ -39,9 +39,10 @@ export interface PaymentNotification {
 
 /**
  * Aviso de la pasarela que no es un pago y que mueve dinero ya abonado (#309): devoluciones, contracargos y
- * cancelaciones. No se aplican solos al saldo: se registran como incidencia y se avisa al equipo.
+ * cancelaciones. No se aplican solos al saldo: se registran como incidencia y se avisa al equipo. «favorable» = aviso
+ * a favor de Viralizamos (devolución fallida, contracargo revertido o disputa ganada): el dinero vuelve.
  */
-export type PaymentEventKind = "refund" | "chargeback" | "cancellation";
+export type PaymentEventKind = "refund" | "chargeback" | "cancellation" | "favorable";
 
 export interface PaymentEvent {
   kind: PaymentEventKind;

@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { useUpload } from "@/components/app/creator/useUpload";
@@ -14,7 +13,6 @@ import { saveAccountBasics } from "./actions";
  * se acepta un archivo de su carpeta. Las fotos que dejan de usarse se borran al guardar.
  */
 export function BasicsForm({ userId, initial, disabled }: { userId: string; initial: { display_name: string; country: string; avatar_url: string | null }; disabled?: boolean }) {
-  const router = useRouter();
   const id = useId();
   const [name, setName] = useState(initial.display_name);
   const [country, setCountry] = useState(initial.country);
@@ -34,10 +32,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
         start(async () => {
           const r = await saveAccountBasics({ display_name: name, country, avatar_path: avatarPath });
           setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
-          if (r.ok) {
-            setAvatarPath(undefined);
-            router.refresh();
-          }
+          if (r.ok) setAvatarPath(undefined);
         });
       }}
     >

@@ -5,16 +5,18 @@ import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 import { Icon } from "@/components/app/icons";
+import { Notice } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
-import { getMyOrg, orgPendingCounts } from "@/lib/orgs";
+import { getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
+import { PendingInvites } from "./PendingInvites";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
-  const [bundle, theme, panel] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent()]);
+  const [bundle, theme, panel, invites] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId)]);
   const counts = bundle ? await orgPendingCounts(bundle.org.id, s.userId) : { todo: 0, unread: 0 };
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
@@ -58,6 +60,12 @@ export default async function ArtistLayout({ children }: { children: React.React
         </Link>
       }
     >
+      {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
+      {bundle && bundle.org.status !== "active" && (
+        <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
+          Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+        </Notice>
+      )}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>

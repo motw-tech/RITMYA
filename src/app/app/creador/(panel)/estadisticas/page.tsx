@@ -3,12 +3,13 @@ import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/compone
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
-import { bySound, getMyEarnings, getVideoTotals } from "@/lib/money";
+import { bySound, getEarningBreakdown, getVideoTotals, totalByKind } from "@/lib/money";
 import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { DeleteUploadButton, StatsUploader } from "./StatsUploader";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { isRejectedFinal, REJECTED_TEXT, SUSPENDED_TEXT } from "@/lib/creator/server";
 
 const statusLabel = { pending: ["En revisión", "bg-warn/15 text-warn"], reviewed: ["Revisado", "bg-ok/15 text-ok"], rejected: ["No válido", "bg-danger/15 text-danger"] } as const;
 
@@ -21,11 +22,12 @@ export const metadata = { title: "Estadísticas" };
 
 export default async function CreatorStats() {
   const s = await requireRole("creator");
-  const [bundle, panel, money, totals, supabase] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getMyEarnings(s.userId), getVideoTotals(s.userId), createClient()]);
+  // Totales agregados en SQL, sin el tope de 500 movimientos (#auditoría I10).
+  const [bundle, panel, groups, totals, supabase] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getEarningBreakdown(s.userId), getVideoTotals(s.userId), createClient()]);
   const { data: uploads } = await supabase.from("stats_uploads").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false });
   const main = bundle ? primaryAccount(bundle.accounts) : null;
-  const rows = bySound(money.earnings);
-  const bonusTotal = rows.reduce((a, r) => a + r.bonus_cents, 0);
+  const rows = bySound(groups);
+  const bonusTotal = totalByKind(groups, "bonus");
   const latestReviewed = uploads?.find((u) => u.status === "reviewed" && u.audience);
   const audience = (latestReviewed?.audience ?? null) as Audience;
   // Fecha de los datos de audiencia: el periodo que indicó el equipo o, si no, cuándo se revisó (#116).
@@ -33,6 +35,9 @@ export default async function CreatorStats() {
   const stale = audienceDate ? olderThan(audienceDate, 60) : false;
   const audienceLabel = AUDIENCE_COUNTRIES.find(([c]) => c === bundle?.creator.audience_country)?.[1] ?? bundle?.creator.audience_country;
   const pendingCount = (uploads ?? []).filter((u) => u.status === "pending").length;
+  // Suspendido o rechazado definitivamente no puede subir grabaciones: se le explica, como en «Cuentas vinculadas».
+  const rejectedFinal = isRejectedFinal(bundle?.creator);
+  const blocked = bundle?.creator.review_status === "suspended" || rejectedFinal;
 
   return (
     <>
@@ -57,7 +62,7 @@ export default async function CreatorStats() {
               </li>
             ))}
           </ol>
-          {pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />}
+          {blocked ? (rejectedFinal ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">{REJECTED_TEXT}</Notice> : <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>) : pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />}
         </Panel>
 
         <Panel>

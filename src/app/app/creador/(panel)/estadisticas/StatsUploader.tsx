@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { useUpload } from "@/components/app/creator/useUpload";
@@ -29,7 +28,6 @@ function videoDuration(file: File): Promise<number | null> {
 const MAX_SECONDS = 135;
 
 export function StatsUploader({ userId }: { userId: string }) {
-  const router = useRouter();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -45,7 +43,7 @@ export function StatsUploader({ userId }: { userId: string }) {
       if (secs != null && secs > MAX_SECONDS) {
         setFile(null);
         if (input.current) input.current.value = "";
-        return setMsg({ ok: false, text: `La grabación dura ${Math.round(secs / 60)} min: como mucho 2 minutos. Recórtala o vuelve a grabar solo lo que pedimos.` });
+        return setMsg({ ok: false, text: `La grabación dura ${Math.floor(Math.round(secs) / 60)}:${String(Math.round(secs) % 60).padStart(2, "0")} min: como mucho 2 minutos. Recórtala o vuelve a grabar solo lo que pedimos.` });
       }
     }
     setFile(f);
@@ -63,7 +61,6 @@ export function StatsUploader({ userId }: { userId: string }) {
       setNote("");
       if (input.current) input.current.value = "";
       setMsg({ ok: true, text: "¡Recibido! Lo revisamos y te avisamos por email." });
-      router.refresh();
     });
   };
 
@@ -116,12 +113,11 @@ export function StatsUploader({ userId }: { userId: string }) {
 
 /** Borrar una grabación pendiente, con confirmación; si falla, el error se ve y se puede reintentar (#118). */
 export function DeleteUploadButton({ id }: { id: string }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
   return (
     <span className="flex flex-col items-end gap-1">
-      <ConfirmButton label="Borrar" question="¿Borrar esta grabación?" confirmLabel="Sí, borrar" pending={pending} onConfirm={() => start(async () => { setMsg(null); const r = await deleteStatsUpload(id); if (r.ok) router.refresh(); else setMsg({ ok: false, text: r.error ?? "No se ha podido borrar." }); })} />
+      <ConfirmButton label="Borrar" question="¿Borrar esta grabación?" confirmLabel="Sí, borrar" pending={pending} onConfirm={() => start(async () => { setMsg(null); const r = await deleteStatsUpload(id); if (!r.ok) setMsg({ ok: false, text: r.error ?? "No se ha podido borrar." }); })} />
       <FormMessage msg={msg} className="text-xs" />
     </span>
   );

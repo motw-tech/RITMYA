@@ -27,9 +27,11 @@ export async function POST(req: NextRequest) {
   }
   const reports = parseCspReports(body).slice(0, 10);
   if (!reports.length) return new NextResponse(null, { status: 204 });
-  if (!(await hitLimit(`csp:ip:${await clientIp()}`, LIMIT))) return new NextResponse(null, { status: 429 });
+  const key = `csp:ip:${await clientIp()}`;
   const admin = createAdminClient();
-  for (const r of reports) {
+  for (const [i, r] of reports.entries()) {
+    // El límite cuenta cada informe, no cada petición (una petición trae hasta 10).
+    if (!(await hitLimit(key, LIMIT))) return new NextResponse(null, { status: i === 0 ? 429 : 204 });
     const { error } = await admin.rpc("record_csp_report", { p_directive: r.directive, p_blocked_uri: r.blocked, p_document_path: r.path, p_sample: r.sample ?? "" });
     if (error) {
       reportError("csp-report", error);

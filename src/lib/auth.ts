@@ -11,6 +11,8 @@ import { termsPending } from "@/lib/terms";
 import type { Profile, UserRole } from "@/lib/database.types";
 import { amrWithin } from "@/lib/auth-amr";
 import { logActivity } from "@/lib/db";
+import { hasPermission } from "@/lib/admin-permissions";
+import { canPromoteFromAdminEmails, isWriteRequest, parseAdminEmails } from "@/lib/session-guard";
 
 export interface SessionInfo {
   userId: string;
@@ -29,21 +31,15 @@ export const getAuthUser = cache(async (): Promise<User | null> => {
   return user;
 });
 
-const adminEmails = () =>
-  (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
 /**
  * ADMIN_EMAILS sirve para dar de alta al primer admin (bootstrap). Solo promociona si:
- * el email está confirmado, la cuenta aún no es admin y no se le ha revocado (app_metadata.admin_revoked).
+ * el email está confirmado por el propio usuario, la cuenta aún no es admin, no se le ha revocado
+ * (app_metadata.admin_revoked) y no la creó ni invitó un admin u organización desde el panel (canPromoteFromAdminEmails).
  * Cada promoción queda en activity_log. Cómo revocar un admin: README → "Administradores".
  */
 async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Profile> {
-  if (profile.role === "admin" || !user.email || !user.email_confirmed_at) return profile;
-  if (!adminEmails().includes(user.email.toLowerCase())) return profile;
-  if (user.app_metadata?.admin_revoked === true) return profile;
+  if (profile.role === "admin") return profile;
+  if (!canPromoteFromAdminEmails(user, parseAdminEmails(process.env.ADMIN_EMAILS))) return profile;
   const admin = createAdminClient();
   const { error } = await admin.from("profiles").update({ role: "admin" }).eq("id", user.id);
   if (error) {
@@ -53,7 +49,7 @@ async function promoteFromAdminEmails(user: User, profile: Profile): Promise<Pro
   await admin.auth.admin.updateUserById(user.id, { app_metadata: { role: "admin" } });
   // La ficha de creador que creó el trigger sobra si nunca se usó.
   await admin.from("creators").delete().eq("user_id", user.id).eq("review_status", "incomplete");
-  await logActivity(user.id, "auth.admin_promoted", "profile", user.id, { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role });
+  await logActivity(user.id, "auth.admin_promoted", "profile", user.id, { email: user.email, source: "ADMIN_EMAILS", previous_role: profile.role, created_at: user.created_at, email_confirmed_at: user.email_confirmed_at });
   return { ...profile, role: "admin" };
 }
 
@@ -87,19 +83,42 @@ export const adminMfaStatus = cache(async (): Promise<{ ok: boolean; enrolled: b
   return { ok: !required || current === "aal2", enrolled, current };
 });
 
+/**
+ * Id (`sub`) del token de la cookie, SIN verificar: solo sirve para adelantar la lectura del perfil mientras getUser()
+ * valida la sesión. No se usa getClaims(): con claves simétricas (HS256) llama por dentro a getUser() y serializaría
+ * dos viajes al servidor de Auth. Solo se lee access_token (no session.user) para no disparar el aviso de @supabase/ssr.
+ */
+async function unverifiedUserId(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const payload = data.session?.access_token.split(".")[1];
+    if (!payload) return null;
+    const sub = (JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sub?: unknown }).sub;
+    return typeof sub === "string" && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+type ProfileRead = { data: Profile | null; error: { message: string } | null };
+
 const loadSession = cache(async (): Promise<{ user: User | null; session: SessionInfo | null }> => {
-  const user = await getAuthUser();
+  const supabase = await createClient();
+  const readProfile = async (id: string): Promise<ProfileRead> => await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
+  // getUser() sigue siendo la validación: el perfil adelantado solo se usa si es del mismo usuario que valida Auth.
+  const guess = await unverifiedUserId(supabase);
+  const [user, early] = await Promise.all([getAuthUser(), guess ? readProfile(guess) : Promise.resolve(null)]);
   if (!user) return { user: null, session: null };
 
-  const supabase = await createClient();
-  const { data: found, error } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  const { data: found, error } = early && guess === user.id ? early : await readProfile(user.id);
   if (error) console.error("[auth] error leyendo el perfil", user.id, error.message);
   let profile: Profile | null = found ?? (error ? null : await createMissingProfile(user));
   if (!profile) return { user, session: null };
   profile = await promoteFromAdminEmails(user, profile);
 
-  // Modo "ver como": cookie firmada por este mismo admin (activo, con la verificación en dos pasos al día).
-  if (profile.role === "admin" && profile.status === "active") {
+  // Modo "ver como": cookie firmada por este mismo admin (activo, con permiso «Enlaces de acceso» y con la
+  // verificación en dos pasos al día). Si le quitan el permiso, la cookie deja de valer en la siguiente petición.
+  if (profile.role === "admin" && profile.status === "active" && hasPermission(profile, VIEW_AS_PERMISSION)) {
     const store = await cookies();
     const target = readViewAs(store.get(VIEW_AS_COOKIE)?.value, user.id);
     if (target && (await adminMfaStatus()).ok) {
@@ -114,12 +133,21 @@ const loadSession = cache(async (): Promise<{ user: User | null; session: Sessio
   return { user, session: { userId: user.id, email: user.email ?? "", profile } };
 });
 
+/** Permiso de admin que exige el modo «ver como» (abre el panel de otra cuenta, como un enlace de acceso). */
+export const VIEW_AS_PERMISSION = "access.links" as const;
+
+/** ¿Esta petición intenta escribir (acción con o sin JavaScript, cualquier envío con cuerpo)? */
+async function isWriteAttempt(): Promise<boolean> {
+  const h = await headers();
+  return isWriteRequest({ nextAction: h.get("next-action"), contentType: h.get("content-type") });
+}
+
 /** Cada página vista en modo "ver como" queda en activity_log (sin contar las precargas del router). */
 async function logViewAsAccess(adminId: string, targetId: string) {
   const h = await headers();
   if (h.get("next-router-prefetch")) return;
   const path = h.get("x-vz-path") ?? null;
-  const action = h.get("next-action") ? "blocked_action" : "page";
+  const action = (await isWriteAttempt()) ? "blocked_action" : "page";
   await logActivity(adminId, "admin.view_as_access", "profile", targetId, { path, kind: action });
 }
 
@@ -139,20 +167,18 @@ export async function requireSession(): Promise<SessionInfo> {
   if (!user) redirect(`/entrar?next=${encodeURIComponent(await currentPath())}`);
   // Hay usuario pero no perfil (error de la BD): página propia, sin bucles /entrar ↔ /app.
   if (!session) redirect("/app/sin-perfil");
+  // En modo vista no se ejecuta nada que escriba: ni acciones con JavaScript (cabecera next-action) ni envíos sin
+  // JavaScript (formularios MPA, que llegan como multipart sin esa cabecera) ni ningún otro POST con cuerpo.
+  // Se vuelve a la página con un aviso. El proxy corta además los POST sin next-action en /app (también rutas con extensión).
+  if (session.viewingAs && (await isWriteAttempt())) {
+    const path = await currentPath(homeFor(session.profile.role));
+    redirect(`${path}${path.includes("?") ? "&" : "?"}solo-lectura=1`);
+  }
   return session;
 }
 
 export async function requireRole(role: UserRole): Promise<SessionInfo> {
   const s = await requireSession();
-  if (s.viewingAs) {
-    // En modo vista no se ejecuta ninguna acción de servidor: se vuelve a la página con un aviso.
-    // (Los envíos sin JavaScript, que no llevan esta cabecera, los corta el proxy.)
-    const h = await headers();
-    if (h.get("next-action")) {
-      const path = await currentPath(homeFor(s.profile.role));
-      redirect(`${path}${path.includes("?") ? "&" : "?"}solo-lectura=1`);
-    }
-  }
   if (s.profile.status === "suspended" && !s.viewingAs) redirect("/auth/suspendida");
   if (s.profile.role !== role) redirect(homeFor(s.profile.role));
   if (role === "admin") {

@@ -19,6 +19,9 @@ update public.profiles set role = 'admin' where id = 'f4444444-4444-4444-4444-44
 update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Núcleo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('f1111111-1111-1111-1111-111111111111', 'f5555555-5555-5555-5555-555555555555');
 update public.creators set referred_by = 'f1111111-1111-1111-1111-111111111111', referred_at = now() where user_id = 'f5555555-5555-5555-5555-555555555555';
+-- El padrino con sus propios datos de cobro: con el mismo IBAN o NIF que su invitado sería un autorreferido y no
+-- generaría comisión (20261105140200).
+update public.creators set fiscal = fiscal || '{"tax_id":"Y1234567X","iban":"ES7620770024003102575766"}' where user_id = 'f1111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at)
   values ('f1111111-1111-1111-1111-111111111111', 'tiktok', 'creadoranucleo', 10000, true, 'linked', now());
 insert into public.organizations (id, name, service_pct) values ('ffffffff-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Núcleo', 0);
@@ -104,12 +107,15 @@ select public.approve_video(pg_temp.vid(2), 'f3333333-3333-3333-3333-33333333333
 select pg_temp.new_video(3);
 select public.approve_video(pg_temp.vid(3), 'f3333333-3333-3333-3333-333333333333', 'org', null);
 select public.submit_publication('f1111111-1111-1111-1111-111111111111', pg_temp.vid(3), 'https://www.tiktok.com/@creadoranucleo/video/7003', 'tiktok', '7003');
-create temp table fb as select public.campaign_committed('ffffffff-cccc-cccc-cccc-cccccccccc01', null) as before_release;
-select is((public.release_creator_commitments('f1111111-1111-1111-1111-111111111111', 'f4444444-4444-4444-4444-444444444444') ->> 'released')::int, 1,
-  '#310 se libera el vídeo aprobado sin publicar');
-select is((select status || ':' || coalesce(bonus_status, '-') from public.campaign_videos where id = pg_temp.vid(2)), 'rejected:void', '#310 queda rechazado y sin bonus');
-select is((select status || ':' || publication_status from public.campaign_videos where id = pg_temp.vid(3)), 'approved:submitted', '#310 el que ya tiene enlace no se toca');
-select is(public.campaign_committed('ffffffff-cccc-cccc-cccc-cccccccccc01', null), (select before_release from fb) - 13000, '#310 se libera lo comprometido en la bolsa (precio y reserva de bonus)');
+create temp table fb as select public.campaign_committed('ffffffff-cccc-cccc-cccc-cccccccccc01', null) as before_release,
+  (select sum(price_cents + case when bonus_status = 'reserved' then coalesce(bonus_reserved_cents, 0) else 0 end)
+     from public.campaign_videos where id in (pg_temp.vid(2), pg_temp.vid(3))) as released;
+-- Con la baja, lo aprobado sin pagar ya no se paga (20261105140200): también el que tiene el enlace en revisión.
+select is((public.release_creator_commitments('f1111111-1111-1111-1111-111111111111', 'f4444444-4444-4444-4444-444444444444') ->> 'released')::int, 2,
+  '#310 se liberan los vídeos aprobados sin pagar');
+select is((select status || ':' || coalesce(bonus_status, '-') from public.campaign_videos where id = pg_temp.vid(2)), 'rejected:void', '#310 quedan rechazados y sin bonus');
+select is((select status || ':' || coalesce(publication_status, '-') from public.campaign_videos where id = pg_temp.vid(3)), 'rejected:-', '#310 también el que tiene el enlace pendiente de verificar');
+select is(public.campaign_committed('ffffffff-cccc-cccc-cccc-cccccccccc01', null), (select before_release - released from fb), '#310 se libera lo comprometido en la bolsa (precio y reserva de bonus)');
 select is((select status from public.campaign_videos where id = pg_temp.vid(1)), 'approved', '#310 los pagados no se tocan');
 update public.config set value = value || '{"pay_on": "approval"}' where key = 'campaigns';
 
@@ -156,7 +162,7 @@ select throws_like($$ select public.org_reverse_video(pg_temp.vid(1), 'f3333333-
 -- ---------- #314 cancel_payout_batch y su relación con set_payout_status / Adyen ----------
 create temp table pay as select (public.request_payout('f1111111-1111-1111-1111-111111111111', 10, 0) ->> 'payout_id')::uuid as id;
 select public.set_payout_status((select id from pay), 'invoice_received', 'f4444444-4444-4444-4444-444444444444', null, false);
-select public.create_payout_batch(array[(select id from pay)], 'VZ-N-1', current_date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null);
+select public.create_payout_batch(array[(select id from pay)], 'VZ-N-1', (now() at time zone 'Europe/Madrid')::date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null);
 select throws_like($$ select public.set_payout_status((select id from pay), 'paid', 'f4444444-4444-4444-4444-444444444444', null, false) $$,
   '%remesa SEPA VZ-N-1%', '#314 en una remesa abierta no se paga a mano');
 select is((public.cancel_payout_batch((select id from public.payout_batches where reference = 'VZ-N-1'), 'f4444444-4444-4444-4444-444444444444') ->> 'released')::int, 1,
@@ -165,13 +171,15 @@ select throws_like($$ select public.cancel_payout_batch((select id from public.p
   '%no está confirmada%', '#314 no se anula dos veces');
 select ok((public.claim_payout_transfer((select id from pay), null) ->> 'claim') like 'pending:%', '#314 liberado, se puede pagar con Adyen');
 select public.finish_payout_transfer((select id from pay), (select transfer_provider_ref from public.payouts where id = (select id from pay)), 'TR-N', null);
-select throws_like($$ select public.create_payout_batch(array[(select id from pay)], 'VZ-N-2', current_date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null) $$,
+select throws_like($$ select public.create_payout_batch(array[(select id from pay)], 'VZ-N-2', (now() at time zone 'Europe/Madrid')::date, (select net_cents::bigint from public.payouts where id = (select id from pay)), '<x/>', null, null) $$,
   '%transferencia de Adyen%', '#314 y con la transferencia en marcha ya no entra en otra remesa');
 
 -- ---------- #312 Storage privado ----------
 -- Cuota: 3 GB ya subidos por la creadora aprobada (archivo ficticio insertado como postgres).
 insert into storage.objects (bucket_id, name, owner_id, metadata) values
   ('privado', 'f5555555-5555-5555-5555-555555555555/videos/grande.mp4', 'f5555555-5555-5555-5555-555555555555', '{"size": 3300000000}');
+-- Perfil enviado y pendiente de revisión (con el alta sin terminar no se sube nada: 20261105120100).
+update public.creators set review_status = 'pending' where user_id = 'f2222222-2222-2222-2222-222222222222';
 select set_config('request.jwt.claims', '{"sub":"f2222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 set local role authenticated;
 select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id) values ('privado', 'f2222222-2222-2222-2222-222222222222/videos/a.mp4', 'f2222222-2222-2222-2222-222222222222') $$,

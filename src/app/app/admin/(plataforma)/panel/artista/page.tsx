@@ -1,5 +1,6 @@
 import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { DEFAULT_ARTIST_HELP, getArtistHelp } from "@/lib/artist-help";
 import { ArtistHelpForm } from "./ArtistHelpForm";
 import { configVersion } from "@/lib/config-write";
@@ -7,7 +8,9 @@ import { ARTIST_HELP_KEY } from "@/lib/artist-help";
 
 /** Admin → Panel → Ayuda del artista (#249): preguntas frecuentes del panel de las organizaciones. */
 export default async function AdminArtistHelp() {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  // Guardar exige «Cambiar parámetros» (config.edit): sin él se ven los textos con los controles desactivados.
+  const canEdit = hasPermission(s.profile, "config.edit");
   const [help, version] = await Promise.all([getArtistHelp(), configVersion(ARTIST_HELP_KEY).catch(() => undefined)]);
   return (
     <>
@@ -15,7 +18,12 @@ export default async function AdminArtistHelp() {
       {version === undefined ? (
         <p role="alert" className="card text-sm text-danger">No se ha podido leer la versión actual de la ayuda: recarga la página antes de editarla.</p>
       ) : (
-        <ArtistHelpForm initial={help} defaults={DEFAULT_ARTIST_HELP} version={version} />
+        <>
+          {!canEdit && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Cambiar parámetros».</p>}
+          <fieldset disabled={!canEdit} className="contents">
+            <ArtistHelpForm initial={help} defaults={DEFAULT_ARTIST_HELP} version={version} />
+          </fieldset>
+        </>
       )}
     </>
   );

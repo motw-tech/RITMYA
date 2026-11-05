@@ -1,8 +1,11 @@
 import { Shell } from "@/components/app/Shell";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 
 export default async function WebAdminLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("admin");
+  // Guardar, subir y restaurar exigen «Cambiar parámetros» (config.edit): sin él se ve todo con los controles desactivados.
+  const canEdit = hasPermission(s.profile, "config.edit");
   return (
     <Shell
       title="Web"
@@ -38,7 +41,10 @@ export default async function WebAdminLayout({ children }: { children: React.Rea
         },
       ]}
     >
-      {children}
+      {!canEdit && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Cambiar parámetros».</p>}
+      <fieldset disabled={!canEdit} className="contents">
+        {children}
+      </fieldset>
     </Shell>
   );
 }

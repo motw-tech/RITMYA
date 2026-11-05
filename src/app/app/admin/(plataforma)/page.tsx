@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, KpiTile, PageTitle } from "@/components/app/ui";
-import { requireRole } from "@/lib/auth";
+import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemHealth } from "@/lib/health";
 import { primaryAccount } from "@/lib/creators";
@@ -35,6 +36,7 @@ function Section({ title, total, shown, href, children }: { title: string; total
 
 export default async function AdminInbox() {
   const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
   const admin = createAdminClient();
   const counts = await getAdminCounts();
   if (!counts) throw new DataError("contadores de la bandeja", "la función admin_counts ha fallado");
@@ -82,6 +84,16 @@ export default async function AdminInbox() {
   const emails = must(emailsRes, "correos fallidos") ?? [];
   const approvals = must(approvalsRes, "aprobaciones") ?? [];
   const publications = must(publicationsRes, "publicaciones por verificar") ?? [];
+  // Bonus en juego sin views medidas (la misma función SQL que el contador admin_counts.bonus_unmeasured, ya filtrada
+  // y con LIMIT filas) y publicaciones verificadas cuyo pago espera saldo de la organización (abono al publicar).
+  const [bonusUnmeasuredRes, unpaidRes] = await Promise.all([
+    counts.bonus_unmeasured > 0 ? admin.rpc("admin_bonus_unmeasured", { p_limit: LIMIT }) : Promise.resolve({ data: [], error: null }),
+    counts.publications_unpaid > 0
+      ? admin.from("campaign_videos").select("id, campaign_id, creator_id, price_cents, payment_pending_at").eq("status", "approved").is("earning_id", null).not("payment_pending_at", "is", null).order("payment_pending_at").limit(LIMIT)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const unmeasured = must(bonusUnmeasuredRes, "bonus sin views medidas") ?? [];
+  const unpaid = must(unpaidRes, "publicaciones sin saldo para pagar") ?? [];
   const kpiCounts = kpis.map((k, i) => must({ data: k.count, error: k.error }, `indicador ${i + 1}`));
 
   // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
@@ -89,8 +101,8 @@ export default async function AdminInbox() {
     admin.from("creators").select("user_id, display_name, review_status").order("review_status", { ascending: true }).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("organization_members").select("user_id, full_name, org_id").eq("status", "active").not("user_id", "is", null).order("joined_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id)];
-  const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id)])];
+  const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id), ...unmeasured.map((v) => v.creator_id), ...unpaid.map((v) => v.creator_id)];
+  const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id), ...unmeasured.map((v) => v.campaign_id), ...unpaid.map((v) => v.campaign_id)])];
   const orgIds = [...new Set([...pendingCampaigns.map((c) => c.org_id), ...invoices.map((i) => i.org_id), ...(sampleMember ? [sampleMember.org_id] : [])])];
   const [names, accountsRes, campaignsRes, orgsRes] = await Promise.all([
     creatorNames(creatorIds),
@@ -151,7 +163,7 @@ export default async function AdminInbox() {
                     <span className="font-medium">{m.subject}</span> <span className="text-muted">→ {m.to_emails.join(", ")}</span>
                     <span className="block text-xs text-danger">{m.error}{m.attempts > 1 ? ` · ${m.attempts} intentos` : ""} · {waitingFor(m.created_at)}</span>
                   </span>
-                  <RetryEmailButton id={m.id} />
+                  {canManage && <RetryEmailButton id={m.id} />}
                 </li>
               ))}
             </ul>
@@ -172,7 +184,7 @@ export default async function AdminInbox() {
                         {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views medias · {formatEur(c.price_cents)}/vídeo · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
                       </p>
                     </div>
-                    <QuickReview creatorId={c.user_id} name={c.display_name || "el creador"} />
+                    {canManage && <QuickReview creatorId={c.user_id} name={c.display_name || "el creador"} />}
                   </li>
                 );
               })}
@@ -191,7 +203,7 @@ export default async function AdminInbox() {
                     <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link>
                     <p className="text-xs text-muted">{a.platform} @{a.handle} · código <code className="font-mono">{a.link_code}</code> · {waitingFor(a.link_requested_at)}{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">comprobar bio</a></>}</p>
                   </div>
-                  <LinkStatusButtons accountId={a.id} status={a.link_status} handle={a.handle} />
+                  {canManage && <LinkStatusButtons accountId={a.id} status={a.link_status} handle={a.handle} />}
                 </li>
               ))}
             </ul>
@@ -220,6 +232,34 @@ export default async function AdminInbox() {
                 <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· enlace pegado {v.publication_submitted_at ? waitingFor(v.publication_submitted_at) : ""}{v.verification_note ? ` · ${v.verification_note}` : ""}</span></span>
                   <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Verificar</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.bonus_unmeasured > 0 && (
+          <Section title="Vídeos con bonus en juego sin views medidas" total={counts.bonus_unmeasured} shown={unmeasured.length} href="/app/admin/campanas">
+            <p className="mb-2 text-xs text-muted">Están cerca de su día del bonus (o ya lo han pasado) y no tenemos views recientes. Sin medición el bonus no se decide: anota las views en la campaña («Anotar views») o márcalo como retirado.</p>
+            <ul className="divide-y divide-border text-sm">
+              {unmeasured.map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· bonus {formatMoney(v.bonus_reserved_cents)} · {v.views_measured_at ? `medido ${waitingFor(v.views_measured_at)}` : "nunca medido"}</span></span>
+                  <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Anotar views</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {counts.publications_unpaid > 0 && (
+          <Section title="Publicaciones verificadas sin saldo para pagar" total={counts.publications_unpaid} shown={unpaid.length} href="/app/admin/campanas">
+            <p className="mb-2 text-xs text-muted">La organización no tenía saldo al verificar la publicación: el pago al creador se hace solo en cuanto lo tenga (se reintenta a diario).</p>
+            <ul className="divide-y divide-border text-sm">
+              {unpaid.map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-danger">· {formatMoney(v.price_cents)} pendientes {v.payment_pending_at ? waitingFor(v.payment_pending_at) : ""}</span></span>
+                  <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Ver campaña</Link>
                 </li>
               ))}
             </ul>
@@ -322,6 +362,8 @@ export default async function AdminInbox() {
           <KpiTile label="Artistas y sellos" value={String(kpiCounts[2] ?? 0)} />
           <KpiTile label="Campañas abiertas" value={String(kpiCounts[3] ?? 0)} />
         </div>
+        {/* Sin el permiso de «ver como» los botones no aparecerían: la tarjeta entera sobra. */}
+        {hasPermission(s.profile, VIEW_AS_PERMISSION) && (
         <Card title="Ver la plataforma como la ven ellos">
           <p className="mb-3 text-sm text-muted">Abre el panel de un creador o de una organización tal y como lo ven ellos, sin poder tocar nada. Para salir, usa la barra naranja de arriba.</p>
           <div className="flex flex-wrap gap-2">
@@ -330,10 +372,11 @@ export default async function AdminInbox() {
           </div>
           <p className="help">También puedes entrar desde cualquier creador (Creadores → Ver panel) o desde cada persona del equipo de una organización.</p>
         </Card>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>
-          <Link href="/app/admin/campanas/nueva" className="btn-secondary text-xs">+ Nueva campaña</Link>
-          <Link href="/app/admin/creadores/nuevo" className="btn-secondary text-xs">+ Creador a mano</Link>
+          {canManage && <Link href="/app/admin/artistas/nueva" className="btn-primary text-xs">+ Nueva organización</Link>}
+          {canManage && <Link href="/app/admin/campanas/nueva" className="btn-secondary text-xs">+ Nueva campaña</Link>}
+          {canManage && <Link href="/app/admin/creadores/nuevo" className="btn-secondary text-xs">+ Creador a mano</Link>}
           {healthOk && <span className="ml-auto flex items-center gap-2 self-center text-xs text-ok">Sistema configurado ✓ <RecheckHealthButton /></span>}
         </div>
       </div>

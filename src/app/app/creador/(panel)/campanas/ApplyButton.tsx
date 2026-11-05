@@ -59,7 +59,6 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
       if (r.ok) {
         setOpen(false);
         setMsg({ ok: true, text: "Propuesta enviada. Te avisamos por email cuando el artista responda." });
-        router.refresh();
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
@@ -84,11 +83,12 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges 
         <p className="font-semibold text-brand">Contraoferta: {formatEur(app.counter_cents)} por vídeo</p>
         <p className="text-subtle">Tú pediste {formatEur(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (r.ok) router.refresh(); else { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
+          <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
             {pending ? "Aceptando…" : `Aceptar ${formatEur(app.counter_cents)}`}
           </button>
           <button type="button" className="btn-secondary text-xs" disabled={!canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
+        {!canApply && reason ? <p className="text-[11px] text-dim">{reason}</p> : null}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );

@@ -2,26 +2,34 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { adminMfaStatus, getAuthUser, homeFor } from "@/lib/auth";
+import { adminMfaStatus, getAuthUser, homeFor, VIEW_AS_PERMISSION } from "@/lib/auth";
+import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readViewAs, signViewAs, VIEW_AS_COOKIE, viewAsCookieOptions } from "@/lib/view-as-cookie";
 import { logActivity } from "@/lib/db";
 
-/** Comprueba que quien llama es admin de verdad (ignora el modo vista) y con la verificación en dos pasos al día. */
-async function realAdminId(): Promise<string | null> {
+/**
+ * Comprueba que quien llama es admin de verdad (ignora el modo vista), activo y con la verificación en dos pasos al día.
+ * Devuelve su id y si tiene el permiso del modo vista («Enlaces de acceso»: abre la cuenta de otra persona).
+ */
+async function realAdmin(): Promise<{ id: string; canViewAs: boolean } | null> {
   const user = await getAuthUser();
   if (!user) return null;
   const admin = createAdminClient();
-  const { data: p } = await admin.from("profiles").select("role, status").eq("id", user.id).maybeSingle();
+  const { data: p } = await admin.from("profiles").select("role, status, admin_permissions").eq("id", user.id).maybeSingle();
   if (p?.role !== "admin" || p.status !== "active") return null;
   if (!(await adminMfaStatus()).ok) return null;
-  return user.id;
+  return { id: user.id, canViewAs: hasPermission(p, VIEW_AS_PERMISSION) };
 }
 
 /** Admin → "Ver como": entra en el panel del creador o de la organización en modo solo lectura. */
 export async function startViewAs(formData: FormData) {
-  const me = await realAdminId();
-  if (!me) redirect("/app");
+  const real = await realAdmin();
+  if (!real) redirect("/app");
+  const me = real.id;
+  if (!real.canViewAs) {
+    throw new Error(permissionError({ role: "admin", admin_permissions: [] }, VIEW_AS_PERMISSION) ?? "Sin permiso.");
+  }
   const p = z.object({ user_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
   if (!p.success) redirect("/app/admin");
   const admin = createAdminClient();

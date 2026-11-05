@@ -54,7 +54,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   return (
     <CreatorShell
       groups={groups(todo)}
-      user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: creator.avatar_url, status: statusText[creator.review_status] ?? creator.review_status }}
+      user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: creator.avatar_url, status: statusText[creator.review_status === "rejected" && creator.rejected_final ? "rejected_final" : creator.review_status] ?? creator.review_status }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       sideLinks={sideLinks}
       signOutAction={signOut}

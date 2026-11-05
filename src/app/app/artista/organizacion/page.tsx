@@ -36,7 +36,7 @@ export default async function ArtistOrganization() {
           <TeamList orgId={org.id} canManage={isOwner} members={members.map((m) => ({ id: m.id, email: m.email, full_name: m.full_name, role: m.role, status: m.status, isMe: m.id === membership.id }))} />
           <div className="mt-4 border-t border-white/10 pt-4">
             <p className="mb-2 text-sm font-semibold">{isOwner ? "Dar acceso a alguien más" : "¿Alguien más de tu equipo necesita entrar?"}</p>
-            <p className="mb-3 text-xs text-white/60">{isOwner ? "Cada persona usa su propia cuenta. Le enviamos un enlace para entrar; aparece como invitación pendiente hasta que entra por primera vez." : "Cada persona usa su propia cuenta. Avisamos al responsable de tu organización para que le dé acceso."}</p>
+            <p className="mb-3 text-xs text-white/60">{isOwner ? "Cada persona usa su propia cuenta. Le enviamos un enlace para entrar; aparece como invitación pendiente hasta que la acepta en su panel." : "Cada persona usa su propia cuenta. Avisamos al responsable de tu organización para que le dé acceso."}</p>
             <AddTeammate orgId={org.id} canInvite={isOwner} />
           </div>
         </Panel>

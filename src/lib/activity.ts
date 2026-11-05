@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
+import { totalFromRangeError } from "@/components/app/Pagination";
 import { madridDayEndIso, madridDayStartIso } from "@/lib/dates";
 import type { ActivityLog } from "@/lib/database.types";
 
@@ -33,6 +34,10 @@ export async function fetchActivity(f: ActivityFilters & { creatorId?: string },
   if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) q = q.gte("created_at", madridDayStartIso(f.from));
   if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) q = q.lt("created_at", madridDayEndIso(f.to));
   const res = await q;
+  // Página más allá de la última: PostgREST responde 416 con el total en el detalle; se devuelve vacía con ese
+  // total para que la página redirija a la última (redirectPastEnd).
+  const pastEnd = totalFromRangeError(res.error);
+  if (pastEnd != null) return { rows: [], count: pastEnd, actors: new Map() };
   const rows = must(res, "registro de actividad") ?? [];
   const ids = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => !!x))];
   const actors = new Map<string, string>();

@@ -16,6 +16,8 @@ export interface ActionState {
   email?: string;
   /** Id del objeto creado o afectado. */
   id?: string;
+  /** Doble envío detectado (mismo request_id): no se ha creado nada nuevo. */
+  duplicate?: boolean;
 }
 
 export const EMPTY_STATE: ActionState = {};

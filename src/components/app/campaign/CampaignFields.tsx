@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
-import { formatMoney } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -26,7 +26,7 @@ function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
       <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} onChange={(e) => setLen(e.target.value.length)} />
-      <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{len.toLocaleString("es-ES")} / {max.toLocaleString("es-ES")} caracteres</p>
+      <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         {budget.editable ? (
-          <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="0" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
+          <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
         ) : (
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
@@ -129,11 +129,13 @@ export function CampaignFields({ v, budget, errors }: { v?: Partial<Campaign>; b
       <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-3">
         <div>
           <label className="label" htmlFor="max_creators">Máx. creadores</label>
-          <input className="input" id="max_creators" name="max_creators" type="number" min="0" step="1" defaultValue={v?.max_creators ?? ""} />
+          <input className="input" id="max_creators" name="max_creators" type="number" min="1" step="1" defaultValue={v?.max_creators ?? ""} />
+          <Err errors={errors} name="max_creators" />
         </div>
         <div>
           <label className="label" htmlFor="max_videos_per_creator">Máx. vídeos por creador</label>
-          <input className="input" id="max_videos_per_creator" name="max_videos_per_creator" type="number" min="0" step="1" defaultValue={v?.max_videos_per_creator ?? ""} />
+          <input className="input" id="max_videos_per_creator" name="max_videos_per_creator" type="number" min="1" step="1" defaultValue={v?.max_videos_per_creator ?? ""} />
+          <Err errors={errors} name="max_videos_per_creator" />
         </div>
         <div>
           <label className="label" htmlFor="delivery_days">Plazo del primer vídeo</label>

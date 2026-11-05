@@ -68,3 +68,54 @@ export function daysToBonus(publishedAt: string | Date | null | undefined, bonus
   const t = new Date(publishedAt).getTime() + bonusDay * 86_400_000;
   return Math.max(0, Math.ceil((t - now.getTime()) / 86_400_000));
 }
+
+/** Días antes del día del bonus a partir de los que la bandeja avisa si no hay views medidas. */
+export const BONUS_UNMEASURED_LEAD_DAYS = 3;
+/** Una medición más antigua que esto ya no cuenta como reciente para la bandeja. */
+export const BONUS_UNMEASURED_STALE_DAYS = 2;
+
+/**
+ * ¿Bonus en juego sin views medidas? (misma regla que admin_counts.bonus_unmeasured). Desde 3 días antes del día del
+ * bonus: sin medición en los últimos 2 días o, pasado el día, sin la medición que necesita evaluate_video_bonus
+ * (posterior al día anterior al del bonus y sin «no encontrado» pendiente). Sin medición el bonus no se decide solo:
+ * el admin tiene que anotar las views a mano.
+ */
+export function bonusUnmeasured(
+  v: { status: string; publication_status: string | null; bonus_status: string | null; published_at: string | null; verified_at: string | null; views_measured_at: string | null; missing_checks: number },
+  bonusDay: number,
+  now = Date.now(),
+): boolean {
+  if (v.status !== "approved" || v.publication_status !== "verified" || (v.bonus_status !== "reserved" && v.bonus_status !== "pending")) return false;
+  const baseIso = v.published_at ?? v.verified_at;
+  if (!baseIso) return false;
+  const DAY = 86_400_000;
+  const base = new Date(baseIso).getTime();
+  const day = Math.max(1, bonusDay);
+  if (now < base + (day - BONUS_UNMEASURED_LEAD_DAYS) * DAY) return false;
+  if (!v.views_measured_at) return true;
+  const measured = new Date(v.views_measured_at).getTime();
+  if (measured < now - BONUS_UNMEASURED_STALE_DAYS * DAY) return true;
+  return now >= base + day * DAY && (measured < base + (day - 1) * DAY || v.missing_checks > 0);
+}
+
+/** Aviso al creador cuando su bonus se anula o se pierde (G6), con el motivo que guarda evaluate_video_bonus. */
+export function bonusLostText(result: "void" | "missed", campaign: string, note: string | null | undefined): string {
+  const why = note?.trim() ? ` ${note.trim().replace(/\.?$/, ".")}` : "";
+  const head = result === "void" ? `Tu vídeo en «${campaign}» se ha quedado sin bonus.` : `Tu vídeo en «${campaign}» no ha conseguido el bonus.`;
+  return `${head}${why} Si crees que es un error (por ejemplo, el vídeo sigue publicado o las views no cuadran), escríbenos desde Ayuda y lo revisamos.`;
+}
+
+/**
+ * Dinero de un creador que pide la baja (G5), a partir de creator_money_summary: el saldo sin cobrar que tiene que
+ * confirmar (disponible + pendiente, sin los bonus pendientes, que se anulan con la baja), lo que espera a que se
+ * verifique la publicación y el bonus que pierde (pendiente + en juego). `confirmCents` = saldo + vídeos sin pagar.
+ */
+export function deletionMoney(m: { available_cents?: number | null; pending_cents?: number | null; pending_bonus_cents?: number | null; awaiting_publication_cents?: number | null; bonus_possible_cents?: number | null }) {
+  const available = Math.max(0, m.available_cents ?? 0);
+  const pendingBonus = Math.max(0, m.pending_bonus_cents ?? 0);
+  const pending = Math.max(0, (m.pending_cents ?? 0) - pendingBonus);
+  const awaiting = Math.max(0, m.awaiting_publication_cents ?? 0);
+  // Lo que hay que confirmar para darse de baja: el saldo sin cobrar y los vídeos aprobados sin pagar (con la baja ya
+  // no se pagan: release_creator_commitments y pay_video).
+  return { balanceCents: available + pending, availableCents: available, pendingCents: pending, awaitingCents: awaiting, lostBonusCents: pendingBonus + Math.max(0, m.bonus_possible_cents ?? 0), confirmCents: available + pending + awaiting };
+}

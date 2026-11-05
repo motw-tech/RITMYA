@@ -29,9 +29,19 @@ export interface AdyenPayoutInput {
   amountCents: number;
   iban: string;
   holderName: string;
-  /** Referencia única (id del cobro): también es la clave de idempotencia. */
+  /** Referencia única del intento (adyenTransferKey): también es la clave de idempotencia. */
   reference: string;
   description: string;
+}
+
+/**
+ * Clave de idempotencia (y referencia) de un intento de transferencia de un cobro. Cada intento nuevo (tras un
+ * rechazo de Adyen o una transferencia fallida, payouts.transfer_attempt) tiene la suya: con la misma clave Adyen
+ * devolvería la respuesta guardada del intento anterior. El reintento de un reclamo atascado usa el mismo intento
+ * (misma clave: no se duplica). El intento 0 usa el id del cobro, como antes de existir el contador.
+ */
+export function adyenTransferKey(payoutId: string, attempt: number | null | undefined): string {
+  return attempt && attempt > 0 ? `${payoutId}:${attempt}` : payoutId;
 }
 
 /** Adyen ha respondido rechazando la petición: la transferencia NO existe (a diferencia de un tiempo agotado). */

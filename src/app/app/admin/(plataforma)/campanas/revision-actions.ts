@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyOrg } from "@/lib/campaign-flow";
-import { CHANGE_REQUEST_FIELDS, FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
+import { briefProblem, CHANGE_REQUEST_FIELDS, FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { dbErrorMessage } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
@@ -42,17 +42,25 @@ function refresh(campaignId: string) {
 /** Publica una campaña propuesta por la organización (ya la aprobó al proponerla): pasa a «Aprobada». */
 export async function approveCampaignReview(input: { id: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
+  // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
+  const { data: cur, error: readError } = await admin.from("campaigns").select("brief").eq("id", p.data.id).maybeSingle();
+  if (readError) return { ok: false, error: dbErrorMessage(readError) };
+  const noBrief = briefProblem(cur?.brief);
+  if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
   const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, submitted_by");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
-  // La organización la aprobó al enviarla: queda registrada como decisión suya.
+  // La organización la aprobó al enviarla: queda registrada como decisión suya. El aviso del panel («… está aprobada»)
+  // lo crea el trigger campaigns_on_status; aquí solo el correo.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
   await audit(s.userId, "campaign.review_approved", "campaign", c.id);
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Viralizamos ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published" });
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Viralizamos ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
   return { ok: true, info: "Publicada. Avisamos a la organización." };
 }
@@ -60,6 +68,8 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
 export async function returnCampaignReview(input: { id: string; note: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid, note: z.string().trim().min(5, "Explica qué tienen que cambiar").max(1000) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos" };
   const admin = createAdminClient();
@@ -76,6 +86,8 @@ export async function returnCampaignReview(input: { id: string; note: string }):
 /** Aplica (o rechaza) una propuesta de cambios sobre una campaña publicada. */
 export async function decideChangeRequest(input: { id: string; approve: boolean; note?: string }): Promise<R> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
   const p = z.object({ id: uuid, approve: z.boolean(), note }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
@@ -124,13 +136,15 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
  * una decisión de dinero: exige «Mover dinero» y, si ni con el crédito permitido hay saldo para pagarla, avisa de
  * que los vídeos no se podrán aprobar y pide confirmación (#316).
  */
-export async function decideBudgetRequest(input: { id: string; apply: boolean; confirmed?: boolean }): Promise<R & { confirm?: string }> {
+export async function decideBudgetRequest(input: { id: string; apply: boolean; confirmed?: boolean; note?: string }): Promise<R & { confirm?: string }> {
   const s = await requireRole("admin");
-  const p = z.object({ id: uuid, apply: z.boolean(), confirmed: z.boolean().optional() }).safeParse(input);
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
+  const p = z.object({ id: uuid, apply: z.boolean(), confirmed: z.boolean().optional(), note }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   if (p.data.apply) {
-    const denied = permissionError(s.profile, "money.adjust");
-    if (denied) return { ok: false, error: denied };
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { ok: false, error: deniedMoney };
   }
   const admin = createAdminClient();
   const { data: r, error: readError } = await admin.from("campaign_budget_requests").select("id, org_id, campaign_id, status, amount_cents").eq("id", p.data.id).maybeSingle();
@@ -148,6 +162,12 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
     ? await admin.rpc("apply_budget_requests", { p_org: r.org_id, p_actor: s.userId, p_request: r.id, p_force: true })
     : await admin.rpc("cancel_budget_request", { p_request: r.id, p_actor: s.userId }).then((x) => ({ data: x.error ? null : 0, error: x.error }));
   if (error) return { ok: false, error: dbErrorMessage(error) };
+  // Anulada: la organización se entera con el motivo (al aplicarla ya la avisa apply_budget_requests).
+  if (!p.data.apply) {
+    const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
+    const name = c?.name ?? "tu campaña";
+    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Viralizamos ha anulado la ampliación de ${formatMoney(r.amount_cents)} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+  }
   refresh(r.campaign_id);
-  return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada." };
+  return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };
 }

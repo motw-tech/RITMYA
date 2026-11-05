@@ -63,7 +63,7 @@ select lives_ok($$ select public.finish_payout_transfer((select id from pays whe
   'se guarda la referencia de Adyen');
 
 -- ---------- Cobro con transferencia: no se remesa ni se rechaza (#294, #295) ----------
-select throws_like($$ select public.create_payout_batch(array[(select id from pays where n = 1)], 'VZ-R-0', current_date,
+select throws_like($$ select public.create_payout_batch(array[(select id from pays where n = 1)], 'VZ-R-0', (now() at time zone 'Europe/Madrid')::date,
   (select net_cents::bigint from public.payouts where id = (select id from pays where n = 1)), '<x/>', null, null) $$,
   '%transferencia de Adyen%', 'un cobro con transferencia de Adyen no entra en una remesa');
 select throws_like($$ select public.set_payout_status((select id from pays where n = 1), 'rejected', 'e4444444-4444-4444-4444-444444444444', 'x', false) $$,
@@ -93,7 +93,7 @@ select lives_ok($$ select public.release_payout_transfer((select id from pays wh
 select ok((select transfer_provider_ref is null and admin_note like '%TR-2 fallida%' from public.payouts where id = (select id from pays where n = 2)), 'con la nota de la transferencia fallida');
 
 -- ---------- Remesa: cobros bloqueados mientras está abierta (#295, #294) ----------
-select public.create_payout_batch(array[(select id from pays where n = 2)], 'VZ-R-1', current_date,
+select public.create_payout_batch(array[(select id from pays where n = 2)], 'VZ-R-1', (now() at time zone 'Europe/Madrid')::date,
   (select net_cents::bigint from public.payouts where id = (select id from pays where n = 2)), '<x/>', null, 'e4444444-4444-4444-4444-444444444444');
 select throws_like($$ select public.set_payout_status((select id from pays where n = 2), 'rejected', 'e4444444-4444-4444-4444-444444444444', 'x', false) $$,
   '%remesa SEPA VZ-R-1%', 'un cobro de una remesa enviada no se puede rechazar');

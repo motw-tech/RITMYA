@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import type { Msg } from "@/lib/creator/result";
@@ -7,7 +6,6 @@ import { withdrawApplication } from "../actions";
 
 /** Único control para retirar la propuesta o dejar la campaña, siempre con confirmación y motivo opcional (#121). */
 export function LeaveButton({ campaignId, accepted }: { campaignId: string; accepted: boolean }) {
-  const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -25,7 +23,7 @@ export function LeaveButton({ campaignId, accepted }: { campaignId: string; acce
       <label className="label mt-2" htmlFor={`${id}-reason`}>Motivo (opcional)</label>
       <input id={`${id}-reason`} className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       <div className="mt-2 flex gap-2">
-        <button type="button" className="btn-secondary text-xs text-danger" disabled={pending} onClick={() => start(async () => { const r = await withdrawApplication({ campaign_id: campaignId, reason }); if (r.ok) { setOpen(false); router.refresh(); } else setMsg({ ok: false, text: r.error ?? "No se ha podido completar." }); })}>{pending ? "…" : accepted ? "Sí, dejar la campaña" : "Sí, retirar"}</button>
+        <button type="button" className="btn-secondary text-xs text-danger" disabled={pending} onClick={() => start(async () => { const r = await withdrawApplication({ campaign_id: campaignId, reason }); if (r.ok) setOpen(false); else setMsg({ ok: false, text: r.error ?? "No se ha podido completar." }); })}>{pending ? "…" : accepted ? "Sí, dejar la campaña" : "Sí, retirar"}</button>
         <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>No</button>
       </div>
       <FormMessage msg={msg} className="mt-1 text-xs" />

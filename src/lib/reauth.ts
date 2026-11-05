@@ -20,9 +20,11 @@ export async function checkPassword(email: string, password: string): Promise<bo
 /**
  * Reautenticación antes de operaciones delicadas (cambiar contraseña o email, borrar la cuenta).
  * Con contraseña: hay que escribir la actual (con límite de intentos). Sin contraseña (alta con enlace o redes):
- * hay que haber entrado hace menos de 15 minutos. Devuelve un mensaje de error o null si todo está bien.
+ * hay que haber entrado hace menos de 15 minutos. Nunca en modo «ver como». Devuelve un mensaje de error o null si todo está bien.
  */
 export async function reauthenticate(s: SessionInfo, password: string | undefined): Promise<string | null> {
+  // En modo vista la sesión es la del admin: «haber entrado hace poco» sería la suya, no la de la cuenta observada.
+  if (s.viewingAs) return "Estás en modo vista (solo lectura).";
   const acc = await getAccountAuth(s);
   if (acc.hasPassword) {
     if (!password) return "Escribe tu contraseña actual.";

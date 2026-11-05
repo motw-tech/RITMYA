@@ -4,13 +4,14 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
-import { dbErrorMessage } from "@/lib/db";
+import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
 import { userContact } from "@/lib/notify";
-import { execAdyenPayout, execConfirmPayoutBatch, maybeRequireApproval } from "@/lib/money-ops";
+import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
+import { inChunks } from "@/lib/paginate";
 
 /**
  * Remesas SEPA de cobros a creadores (#56): se genera el XML pain.001 con los cobros con factura recibida, se sube
@@ -37,15 +38,27 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   if (!debtor) return { ok: false, error: "Falta la cuenta de Viralizamos para las remesas (SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN)." };
   const admin = createAdminClient();
   const ids = [...new Set(p.data.payout_ids)];
-  const { data: payouts } = await admin.from("payouts").select("id, creator_id, status, amount_cents, net_cents, invoice_number, batch_id, transfer_provider_ref").in("id", ids);
-  if ((payouts ?? []).length !== ids.length) return { ok: false, error: "Algún cobro ya no existe. Recarga la página." };
-  if ((payouts ?? []).some((x) => x.status !== "invoice_received")) return { ok: false, error: "Solo se remesan cobros con la factura recibida." };
-  if ((payouts ?? []).some((x) => x.transfer_provider_ref)) return { ok: false, error: "Algún cobro ya tiene una transferencia de Adyen iniciada: no se puede remesar. Recarga la página." };
-  if ((payouts ?? []).some((x) => x.batch_id)) return { ok: false, error: "Algún cobro ya está en otra remesa. Recarga la página." };
-  const { data: creators } = await admin.from("creators").select("user_id, display_name, fiscal").in("user_id", [...new Set(payouts!.map((x) => x.creator_id))]);
-  const fiscal = (id: string) => ((creators?.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
-  const bad = payouts!.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
-  if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators?.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi dinero.` };
+  // Hasta 500 cobros: por lotes de 200 ids (un .in() con cientos de UUID no cabe en la URL). Una lectura que falla no
+  // puede pasar por «algún cobro ya no existe» ni dejar a alguien sin datos fiscales.
+  const read = await (async () => {
+    try {
+      const payouts = await inChunks(ids, (chunk) => admin.from("payouts").select("id, creator_id, status, amount_cents, net_cents, invoice_number, batch_id, transfer_provider_ref").in("id", chunk));
+      const creators = await inChunks(payouts.map((x) => x.creator_id), (chunk) => admin.from("creators").select("user_id, display_name, fiscal").in("user_id", chunk));
+      return { payouts, creators };
+    } catch (e) {
+      reportError("remesa: leer cobros", e, { n: ids.length });
+      return null;
+    }
+  })();
+  if (!read) return { ok: false, error: "No se han podido leer los cobros. Inténtalo de nuevo." };
+  const { payouts, creators } = read;
+  if (payouts.length !== ids.length) return { ok: false, error: "Algún cobro ya no existe. Recarga la página." };
+  if (payouts.some((x) => x.status !== "invoice_received")) return { ok: false, error: "Solo se remesan cobros con la factura recibida." };
+  if (payouts.some((x) => x.transfer_provider_ref)) return { ok: false, error: "Algún cobro ya tiene una transferencia de Adyen iniciada: no se puede remesar. Recarga la página." };
+  if (payouts.some((x) => x.batch_id)) return { ok: false, error: "Algún cobro ya está en otra remesa. Recarga la página." };
+  const fiscal = (id: string) => ((creators.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
+  const bad = payouts.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
+  if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi dinero.` };
 
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
   const reference = `VZ${stamp}`;
@@ -56,12 +69,12 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
       createdAt: new Date(),
       executionDate: p.data.execution_date,
       debtor,
-      transfers: payouts!.map((x) => {
+      transfers: payouts.map((x) => {
         const f = fiscal(x.creator_id);
         return {
           endToEndId: `VZ-${x.id.replace(/-/g, "").slice(0, 24)}`,
           amountCents: x.net_cents ?? x.amount_cents,
-          creditorName: f.fiscal_name || creators?.find((c) => c.user_id === x.creator_id)?.display_name || "Creador",
+          creditorName: f.fiscal_name || creators.find((c) => c.user_id === x.creator_id)?.display_name || "Creador",
           creditorIban: normalizeIban(f.iban ?? ""),
           creditorBic: f.bic ?? null,
           remittance: `Viralizamos · cobro ${x.invoice_number ? `factura ${x.invoice_number}` : x.id.slice(0, 8)}`,
@@ -71,7 +84,7 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo generar la remesa." };
   }
-  const total = payouts!.reduce((a, x) => a + (x.net_cents ?? x.amount_cents), 0);
+  const total = payouts.reduce((a, x) => a + (x.net_cents ?? x.amount_cents), 0);
   const { error } = await admin.rpc("create_payout_batch", { p_payouts: ids, p_reference: reference, p_execution_date: p.data.execution_date, p_expected_total: total, p_xml: xml, p_debtor_iban: debtor.iban, p_actor: s.userId });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   revalidatePath("/app/admin/dinero");
@@ -104,15 +117,41 @@ export async function confirmPayoutBatch(batchId: string): Promise<Result> {
   return fromState(await execConfirmPayoutBatch(s.userId, batchId));
 }
 
+/**
+ * Marca la remesa como enviada al banco (E2): desde ese momento anularla pasa por la doble aprobación, porque el
+ * banco puede ejecutarla igualmente.
+ */
+export async function markPayoutBatchSent(batchId: string): Promise<Result> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { ok: false, error: denied };
+  if (!z.string().uuid().safeParse(batchId).success) return { ok: false, error: "Remesa no válida." };
+  const { data, error } = await createAdminClient().from("payout_batches").update({ sent_at: new Date().toISOString() }).eq("id", batchId).eq("status", "generated").is("sent_at", null).select("reference, payouts_count, total_cents");
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  if (!data?.length) return { ok: false, error: "Esta remesa ya estaba enviada o ya no está abierta. Recarga la página." };
+  await audit(s.userId, "payout_batch.sent", "payout_batch", batchId, { reference: data[0].reference, payouts: data[0].payouts_count, total_cents: data[0].total_cents });
+  revalidatePath("/app/admin/dinero");
+  return { ok: true, info: `Remesa ${data[0].reference} marcada como enviada al banco. Confírmala cuando el banco la ejecute.` };
+}
+
+/**
+ * Anula una remesa abierta. Si aún no se ha enviado al banco, al momento; si ya se envió (el banco puede
+ * ejecutarla igualmente), pasa por la doble aprobación por encima del umbral (E2).
+ */
 export async function cancelPayoutBatch(batchId: string): Promise<Result> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { ok: false, error: denied };
   if (!z.string().uuid().safeParse(batchId).success) return { ok: false, error: "Remesa no válida." };
-  const { data, error } = await createAdminClient().rpc("cancel_payout_batch", { p_batch: batchId, p_actor: s.userId });
+  const { data: b, error } = await createAdminClient().from("payout_batches").select("reference, status, sent_at, total_cents, payouts_count").eq("id", batchId).maybeSingle();
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  revalidatePath("/app/admin/dinero");
-  return { ok: true, info: `Remesa anulada: ${(data as { released: number }).released} cobro(s) vuelven a estar disponibles.` };
+  if (!b) return { ok: false, error: "Remesa no encontrada." };
+  if (b.status !== "generated") return { ok: false, error: "Esta remesa ya no está abierta." };
+  if (b.sent_at) {
+    const pending = await maybeRequireApproval(s.userId, "payout_batch_cancel", Number(b.total_cents), { batch_id: batchId }, `Anular la remesa ${b.reference} ya enviada al banco (${b.payouts_count} cobro(s), ${formatMoney(Number(b.total_cents))})`);
+    if (pending) return fromState(pending);
+  }
+  return fromState(await execCancelPayoutBatch(s.userId, batchId));
 }
 
 /** Inicia la transferencia de un cobro con Adyen (solo si está configurado). El cobro se marca pagado al confirmarse. */
@@ -126,6 +165,10 @@ export async function payoutWithAdyen(payoutId: string): Promise<Result> {
   if (!p || p.status !== "invoice_received") return { ok: false, error: "Solo se pagan cobros con la factura recibida." };
   if (p.batch_id) return { ok: false, error: "Este cobro está en una remesa SEPA: no se puede pagar también con Adyen." };
   if (p.transfer_provider_ref && !p.transfer_provider_ref.startsWith("pending:")) return { ok: false, error: "Este cobro ya tiene una transferencia iniciada." };
+  // Con un pago pendiente de aprobación no se pide otro (E1).
+  const waiting = await pendingPayoutApproval(p.id);
+  if (waiting && "error" in waiting) return { ok: false, error: waiting.error };
+  if (waiting) return { ok: false, error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}». Espera a que se decida.` };
   const net = p.net_cents ?? p.amount_cents;
   const { name } = await userContact(p.creator_id);
   const pending = await maybeRequireApproval(s.userId, "payout_adyen", net, { id: p.id }, `Pagar con Adyen ${formatMoney(net)} a ${name}`);

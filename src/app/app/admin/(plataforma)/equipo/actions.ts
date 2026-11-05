@@ -1,16 +1,14 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage } from "@/lib/db";
-import { audit } from "@/lib/audit";
 import { authEmails } from "@/lib/admin-data";
 import { mailsInfo, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
-import { ALL_PERMISSIONS, hasPermission, permissionError, type AdminPermission } from "@/lib/admin-permissions";
-import { dualApprovalChangeNeedsApproval, dualApprovalTeamError, permissionsChangeError } from "@/lib/admin-rules";
-import { dualApprovalThresholdCents, execDualApprovalConfig, requestApproval } from "@/lib/money-ops";
+import { ADMIN_PERMISSIONS, ALL_PERMISSIONS, hasPermission, permissionError, type AdminPermission } from "@/lib/admin-permissions";
+import { dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, permissionApprovers, permissionsChangeApproval, permissionsChangeError } from "@/lib/admin-rules";
+import { dualApprovalThresholdCents, execAdminPermissions, execDualApprovalConfig, requestApproval } from "@/lib/money-ops";
 import { invalid, optionalNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -26,25 +24,39 @@ export async function setAdminPermissions(_prev: ActionState, formData: FormData
   const p = z.object({ id: uuid(), all: z.literal("1").optional(), perms: z.array(z.enum(ALL_PERMISSIONS as [AdminPermission, ...AdminPermission[]])) }).safeParse({ ...Object.fromEntries(formData), perms: formData.getAll("perms") });
   if (!p.success) return invalid(p.error);
   const next: string[] | null = p.data.all ? null : [...new Set(p.data.perms)];
-  const admin = createAdminClient();
   const [{ data: admins, error }, threshold] = await Promise.all([activeAdmins(), dualApprovalThresholdCents()]);
   if (error) return { error: dbErrorMessage(error) };
   const target = admins?.find((a) => a.id === p.data.id);
   // Siempre tiene que quedar alguien que gestione los permisos y, con doble aprobación, dos personas que aprueben (#325).
   const blocked = permissionsChangeError(admins ?? [], p.data.id, next, threshold != null);
   if (blocked || !target) return { error: blocked ?? "Ese usuario no es un admin activo." };
-  const { error: upError } = await admin.from("profiles").update({ admin_permissions: next }).eq("id", p.data.id).eq("role", "admin");
-  if (upError) return { error: dbErrorMessage(upError) };
-  await audit(s.userId, "admin.permissions", "profile", p.data.id, { before: { admin_permissions: target.admin_permissions }, after: { admin_permissions: next } });
-  revalidatePath("/app/admin/equipo");
-  return { ok: true, info: "Permisos guardados." };
+  // Darse permisos a uno mismo, o (con doble aprobación) quitar a otra persona los que la sostienen, lo tiene que
+  // aprobar otra persona con «Gestionar admins» (S3-1).
+  const needs = permissionsChangeApproval(s.userId, p.data.id, target.admin_permissions, next, threshold != null);
+  if (!needs) return execAdminPermissions(s.userId, { id: p.data.id, before: target.admin_permissions, next });
+  const approvers = permissionApprovers(admins ?? [], s.userId);
+  if (!approvers.length) {
+    return {
+      error:
+        needs === "self_grant"
+          ? "No puedes darte permisos a ti mismo sin que lo apruebe otra persona con «Gestionar admins», y ahora no hay nadie más con ese permiso. Pídeselo a otro admin."
+          : "Con la doble aprobación activa, quitar «Gestionar admins», «Pagar cobros» o «Mover dinero» a otra persona lo tiene que aprobar alguien más con «Gestionar admins», y ahora no hay nadie. Da antes ese permiso a otra persona.",
+    };
+  }
+  const name = (await authEmails([p.data.id])).get(p.data.id) || "un admin";
+  const label = (perms: string[] | null) => (perms == null ? "todos los permisos" : perms.length ? perms.map((x) => ADMIN_PERMISSIONS.find((a) => a.id === x)?.label ?? x).join(", ") : "solo lectura");
+  const what = needs === "self_grant" ? `Darse permisos a sí mismo: ${label(next)}` : `Cambiar los permisos de ${name} a: ${label(next)}`;
+  const r = await requestApproval(s.userId, "admin_permissions", 0, { id: p.data.id, before: target.admin_permissions, next }, what);
+  if (r.error) return r;
+  const notice = await notifyAdmins(approvers.map((a) => a.id), `Petición pendiente: permisos de admin`, `${s.profile.full_name || s.email} ha pedido: ${what.toLowerCase()}. Tiene que aprobarlo otra persona con «Gestionar admins» desde Cobros y movimientos → Aprobaciones de dinero.`);
+  return { ok: true, info: `${needs === "self_grant" ? "Son permisos para ti" : "Debilita la doble aprobación"}: queda pendiente de que otra persona con «Gestionar admins» lo apruebe. ${notice}` };
 }
 
 /**
  * Importe a partir del cual un pago o ajuste necesita la aprobación de otra persona (#264). Vacío = desactivado.
  * #319: activarla exige dos admins que puedan aprobar pagos y dos que puedan aprobar movimientos; desactivarla o
  * subir el umbral lo tiene que aprobar otra persona con «Gestionar admins» (si no hay nadie más, se aplica y se
- * avisa por correo al resto de admins).
+ * avisa por correo al resto de admins, salvo que otra persona tuviera ese permiso en las últimas 72 h, S3-1).
  */
 export async function setDualApproval(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -71,7 +83,14 @@ export async function setDualApproval(_prev: ActionState, formData: FormData): P
       const notice = await notifyAdmins(others.map((a) => a.id), `Petición pendiente: ${what.toLowerCase()}`, `${s.profile.full_name || s.email} ha pedido: ${what.toLowerCase()}. Tiene que aprobarlo otra persona con «Gestionar admins» desde Cobros y movimientos → Aprobaciones de dinero.`);
       return { ok: true, info: `Relaja un control de seguridad: queda pendiente de que otra persona con «Gestionar admins» lo apruebe. ${notice}` };
     }
-    // Nadie más puede aprobarlo: se aplica, pero el resto de admins se entera.
+    // Nadie más puede aprobarlo: se aplica, pero el resto de admins se entera… salvo que en las últimas 72 h otra
+    // persona tuviera «Gestionar admins» (S3-1): quitarle el permiso no puede ser el camino para relajarlo solo.
+    const since = new Date(Date.now() - 72 * 3600_000).toISOString();
+    const { data: logs, error: logError } = await createAdminClient().from("activity_log").select("object_id, created_at, details").eq("action", "admin.permissions").gte("created_at", since);
+    if (logError) return { error: dbErrorMessage(logError) };
+    if (hadOtherManagerRecently(logs ?? [], s.userId)) {
+      return { error: "En los últimos 3 días otra persona tenía «Gestionar admins»: para relajar la doble aprobación tiene que volver a haber alguien más con ese permiso que lo apruebe." };
+    }
     const r = await execDualApprovalConfig(s.userId, { eur });
     if (r.error) return r;
     const notice = await notifyAdmins(others.map((a) => a.id), `Cambio en la doble aprobación`, `${s.profile.full_name || s.email} ha hecho este cambio: ${what.toLowerCase()}. Si no lo esperabas, revisa «Admins y permisos».`);

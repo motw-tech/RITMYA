@@ -1,11 +1,13 @@
 "use client";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ActionState } from "@/lib/action-state";
+import { keepOnSubmit } from "@/lib/keep-form";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { reviewStatusLabel } from "@/lib/admin-labels";
+import { formatMoney } from "@/lib/pricing";
 import type { ReviewStatus } from "@/lib/database.types";
-import { addEarning, decideMoneyApproval, searchCreators, setEarningStatus, setLinkStatus, setPayoutStatus, signedPrivateUrl } from "./actions";
+import { addEarning, decideMoneyApproval, returnPayout, searchCreators, setEarningStatus, setLinkStatus, setPayoutStatus, signedPrivateUrl } from "./actions";
 
 /** Abre un archivo del bucket privado con una URL firmada (la consulta queda registrada). */
 export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label?: string }) {
@@ -38,13 +40,15 @@ export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label
  * confirmación con el importe neto y el destinatario (#186). Un cobro en una remesa enviada al banco no se toca y
  * uno con transferencia de Adyen solo se marca como pagado (#295).
  */
-export function PayoutActions({ id, status, netLabel, creatorName, batch = null, transfer = null }: { id: string; status: string; netLabel: string; creatorName: string; batch?: string | null; transfer?: string | null }) {
+export function PayoutActions({ id, status, netLabel, creatorName, batch = null, transfer = null, canPay = true }: { id: string; status: string; netLabel: string; creatorName: string; batch?: string | null; transfer?: string | null; /** «Pagar cobros»: pagar, rechazar y marcar devuelta. */ canPay?: boolean }) {
   const [state, action, pending] = useActionState(setPayoutStatus, {} as ActionState);
   const noteId = useId();
-  if (status === "paid" || status === "rejected") return <FormMsg state={state} />;
-  if (batch) return <p className="max-w-64 text-xs text-muted">En la remesa SEPA {batch}: se marca como pagado al confirmar la remesa. Para cambiarlo, anula antes la remesa.</p>;
+  if (status === "paid") return state.ok ? <FormMsg state={state} /> : canPay ? <PayoutReturnForm id={id} netLabel={netLabel} creatorName={creatorName} /> : null;
+  if (status === "rejected") return <FormMsg state={state} />;
+  if (batch) return <p className="max-w-64 text-xs text-muted">En la remesa SEPA {batch}: se marca como pagado al confirmar la remesa.</p>;
   if (transfer?.startsWith("pending:")) return <p className="max-w-64 text-xs text-muted">Se está iniciando la transferencia con Adyen. Recarga en unos minutos.</p>;
   if (transfer) {
+    if (!canPay) return <p className="max-w-64 text-xs text-muted">Transferencia Adyen {transfer}. Solo puedes consultar: no tienes el permiso «Pagar cobros».</p>;
     return (
       <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
         <input type="hidden" name="id" value={id} />
@@ -59,10 +63,10 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
       <input type="hidden" name="id" value={id} />
       <label className="sr-only" htmlFor={noteId}>Nota para {creatorName}</label>
       <input id={noteId} name="note" className="input max-w-56 text-xs" placeholder="Nota (la ve el creador)" {...fieldA11y(state, "note")} />
-      {status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
+      {canPay && status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
       {status === "invoice_received" && <button name="status" value="requested" className="btn-ghost text-xs" disabled={pending}>Pedir otra factura</button>}
       {status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
-      <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
+      {canPay && <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />}
       {state.confirm && status === "requested" && (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{state.confirm}</span>
@@ -70,8 +74,31 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
           <button name="status" value="paid" className="btn-primary text-xs" disabled={pending}>Sí, pagar {netLabel} sin factura</button>
         </span>
       )}
-      {status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
+      {canPay && status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
+      {!canPay && <span className="text-xs text-muted">Pagar o rechazar: solo puedes consultar (no tienes el permiso «Pagar cobros»).</span>}
       {!state.confirm && <FormMsg state={state} className="w-full" />}
+    </form>
+  );
+}
+
+/**
+ * Transferencia devuelta (E3): el banco o Adyen ha devuelto el pago de un cobro ya pagado. El cobro vuelve a estar
+ * pendiente de pago con los mismos movimientos y el creador recibe el motivo.
+ */
+function PayoutReturnForm({ id, netLabel, creatorName }: { id: string; netLabel: string; creatorName: string }) {
+  const [state, action, pending] = useActionState(returnPayout, {} as ActionState);
+  const [open, setOpen] = useState(false);
+  const reasonId = useId();
+  if (state.ok) return <FormMsg state={state} />;
+  if (!open) return <button type="button" className="btn-ghost text-xs text-danger" onClick={() => setOpen(true)}>Transferencia devuelta…</button>;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
+      <input type="hidden" name="id" value={id} />
+      <label className="sr-only" htmlFor={reasonId}>Qué ha pasado con la transferencia</label>
+      <input id={reasonId} name="reason" className="input max-w-56 text-xs" placeholder="Qué ha pasado (lo recibe el creador)" maxLength={300} {...fieldA11y(state, "reason")} />
+      <ConfirmButton label="Marcar devuelta" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, el banco la ha devuelto" effect={<>El cobro de <strong>{netLabel}</strong> de <strong>{creatorName}</strong> vuelve a estar pendiente de pago con sus movimientos (sin nueva comisión) y le avisamos por correo con el motivo.</>} />
+      <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>No</button>
+      <FormMsg state={state} className="w-full" />
     </form>
   );
 }
@@ -164,21 +191,30 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
   // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento, «Sí, guardar») hasta que se
   // guarda: un doble envío no crea dos bonus (#342).
   const requestId = useRef<string | null>(null);
+  // keepOnSubmit: con un error o con «¿Seguro?» no se pierden estado, motivo, sound ni quién paga. Solo tras
+  // guardarse se vacía (para no repetir el mismo bonus sin querer).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [kind, setKind] = useState("bonus");
+  const [campaign, setCampaign] = useState("");
+  const [amount, setAmount] = useState("");
   const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null;
     if (requestId.current) fd.set("request_id", requestId.current);
     const r = await addEarning(prev, fd);
-    if (r.ok) requestId.current = null;
+    if (r.ok) {
+      requestId.current = null;
+      formRef.current?.reset();
+      setKind("bonus");
+      setCampaign("");
+      setAmount("");
+    }
     return r;
   }, {} as ActionState);
-  const [kind, setKind] = useState("bonus");
-  const [campaign, setCampaign] = useState("");
-  const [amount, setAmount] = useState("");
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const cents = Math.round((Number(amount.replace(",", ".")) || 0) * 100);
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-6">
+    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-6">
       {creatorId ? <input type="hidden" name="creator_id" value={creatorId} /> : <div className="sm:col-span-6"><CreatorCombobox invalid={!!state.fieldErrors?.creator_id} /><FieldError state={state} name="creator_id" /></div>}
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>
@@ -212,7 +248,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           pending={pending}
           disabled={!cents}
           confirmLabel="Sí, añadir"
-          effect={<>{cents < 0 ? "Retira" : "Añade"} <strong>{(Math.abs(cents) / 100).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</strong>{creatorName ? <> a <strong>{creatorName}</strong></> : " al creador elegido"} ({kind === "bonus" ? "bonus" : "ajuste"}). Lo verá en sus movimientos.</>}
+          effect={<>{cents < 0 ? "Retira" : "Añade"} <strong>{formatMoney(Math.abs(cents))}</strong>{creatorName ? <> a <strong>{creatorName}</strong></> : " al creador elegido"} ({kind === "bonus" ? "bonus" : "ajuste"}). Lo verá en sus movimientos.</>}
         />
       </div>
       {kind === "bonus" && campaign && (
@@ -237,8 +273,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
       {state.confirm && (
         <div className="flex flex-wrap items-center gap-2 text-xs sm:col-span-6">
           <span className="text-warn">{state.confirm}</span>
-          <input type="hidden" name="confirmed" value="1" />
-          <button className="btn-primary text-xs" disabled={pending}>Sí, guardar</button>
+          <button className="btn-primary text-xs" name="confirmed" value="1" disabled={pending}>Sí, guardar</button>
         </div>
       )}
       <FormMsg state={state} className="sm:col-span-6" />

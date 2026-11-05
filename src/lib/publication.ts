@@ -39,14 +39,18 @@ export interface PostStats {
   musicId?: string | null;
   musicTitle?: string | null;
   raw?: unknown;
+  /** La red devolvió un error puntual para este enlace (no se sabe si existe): ni verificado ni «no encontrado». */
+  error?: string | null;
 }
 
 /**
  * Lectura diaria de un vídeo publicado (#307): «measured» (con views), «no_views» (la red lo devuelve pero sin
- * contador: sigue publicado, se deja para revisión manual) o «not_found» (no aparece; dos seguidas = retirado).
+ * contador: sigue publicado, se deja para revisión manual), «not_found» (no aparece; dos seguidas = retirado) o
+ * «error» (la red dio un error puntual para ese enlace: no se registra la medición y cuenta como error de la tarea).
  */
-export type MeasureOutcome = "measured" | "no_views" | "not_found";
-export function measureOutcome(p: Pick<PostStats, "found" | "views">): MeasureOutcome {
+export type MeasureOutcome = "measured" | "no_views" | "not_found" | "error";
+export function measureOutcome(p: Pick<PostStats, "found" | "views" | "error">): MeasureOutcome {
+  if (!p.found && p.error) return "error";
   if (!p.found) return "not_found";
   return p.views == null ? "no_views" : "measured";
 }
@@ -160,3 +164,47 @@ export function verifyNotice(result: "verified" | "failed" | "review" | "waiting
 
 /** Clave del aviso de revisión: uno por enlace pegado (si el creador pega otro tras un rechazo, avisa otra vez). */
 export const reviewNoticeKey = (videoId: string, submittedAt: string | null) => `pub-review:${videoId}:${submittedAt ?? "-"}`;
+
+/**
+ * ¿La decisión se ha quedado vieja? verify_publication falla con estas pistas cuando el enlace o el estado ya no son
+ * los que vio quien decide (G1): otra persona decidió antes o el creador pegó otro enlace.
+ */
+export const staleDecision = (e: { hint?: string | null } | null | undefined) => e?.hint === "link_changed" || e?.hint === "status_changed";
+
+/**
+ * Lotes de Apify en el orden de prioridad de la lista (G2): enlaces de la misma red juntos, hasta `batch` por lote; los
+ * cortos sin id, de uno en uno (si no, no se pueden emparejar con lo que devuelve la red). Cada lote ocupa el puesto de
+ * su primer enlace, así lo más urgente (bonus en juego, diarios) se lee primero aunque se acabe el tiempo.
+ */
+export function priorityBatches<T extends { link: { platform: unknown; externalId: string | null } }>(items: T[], batch: number): { platform: T["link"]["platform"]; items: T[] }[] {
+  type P = T["link"]["platform"];
+  const out: { platform: P; items: T[] }[] = [];
+  const open = new Map<P, { platform: P; items: T[] }>();
+  for (const x of items) {
+    if (!x.link.externalId) {
+      out.push({ platform: x.link.platform, items: [x] });
+      continue;
+    }
+    let cur = open.get(x.link.platform);
+    if (!cur) {
+      cur = { platform: x.link.platform, items: [] };
+      out.push(cur);
+      open.set(x.link.platform, cur);
+    }
+    cur.items.push(x);
+    if (cur.items.length >= Math.max(1, batch)) open.delete(x.link.platform);
+  }
+  return out;
+}
+
+/** Aviso al creador de que su vídeo se ha marcado como retirado de la red (G6, G7). Importes ya formateados. */
+export function removedNoticeText(o: { campaign: string; paymentDropped?: string | null; bonusInPlay?: boolean }): string {
+  return [
+    `Hemos dejado de encontrar tu vídeo publicado en «${o.campaign}» (puede que se haya borrado, archivado o puesto en privado), así que lo hemos marcado como retirado de la red.`,
+    o.paymentDropped ? `El pago de ${o.paymentDropped} que esperaba saldo de la organización ya no se hará.` : "",
+    o.bonusInPlay ? "El bonus que tenía en juego se pierde." : "",
+    "Si es un error y el vídeo sigue publicado, escríbenos desde Ayuda y lo revisamos.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

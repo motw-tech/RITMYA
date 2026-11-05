@@ -8,7 +8,7 @@ import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
-import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
+import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
 /*
@@ -16,7 +16,7 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
  * estado de la propuesta) se hacen bajo bloqueo en las funciones RPC; aquí, el perfil, el rango de precio y los avisos.
  */
 
-const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string, opts: { panel?: boolean } = {}) => {
+const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string, opts: { panel?: boolean; email?: boolean } = {}) => {
   const { notifyOrg: send } = await import("@/lib/campaign-flow");
   // Ya estamos fuera del camino de la respuesta (notifyLater): se espera a los correos.
   await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`, { wait: true, ...opts });
@@ -63,16 +63,17 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: p.data.message || null, p_platform: p.data.platform });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
-  const name = s.profile.full_name ?? "Un creador";
   // Como mucho un correo por creador y campaña cada 10 minutos: cambiar el precio varias veces no inunda al artista (#101).
+  // El aviso del panel sale siempre; la respuesta a una contraoferta no se limita (es una decisión que espera el artista).
   notifyLater("applyToCampaign", async () => {
-    if (!(await allowed("proposalMail", `${c.id}:${s.userId}`))) return;
+    const email = fromCounter || (await allowed("proposalMail", `${c.id}:${s.userId}`));
+    const name = await creatorDisplayName(s.userId, s.profile.full_name);
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
       `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}). Acéptala, haz una contraoferta o recházala desde tu panel.`,
       c.id,
-      fromCounter ? { panel: false } : {},
+      fromCounter ? { panel: false } : { email },
     );
   });
   revalidatePath("/app/creador/campanas");
@@ -108,9 +109,9 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
   const { data, error } = await admin.rpc("withdraw_application", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_reason: p.data.reason || null });
   if (error) return fail(toUserError(error, "withdrawApplication"));
   if ((data as { was_in: boolean }).was_in) {
-    const name = s.profile.full_name ?? "Un creador";
     const reason = p.data.reason ? `: ${p.data.reason}` : "";
     notifyLater("withdrawApplication", async () => {
+      const name = await creatorDisplayName(s.userId, s.profile.full_name);
       const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
       if (!c) return;
       await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dejado la campaña «${c.name}»${reason}. Sus vídeos ya aprobados se mantienen.`, p.data.campaign_id);

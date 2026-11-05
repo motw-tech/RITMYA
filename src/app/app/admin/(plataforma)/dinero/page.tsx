@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
+import { APPROVAL_PERMISSION } from "@/lib/admin-rules";
+import { fetchAll } from "@/lib/paginate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { Remesas } from "./Remesas";
@@ -34,6 +37,9 @@ const filters = z.object({
 
 export default async function AdminMoney({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
+  // Cada botón según el permiso que exige su acción: sin él se ve, pero no se ofrece lo que luego fallaría.
+  const canPay = hasPermission(s.profile, "money.pay");
+  const canAdjust = hasPermission(s.profile, "money.adjust");
   const f = filters.parse(await searchParams);
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -41,24 +47,25 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   if (f.estado === "abiertos") pq = pq.in("status", ["requested", "invoice_received"]);
   else if (f.estado !== "todos") pq = pq.eq("status", f.estado as PayoutStatus);
   if (f.creador) pq = pq.eq("creator_id", f.creador);
-  const [payoutsRes, campaignsRes, totalsRes, approvalsRes, threshold] = await Promise.all([
+  const [payoutsRes, campaigns, totalsRes, approvalsRes, threshold] = await Promise.all([
     pq,
-    admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).limit(300),
+    // Todas las campañas del selector (solo id y nombre), sin el corte silencioso en 300.
+    canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
     admin.rpc("admin_money_totals"),
-    admin.from("money_approvals").select("*").eq("status", "pending").order("created_at").limit(50),
+    admin.from("money_approvals").select("*", { count: "exact" }).eq("status", "pending").order("created_at").limit(50),
     dualApprovalThresholdCents(),
   ]);
+  const params = { estado: f.estado, creador: f.creador };
+  redirectPastEnd(payoutsRes, { page, size, base: "/app/admin/dinero", params });
   const { rows: payouts, count } = mustCount(payoutsRes, "cobros");
-  const campaigns = must(campaignsRes, "campañas") ?? [];
   // Totales globales calculados en SQL: no dependen de cuántas filas se muestran abajo (#52, #77).
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
-  const approvals = must(approvalsRes, "aprobaciones") ?? [];
+  const { rows: approvals, count: approvalsCount } = mustCount(approvalsRes, "aprobaciones");
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
   const { data: batchRows } = batchIds.length ? await admin.from("payout_batches").select("id, reference, status").in("id", batchIds) : { data: [] as { id: string; reference: string; status: string }[] };
   const batchOf = new Map((batchRows ?? []).map((b) => [b.id, b]));
-  const params = { estado: f.estado, creador: f.creador };
   const tiles: [string, string, string?][] = [
     ["Cobros abiertos", String(totals.open_payouts), totals.open_payouts ? `${formatMoney(totals.open_payouts_net_cents)} netos a pagar` : undefined],
     ["Pendiente (retenido)", formatMoney(totals.pending_cents)],
@@ -80,29 +87,30 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       </div>
 
       {/* Incidencias de la pasarela sin resolver (#309). */}
-      <IncidenciasPago />
+      <IncidenciasPago canResolve={canPay} />
       <Remesas />
       {(approvals.length > 0 || threshold != null) && (
-        <Card title={`Aprobaciones de dinero pendientes (${approvals.length})`} className="mb-6">
+        <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
           <p className="mb-3 text-xs text-muted">{threshold != null ? `Los pagos y ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
           {approvals.length ? (
             <ul className="divide-y divide-border text-sm">
               {approvals.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="min-w-0 flex-1">{a.summary} <span className="text-xs text-muted">· {waitingFor(a.created_at)}</span></span>
-                  <ApprovalActions id={a.id} mine={a.requested_by === s.userId} summary={a.summary} />
+                  {a.requested_by === s.userId || hasPermission(s.profile, APPROVAL_PERMISSION[a.kind]) ? <ApprovalActions id={a.id} mine={a.requested_by === s.userId} summary={a.summary} /> : <span className="text-xs text-muted">Solo puedes consultar</span>}
                 </li>
               ))}
             </ul>
           ) : (
             <p className="text-sm text-muted">Ninguna.</p>
           )}
+          {approvalsCount > approvals.length && <p className="mt-2 text-xs text-muted">Se muestran las {approvals.length} más antiguas de {approvalsCount}.</p>}
         </Card>
       )}
 
       <Card title="Añadir o quitar dinero a un creador" className="mb-6">
         <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Viralizamos; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
-        <AddEarningForm campaigns={campaigns} />
+        {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
       </Card>
 
       <Card title="Cobros">
@@ -140,6 +148,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     creatorName={who}
                     batch={p.batch_id && batchOf.get(p.batch_id)?.status === "generated" ? batchOf.get(p.batch_id)!.reference : null}
                     transfer={p.transfer_provider_ref}
+                    canPay={canPay}
                   />
                 </div>
               );

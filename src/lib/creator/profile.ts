@@ -6,7 +6,7 @@ import { creatorPricing } from "@/lib/pricing";
 import { logActivity } from "@/lib/db";
 import type { ReviewStatus } from "@/lib/database.types";
 import { audienceSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
-import { notifyLater, toUserError } from "@/lib/creator/server";
+import { isRejectedFinal, notifyLater, REJECTED_TEXT, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
 /**
@@ -14,8 +14,9 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
  * límites calculados con la misma función que la pantalla, #112) antes de tocar nada. La usan el último paso del
  * onboarding y Mi cuenta.
  *
- * Estado de revisión (#29): solo pasa a "pending" desde "incomplete" (onboarding) o "rejected" (reenvío). Un perfil
- * aprobado sigue aprobado y uno suspendido no cambia ni avisa a nadie (las acciones ya lo bloquean antes).
+ * Estado de revisión (#29): solo pasa a "pending" desde "incomplete" (onboarding) o "rejected" con cambios pedidos
+ * (reenvío). Un perfil aprobado sigue aprobado; uno suspendido o rechazado definitivamente (rejected_final, D1-1) no
+ * cambia ni avisa a nadie (las acciones ya lo bloquean antes).
  */
 export async function saveProfileAndPrice(
   s: { userId: string; email: string; profile: { full_name: string | null } },
@@ -37,11 +38,12 @@ export async function saveProfileAndPrice(
   const admin = createAdminClient();
   const [params, { data: creator, error: e1 }, { data: accounts }] = await Promise.all([
     getPricingParams(),
-    admin.from("creators").select("review_status, display_name").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("review_status, rejected_final, display_name").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId).neq("link_status", "unlinked"),
   ]);
   if (e1 || !creator) return fail(toUserError(e1, "saveProfileAndPrice: leer"));
   if (creator.review_status === "suspended") return fail("Tu perfil está suspendido. Escríbenos desde Ayuda.");
+  if (isRejectedFinal(creator)) return fail(REJECTED_TEXT);
 
   const pricing = creatorPricing(accounts ?? [], audience, params);
   const { min, max } = pricing.bounds;

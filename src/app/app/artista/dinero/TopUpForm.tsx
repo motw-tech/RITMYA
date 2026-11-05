@@ -2,8 +2,9 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { startTopUp } from "./pago-actions";
+import { formatMoney } from "@/lib/pricing";
 
-const fmt = (eur: number) => eur.toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
+const fmt = (eur: number) => formatMoney(Math.round(eur * 100));
 
 /** Importe y botón de pago. Redsys: formulario POST a su TPV; Adyen: redirección a su página de pago. */
 export function TopUpForm({ orgId, notice, servicePct, minEur, maxEur, providerLabel }: { orgId: string; notice: { tone: "ok" | "danger" | "info"; text: string } | null; servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {

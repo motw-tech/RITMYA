@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
@@ -14,7 +13,6 @@ import { saveProfile } from "./actions";
  * función que usa el servidor al guardar; se guarda todo junto o nada.
  */
 export function ProfileForm({ initial, params, accounts, priceCents, reviewStatus }: { initial: { niches: string[]; content_language: string; audience_country: string }; params: PricingParams; accounts: PricedAccount[]; priceCents: number | null; reviewStatus: string }) {
-  const router = useRouter();
   const id = useId();
   const [niches, setNiches] = useState<string[]>(knownNiches(initial.niches));
   const [lang, setLang] = useState(initial.content_language);
@@ -25,7 +23,8 @@ export function ProfileForm({ initial, params, accounts, priceCents, reviewStatu
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const { min, max } = pricing.bounds;
-  const suspended = reviewStatus === "suspended";
+  // Suspendido o rechazado definitivamente (D1-1): no puede guardar ni reenviar.
+  const suspended = reviewStatus === "suspended" || reviewStatus === "rejected_final";
 
   return (
     <form
@@ -35,7 +34,6 @@ export function ProfileForm({ initial, params, accounts, priceCents, reviewStatu
         start(async () => {
           const r = await saveProfile({ niches, content_language: lang, audience_country: audience, price_eur: clampEur(price, min, max) });
           setMsg(r.ok ? { ok: true, text: r.data?.submitted ? "Guardado y enviado a revisión de nuevo." : "Guardado." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
-          if (r.ok) router.refresh();
         });
       }}
     >

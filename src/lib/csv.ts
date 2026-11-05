@@ -20,11 +20,22 @@ export function toCsv(header: string[], rows: Cell[][]): string {
 /** Céntimos → 1234,56 (número sin símbolo, para que Excel lo lea como número). */
 export const eurCell = (cents: number | null | undefined): Cell => (cents == null ? null : Number((cents / 100).toFixed(2)));
 
+/**
+ * Cabecera Content-Disposition (#auditoría I12): `filename` en ASCII para navegadores antiguos y `filename*` en UTF-8
+ * (RFC 6266/5987) para conservar acentos y eñes («vídeos-campaña.csv»).
+ */
+export function contentDisposition(filename: string): string {
+  const clean = filename.replace(/[\u0000-\u001f"\\/]+/g, "_").trim() || "export.csv";
+  const ascii = clean.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "_");
+  const utf8 = encodeURIComponent(clean).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
 export function csvResponse(filename: string, body: string): Response {
   return new Response(body, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="${filename.replace(/[^\w.-]+/g, "_")}"`,
+      "content-disposition": contentDisposition(filename),
       "cache-control": "no-store",
     },
   });

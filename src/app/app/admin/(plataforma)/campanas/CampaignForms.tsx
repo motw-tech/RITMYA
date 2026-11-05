@@ -1,6 +1,7 @@
 "use client";
+import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
-import { useActionState, useId, useState, useTransition } from "react";
+import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Campaign, CampaignStatus } from "@/lib/database.types";
 import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign } from "./actions";
 import { Icon } from "@/components/app/icons";
@@ -10,6 +11,7 @@ import type { ActionState } from "@/lib/action-state";
 import { FormMsg } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { ADMIN_TRANSITIONS, transitionEffect, transitionLabel } from "@/lib/campaign-transitions";
+import { releaseVideoCommitmentAdmin } from "./publication-actions";
 
 type CampaignState = ActionState;
 
@@ -19,7 +21,7 @@ function Msg({ state }: { state: CampaignState }) {
 
 type OrgOption = { id: string; name: string; balance_cents?: number };
 
-function Fields({ v, orgs, lockOrg, lockReason, money, state }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number }; state?: CampaignState }) {
+function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { spent_cents: number }; state?: CampaignState; budgetLocked?: boolean }) {
   const [orgId, setOrgId] = useState(lockOrg ?? v?.org_id ?? "");
   const balance = orgs.find((o) => o.id === orgId)?.balance_cents;
   return (
@@ -41,7 +43,9 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state }: { v?: Partial<Ca
         {balance != null && <p className="help">Saldo de la organización: {formatMoney(balance)}.</p>}
       </div>
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
-      <CampaignFields v={v} budget={{ editable: true, spentCents: money?.spent_cents, balanceCents: balance }} errors={state?.fieldErrors} />
+      {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio. */}
+      {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String(v.budget_cents / 100) : ""} />}
+      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.spent_cents, balanceCents: balance, note: budgetLocked ? "Cambiar la bolsa exige el permiso «Mover dinero»." : undefined }} errors={state?.fieldErrors} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>
@@ -59,7 +63,7 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state }: { v?: Partial<Ca
 export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: string }) {
   const [state, action, pending] = useActionState(createCampaign, {} as CampaignState);
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2">
       <Fields orgs={orgs} lockOrg={orgId} state={state} />
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Creando…" : "Crear campaña"}</button>
@@ -71,16 +75,21 @@ export function NewCampaignForm({ orgs, orgId }: { orgs: OrgOption[]; orgId?: st
 }
 
 /** `orgLocked`: la campaña ya tiene propuestas aceptadas o cargos, así que no puede cambiar de organización (#163). */
-export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
+export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents, budgetLocked, readOnly = false }: { campaign: Campaign; orgs: OrgOption[]; orgLocked: boolean; spentCents: number; budgetLocked?: boolean; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateCampaign, {} as CampaignState);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="id" value={campaign.id} />
-      <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} />
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
-        <Msg state={state} />
-      </div>
+      <fieldset disabled={readOnly} className="contents">
+        <Fields v={campaign} orgs={orgs} lockOrg={orgLocked ? campaign.org_id : undefined} lockReason={orgLocked ? "Tiene creadores aceptados o cargos: no puede cambiar de organización." : undefined} money={{ spent_cents: spentCents }} state={state} budgetLocked={budgetLocked} />
+      </fieldset>
+      {!readOnly && (
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar cambios"}</button>
+          <Msg state={state} />
+        </div>
+      )}
     </form>
   );
 }
@@ -88,6 +97,8 @@ export function EditCampaignForm({ campaign, orgs, orgLocked, spentCents }: { ca
 /** Solo las transiciones permitidas (la misma tabla que comprueba el servidor), con confirmación cuando hay efectos (#165, #186). */
 export function StatusButtons({ id, status }: { id: string; status: Campaign["status"] }) {
   const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
+  const [dupPending, startDup] = useTransition();
+  const [dupErr, setDupErr] = useState<string | null>(null);
   const next = ADMIN_TRANSITIONS[status as CampaignStatus] ?? [];
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
@@ -101,7 +112,13 @@ export function StatusButtons({ id, status }: { id: string; status: Campaign["st
           <button key={to} name="status" value={to} className="btn-secondary text-xs" disabled={pending}>{label}</button>
         );
       })}
-      {!next.length && <p className="text-xs text-muted">Campaña terminada: para repetirla, duplícala desde la lista.</p>}
+      {!next.length && (
+        <>
+          <p className="text-xs text-muted">{status === "cancelled" ? "Campaña cancelada" : "Campaña terminada"}: para repetirla, duplícala (la copia empieza como borrador).</p>
+          <button type="button" className="btn-secondary text-xs" disabled={dupPending} onClick={() => startDup(async () => { const r = await duplicateCampaign(id); if (r?.error) setDupErr(r.error); })}>{dupPending ? "Duplicando…" : "Duplicar"}</button>
+          {dupErr && <span role="alert" className="text-xs text-danger">{dupErr}</span>}
+        </>
+      )}
       <FormMsg state={state} className="w-full" />
     </form>
   );
@@ -141,7 +158,8 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
  * Revisión de un vídeo por el admin. Con pay_on = 'publication' aprobar el borrador no paga: el cargo y el abono
  * llegan al verificar la publicación (como en el panel de la organización, #304).
  */
-export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval" }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication" }) {
+/** `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas); entonces solo aprobar o rechazar. */
+export function VideoReview({ id, campaignId, status, priceLabel, creatorName, payOn = "approval", changesBlocked }: { id: string; campaignId: string; status: string; priceLabel?: string; creatorName?: string; payOn?: "approval" | "publication"; changesBlocked?: string }) {
   const [state, action, pending] = useActionState(reviewVideoAdmin, {} as CampaignState);
   const uid = useId();
   if (status !== "submitted" && status !== "changes_requested") return state.ok ? <FormMsg state={state} /> : null;
@@ -160,10 +178,41 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
       ) : (
         <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
       )}
-      <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>
+      {changesBlocked ? <span className="text-xs text-muted">{changesBlocked}</span> : <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>}
       <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="El vídeo queda rechazado y el creador recibe el comentario por correo." />
       <FormMsg state={state} className="w-full" />
     </form>
+  );
+}
+
+/**
+ * «Liberar compromiso» (#F2): vídeo aprobado sin pagar ni verificar que no se va a publicar. Pasa a rechazado con el
+ * motivo y deja libre lo comprometido en la bolsa (y la reserva de bonus). Sin movimiento de dinero.
+ */
+export function ReleaseCommitmentAdmin({ videoId, campaignId, priceLabel }: { videoId: string; campaignId: string; priceLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const uid = useId();
+  if (msg?.ok) return <p role="status" className="text-xs text-ok">{msg.text}</p>;
+  if (!open) return <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(true)}>Liberar compromiso</button>;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <label className="sr-only" htmlFor={`${uid}-reason`}>Motivo (lo verán el creador y la organización)</label>
+      <input id={`${uid}-reason`} className="input max-w-64 text-xs" placeholder="Motivo (lo verán el creador y la organización)" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+      <ConfirmButton
+        label="Liberar"
+        danger
+        className="btn-secondary px-3 text-xs"
+        pending={pending}
+        confirmLabel="Sí, liberar"
+        effect={<>El vídeo pasa a rechazado y {priceLabel ? <strong>{priceLabel}</strong> : "su precio"} deja de estar comprometido en la bolsa (también su reserva de bonus). No se paga ni se carga nada. Avisamos al creador para que no lo publique.</>}
+        onConfirm={() => start(async () => { const r = await releaseVideoCommitmentAdmin({ video_id: videoId, campaign_id: campaignId, reason }); setMsg(r.ok ? { ok: true, text: r.info ?? "Hecho." } : { ok: false, text: r.error ?? "Error" }); })}
+      />
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      {msg && !msg.ok && <span role="alert" className="w-full text-xs text-danger">{msg.text}</span>}
+    </div>
   );
 }
 
@@ -229,7 +278,16 @@ export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId:
 }
 
 export function StrikeAdmin({ creatorId, campaignId }: { creatorId: string; campaignId?: string }) {
-  const [state, action, pending] = useActionState(strikeAdmin, {} as CampaignState);
+  // Mismo request_id para todos los envíos de esta penalización (doble clic, reintento) hasta que se guarda: un
+  // doble envío no resta dos veces (como los bonus y ajustes, #342).
+  const requestId = useRef<string | null>(null);
+  const [state, action, pending] = useActionState(async (prev: CampaignState, fd: FormData) => {
+    requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null;
+    if (requestId.current) fd.set("request_id", requestId.current);
+    const r = await strikeAdmin(prev, fd);
+    if (r.ok) requestId.current = null;
+    return r;
+  }, {} as CampaignState);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"warning" | "penalty">("warning");
   if (!open) return <button type="button" className="btn-ghost px-2 text-xs text-warn" onClick={() => setOpen(true)}>⚠ Aviso / penalización</button>;

@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checked, logActivity, reportError } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
+import { deletionMoney } from "@/lib/bonus";
 
 /**
  * Baja de un creador (#19, #35). Los registros económicos (movimientos, cobros, facturas, vídeos aprobados)
@@ -9,26 +10,38 @@ import { formatMoney } from "@/lib/pricing";
  * en lugar de borrarse. Si no hay ninguna actividad económica, se borra entera. En ambos casos se eliminan de
  * Storage los archivos personales que no justifican ningún pago.
  *
- * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, la baja se para y devuelve el importe
- * (`balanceCents`); solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). En ese caso se
- * conservan sus datos fiscales (IBAN) para poder pagarle. Los vídeos aprobados que aún no ha publicado se liberan.
+ * Saldo sin cobrar (#310): si el creador tiene dinero disponible o pendiente, o vídeos aprobados sin pagar, la baja se
+ * para y devuelve el importe a confirmar (`balanceCents` = saldo + vídeos sin pagar; `unpaidCents` = solo el saldo);
+ * solo sigue si quien la pide confirma ese mismo importe (`confirmBalanceCents`). Con saldo se conservan sus datos
+ * fiscales (IBAN) para poder pagarle (el admin le crea el cobro desde su ficha). Los vídeos aprobados sin pagar se
+ * liberan: con la baja ya no se pagan ni se cargan a la organización (release_creator_commitments y pay_video).
+ * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
  */
 export async function removeCreatorAccount(
   userId: string,
   actorId: string,
   reason: string,
   opts: { confirmBalanceCents?: number } = {},
-): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number }> {
+): Promise<{ ok: boolean; error?: string; mode?: "deleted" | "anonymized"; balanceCents?: number; unpaidCents?: number; awaitingCents?: number }> {
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", userId).in("status", ["requested", "invoice_received"]).limit(1);
   if (open?.length) return { ok: false, error: "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." };
 
   const { data: summary, error: se } = await admin.rpc("creator_money_summary", { p_creator: userId });
   if (se) return { ok: false, error: "No se ha podido comprobar el saldo. Inténtalo de nuevo." };
-  const m = (summary ?? {}) as { available_cents?: number; pending_cents?: number };
-  const balanceCents = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.pending_cents ?? 0);
-  if (balanceCents > 0 && opts.confirmBalanceCents !== balanceCents) {
-    return { ok: false, balanceCents, error: `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(m.available_cents ?? 0)} disponibles y ${formatMoney(m.pending_cents ?? 0)} pendientes).` };
+  // Los bonus pendientes no cuentan como saldo: con la baja se anulan (G5), igual que los que están en juego.
+  const money = deletionMoney((summary ?? {}) as Parameters<typeof deletionMoney>[0]);
+  const balanceCents = money.balanceCents;
+  // Se confirma el saldo sin cobrar y lo que tiene en vídeos aprobados sin pagar (sin publicar, con el enlace por
+  // verificar o esperando saldo de la organización): con la baja esos vídeos se liberan y ya no se pagan
+  // (release_creator_commitments y pay_video).
+  if (money.confirmCents > 0 && opts.confirmBalanceCents !== money.confirmCents) {
+    const parts = [
+      balanceCents ? `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(money.availableCents)} disponibles y ${formatMoney(money.pendingCents)} pendientes).` : "",
+      money.awaitingCents ? `Tiene ${formatMoney(money.awaitingCents)} en vídeos aprobados sin pagar (sin publicar, con el enlace por verificar o esperando el pago): con la baja no se pagan.` : "",
+      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus en juego.` : "",
+    ];
+    return { ok: false, balanceCents: money.confirmCents, unpaidCents: balanceCents, awaitingCents: money.awaitingCents, error: parts.filter(Boolean).join(" ") };
   }
 
   const count = async (table: "earnings" | "payouts" | "campaign_videos" | "campaign_applications", col: string) => {
@@ -60,9 +73,13 @@ export async function removeCreatorAccount(
     return { ok: true, mode: "deleted" };
   }
 
-  // Vídeos aprobados que ya no se publicarán: se liberan de la bolsa de la organización (#310).
+  // Vídeos aprobados sin pagar: se liberan de la bolsa y del saldo comprometido de la organización (#310).
   const { error: re } = await admin.rpc("release_creator_commitments", { p_creator: userId, p_actor: actorId === userId ? null : actorId, p_reason: "" });
-  if (re) return { ok: false, error: "No se han podido liberar sus vídeos aprobados sin publicar. Inténtalo de nuevo." };
+  if (re) return { ok: false, error: "No se han podido liberar sus vídeos aprobados sin pagar. Inténtalo de nuevo." };
+  // Bonus en juego o pendientes de sus vídeos publicados: se anulan (G5). El reservado vuelve a la bolsa y el pendiente
+  // se cancela, con lo que su cargo vuelve a la organización.
+  const { data: voided, error: ve } = await admin.rpc("void_creator_bonuses", { p_creator: userId, p_actor: actorId === userId ? null : actorId });
+  if (ve) return { ok: false, error: "No se han podido anular sus bonus en juego. Inténtalo de nuevo." };
 
   // Anonimizar: fuera los datos personales que no hacen falta para la contabilidad.
   const now = new Date().toISOString();
@@ -82,10 +99,17 @@ export async function removeCreatorAccount(
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
     ban_duration: "876000h",
-    user_metadata: { deleted: true },
+    // La marca de baja va en app_metadata: user_metadata la puede cambiar el propio usuario (creator_deleted la lee).
+    app_metadata: { deleted: true },
   });
   if (e3) reportError("baja: auth", e3, { userId });
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents });
+  else {
+    // Sin sus accesos de Google/Discord (D1-3): si vuelve con ellos se le crea una cuenta nueva en lugar de chocar con
+    // la anonimizada (baneada). Solo funciona sobre la cuenta ya anonimizada (email baja-…), por eso va después.
+    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
+    if (e4) reportError("baja: identidades OAuth", e4, { userId });
+  }
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null });
   return { ok: true, mode: "anonymized" };
 }
 

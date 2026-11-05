@@ -63,6 +63,8 @@ export const APPLICATION_STATUS: Record<string, { label: string; tone: string; l
  */
 /** Prefijo de counter_note que pone el cierre de una campaña (trigger campaigns_on_status). */
 const CANCELLED_PREFIX = "Campaña cancelada";
+/** counter_note de las propuestas abiertas al terminar la campaña (trigger campaigns_on_status y admin). */
+const FINISHED_PREFIX = "Campaña terminada";
 
 /** Motivo de la cancelación a partir de counter_note («Campaña cancelada: motivo») o null si no lo hay (#349). */
 export function cancellationReason(note: string | null | undefined): string | null {
@@ -78,6 +80,10 @@ export function cancellationReason(note: string | null | undefined): string | nu
 export function applicationStatusOf(app: { status: string; agreed_cents: number | null; counter_note?: string | null }, campaignStatus?: string) {
   if (campaignStatus === "cancelled" && (app.status === "removed" || app.status === "rejected") && (app.counter_note ?? "").startsWith(CANCELLED_PREFIX)) {
     return { label: "Campaña cancelada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
+  }
+  // Igual al terminar: las propuestas que quedaban abiertas se cierran con «Campaña terminada», no por un rechazo.
+  if (campaignStatus === "finished" && app.status === "rejected" && (app.counter_note ?? "").startsWith(FINISHED_PREFIX)) {
+    return { label: "Campaña terminada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
   }
   const key = app.status === "withdrawn" && app.agreed_cents != null ? "left" : app.status;
   return APPLICATION_STATUS[key] ?? { label: app.status, tone: "bg-white/10 text-white/60", light: "bg-border text-muted" };

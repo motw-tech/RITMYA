@@ -11,7 +11,7 @@ import { cancellationReason, creatorFacingBudget, deliveryLabel } from "@/lib/ec
 import { formatEur } from "@/lib/pricing";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
-import { campaignRanking } from "@/lib/ranking";
+import { campaignRanking, rankingOrNull } from "@/lib/ranking";
 import { AVAILABILITY_LABEL } from "@/lib/creator/rules";
 import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
@@ -20,6 +20,7 @@ import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { SUSPENDED_TEXT } from "@/lib/creator/server";
 
 export const metadata: Metadata = { title: "Campaña" };
 
@@ -33,9 +34,16 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
   // Ranking de la campaña: solo para quien participa (#102).
-  const [ranking, flow] = await Promise.all([v.participant ? campaignRanking(c.id) : Promise.resolve([]), getCampaignFlow()]);
+  const [ranking, flow] = await Promise.all([v.participant ? rankingOrNull(campaignRanking(c.id)) : Promise.resolve([]), getCampaignFlow()]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
-  const pill = v.isIn && v.availability !== "terminada" && v.availability !== "cerrada" ? AVAILABILITY_LABEL.abierta : AVAILABILITY_LABEL[v.availability];
+  const paused = c.status === "paused";
+  const pill = paused ? { label: "En pausa", tone: AVAILABILITY_LABEL.cerrada.tone } : v.isIn && v.availability !== "terminada" && v.availability !== "cerrada" ? AVAILABILITY_LABEL.abierta : AVAILABILITY_LABEL[v.availability];
+  // Por qué no puede subir: su perfil (no la campaña), la pausa o que la campaña ya no admite vídeos.
+  const review = bundle?.creator?.review_status;
+  const noUploadText = review === "suspended" ? SUSPENDED_TEXT
+    : v.isIn && review !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos."
+    : paused && v.isIn ? "En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa."
+    : v.videos.length > 0 ? "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste." : null;
   const missingLink = !v.platforms.some((p) => p.linked);
   const appPlatform = app?.platform ?? v.platforms[0]?.value ?? "tiktok";
   const cancelled = c.status === "cancelled" && (app?.status === "removed" || app?.status === "rejected");
@@ -122,7 +130,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 {v.canUpload && !v.maxReached && !v.budgetShort && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
               </div>
               {v.isIn && v.maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
-              {!v.canUpload && v.videos.length > 0 && <p className="mb-3 text-xs text-subtle">Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.</p>}
+              {!v.canUpload && noUploadText && <p className="mb-3 text-xs text-subtle">{noUploadText}</p>}
               <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} />
             </Panel>
           )}
@@ -145,7 +153,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           </Panel>
           <Panel>
             <SectionTitle icon="sparkles" aside="Puntos de esta campaña">Top creadores</SectionTitle>
-            {v.participant ? <CampaignLeaderboard rows={ranking} meId={s.userId} /> : <p className="text-sm text-subtle">El ranking de la campaña lo ven los creadores que participan en ella.</p>}
+            {v.participant && !ranking ? <p className="text-sm text-subtle">No hemos podido cargar el ranking. Inténtalo de nuevo en unos minutos.</p> : v.participant ? <CampaignLeaderboard rows={ranking ?? []} meId={s.userId} /> : <p className="text-sm text-subtle">El ranking de la campaña lo ven los creadores que participan en ella.</p>}
           </Panel>
         </div>
       </div>

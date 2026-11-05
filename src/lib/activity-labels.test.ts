@@ -19,7 +19,7 @@ const KNOWN_ACTIONS = [
   // dinero
   "payout.requested", "payout.invoice", "payout.invoice_replaced", "payout.invoice_received", "payout.paid", "payout.rejected", "payout.adyen_claimed",
   "payout.adyen_failed", "payout.adyen_released", "payout.adyen_transfer", "payout.adyen_unsaved",
-  "payout_batch.created", "payout_batch.confirmed", "payout_batch.cancelled", "payout_batch.downloaded",
+  "payout_batch.created", "payout_batch.confirmed", "payout_batch.cancelled", "payout_batch.downloaded", "payout_batch.sent", "payout.returned",
   "payment.started", "payment.paid", "payment.failed",
   "earning.add", "earning.pending", "earning.available", "earning.cancelled",
   "bonus.reached", "bonus.no_balance", "referral.joined", "ranking.prize_awarded",

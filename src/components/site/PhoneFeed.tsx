@@ -1,4 +1,5 @@
 "use client";
+import { formatInt } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 
 export interface FeedItem {
@@ -36,7 +37,7 @@ function parseCount(s?: string): number | null {
   const n = Number(s.replace(/[.\s]/g, "").replace(",", "."));
   return Number.isFinite(n) ? Math.round(n) : null;
 }
-const fmt = (n: number) => new Intl.NumberFormat("es-ES").format(n);
+const fmt = (n: number) => formatInt(n);
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

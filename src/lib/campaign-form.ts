@@ -19,7 +19,10 @@ export function normalizeUrl(v: unknown): unknown {
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
 const eur = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(0, `${label}: no puede ser negativo`).max(1_000_000, `${label}: demasiado alto`).optional());
-const count = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(0, `${label}: no puede ser negativo`).max(10_000, `${label}: demasiado alto`).optional());
+/** Bolsa: vacía = sin bolsa; si se pone, al menos 1 € (con 0 no se podría aceptar ni aprobar a nadie). */
+const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjala vacía si no quieres bolsa)`).max(1_000_000, `${label}: demasiado alto`).optional());
+/** Máximos: vacío = sin límite; si se pone, al menos 1 (con 0 la campaña no admitiría a nadie). */
+const limit = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(1, `${label}: mínimo 1 (déjalo vacío si no quieres límite)`).max(10_000, `${label}: demasiado alto`).optional());
 const date = (label: string) => z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${label}: fecha no válida`).optional());
 const url = (label: string) => z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, `${label}: enlace demasiado largo`).url(`${label}: enlace no válido`).or(z.literal("")).optional());
 const text = (label: string, max: number) => z.string().trim().max(max, `${label}: máximo ${max} caracteres`).optional();
@@ -52,11 +55,11 @@ export const campaignContentSchema = z
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(7),
-    max_videos_per_creator: count("Máx. vídeos por creador"),
-    budget_eur: eur("Bolsa"),
+    max_videos_per_creator: limit("Máx. vídeos por creador"),
+    budget_eur: budget("Bolsa"),
     suggested_min_eur: eur("Orientación mínima"),
     suggested_max_eur: eur("Orientación máxima"),
-    max_creators: count("Máx. creadores"),
+    max_creators: limit("Máx. creadores"),
     start_date: date("Inicio"),
     end_date: date("Fin"),
   })
@@ -127,6 +130,15 @@ export function campaignDiff<K extends string>(before: Record<string, unknown>, 
     if (String(a ?? "") !== String(b ?? "")) out[k] = { from: a, to: b };
   }
   return out;
+}
+
+/**
+ * Brief mínimo para publicar (#F12): se exige al enviar la campaña a revisión (organización) y al aprobarla o
+ * publicarla (admin). Las campañas ya publicadas sin brief no se tocan.
+ */
+export const MIN_BRIEF = 20;
+export function briefProblem(brief: string | null | undefined): string | null {
+  return (brief ?? "").trim().length >= MIN_BRIEF ? null : `Escribe el brief para los creadores (mínimo ${MIN_BRIEF} caracteres): es lo que leen antes de proponer su precio.`;
 }
 
 /** Primer error de zod como texto para el usuario, con el campo (#254). */

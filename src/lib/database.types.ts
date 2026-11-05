@@ -36,7 +36,7 @@ export type PaymentProviderId = "redsys" | "adyen";
 export type PaymentOrderStatus = "created" | "paid" | "failed" | "cancelled";
 export type PayoutBatchStatus = "generated" | "confirmed" | "cancelled";
 export type EmailStatus = "sent" | "failed" | "skipped";
-export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config";
+export type MoneyApprovalKind = "payout_paid" | "earning" | "org_transaction" | "payout_batch_confirm" | "payout_adyen" | "org_tx_reverse" | "earning_status" | "org_credit" | "dual_approval_config" | "strike_penalty" | "payout_batch_cancel" | "payout_return" | "admin_permissions";
 export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed" | "cancelled";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
@@ -198,6 +198,10 @@ export interface AdminCounts {
   budget_requests: number;
   /** Enlaces publicados pendientes de verificación manual (#291). */
   publications_review: number;
+  /** Publicaciones verificadas cuyo pago espera saldo de la organización (abono al publicar). */
+  publications_unpaid: number;
+  /** Bonus en juego cerca o pasado su día sin views medidas: el admin tiene que anotarlas (bonusUnmeasured). */
+  bonus_unmeasured: number;
   invoices_overdue: number;
   emails_failed: number;
   approvals: number;

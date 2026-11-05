@@ -25,3 +25,21 @@ export function emailChangeNext(safePath: string, done: boolean): string {
   dest.searchParams.set("email", done ? "confirmado" : "pendiente");
   return `${dest.pathname}${dest.search}`;
 }
+
+/** Códigos de error de un enlace con `code` (PKCE) abierto en otro navegador o dispositivo. */
+export const VERIFIER_ERRORS = new Set(["pkce_code_verifier_not_found", "bad_code_verifier"]);
+
+/**
+ * Destino cuando falla la vuelta a /auth/callback. `code` debe ser un código conocido (o "enlace"); `next` ya pasado
+ * por safeNext; `signup`: el enlace era el de confirmar el alta.
+ * - Recuperación de contraseña: directamente a /recuperar con el aviso, para pedir otro enlace (no a /entrar).
+ * - Alta abierta en otro navegador: el email ya queda confirmado (lo confirma GoTrue antes de redirigir), así que se
+ *   le dice que entre con su contraseña.
+ */
+export function callbackFailPath(code: string, next: string, signup = false): string {
+  if (next === "/auth/nueva-contrasena" || next.startsWith("/auth/nueva-contrasena?") || next.startsWith("/auth/nueva-contrasena/")) {
+    return `/recuperar?error=${encodeURIComponent(code)}`;
+  }
+  const shown = signup && VERIFIER_ERRORS.has(code) ? "email_confirmado" : code;
+  return `/entrar?error=${encodeURIComponent(shown)}&next=${encodeURIComponent(next)}`;
+}

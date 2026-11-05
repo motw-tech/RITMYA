@@ -115,10 +115,16 @@ export function creatorPriceBounds(suggestedCents: number, params: PricingParams
   };
 }
 
+/**
+ * Separador de miles siempre (#auditoría I11): en es-ES el modo por defecto no agrupa números de 4 cifras («2500 €»).
+ * Los navegadores sin Intl.NumberFormat v3 lo leen como `true`.
+ */
+const GROUPING = { useGrouping: "always" } as const;
+
 /** Importe redondeado al euro: solo para precios orientativos y textos de marketing. */
 export function formatEur(cents: number | null | undefined): string {
   if (cents == null) return "—";
-  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, ...GROUPING }).format(cents / 100);
 }
 
 /**
@@ -128,12 +134,12 @@ export function formatEur(cents: number | null | undefined): string {
 export function formatMoney(cents: number | null | undefined): string {
   if (cents == null) return "—";
   const exact = cents % 100 !== 0;
-  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, useGrouping: true }).format(cents / 100);
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, ...GROUPING }).format(cents / 100);
 }
 
 export function formatNumber(n: number | null | undefined): string {
   if (n == null) return "—";
-  return new Intl.NumberFormat("es-ES").format(n);
+  return new Intl.NumberFormat("es-ES", GROUPING).format(n);
 }
 
 /* ---------- Precio del creador: una sola implementación para el asistente, Mi cuenta y el servidor (#112) ---------- */

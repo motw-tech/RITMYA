@@ -6,6 +6,7 @@ import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
 import { Showcase } from "@/components/site/Showcase";
 import { Steps } from "@/components/site/Steps";
 import { Stories } from "@/components/site/Stories";
+import { GoodbyeNotice } from "@/components/site/GoodbyeNotice";
 import { fillVars, getClosing, getCommissions, getFaq, getHero, getHeroVideos, getHomeStats, getPricingParams, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
 import { formatCompact, formatInt, formatPct } from "@/lib/format";
 import { jsonLd, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
@@ -50,6 +51,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <GoodbyeNotice />
       {/* 1 · Hero (Admin → Web → 1 · Hero): texto + móvil con los vídeos (2 · Vídeos del móvil).
           El texto no lleva animación de aparición: es lo primero que se pinta (LCP) y se ve sin JavaScript. */}
       <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">

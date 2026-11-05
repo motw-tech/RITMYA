@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { PageTitle, StatusBadge, Empty } from "@/components/app/ui";
-import { FilterPills, Pagination, pageRange } from "@/components/app/Pagination";
+import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -28,7 +29,9 @@ const filters = z.object({
 });
 
 export default async function AdminCreators({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireRole("admin");
+  const s = await requireRole("admin");
+  const canManage = hasPermission(s.profile, "platform.manage");
+  const canDelete = hasPermission(s.profile, "creator.delete");
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, size } = pageRange(f.pagina);
   const admin = createAdminClient();
@@ -36,6 +39,11 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   const hits = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: size, p_offset: from }), "búsqueda de creadores") ?? [];
   const ids = hits.map((h) => h.user_id);
   const total = Number(hits[0]?.total ?? 0);
+  // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
+  if (!hits.length && page > 1) {
+    const probe = must(await admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: 1, p_offset: 0 }), "búsqueda de creadores") ?? [];
+    redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params: { estado: f.estado, q: f.q || undefined } });
+  }
   const [creatorsRes, accountsRes, profilesRes, emails] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
@@ -51,7 +59,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={<Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link>} />
+      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FilterPills base="/app/admin/creadores" params={params} name="estado" value={f.estado} options={FILTERS} label="Estado del creador" />
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
@@ -105,8 +113,8 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                     <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
-                    <td className="px-4 py-3"><StatusBadge status={c.review_status} /></td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small /></td>
+                    <td className="px-4 py-3">{c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right"><ViewAsButton userId={c.user_id} label="Ver panel" /> {canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
                   </tr>
                 );
               })}

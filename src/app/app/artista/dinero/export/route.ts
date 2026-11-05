@@ -5,15 +5,19 @@ import { orgTxLabel } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
+import { fetchAll } from "@/lib/paginate";
 
 /** Movimientos de la organización activa en CSV para contabilidad (#247). */
-export async function GET() {
+export async function GET(req: Request) {
   const s = await requireRole("artist");
-  const bundle = await getMyOrg(s);
+  const org = new URL(req.url).searchParams.get("org");
+  const bundle = await getMyOrg(s, { orgId: org && /^[0-9a-f-]{36}$/i.test(org) ? org : undefined });
   if (!bundle) return new Response("Sin organización", { status: 404 });
   const admin = createAdminClient();
-  const [{ data: campaigns }, rows] = await Promise.all([admin.from("campaigns").select("id, name").eq("org_id", bundle.org.id), allTransactions(bundle.org.id)]);
-  const cname = (id: string | null) => (id ? campaigns?.find((c) => c.id === id)?.name ?? "" : "");
+  // Todo, por páginas con orden total; si una página falla, la descarga falla (no sale un CSV a medias).
+  const [campaigns, rows] = await Promise.all([fetchAll((from, to) => admin.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)), allTransactions(bundle.org.id)]);
+  const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
+  const cname = (id: string | null) => (id ? campaignName.get(id) ?? "" : "");
   const kinds = await earningKinds(rows.map((t) => t.earning_id));
   const body = toCsv(
     ["Fecha", "Tipo", "Campaña", "Motivo", "Importe (€)", "% de servicio"],
@@ -22,14 +26,8 @@ export async function GET() {
   return csvResponse(`movimientos-${bundle.org.name}-${new Date().toISOString().slice(0, 10)}.csv`, body);
 }
 
-/** Todos los movimientos, por páginas de 1.000 (el máximo de filas por consulta de la API). */
+/** Todos los movimientos, por páginas de 1.000 (el máximo de filas por consulta de la API), sin tope y lanzando si falla. */
 async function allTransactions(orgId: string) {
   const admin = createAdminClient();
-  const out: { created_at: string; kind: "deposit" | "fee" | "charge" | "refund" | "adjustment"; campaign_id: string | null; reason: string | null; amount_cents: number; service_pct: number | null; earning_id: string | null; reversal_of: string | null }[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data } = await admin.from("org_transactions").select("created_at, kind, campaign_id, reason, amount_cents, service_pct, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).range(from, from + 999);
-    out.push(...(data ?? []));
-    if (!data || data.length < 1000 || from > 100_000) break;
-  }
-  return out;
+  return fetchAll((from, to) => admin.from("org_transactions").select("created_at, kind, campaign_id, reason, amount_cents, service_pct, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to));
 }

@@ -44,7 +44,7 @@ Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migr
 | --- | --- | --- |
 | `publicaciones` | 03:00 | Verifica con Apify los enlaces pegados pendientes |
 | `views` | 03:30 | Mide las views de los vídeos publicados |
-| `limpieza` | 04:30 | Borra del bucket `privado` los vídeos y grabaciones subidos y no usados en 7 días y los borradores rechazados o sustituidos hace más de 90 días (#312) |
+| `limpieza` | 04:30 | Borra del bucket `privado` los vídeos y grabaciones subidos y no usados en 7 días los borradores rechazados o sustituidos hace más de 90 días (#312) y los borradores de vídeos aprobados con la publicación verificada y cobrada hace más de 90 días (bonus cerrado) |
 | `bonus` | 05:30 | Bonus a 30 días (pendiente → disponible, o anulado) |
 | `conciliacion` | 06:00 | Caduca los pedidos de recarga sin pagar de más de 24 h, concilia saldos, cargos, cobros e incidencias de la pasarela (avisa a `ADMIN_EMAILS` si algo no cuadra), foto del ranking al cerrar cada trimestre (`ranking_snapshots`) y revisa las demás tareas |
 | `plazos` | 08:00 | Avisos de plazos (borrador y publicación): 24 h antes y al vencer. Sin acciones automáticas hasta decidir el flujo (#288) |
@@ -59,7 +59,7 @@ Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<d
 - Rol, estado de la cuenta, revisión, precio, métricas, referidos y notas internas no los puede tocar el usuario (privilegios por columna). Las notas internas están en `creator_private` y `organization_private` (solo admin).
 - Una cuenta suspendida no puede escribir aunque conserve el token (`is_active()`), y además se banea en Auth.
 - El rol «artista» solo se asigna desde el servidor (`raw_app_meta_data`).
-- Storage: `media` (público: web y avatares, con límites de tamaño y tipo) y `privado` (vídeos, grabaciones y facturas; el creador no puede borrar archivos que justifican un pago).
+- Storage: `media` (público: web y avatares, con límites de tamaño y tipo) y `privado` (vídeos, grabaciones y facturas; el creador no puede borrar archivos que justifican un pago). Cada archivo admite hasta 200 MB. Cuota por creador y carpeta (`20261105110500_archivos_escala.sql`): vídeos 300 archivos / 3 GB, grabaciones 100 / 3 GB, facturas 500 / 1 GB; la limpieza diaria borra los borradores de vídeos aprobados con la publicación verificada y cobrada hace más de 90 días.
 
 ## Acceso y seguridad
 - **Contraseñas.** Supabase → Authentication → Policies (Passwords): longitud mínima **8** y requisitos **"Lowercase, uppercase letters, digits and symbols"**; activa **Leaked password protection** si el plan lo permite. Tiene que coincidir con `src/lib/password.ts` (`PASSWORD_RULES`), así Supabase rechaza por API lo mismo que la app. Activa también **Secure password change** (Providers → Email).
@@ -67,7 +67,7 @@ Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<d
 - **Enlaces de acceso** (admin → artistas/creadores): se generan con `generateLink` y llevan a `/auth/confirmar?token_hash=…`, que muestra con qué cuenta se va a entrar y un botón "Entrar". Caducan según *Email OTP Expiration* (deja 3600 s: el texto de WhatsApp dice "caduca en 1 hora"). No se pueden generar para admins ni para emails sin cuenta, y quedan en `activity_log` (`auth.access_link_generated`).
 - **MFA de admins.** Authentication → Multi-Factor → **TOTP** (enroll y verify activados). Un admin que la active tendrá que meter el código al entrar en `/app/admin`; con `REQUIRE_ADMIN_MFA=true` es obligatoria para todos.
 - **Límites de intentos.** Login (por IP y por cuenta), registro, enlaces, recuperación, contraseña actual y códigos MFA se limitan en la tabla `auth_rate_limits` (migración `20261104120000_auth_seguridad.sql`). Opcional: CAPTCHA de Supabase (Turnstile) en Authentication → Attack Protection.
-- **Modo "ver como".** Cookie firmada y ligada al admin (2 h), de solo lectura: cualquier envío al panel observado se bloquea con un aviso; cada página vista queda en `activity_log` (`admin.view_as_access`). "Cerrar sesión" en modo vista solo sale del modo vista.
+- **Modo "ver como".** Exige el permiso «Enlaces de acceso». Cookie firmada y ligada al admin (2 h), de solo lectura: cualquier envío al panel observado (con o sin JavaScript) se bloquea con un aviso; cada página vista queda en `activity_log` (`admin.view_as_access`). "Cerrar sesión" en modo vista solo sale del modo vista.
 - **Permisos de los admins** (Admin → Configuración → Admins y permisos): cada admin puede tener todos los permisos (por defecto) o solo algunos (pagar cobros, mover dinero, cambiar parámetros, dar de baja creadores, borrar organizaciones, enlaces de acceso, gestionar admins). Ahí también se fija el importe a partir del cual pagos y ajustes necesitan la **doble aprobación** de otra persona (vacío = desactivada).
 - **Registro**: toda acción del admin queda en `activity_log` con el valor anterior y el nuevo (Admin → Actividad y el historial de cada ficha); cada correo queda en `email_log` y los que fallan aparecen en la bandeja para reintentarlos.
 - **Tests** de las piezas puras de acceso: `npm run test:auth`.
@@ -165,17 +165,23 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 1. Crea un proyecto en [supabase.com](https://supabase.com) (región Frankfurt).
 2. Aplica las migraciones con la CLI (`supabase link` y `supabase db push`, ver «Migraciones»).
 3. Authentication → Providers → Email: deja activado, con **Confirm email** y **Secure email change** activados. En **Authentication → URL Configuration** pon:
-   - Site URL: `https://viralizamos.es` (o la URL de Vercel mientras tanto)
-   - Redirect URLs: `https://viralizamos.es/auth/callback`, `https://viralizamos.es/auth/confirmar`, `http://localhost:3000/auth/callback`, `http://localhost:3000/auth/confirmar`
-4. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
-5. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
+   - Site URL: `https://viralizamos.es` (o la URL de Vercel mientras tanto). Tiene que tener **el mismo host que `NEXT_PUBLIC_SITE_URL`**: es a donde Supabase manda los enlaces si la redirección pedida no está en la lista.
+   - Redirect URLs (con comodín `**`: la app siempre pide `/auth/callback?next=…`, y Supabase compara la URL entera, query incluida, así que una entrada exacta como `https://viralizamos.es/auth/callback` **no** casa):
+     - `https://viralizamos.es/auth/callback**`
+     - `https://viralizamos.vercel.app/auth/callback**`
+     - `https://*-marcocachigarcia-yahooes-projects.vercel.app/**` (previews de Vercel del equipo actual; cambia el slug si el proyecto pasa a otro equipo)
+     - `http://localhost:3000/auth/callback**`
+4. **Plantillas de email**: sube al proyecto de producción las de `supabase/templates/` (ver «Acceso y seguridad»). Sin ellas, Supabase usa las suyas por defecto y los enlaces solo funcionan en el mismo navegador donde se pidieron.
+5. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
+6. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
+7. **Límite de subida**: Storage → Settings → *Global file size limit* a **200 MB** (lo mismo que `file_size_limit` en `supabase/config.toml` y el límite de los buckets). El límite global manda sobre el de cada bucket: si se queda en 50 MB, los vídeos más grandes fallan aunque la app diga «máximo 200 MB». Según el plan de Supabase puede que el plan gratuito no permita subirlo tanto (en el momento de escribir esto, el Free se queda en 50 MB y hace falta Pro); compruébalo en la documentación de Supabase.
 
 > No desactives "Confirm email" en producción ni en entornos accesibles desde internet: sin confirmación, cualquiera puede registrar un email ajeno (incluido uno de `ADMIN_EMAILS`, aunque la app ya exige email confirmado para promocionar a admin).
 
 ### Primer admin y administradores
 Regístrate en la web con un email que esté en `ADMIN_EMAILS` y confírmalo desde el correo. Al entrar, la app te convierte en admin (queda en `activity_log` como `auth.admin_promoted`) y te manda a `/app/admin`. Después, activa la verificación en dos pasos en Admin → Mi cuenta y seguridad.
 
-**Administradores.** `ADMIN_EMAILS` solo promociona cuentas con el email confirmado que aún no son admin; nunca degrada. Para **revocar** un admin (funciona aunque su email siga en la variable), en el SQL Editor:
+**Administradores.** `ADMIN_EMAILS` solo promociona cuentas con el email confirmado por el propio usuario que aún no son admin (nunca las creadas o invitadas desde el panel, que además no admiten esos emails); nunca degrada. Para **revocar** un admin (funciona aunque su email siga en la variable), en el SQL Editor:
 ```sql
 -- 1) marca la revocación para que ADMIN_EMAILS no lo vuelva a promocionar
 update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || '{"admin_revoked": true, "role": "creator"}'

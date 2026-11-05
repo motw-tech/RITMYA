@@ -9,7 +9,7 @@ import { authCodeEs, authErrorEs } from "../auth-errors.ts";
 import { readViewAsWith, signViewAsWith } from "../view-as-sign.ts";
 import { amrWithin } from "../auth-amr.ts";
 import { readRecoveryWith, signRecoveryWith } from "../recovery-sign.ts";
-import { emailChangeDone, emailChangeNext } from "../auth-flow.ts";
+import { callbackFailPath, emailChangeDone, emailChangeNext } from "../auth-flow.ts";
 
 test("cambio de email: el primero de los dos enlaces deja el cambio pendiente (#333)", () => {
   assert.equal(emailChangeDone({ session: null, user: null }), false);
@@ -18,6 +18,21 @@ test("cambio de email: el primero de los dos enlaces deja el cambio pendiente (#
   assert.equal(emailChangeNext("/app/creador/cuenta?email=confirmado", false), "/app/creador/cuenta?email=pendiente");
   assert.equal(emailChangeNext("/app/creador/cuenta?email=confirmado", true), "/app/creador/cuenta?email=confirmado");
   assert.equal(emailChangeNext("/app/artista/cuenta?tab=1", true), "/app/artista/cuenta?tab=1&email=confirmado");
+});
+
+test("vuelta fallida de /auth/callback: recuperación a /recuperar, alta en otro navegador ya confirmada", () => {
+  // Enlace de recuperación caducado: directamente a pedir otro, sin pasar por /entrar.
+  assert.equal(callbackFailPath("otp_expired", "/auth/nueva-contrasena"), "/recuperar?error=otp_expired");
+  assert.equal(callbackFailPath("pkce_code_verifier_not_found", "/auth/nueva-contrasena"), "/recuperar?error=pkce_code_verifier_not_found");
+  // Alta abierta en otro navegador: el email ya está confirmado.
+  assert.equal(callbackFailPath("pkce_code_verifier_not_found", "/app", true), "/entrar?error=email_confirmado&next=%2Fapp");
+  assert.equal(callbackFailPath("bad_code_verifier", "/app", true), "/entrar?error=email_confirmado&next=%2Fapp");
+  // Enlace mágico en otro navegador: aviso de abrirlo en el mismo navegador.
+  assert.equal(callbackFailPath("pkce_code_verifier_not_found", "/app"), "/entrar?error=pkce_code_verifier_not_found&next=%2Fapp");
+  assert.equal(callbackFailPath("otp_expired", "/app", true), "/entrar?error=otp_expired&next=%2Fapp");
+  assert.match(authCodeEs("pkce_code_verifier_not_found"), /mismo navegador/);
+  assert.match(authCodeEs("bad_code_verifier"), /mismo navegador/);
+  assert.match(authCodeEs("email_confirmado"), /confirmado/);
 });
 
 const SECRET = "secreto-de-prueba";

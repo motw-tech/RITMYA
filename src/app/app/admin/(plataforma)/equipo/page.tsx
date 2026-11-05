@@ -29,7 +29,7 @@ export default async function AdminTeamPage() {
         </div>
         <div className="min-w-0 space-y-4">
           <Card title="Doble aprobación">
-            <p className="mb-3 text-sm text-muted">Por encima de este importe, marcar un cobro como pagado, añadir o quitar dinero a un creador o registrar un movimiento de una organización queda pendiente hasta que lo apruebe otra persona del equipo (Bandeja → Aprobaciones de dinero). Vacío = desactivada. Para activarla hacen falta al menos dos admins con «Pagar cobros» y dos con «Mover dinero»; desactivarla o subir el importe lo tiene que aprobar otra persona con «Gestionar admins».</p>
+            <p className="mb-3 text-sm text-muted">Por encima de este importe, marcar un cobro como pagado, añadir o quitar dinero a un creador o registrar un movimiento de una organización queda pendiente hasta que lo apruebe otra persona del equipo (Bandeja → Aprobaciones de dinero). Vacío = desactivada. Para activarla hacen falta al menos dos admins con «Pagar cobros» y dos con «Mover dinero»; desactivarla o subir el importe lo tiene que aprobar otra persona con «Gestionar admins». Con ella activa, quitar a otra persona «Gestionar admins», «Pagar cobros» o «Mover dinero» también lo tiene que aprobar alguien más; darte permisos a ti mismo, siempre.</p>
             <DualApprovalForm current={threshold != null ? threshold / 100 : null} disabled={!canManage} />
           </Card>
           <Card title="Qué permite cada permiso">

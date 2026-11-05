@@ -14,14 +14,15 @@ const num = (n: number) => formatPct(n).replace(" %", "");
 
 /*
   Textos legales editables en Admin → Web → Legal (datos del titular como campos y cada sección en markdown sencillo).
-  Los datos del titular que falten no se muestran (nunca corchetes ni huecos); el editor avisa de lo pendiente.
+  Los datos del titular que falten no se muestran (nunca corchetes ni huecos); si faltan nombre o NIF, la página lo
+  dice («Datos del titular pendientes de completar») y el editor y la salud del sistema avisan de lo pendiente.
   Las comisiones salen de Parámetros. Secciones con ancla: #aviso, #privacidad, #cookies, #terminos, #terminos-artistas.
 */
 export default async function LegalPage() {
   const [legal, nav, commissions, meta] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal")]);
   const email = legal.holder_email || nav.footer_email;
   const vars = {
-    titular: legal.holder_name || "El titular de este sitio web (ver aviso legal)",
+    titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
     email: email || "el email de contacto de esta web",
     comision_servicio: num(commissions.artist_pct),
     comision_retirada: num(commissions.creator_withdraw_pct),
@@ -36,6 +37,8 @@ export default async function LegalPage() {
     ["Email", email],
     ["Delegado de protección de datos", legal.dpo_email],
   ].filter(([, v]) => v);
+  // Sin nombre o NIF del titular el aviso legal está incompleto: se dice claramente en vez de disimular el hueco.
+  const holderMissing = !legal.holder_name?.trim() || !legal.holder_nif?.trim();
   const updated = new Date(`${legal.updated_at}T12:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
   return (
     <>
@@ -52,6 +55,7 @@ export default async function LegalPage() {
         {LEGAL_SECTIONS.map((s) => (
           <section key={s.id} aria-labelledby={s.id}>
             <h2 id={s.id}>{s.title}</h2>
+            {s.id === "aviso" && holderMissing && <p role="note" className="font-semibold text-foreground">Datos del titular pendientes de completar.</p>}
             {s.id === "aviso" && holder.length > 0 && (
               <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
                 {holder.map(([k, v]) => (

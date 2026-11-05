@@ -1,8 +1,10 @@
 "use client";
+import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
 import type { MemberStatus, Organization } from "@/lib/database.types";
 import { ORG_TYPES } from "@/lib/org-types";
+import { formatNumber } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -48,6 +50,16 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
           {ORG_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
         </select>
       </div>
+      {v && (
+        <div>
+          <label className="label" htmlFor="status">Estado</label>
+          <select className="input" {...field("status")} defaultValue={v.status ?? "active"} aria-describedby="status-help">
+            <option value="active">Activa</option>
+            <option value="paused">Pausada</option>
+          </select>
+          <p id="status-help" className="help">Pausada: su equipo no puede gestionar campañas (sí recargar saldo), no entran creadores y no se suben vídeos.</p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="contact_email">Email de contacto (comercial)</label>
         <input className="input" {...field("contact_email")} type="email" defaultValue={v?.contact_email ?? ""} />
@@ -93,7 +105,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct }: { v?: Partial<
         <label className="label" htmlFor="service_pct">Servicio de Viralizamos (%)</label>
         <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} />
         <FieldError state={state} name="service_pct" />
-        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {example.toLocaleString("es-ES")} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
+        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {formatNumber(example)} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>
@@ -108,7 +120,7 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
   const [state, action, pending] = useActionState(createOrganization, {} as ActionState);
   if (state.link) return <LinkResult link={state.link} name={state.name ?? ""} email={state.email ?? ""} orgId={state.id} />;
   return (
-    <form action={action} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
       <OrgFields state={state} defaultServicePct={defaultServicePct} />
       <fieldset className="mt-2 rounded-lg border border-dashed border-border p-4 sm:col-span-2">
         <legend className="px-1 text-sm font-semibold">Primera persona del equipo (opcional)</legend>
@@ -128,8 +140,9 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
       {state.confirm && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-sm sm:col-span-2">
           <span className="text-warn">{state.confirm}</span>
-          <input type="hidden" name="confirm_duplicate" value="1" />
-          <button className="btn-primary text-xs" disabled={pending}>Sí, crearla</button>
+          {/* La confirmación viaja con este botón (keepOnSubmit incluye el botón pulsado): si cambias el nombre y
+              pulsas «Crear organización», se vuelve a comprobar el duplicado. */}
+          <button className="btn-primary text-xs" name="confirm_duplicate" value="1" disabled={pending}>Sí, crearla</button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
@@ -141,16 +154,21 @@ export function NewOrgForm({ defaultServicePct }: { defaultServicePct: number })
   );
 }
 
-export function EditOrgForm({ org, internalNote }: { org: Organization; internalNote: string }) {
+/** `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda). */
+export function EditOrgForm({ org, internalNote, readOnly = false }: { org: Organization; internalNote: string; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(updateOrganization, {} as ActionState);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2" noValidate>
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" noValidate>
       <input type="hidden" name="id" value={org.id} />
-      <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
-        <Msg state={state} />
-      </div>
+      <fieldset disabled={readOnly} className="contents">
+        <OrgFields v={org} internalNote={internalNote} state={state} defaultServicePct={Number(org.service_pct)} />
+      </fieldset>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
+          <Msg state={state} />
+        </div>
+      )}
     </form>
   );
 }
@@ -182,7 +200,8 @@ export function InviteMemberForm({ orgId }: { orgId: string }) {
   );
 }
 
-export function MemberRow({ id, orgId, name, email, role, status, extra }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode }) {
+/** `canLink` («Enlaces de acceso») y `canRemove` («Organizaciones y equipos»): sin el permiso no se enseña el botón. */
+export function MemberRow({ id, orgId, name, email, role, status, extra, canLink = true, canRemove = true }: { id: string; orgId: string; name: string; email: string; role: string; status: MemberStatus; extra?: React.ReactNode; canLink?: boolean; canRemove?: boolean }) {
   const [link, setLink] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -200,16 +219,18 @@ export function MemberRow({ id, orgId, name, email, role, status, extra }: { id:
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
           <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Viralizamos (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         </>
-      ) : (
+      ) : canLink && (
         <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
           {pending ? "Generando…" : "Enlace de acceso"}
         </button>
       )}
-      <form action={rAction}>
-        <input type="hidden" name="member_id" value={id} />
-        <input type="hidden" name="org_id" value={orgId} />
-        <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
-      </form>
+      {canRemove && (
+        <form action={rAction}>
+          <input type="hidden" name="member_id" value={id} />
+          <input type="hidden" name="org_id" value={orgId} />
+          <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
+        </form>
+      )}
       {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
       {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
     </li>

@@ -26,6 +26,9 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
   const [audience, setAudience] = useState(creator.audience_country || "ES");
+  // Lo ya guardado de cada paso vive aquí: al volver con «Atrás» el paso se abre con lo último guardado.
+  const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country });
+  const [niche, setNiche] = useState({ niches: creator.niches, lang: creator.content_language });
 
   const go = (n: number) => {
     setError(null);
@@ -52,9 +55,9 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
         ))}
       </ol>
 
-      {step === 1 && <StepBasics {...shared} initial={{ name: creator.display_name, country: creator.country }} />}
+      {step === 1 && <StepBasics {...shared} initial={basics} onSaved={setBasics} />}
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} />}
-      {step === 3 && <StepNiche {...shared} initial={{ niches: creator.niches, lang: creator.content_language }} />}
+      {step === 3 && <StepNiche {...shared} initial={niche} onSaved={setNiche} />}
       {step === 4 && <StepPrice {...shared} accounts={accounts} params={params} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
     </div>
   );

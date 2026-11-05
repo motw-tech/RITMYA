@@ -30,3 +30,12 @@ export function readRecoveryWith(secret: string, value: string | undefined, user
   if (Number(expRaw) * 1000 < now) return false;
   return u === userId.toLowerCase();
 }
+
+/**
+ * ¿La sesión recién abierta con `code` (PKCE) viene de un enlace de recuperación? supabase-js devuelve
+ * `redirectType: "recovery"` cuando el código lo pidió resetPasswordForEmail. (El `amr` del token no sirve: la
+ * recuperación queda como `otp`, ver auth-amr.ts.)
+ */
+export function isRecoverySession(redirectType: string | null | undefined): boolean {
+  return redirectType === "recovery";
+}

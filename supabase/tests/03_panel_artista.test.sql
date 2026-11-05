@@ -19,6 +19,10 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 update public.profiles set role = 'admin' where id = 'a4444444-4444-4444-4444-444444444444';
 update public.profiles set role = 'artist' where id in ('a3333333-3333-3333-3333-333333333333', 'a5555555-5555-5555-5555-555555555555', 'a6666666-6666-6666-6666-666666666666');
 update public.creators set review_status = 'approved' where user_id in ('a1111111-1111-1111-1111-111111111111', 'a2222222-2222-2222-2222-222222222222');
+-- accept_application exige la cuenta de la red vinculada (20261105110200).
+insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
+  ('a1111111-1111-1111-1111-111111111111', 'tiktok', 'pa.creador1', 'linked', now()),
+  ('a2222222-2222-2222-2222-222222222222', 'tiktok', 'pa.creador2', 'linked', now());
 insert into public.organizations (id, name, service_pct) values
   ('b1111111-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello PA', 0),
   ('b2222222-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Otra PA', 0);

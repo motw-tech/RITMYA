@@ -2,7 +2,7 @@ import { Banner, EmptyState, Notice, Panel, SectionTitle, StatusPill, StepCards,
 import { requireRole } from "@/lib/auth";
 import { getCommissions } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
-import { getMyEarnings } from "@/lib/money";
+import { getEarningBreakdown, referralBySource, totalByKind } from "@/lib/money";
 import { formatEur } from "@/lib/pricing";
 import { referralLink } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,15 +15,14 @@ export const metadata = { title: "Referidos" };
 
 export default async function CreatorReferrals() {
   const s = await requireRole("creator");
-  const [bundle, commissions, money] = await Promise.all([getMyCreator(s.userId), getCommissions(), getMyEarnings(s.userId)]);
+  // Totales agregados en SQL, sin el tope de 500 movimientos (#auditoría I10).
+  const [bundle, commissions, groups] = await Promise.all([getMyCreator(s.userId), getCommissions(), getEarningBreakdown(s.userId)]);
   const code = bundle?.creator.referral_code ?? "";
   // Los referidos se leen con la clave de servicio: la RLS no deja ver fichas ajenas, y aquí solo mostramos nombre y estado.
   const admin = createAdminClient();
   const { data: referred } = await admin.from("creators").select("user_id, display_name, review_status, referred_at").eq("referred_by", s.userId).order("referred_at", { ascending: false });
-  const refEarnings = money.earnings.filter((e) => e.kind === "referral" && e.status !== "cancelled");
-  const refTotal = refEarnings.reduce((a, e) => a + e.amount_cents, 0);
-  const bySource = new Map<string, number>();
-  for (const e of refEarnings) if (e.source_creator_id) bySource.set(e.source_creator_id, (bySource.get(e.source_creator_id) ?? 0) + e.amount_cents);
+  const refTotal = totalByKind(groups, "referral");
+  const bySource = referralBySource(groups);
 
   return (
     <>

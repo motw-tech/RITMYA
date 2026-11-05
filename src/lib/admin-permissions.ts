@@ -5,6 +5,7 @@
  * Sin "server-only": la lista y las etiquetas las usa también la página de gestión de admins.
  */
 export const ADMIN_PERMISSIONS = [
+  { id: "platform.manage", label: "Gestionar campañas, creadores y vinculaciones", help: "Crear, editar, duplicar y cambiar de estado campañas, decidir propuestas, vídeos, revisiones y cambios, revisar perfiles y estadísticas de creadores y vincular sus cuentas; dar de alta creadores y organizaciones y editar sus datos; responder mensajes de contacto y reintentar correos." },
   { id: "money.pay", label: "Pagar cobros", help: "Marcar cobros como pagados o rechazarlos." },
   { id: "money.adjust", label: "Mover dinero", help: "Bonus y ajustes a creadores, ingresos y ajustes de organizaciones, facturas y aprobaciones de importes altos." },
   { id: "config.edit", label: "Cambiar parámetros", help: "Precios, comisiones, textos del panel y recálculo de precios sugeridos." },

@@ -6,6 +6,7 @@ import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
 import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
 import { BONUS_STATUS, type BonusStatus } from "@/lib/bonus";
+import { fetchAll, inChunks } from "@/lib/paginate";
 
 /**
  * Vídeos de una campaña con su creador, estado, precio, cargo, publicación, views y bonus, en CSV (#247, #353).
@@ -21,34 +22,42 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const admin = createAdminClient();
   const { data: c } = await admin.from("campaigns").select("id, name, status").eq("id", id).eq("org_id", bundle.org.id).maybeSingle();
   if (!c || c.status === "draft") return new Response("No encontrada", { status: 404 });
-  const [{ data: videos }, { data: apps }, { data: txs }] = await Promise.all([
-    admin
-      .from("campaign_videos")
-      .select("id, creator_id, application_id, campaign_id, status, price_cents, video_url, published_url, publication_status, views, views_7d, views_30d, bonus_status, bonus_reserved_cents, created_at, decided_at")
-      .eq("campaign_id", id)
-      .order("created_at")
-      .limit(5000),
-    admin.from("campaign_applications").select("id, creator_id, campaign_id, status, agreed_cents").eq("campaign_id", id),
-    admin.from("org_transactions").select("video_id, earning_id, amount_cents, kind").eq("campaign_id", id).in("kind", ["charge", "adjustment"]).limit(10000),
+  // Todas las filas paginando con .range() (#auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
+  const [videos, apps, txs] = await Promise.all([
+    fetchAll((from, to) =>
+      admin
+        .from("campaign_videos")
+        .select("id, creator_id, application_id, campaign_id, status, price_cents, video_url, published_url, publication_status, views, views_7d, views_30d, bonus_status, bonus_reserved_cents, created_at, decided_at")
+        .eq("campaign_id", id)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) => admin.from("campaign_applications").select("id, creator_id, campaign_id, status, agreed_cents").eq("campaign_id", id).order("id").range(from, to)),
+    fetchAll((from, to) => admin.from("org_transactions").select("video_id, earning_id, amount_cents, kind").eq("campaign_id", id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
   ]);
-  // Bonus y sus anulaciones: sin video_id en el cargo, pero el movimiento del creador sí lo tiene (#329).
-  const earningIds = [...new Set((txs ?? []).filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string))];
-  const { data: earnings } = earningIds.length ? await admin.from("earnings").select("id, video_id").in("id", earningIds) : { data: [] as { id: string; video_id: string | null }[] };
-  const ids = [...new Set((videos ?? []).map((v) => v.creator_id))];
-  const { data: creators } = ids.length ? await admin.from("creators").select("user_id, display_name").in("user_id", ids) : { data: [] as { user_id: string; display_name: string | null }[] };
+  // Bonus y sus anulaciones: sin video_id en el cargo, pero el movimiento del creador sí lo tiene (#329). Por lotes de 200 ids (I8).
+  const earningIds = txs.filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string);
+  const [earnings, creators] = await Promise.all([
+    inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id").in("id", x)),
+    inChunks(videos.map((v) => v.creator_id), (x) => admin.from("creators").select("user_id, display_name").in("user_id", x)),
+  ]);
+  const earningVideo = new Map(earnings.map((e) => [e.id, e.video_id]));
+  const creatorName = new Map(creators.map((x) => [x.user_id, x.display_name]));
+  const appById = new Map(apps.map((a) => [a.id, a]));
   const charged = new Map<string, number>();
-  for (const t of txs ?? []) {
-    const vid = t.video_id ?? earnings?.find((e) => e.id === t.earning_id)?.video_id ?? null;
+  for (const t of txs) {
+    const vid = t.video_id ?? (t.earning_id ? earningVideo.get(t.earning_id) : null) ?? null;
     if (vid) charged.set(vid, (charged.get(vid) ?? 0) - t.amount_cents);
   }
   const body = toCsv(
     ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus", "Bonus (€)"],
-    (videos ?? []).map((v) => [
-      creators?.find((x) => x.user_id === v.creator_id)?.display_name ?? v.creator_id,
+    videos.map((v) => [
+      creatorName.get(v.creator_id) ?? v.creator_id,
       VIDEO_STATUS[v.status]?.label ?? v.status,
       formatDateTimeEs(v.created_at),
       v.decided_at ? formatDateTimeEs(v.decided_at) : "",
-      eurCell(videoPrice(v, apps?.find((a) => a.id === v.application_id))),
+      eurCell(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
       eurCell(charged.get(v.id) ?? 0),
       // Desde el flujo de borrador el enlace es el de la publicación; video_url solo en vídeos antiguos (#353).
       v.published_url ?? v.video_url ?? "",

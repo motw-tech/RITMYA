@@ -1,13 +1,14 @@
 import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminEmails, contactNotificationMail, sendEmail, simpleMail, type Mail } from "@/lib/email";
+import { adminEmails, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
 import { deliveryLabel } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
-import { notifyOrg, userContact } from "@/lib/notify";
+import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
+import { sendOnce } from "@/lib/cron/run";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
 /**
@@ -19,6 +20,9 @@ import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
  */
 
 type Res = { ok: boolean; error?: string; info?: string };
+
+/** «12/11/26, 23:59» en hora de Madrid (plazos en los correos). */
+const madridDateTime = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
 /* ---------- Envío de avisos ---------- */
 
@@ -76,10 +80,12 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     // Precio, max_creators, plazo y activación de la campaña, en una transacción con la campaña bloqueada.
     const { data, error } = await admin.rpc("accept_application", { p_app: appId, p_actor: actorId, p_by: by, p_expected_cents: expectedCents ?? null });
     if (error) return { ok: false, error: dbErrorMessage(error) };
-    const r = data as { price_cents: number; delivery_days: number };
-    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${deliveryLabel(r.delivery_days)} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
+    const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
+    // Con la fecha de fin antes del plazo normal, el plazo es el fin de la campaña.
+    const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
+    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${term} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Viralizamos ha aceptado a ${who} en ${c.name}`, `Viralizamos ha aceptado a ${who} en «${c.name}» a ${formatMoney(r.price_cents)} por vídeo.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
-    return { ok: true, info: `Aceptado a ${formatMoney(r.price_cents)} por vídeo. Tiene ${deliveryLabel(r.delivery_days)} para subir su primer vídeo.` };
+    return { ok: true, info: `Aceptado a ${formatMoney(r.price_cents)} por vídeo. Tiene ${term} para subir su primer vídeo.` };
   }
 
   if (expectedCents != null && app.proposed_cents !== expectedCents) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -87,7 +93,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   if (d.action === "counter") {
     const closed = canCounterProposal(app.status, c.status);
     if (closed) return { ok: false, error: closed };
-    const budget = await campaignBudget(c.id);
+    const budget = await campaignBudget(c.id).catch(() => null);
+    if (!budget) return { ok: false, error: "No se ha podido comprobar la bolsa de la campaña. Inténtalo de nuevo." };
     const problem = counterOfferProblem(d.counter_cents, app.proposed_cents, budget.free_cents);
     if (problem) return { ok: false, error: problem };
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
@@ -134,11 +141,12 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("accept_counter", { p_creator: creatorId, p_campaign: campaignId, p_expected_cents: expectedCents });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { price_cents: number; delivery_days: number };
+  const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
+  const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
   const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
   const who = cr?.display_name ?? "Un creador";
   const name = c?.name ?? "la campaña";
-  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(r.price_cents)} por vídeo en «${name}». Tienes ${deliveryLabel(r.delivery_days)} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
+  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(r.price_cents)} por vídeo en «${name}». Tienes ${term} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
   if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${formatMoney(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo del primer vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
   return { ok: true, price_cents: r.price_cents };
 }
@@ -215,13 +223,25 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   const admin = createAdminClient();
   const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   if (!c) return;
-  const [budget, balance] = await Promise.all([campaignBudget(campaignId), orgBalance(c.org_id)]);
+  // Aviso posterior al cargo (ya hecho): si no se puede leer la bolsa o el saldo, no se avisa con 0 € y no rompe la acción.
+  const totals = await Promise.all([campaignBudget(campaignId), orgBalance(c.org_id)]).catch((e) => {
+    reportError("notifyPublicationCharge", e, { campaignId });
+    return null;
+  });
+  if (!totals) return;
+  const [budget, balance] = totals;
   const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
   const who = by === "admin" ? "Viralizamos ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
   await notifyOrg(c.org_id, `Cargo de ${formatMoney(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${formatMoney(priceCents)} cargados a vuestro saldo (queda ${formatMoney(balance)})${left != null ? ` y ${formatMoney(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
-  const crossed = budgetThresholdCrossed(budget.budget_cents, budget.spent_cents - priceCents, budget.spent_cents);
+  await notifyBudgetThreshold(campaignId, c.org_id, c.name, budget, priceCents, opts);
+}
+
+/** Aviso de umbral de la bolsa (80 % y 100 %) tras un cargo de `chargedCents` ya incluido en `budget` (también el del bonus). */
+export async function notifyBudgetThreshold(campaignId: string, orgId: string, name: string, budget: Pick<CampaignBudget, "budget_cents" | "spent_cents">, chargedCents: number, opts: { wait?: boolean } = {}): Promise<void> {
+  const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
+  const crossed = budgetThresholdCrossed(budget.budget_cents, budget.spent_cents - chargedCents, budget.spent_cents);
   if (crossed) {
-    await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${c.name}` : `Bolsa al 80 % en ${c.name}`, crossed === 100 ? `La bolsa de «${c.name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${c.name}» (quedan ${formatMoney(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${campaignId}`, { kind: "budget", onlyOwners: true, wait: opts.wait });
+    await notifyOrg(orgId, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${name}» (quedan ${formatMoney(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${campaignId}`, { kind: "budget", onlyOwners: true, wait: opts.wait });
   }
 }
 
@@ -230,7 +250,7 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("org_reverse_video", { p_video: videoId, p_actor: actorId, p_reason: reason, p_window_hours: 48 });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { creator_id: string; campaign_id: string; charge_reversed_cents: number; amount_cents: number; paid?: boolean };
+  const r = data as { creator_id: string; campaign_id: string; charge_reversed_cents: number; amount_cents: number; paid?: boolean; referral?: string | null };
   // Sin pagar (pay_on = 'publication', #304): no hay dinero que devolver, solo se libera lo comprometido en la bolsa.
   const paid = r.paid !== false;
   const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
@@ -245,33 +265,44 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
     }),
     `video:${videoId}`,
   );
-  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@viralizamos.es" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}`);
+  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@viralizamos.es" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`);
   return { ok: true, info: paid ? `Aprobación anulada: ${formatMoney(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${formatMoney(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
 }
 
 /* ---------- Dinero de la organización ---------- */
 
-/** Saldo de una organización = suma de todos sus movimientos (calculada en SQL, sin tope de filas). */
+/*
+ * Totales de dinero: si la consulta falla, LANZAN (no devuelven 0 €, que se leería como un saldo real). En las
+ * páginas lo recoge su error.tsx; en las acciones, quien llama lo convierte en un mensaje.
+ */
+
+/** Saldo de una organización = suma de todos sus movimientos (calculada en SQL, sin tope de filas). Lanza si falla. */
 export async function orgBalance(orgId: string): Promise<number> {
   const { data, error } = await createAdminClient().rpc("org_balance", { p_org: orgId });
   if (error) {
     reportError("org_balance", error, { orgId });
-    return 0;
+    throw new Error("No se ha podido leer el saldo de la organización.");
   }
   return Number(data ?? 0);
 }
 
-/** Saldo libre = saldo − lo que aún pueden gastar las campañas abiertas con bolsa. */
+/** Saldo libre = saldo − lo que aún pueden gastar las campañas abiertas con bolsa. Lanza si falla. */
 export async function orgFreeBalance(orgId: string): Promise<number> {
   const { data, error } = await createAdminClient().rpc("org_free_balance", { p_org: orgId });
-  if (error) reportError("org_free_balance", error, { orgId });
+  if (error) {
+    reportError("org_free_balance", error, { orgId });
+    throw new Error("No se ha podido leer el saldo libre de la organización.");
+  }
   return Number(data ?? 0);
 }
 
-/** Desglose del saldo de la organización (ingresos, servicio, vídeos, devoluciones y ajustes). */
+/** Desglose del saldo de la organización (ingresos, servicio, vídeos, devoluciones y ajustes). Lanza si falla. */
 export async function orgMoneySummary(orgId: string): Promise<OrgMoneySummary> {
   const { data, error } = await createAdminClient().rpc("org_money_summary", { p_org: orgId });
-  if (error) reportError("org_money_summary", error, { orgId });
+  if (error) {
+    reportError("org_money_summary", error, { orgId });
+    throw new Error("No se ha podido leer el saldo de la organización.");
+  }
   return (data as unknown as OrgMoneySummary) ?? { balance_cents: 0, deposits_cents: 0, fees_cents: 0, charges_cents: 0, refunds_cents: 0, adjustments_cents: 0, movements: 0, credit_limit_cents: 0 };
 }
 
@@ -291,10 +322,13 @@ export async function earningKinds(ids: (string | null | undefined)[]): Promise<
   return out;
 }
 
-/** Bolsa de la campaña: gastado (en neto), pendiente de aprobar y libre. Misma base que el control al aprobar. */
+/** Bolsa de la campaña: gastado (en neto), pendiente de aprobar y libre. Misma base que el control al aprobar. Lanza si falla. */
 export async function campaignBudget(campaignId: string): Promise<CampaignBudget> {
   const { data, error } = await createAdminClient().rpc("campaign_budget", { p_campaign: campaignId });
-  if (error) reportError("campaign_budget", error, { campaignId });
+  if (error) {
+    reportError("campaign_budget", error, { campaignId });
+    throw new Error("No se ha podido leer la bolsa de la campaña.");
+  }
   return (data as unknown as CampaignBudget) ?? { budget_cents: null, spent_cents: 0, pending_cents: 0, pending_videos: 0, free_cents: null, charges_cents: 0 };
 }
 
@@ -310,7 +344,7 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
   const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   if (r.applied) {
     if (c) await notifyOrg(c.org_id, `Bolsa ampliada en ${c.name}`, `${actor.name} ha ampliado la bolsa de «${c.name}» en ${formatMoney(cents)} (ahora ${formatMoney(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
-    return { ok: true, applied: true, info: `Bolsa ampliada en ${formatMoney(cents)}: ahora es de ${formatMoney(r.budget_cents)}. Saldo libre restante: ${formatMoney(r.free_cents)}.` };
+    return { ok: true, applied: true, info: `Bolsa ampliada en ${formatMoney(cents)}: ahora es de ${formatMoney(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${formatMoney(r.free_cents)}.` : `Usas ${formatMoney(-r.free_cents)} de tu crédito permitido.`}` };
   }
   mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`);
   return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${formatMoney(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Viralizamos.` };
@@ -348,6 +382,188 @@ export async function closeCampaign(actor: { id: string; name: string; email: st
   return { ok: true, info: `Campaña cancelada. Hemos avisado a ${r.creators?.length ?? 0} creador(es) y a Viralizamos.` };
 }
 
+type Finished = { campaign_id: string; name: string; org_id: string; from: string; creators: string[]; pending_creators: string[] };
+type CreatorMail = { subject: string; text: string; cta: { label: string; href: string } };
+
+/** Correo a un creador esperando el resultado (tareas programadas): true si está hecho (mailDone) o no tiene email válido. */
+async function mailCreatorNow(creatorId: string, m: CreatorMail): Promise<boolean> {
+  const c: { email: string | null; error?: boolean } = await creatorContact(creatorId);
+  if (c.error) return false; // no se pudo leer: se reintenta
+  const to = deliverableEmail(c.email);
+  if (!to) return true;
+  return mailDone(await sendEmail(simpleMail(to, m.subject, m.text, m.cta)));
+}
+
+/**
+ * Aviso a un creador: desde una acción, tras responder (mailCreator); desde la tarea diaria, una sola vez por clave y
+ * reintentable (sendOnce).
+ */
+async function tellCreator(creatorId: string, m: CreatorMail, context: string, onceKey: string | null): Promise<boolean> {
+  if (onceKey) return sendOnce(onceKey, () => mailCreatorNow(creatorId, m));
+  mailCreator(creatorId, () => m, context);
+  return true;
+}
+
+/**
+ * Avisos de una campaña terminada (finish_campaign): a los creadores dentro y a los que tenían propuesta abierta y, si
+ * la termina la fecha de fin, al equipo de la organización por email. La notificación del panel la crea el trigger
+ * campaigns_on_status (aquí panel: false). Mismos textos que cuando la termina el admin desde su ficha.
+ */
+async function notifyCampaignFinished(r: Finished, by: "org" | "system"): Promise<{ count: number; done: boolean }> {
+  const inside = new Set(r.creators ?? []);
+  const creators = [...new Set([...inside, ...(r.pending_creators ?? [])])];
+  // done: todos los avisos han salido (o ya habían salido en otra pasada); si no, la cola lo reintenta.
+  let done = true;
+  for (const id of creators) {
+    // Quien solo tenía una propuesta (ya cerrada) no ha enviado vídeos: recibe un texto sin ellos (como desde el admin).
+    const text = inside.has(id) ? `La campaña «${r.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados se mantienen.` : `La campaña «${r.name}» ha terminado y tu propuesta ya no sigue adelante. Sigue atento: hay campañas nuevas cada semana.`;
+    if (!(await tellCreator(id, { subject: `Campaña terminada · ${r.name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }, `campaign:${r.campaign_id}`, by === "system" ? `campaign-finished:${r.campaign_id}:${id}` : null))) done = false;
+  }
+  if (by === "system") {
+    const org = await sendOnce(`campaign-finished:${r.campaign_id}:org`, async () => {
+      const n = await notifyOrg(r.org_id, `Campaña «${r.name}»: terminada`, `la campaña «${r.name}» ha terminado: ha llegado su fecha de fin. Aún podéis revisar los vídeos que estaban enviados.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "campaign_status", panel: false, wait: true });
+      return n.failed === 0 && !n.errors.length;
+    });
+    if (!org) done = false;
+  }
+  return { count: creators.length, done };
+}
+
+/** La organización (responsable) termina la campaña antes de tiempo (#F3). Mismos efectos que el admin o la fecha de fin. */
+export async function finishCampaign(actor: { id: string; name: string; email: string }, campaignId: string): Promise<Res> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("finish_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: "org" });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as unknown as Finished;
+  const { count: n } = await notifyCampaignFinished(r, "org");
+  mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`);
+  return { ok: true, info: `Campaña terminada. Hemos avisado a ${n} creador(es). Aún puedes revisar los vídeos que estaban enviados.` };
+}
+
+/**
+ * Tarea diaria: termina las campañas cuya fecha de fin ya pasó. Los avisos a creadores y organización quedan en la
+ * cola cron_notice_queue en la misma transacción (finish_due_campaigns_queued) y los envía drainCronNotices: si la
+ * función se corta, lo que falta sale en la siguiente pasada.
+ */
+export async function finishDueCampaigns(): Promise<{ finished: number }> {
+  const { data, error } = await createAdminClient().rpc("finish_due_campaigns_queued");
+  if (error) throw new Error(error.message);
+  return { finished: Number(data ?? 0) };
+}
+
+type Released = { video_id: string; creator_id: string; campaign_id: string; campaign_name: string; org_id: string; price_cents: number };
+
+/**
+ * Avisos de un vídeo aprobado que se libera sin publicar: al creador (que no lo publique) y a la organización (panel
+ * y email; no hay trigger que cree este aviso). Desde la tarea diaria, cada correo una sola vez (sendOnce).
+ */
+async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "system"): Promise<boolean> {
+  const why = /[.!?]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
+  const once = by === "system" ? `video-released:${r.video_id}` : null;
+  const creator = await tellCreator(
+    r.creator_id,
+    {
+      subject: by === "system" ? `Aprobación caducada · ${r.campaign_name}` : `Aprobación liberada · ${r.campaign_name}`,
+      text: `${by === "system" ? "El borrador aprobado de tu vídeo en" : "Viralizamos ha liberado la aprobación del borrador de tu vídeo en"} «${r.campaign_name}» ya no cuenta: no lo publiques. Motivo: ${why} Si crees que es un error, escríbenos.`,
+      cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` },
+    },
+    `video:${r.video_id}`,
+    once ? `${once}:creator` : null,
+  );
+  const subject = `Vídeo aprobado sin publicar liberado · ${r.campaign_name}`;
+  const text = `${formatMoney(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Viralizamos"}. Motivo: ${why}`;
+  const href = `/app/artista/campanas/${r.campaign_id}?t=videos`;
+  if (!once) {
+    await notifyOrg(r.org_id, subject, text, href, { kind: "video_released" });
+    return true;
+  }
+  // Panel una vez (también si la cola reintenta el aviso tras un corte); el correo, reintentable.
+  await sendOnce(`${once}:panel`, async () => {
+    await notifyOrg(r.org_id, subject, text, href, { kind: "video_released", email: false });
+    return true;
+  });
+  const org = await sendOnce(`${once}:org`, async () => {
+    const n = await notifyOrg(r.org_id, subject, text, href, { kind: "video_released", panel: false, wait: true });
+    return n.failed === 0 && !n.errors.length;
+  });
+  return creator && org;
+}
+
+/**
+ * Admin: libera el compromiso de un vídeo aprobado que no se ha pagado ni verificado (#F2). El vídeo pasa a rechazado
+ * con el motivo, sale de la bolsa y del saldo comprometidos y se libera su reserva de bonus. No mueve dinero.
+ */
+export async function releaseApprovedVideo(actorId: string, videoId: string, reason: string): Promise<Res> {
+  const { data, error } = await createAdminClient().rpc("release_approved_video", { p_video: videoId, p_actor: actorId, p_by: "admin", p_reason: reason });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as unknown as Released;
+  await notifyReleasedVideo(r, reason, "admin");
+  return { ok: true, info: `Compromiso liberado: ${formatMoney(r.price_cents)} vuelven a estar libres en la bolsa. Avisamos al creador y a la organización.` };
+}
+
+/**
+ * Tarea diaria: caduca los aprobados sin publicar con el plazo de publicación vencido hace más de `days` días. Los
+ * avisos quedan en la cola (expire_unpublished_approvals_queued) y los envía drainCronNotices.
+ */
+export async function expireUnpublishedApprovals(days = 7): Promise<{ expired: number }> {
+  const { data, error } = await createAdminClient().rpc("expire_unpublished_approvals_queued", { p_days: days });
+  if (error) throw new Error(error.message);
+  return { expired: Number(data ?? 0) };
+}
+
+/** Intentos por aviso de la cola: pasados, se da por cerrado (queda en el registro de errores). */
+const QUEUE_MAX_ATTEMPTS = 5;
+
+/**
+ * Envía los avisos pendientes de la cola cron_notice_queue (campañas terminadas por fecha y aprobados caducados) con
+ * hora límite: lo que no cabe, o falla, se reintenta en la siguiente pasada. Cada correo va con sendOnce, así que
+ * repetir un aviso a medias (tras un corte) no duplica lo que ya salió. Las filas se reclaman antes de enviarlas
+ * (claim_cron_notices: for update skip locked, reclamo de 10 minutos): dos pasadas a la vez no se pisan, y una no da
+ * por hecho un aviso que la otra está enviando (y que puede fallar).
+ */
+export async function drainCronNotices(opts: { deadline: number; limit?: number }) {
+  const admin = createAdminClient();
+  // Limpieza: los avisos hechos hace más de 30 días ya no sirven.
+  const { error: cleanError } = await admin.from("cron_notice_queue").delete().not("done_at", "is", null).lt("done_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
+  if (cleanError) reportError("cola de avisos: limpieza", cleanError);
+  const { data: claimed, error } = await admin.rpc("claim_cron_notices", { p_limit: opts.limit ?? 500 });
+  if (error) throw new Error(error.message);
+  const data = [...(claimed ?? [])].sort((a, b) => a.id - b.id);
+  let sent = 0;
+  let retry = 0;
+  let deferred = 0;
+  let errors = 0;
+  for (const q of data ?? []) {
+    if (Date.now() > opts.deadline - 15_000) {
+      deferred++;
+      // Sin tiempo: se suelta el reclamo para que la siguiente pasada lo envíe sin esperar a que caduque.
+      const { error: rError } = await admin.from("cron_notice_queue").update({ claimed_at: null }).eq("id", q.id).is("done_at", null);
+      if (rError) reportError("cola de avisos: soltar", rError, { id: q.id });
+      continue;
+    }
+    let done = false;
+    try {
+      if (q.kind === "campaign_finished") done = (await notifyCampaignFinished(q.payload as unknown as Finished, "system")).done;
+      else if (q.kind === "video_released") {
+        const r = q.payload as unknown as Released & { days?: number };
+        done = await notifyReleasedVideo(r, `No se publicó en los ${r.days ?? 7} días siguientes al plazo de publicación.`, "system");
+      } else done = true;
+    } catch (e) {
+      reportError("cola de avisos", e, { id: q.id, kind: q.kind });
+    }
+    const attempts = q.attempts + 1;
+    const close = done || attempts >= QUEUE_MAX_ATTEMPTS;
+    if (done) sent++;
+    else if (close) {
+      errors++;
+      reportError("cola de avisos: sin enviar tras varios intentos", new Error(q.kind), { id: q.id });
+    } else retry++;
+    const { error: uError } = await admin.from("cron_notice_queue").update({ attempts, done_at: close ? new Date().toISOString() : null, claimed_at: null }).eq("id", q.id);
+    if (uError) reportError("cola de avisos: marcar", uError, { id: q.id });
+  }
+  return { queued_notices: data.length, notices_done: sent, notices_retry: retry, notices_deferred: deferred, errors };
+}
+
 /* ---------- Creadores dentro ---------- */
 
 /** Da de baja a un creador que está dentro (org o admin) con motivo; sus vídeos pendientes se rechazan (#45). */
@@ -374,13 +590,15 @@ export async function removeCreatorFromCampaign(actorId: string, by: "org" | "ad
  * Aviso o penalización a un creador. La penalización (solo admin) resta dinero con motivo, en la misma transacción.
  * Los avisos cuentan 90 días; los admins reciben un solo email al cruzar el umbral de 3 (#40).
  */
-export async function issueStrike(actorId: string, by: "org" | "admin", input: { creator_id: string; campaign_id?: string | null; kind: "warning" | "penalty"; reason: string; amount_cents?: number }): Promise<Res & { count?: number }> {
+export async function issueStrike(actorId: string, by: "org" | "admin", input: { creator_id: string; campaign_id?: string | null; kind: "warning" | "penalty"; reason: string; amount_cents?: number; request_id?: string | null }): Promise<Res & { count?: number; duplicate?: boolean }> {
   const admin = createAdminClient();
   if (input.kind === "penalty" && by !== "admin") return { ok: false, error: "Las penalizaciones económicas solo las pone Viralizamos; tú puedes dar un aviso." };
   const cents = input.kind === "penalty" ? Math.abs(input.amount_cents ?? 0) : null;
-  const { data, error } = await admin.rpc("issue_strike", { p_creator: input.creator_id, p_campaign: input.campaign_id ?? null, p_kind: input.kind, p_reason: input.reason, p_cents: cents, p_actor: actorId, p_by: by });
+  // Con request_id (formulario del admin), un doble envío de la misma penalización no resta dos veces.
+  const { data, error } = await admin.rpc("issue_strike_once", { p_request_id: input.request_id ?? null, p_creator: input.creator_id, p_campaign: input.campaign_id ?? null, p_kind: input.kind, p_reason: input.reason, p_cents: cents, p_actor: actorId, p_by: by });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const { count, threshold_crossed } = data as { count: number; threshold_crossed?: boolean };
+  const { count, threshold_crossed, duplicate } = data as { count: number; threshold_crossed?: boolean; duplicate?: boolean };
+  if (duplicate) return { ok: true, count, duplicate: true };
   mailCreator(
     input.creator_id,
     () =>

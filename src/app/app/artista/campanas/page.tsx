@@ -3,42 +3,55 @@ import { Banner, EmptyState, Panel, SectionTitle } from "@/components/app/creato
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { getMyOrg, getOrgCampaigns } from "@/lib/orgs";
+import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
-import { formatMoney } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll, inChunks } from "@/lib/paginate";
 
 export default async function ArtistCampaigns({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const s = await requireRole("artist");
   const { f = "all" } = await searchParams;
   const bundle = await getMyOrg(s);
-  const campaigns = bundle ? await getOrgCampaigns(bundle.org.id) : [];
-  const supabase = await createClient();
+  const [campaigns, supabase] = await Promise.all([bundle ? getOrgCampaignList(bundle.org.id) : [], createClient()]);
   const ids = campaigns.map((c) => c.id);
-  // Solo columnas ligeras para contar (#257).
-  const [{ data: apps }, { data: videos }, { data: txs }] = ids.length
-    ? await Promise.all([
-        supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", ids).in("status", ["requested", "countered", "accepted"]),
-        supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", ids).in("status", ["submitted", "changes_requested", "approved"]),
-        // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
-        supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", ids).not("budget_used_cents", "is", null),
-      ])
-    : [{ data: [] as { campaign_id: string; status: string }[] }, { data: [] as { campaign_id: string; status: string; views: number | null }[] }, { data: [] as { campaign_id: string | null; budget_used_cents: number | null }[] }];
-  const by = <T extends { campaign_id: string | null }>(xs: T[] | null, id: string): T[] => (xs ?? []).filter((x) => x.campaign_id === id);
+  // Solo columnas ligeras para contar (#257), por lotes de campañas y paginando: sin el tope de 1000 filas ni URLs
+  // demasiado largas con muchas campañas.
+  const all = <T,>(run: (ids: string[], from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) =>
+    inChunks<T>(ids, (chunkIds) => fetchAll<T>((from, to) => run(chunkIds, from, to)).then((data) => ({ data, error: null })));
+  const [apps, videos, txs, pubs] = await Promise.all([
+    all<{ campaign_id: string; status: string }>((c, a, b) => supabase.from("campaign_applications").select("campaign_id, status").in("campaign_id", c).in("status", ["requested", "countered", "accepted"]).order("id").range(a, b)),
+    all<{ campaign_id: string; status: string; views: number | null }>((c, a, b) => supabase.from("campaign_videos").select("campaign_id, status, views").in("campaign_id", c).in("status", ["submitted", "changes_requested", "approved"]).order("id").range(a, b)),
+    // Bolsa consumida en neto (budget_used_cents): misma base que el control de aprobación (#135).
+    all<{ campaign_id: string | null; budget_used_cents: number | null }>((c, a, b) => supabase.from("org_transactions").select("campaign_id, budget_used_cents").in("campaign_id", c).not("budget_used_cents", "is", null).order("id").range(a, b)),
+    // Publicaciones que la verificación automática dejó para revisión manual (#326): mismo criterio que el badge
+    // del menú (orgPendingCounts) y el filtro «Publicación por revisar» de la campaña.
+    all<{ campaign_id: string }>((c, a, b) => supabase.from("campaign_videos").select("campaign_id").in("campaign_id", c).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null).order("id").range(a, b)),
+  ]);
+  // Agrupadas por campaña en una sola pasada (antes, un filter por campaña y lista).
+  const group = <T extends { campaign_id: string | null }>(xs: T[] | null): Map<string, T[]> => {
+    const m = new Map<string, T[]>();
+    for (const x of xs ?? []) if (x.campaign_id) (m.get(x.campaign_id) ?? m.set(x.campaign_id, []).get(x.campaign_id)!).push(x);
+    return m;
+  };
+  const [appsBy, videosBy, txsBy, pubsBy] = [group(apps), group(videos), group(txs), group(pubs)];
+  const by = <T,>(m: Map<string, T[]>, id: string): T[] => m.get(id) ?? [];
   const n = (xs: { status: string }[], st: string) => xs.filter((x) => x.status === st).length;
   const toReview = campaigns
     .map((c) => {
-      const a = by(apps, c.id);
-      const v = by(videos, c.id);
-      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
+      const a = by(appsBy, c.id);
+      const v = by(videosBy, c.id);
+      return { c, proposals: n(a, "requested"), vids: n(v, "submitted"), pubsToReview: by(pubsBy, c.id).length, approval: c.status === "pending_approval", waiting: n(a, "countered") + n(v, "changes_requested") };
     })
-    .filter((x) => x.proposals || x.vids || x.approval || x.waiting);
+    .filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval || x.waiting);
   const open = (st: string) => (OPEN_CAMPAIGN_STATES as string[]).includes(st);
   const filtered = f === "active" ? campaigns.filter((c) => open(c.status)) : f === "closed" ? campaigns.filter((c) => !open(c.status)) : campaigns;
   const totalVideos = (videos ?? []).filter((v) => v.status === "approved").length;
   const totalViews = (videos ?? []).reduce((a, v) => a + (v.views ?? 0), 0);
-  const pendingTotal = toReview.reduce((a, x) => a + x.proposals + x.vids + (x.approval ? 1 : 0), 0);
+  const pendingTotal = toReview.reduce((a, x) => a + x.proposals + x.vids + x.pubsToReview + (x.approval ? 1 : 0), 0);
+  // Enlace de cada fila: a lo primero que toca revisar.
+  const reviewHref = (x: (typeof toReview)[number]) => `/app/artista/campanas/${x.c.id}${x.proposals ? "?t=propuestas" : x.vids ? "?t=videos" : x.pubsToReview ? "?t=videos&estado=publicacion" : "?t=propuestas"}`;
 
   return (
     <>
@@ -48,21 +61,25 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         <Panel className="mb-6">
           <SectionTitle icon="bell" aside={pendingTotal ? `${pendingTotal} pendientes` : undefined}>Te toca revisar</SectionTitle>
           <ul className="divide-y divide-white/10">
-            {toReview.map(({ c, proposals, vids, approval, waiting }) => (
+            {toReview.map((x) => {
+              const { c, proposals, vids, pubsToReview, approval, waiting } = x;
+              const mine = proposals + vids + pubsToReview + (approval ? 1 : 0);
+              return (
               <li key={c.id}>
-                <Link href={`/app/artista/campanas/${c.id}${vids && !proposals ? "?t=videos" : "?t=propuestas"}`} className="group flex min-h-11 items-center gap-3 py-3">
+                <Link href={reviewHref(x)} className="group flex min-h-11 items-center gap-3 py-3">
                   <CampaignCover image={c.cover_url} video={null} className="h-12 w-12 shrink-0" rounded="rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
                     <p className="text-xs text-white/60">
-                      {[approval ? "Campaña esperando tu aprobación" : "", proposals ? `${proposals} propuesta${proposals > 1 ? "s" : ""} de precio` : "", vids ? `${vids} vídeo${vids > 1 ? "s" : ""} por revisar` : "", waiting ? `${waiting} esperando al creador` : ""].filter(Boolean).join(" · ")}
+                      {[approval ? "Campaña esperando tu aprobación" : "", proposals ? `${proposals} propuesta${proposals > 1 ? "s" : ""} de precio` : "", vids ? `${vids} vídeo${vids > 1 ? "s" : ""} por revisar` : "", pubsToReview ? `${pubsToReview} publicaci${pubsToReview > 1 ? "ones" : "ón"} por revisar` : "", waiting ? `${waiting} esperando al creador` : ""].filter(Boolean).join(" · ")}
                     </p>
                   </div>
-                  {proposals + vids + (approval ? 1 : 0) > 0 && <span className="font-display text-xl font-extrabold text-brand">{proposals + vids + (approval ? 1 : 0)}<span className="sr-only"> pendientes</span></span>}
+                  {mine > 0 && <span className="font-display text-xl font-extrabold text-brand">{mine}<span className="sr-only"> pendientes</span></span>}
                   <Icon name="chevron" size={16} className="-rotate-90 text-white/50" />
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Panel>
       )}
@@ -73,16 +90,16 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             <Link key={k} href={`/app/artista/campanas?f=${k}`} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>{l} {count}</Link>
           ))}
         </nav>
-        <p className="text-xs text-white/60"><strong className="text-white">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-white">{totalViews.toLocaleString("es-ES")}</strong> views</> : null}</p>
+        <p className="text-xs text-white/60"><strong className="text-white">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-white">{formatNumber(totalViews)}</strong> views</> : null}</p>
       </div>
 
       {filtered.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((c) => {
             const st = CAMPAIGN_STATUS[c.status];
-            const a = by(apps, c.id);
-            const v = by(videos, c.id);
-            const spent = by(txs, c.id).reduce((x, t) => x + (t.budget_used_cents ?? 0), 0);
+            const a = by(appsBy, c.id);
+            const v = by(videosBy, c.id);
+            const spent = by(txsBy, c.id).reduce((x, t) => x + (t.budget_used_cents ?? 0), 0);
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}

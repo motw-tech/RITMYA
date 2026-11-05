@@ -86,5 +86,31 @@ describe("medición diaria de views (#307)", () => {
   });
   it("no encontrado → no encontrado", () => {
     expect(measureOutcome({ found: false })).toBe("not_found");
+    // Error puntual de la red (B4): ni medición ni «no encontrado».
+    expect(measureOutcome({ found: false, error: "Timeout" })).toBe("error");
+  });
+});
+
+describe("repaso del frente G", () => {
+  it("lotes de Apify en orden de prioridad: cada lote va en el puesto de su primer enlace", async () => {
+    const { priorityBatches } = await import("@/lib/publication");
+    const item = (id: string, platform: string, externalId: string | null) => ({ id, link: { platform, externalId } });
+    const out = priorityBatches([item("a", "tiktok", "1"), item("b", "instagram", "2"), item("c", "tiktok", "3"), item("d", "tiktok", null), item("e", "tiktok", "5"), item("f", "instagram", "6")], 2);
+    expect(out.map((c) => c.items.map((x) => x.id))).toEqual([["a", "c"], ["b", "f"], ["d"], ["e"]]);
+  });
+  it("decisión vieja: enlace o estado cambiados", async () => {
+    const { staleDecision } = await import("@/lib/publication");
+    expect(staleDecision({ hint: "link_changed" })).toBe(true);
+    expect(staleDecision({ hint: "status_changed" })).toBe(true);
+    expect(staleDecision({ hint: "removed" })).toBe(false);
+    expect(staleDecision(null)).toBe(false);
+  });
+  it("aviso de vídeo retirado", async () => {
+    const { removedNoticeText } = await import("@/lib/publication");
+    const t = removedNoticeText({ campaign: "Verano", paymentDropped: "100 €", bonusInPlay: true });
+    expect(t).toContain("«Verano»");
+    expect(t).toContain("El pago de 100 € que esperaba saldo de la organización ya no se hará.");
+    expect(t).toContain("El bonus que tenía en juego se pierde.");
+    expect(removedNoticeText({ campaign: "Verano" })).not.toContain("pago");
   });
 });

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { formatNumber } from "@/lib/pricing";
 
 /**
  * Paginación de las listas del admin por `searchParams` (#188): «Mostrando X–Y de N» y Anterior/Siguiente.
@@ -11,6 +13,31 @@ export function pageRange(raw: string | undefined, size = PAGE_SIZE): { page: nu
   const n = Number.parseInt(raw ?? "1", 10);
   const page = Number.isFinite(n) && n > 0 ? Math.min(n, 10_000) : 1;
   return { page, from: (page - 1) * size, to: page * size - 1, size };
+}
+
+/**
+ * PostgREST responde 416 (PGRST103) si se pide un rango más allá de la última fila, y en el detalle dice cuántas hay
+ * («…but there are only 3 rows»). Devuelve ese total; null si el error es otro (o no hay error).
+ */
+export function totalFromRangeError(error: { code?: string; details?: string | null } | null | undefined): number | null {
+  if (error?.code !== "PGRST103") return null;
+  const m = /only (\d+)/.exec(error.details ?? "");
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Página más allá de la última (un enlace viejo, filas borradas, «?pagina=99»): redirige a la última página con
+ * datos en lugar de enseñar un error (416) o una lista vacía engañosa. Llámalo antes de `mustCount`.
+ */
+export function redirectPastEnd(
+  res: { data: unknown[] | null; error: { code?: string; details?: string | null } | null; count: number | null },
+  { page, size = PAGE_SIZE, base, params }: { page: number; size?: number; base: string; params: Record<string, string | undefined> },
+): void {
+  if (page <= 1) return;
+  const total = totalFromRangeError(res.error) ?? (!res.error && !res.data?.length ? res.count : null);
+  if (total == null) return;
+  const last = Math.max(1, Math.ceil(total / size));
+  if (page > last) redirect(hrefWith(base, params, { pagina: last > 1 ? String(last) : undefined }));
 }
 
 export function hrefWith(base: string, params: Record<string, string | undefined>, patch: Record<string, string | undefined>): string {
@@ -28,7 +55,7 @@ export function Pagination({ base, params, page, size = PAGE_SIZE, total, shown,
   return (
     <nav aria-label="Paginación" className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
       <p>
-        Mostrando {first.toLocaleString("es-ES")}–{last.toLocaleString("es-ES")} de {total.toLocaleString("es-ES")} {label}
+        Mostrando {formatNumber(first)}–{formatNumber(last)} de {formatNumber(total)} {label}
       </p>
       {pages > 1 && (
         <div className="flex items-center gap-2">

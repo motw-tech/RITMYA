@@ -59,3 +59,39 @@ export const isLiveApplication = (status: string | null | undefined) => status =
 
 /** Vídeos que cuentan para el máximo por creador (los sustituidos, rechazados o anulados no). */
 export const countsForMax = (status: string) => status === "submitted" || status === "changes_requested" || status === "approved";
+
+/**
+ * ¿Puede subir un borrador (o una nueva versión) ahora? Misma regla en la ficha de campaña, «Mis vídeos» y «Te toca»
+ * (D1-4), alineada con submit_video: dentro de la campaña, campaña en marcha y sin terminar (end_date), perfil
+ * aprobado y bolsa libre que cubra su precio acordado. `freeCents` es campaign_free_cents (null sin bolsa).
+ */
+export function uploadState(
+  c: { status: string; budget_cents: number | null },
+  availability: Availability,
+  freeCents: number | null,
+  app: { status: string; agreed_cents: number | null } | null | undefined,
+  approved: boolean,
+): { isIn: boolean; canUpload: boolean; budgetShort: boolean } {
+  const isIn = app?.status === "accepted";
+  const running = (c.status === "approved" || c.status === "active") && availability !== "terminada";
+  const budgetShort = isIn && c.budget_cents != null && freeCents != null && (freeCents <= 0 || freeCents < (app?.agreed_cents ?? 0));
+  return { isIn, canUpload: isIn && running && approved, budgetShort };
+}
+
+/** Ventana de los avisos que cuentan para el umbral de 3 (issue_strike: avisos y penalizaciones de los últimos 90 días). */
+export const STRIKE_WINDOW_DAYS = 90;
+
+/** Avisos dentro de la ventana de 90 días (D1-5), en el mismo orden en que llegan. */
+export function recentStrikes<T extends { created_at: string }>(strikes: T[], now = new Date()): T[] {
+  const from = now.getTime() - STRIKE_WINDOW_DAYS * 86_400_000;
+  return strikes.filter((s) => new Date(s.created_at).getTime() > from);
+}
+
+/**
+ * Plazo de pago: 15 días desde que recibimos la factura (invoice_received_at, fija; D1-6). updated_at solo como
+ * respaldo para cobros sin esa fecha: cambia con las remesas y las transferencias, y el plazo no debe moverse.
+ */
+export function paymentDue(p: { status: string; updated_at: string | null; invoice_received_at?: string | null }): string | null {
+  const from = p.invoice_received_at ?? p.updated_at;
+  return p.status === "invoice_received" && from ? new Date(new Date(from).getTime() + 15 * 86400000).toISOString() : null;
+}

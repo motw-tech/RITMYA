@@ -5,32 +5,40 @@ import { Banner, LinkRow, Notice, Panel, SectionTitle, StatusPill, Tile } from "
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
-import { getMyEarnings, getVideoTotals } from "@/lib/money";
+import { getMoneySummary, getVideoTotals } from "@/lib/money";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel, platformList, PLATFORM_VALUES } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
 import { ageEs, formatDateTimeEs } from "@/lib/dates";
+import { isRejectedFinal } from "@/lib/creator/server";
+import { recentStrikes } from "@/lib/creator/rules";
 
 export const metadata = { title: "Inicio" };
 
 export default async function CreatorHome() {
   const s = await requireRole("creator");
-  const [bundle, panel] = await Promise.all([getMyCreator(s.userId), getPanelContent()]);
-  if (!bundle) redirect("/app/creador/onboarding");
-  const { creator, accounts } = bundle;
-  const main = primaryAccount(accounts);
   const supabase = await createClient();
-  const [todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+  const [bundle, panel, todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+    getMyCreator(s.userId),
+    getPanelContent(),
     creatorTodo(s.userId),
-    getMyEarnings(s.userId),
+    getMoneySummary(s.userId),
     getVideoTotals(s.userId),
     supabase.from("stats_uploads").select("status").eq("creator_id", s.userId),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
   ]);
+  if (!bundle) redirect("/app/creador/onboarding");
+  const { creator, accounts } = bundle;
+  const main = primaryAccount(accounts);
   const fiscal = (creator.fiscal ?? null) as { tax_id?: string } | null;
   const name = creator.display_name || s.profile.full_name || "";
   const suspended = creator.review_status === "suspended";
+  // «rejected» sin rejected_final = cambios pedidos (puede reenviar); con él, rechazo definitivo (D1-1).
+  const rejectedFinal = isRejectedFinal(creator);
+  const changesRequested = creator.review_status === "rejected" && !rejectedFinal;
+  // Avisos que cuentan para los 3 (misma ventana de 90 días que issue_strike, D1-5).
+  const recent = recentStrikes(strikes ?? []);
 
   // Cuentas: vinculada en alguna red del producto; o la última pendiente/rechazada para el texto (#114, #234).
   const linked = accounts.filter((a) => a.link_status === "linked");
@@ -44,8 +52,8 @@ export default async function CreatorHome() {
     {
       done: creator.review_status === "approved",
       label: "Perfil aprobado",
-      text: suspended ? "Perfil suspendido: no puedes participar en campañas." : creator.review_status === "pending" ? "Lo revisamos en menos de 24 h." : creator.review_status === "rejected" ? creator.review_note || "Hay cambios pendientes." : "Ya puedes proponer tu precio en las campañas.",
-      href: suspended ? "/app/creador/ayuda" : "/app/creador/cuenta",
+      text: suspended ? "Perfil suspendido: no puedes participar en campañas." : rejectedFinal ? "No hemos podido aprobar tu perfil." : creator.review_status === "pending" ? "Lo revisamos en menos de 24 h." : changesRequested ? creator.review_note || "Hay cambios pendientes." : "Ya puedes proponer tu precio en las campañas.",
+      href: suspended || rejectedFinal ? "/app/creador/ayuda" : "/app/creador/cuenta",
     },
     {
       done: linked.length > 0,
@@ -83,7 +91,7 @@ export default async function CreatorHome() {
 
   return (
     <>
-      <Banner icon="home" title={`Hola, ${name.split(" ")[0]}`} highlight="👋" subtitle="Tu panel de creador. Aquí ves tu estado, tus campañas y lo que has ganado." action={<StatusPill status={creator.review_status} />} />
+      <Banner icon="home" title={`Hola, ${name.split(" ")[0]}`} highlight="👋" subtitle="Tu panel de creador. Aquí ves tu estado, tus campañas y lo que has ganado." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
 
       {suspended && (
         <div className="mb-6">
@@ -97,16 +105,23 @@ export default async function CreatorHome() {
           <Notice tone="warn" title="Tu perfil está en revisión">Comprobamos que tu cuenta es real y que sales en tus vídeos. Mientras tanto, completa los pasos de abajo para ir más rápido.</Notice>
         </div>
       )}
-      {(strikes?.length ?? 0) > 0 && (
+      {recent.length > 0 && (
         <div className="mb-6">
-          <Notice tone={strikes!.length >= 3 ? "danger" : "warn"} title={`Tienes ${strikes!.length} aviso${strikes!.length > 1 ? "s" : ""} (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
-            Último: {strikes![0].reason}
+          <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
+            Último: {recent[0].reason}
           </Notice>
         </div>
       )}
-      {creator.review_status === "rejected" && (
+      {changesRequested && (
         <div className="mb-6">
           <Notice tone="danger" title="Necesitamos cambios en tu perfil" action={<Link href="/app/creador/cuenta" className="btn-primary text-xs">Revisar mi cuenta</Link>}>{creator.review_note || "Revisa tu cuenta y vuelve a enviarla."}</Notice>
+        </div>
+      )}
+      {rejectedFinal && (
+        <div className="mb-6">
+          <Notice tone="danger" title="No hemos podido aprobar tu perfil" action={<Link href="/app/creador/ayuda" className="btn-secondary text-xs">Escribir al equipo</Link>}>
+            {creator.review_note ? `Motivo: ${creator.review_note} ` : ""}Por ahora no encaja con lo que buscan las campañas, así que no puedes participar en ellas. Si tu cuenta crece o cambias de tipo de contenido, escríbenos y lo volvemos a mirar. Puedes pedir el cobro del saldo que ya tengas.
+          </Notice>
         </div>
       )}
 
@@ -121,7 +136,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Punto de partida de tus propuestas · sugerido ${formatEur(creator.suggested_price_cents)}` : "Punto de partida de tus propuestas"} tone="brand" />
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados en todas tus campañas`} />
-        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.summary.available_cents)} hint={money.summary.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.summary.pending_cents ? `${formatMoney(money.summary.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
+        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">

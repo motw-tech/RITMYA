@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useId, useRef, useState } from "react";
 import { useUpload } from "@/components/app/creator/useUpload";
+import { keepOnSubmit } from "@/lib/keep-form";
 import { formatMoney } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -76,7 +77,7 @@ export function OrgTxReverse({ id, orgId, amountLabel }: { id: string; orgId: st
   if (state.ok) return <FormMsg state={state} okText="" />;
   if (!arm) return <button type="button" className="btn-ghost px-2 text-[11px] text-muted hover:text-danger" onClick={() => setArm(true)}>Anular</button>;
   return (
-    <form action={action} className="flex w-full flex-wrap items-center gap-1">
+    <form onSubmit={keepOnSubmit(action)} className="flex w-full flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="org_id" value={orgId} />
       <label className="sr-only" htmlFor={uid}>Motivo de la anulación</label>
@@ -143,7 +144,7 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2">
       <input type="hidden" name="org_id" value={orgId} />
       {path && <input type="hidden" name="file_path" value={path} />}
       <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs hover:border-brand sm:col-span-2">
