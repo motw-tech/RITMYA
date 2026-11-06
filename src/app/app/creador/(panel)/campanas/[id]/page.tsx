@@ -7,7 +7,7 @@ import { VideoList } from "@/components/app/creator/VideoList";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { cancellationReason, creatorFacingBudget, deliveryLabel } from "@/lib/economics";
+import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
@@ -87,7 +87,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           <div>
             <p className="text-[11px] uppercase tracking-wide text-dim">Bolsa para creadores</p>
             <p className="font-display text-3xl font-extrabold">{net != null ? formatEur(net) : "—"}</p>
-            <div className="mt-2"><BudgetBar total={net} spent={v.spent} /></div>
+            <div className="mt-2"><BudgetBar total={net} spent={v.spent} prizes={prizeReservedCents(c)} /></div>
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo del primer vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan{c.max_videos_per_creator ? ` · máx. ${c.max_videos_per_creator} vídeos por creador` : ""}</p>
           </div>
           <div className="mt-auto space-y-3">

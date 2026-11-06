@@ -139,3 +139,13 @@ export function deliveryLabel(days: number): string {
   if (days === 30) return "1 mes";
   return `${days} días`;
 }
+
+/**
+ * Parte de la bolsa reservada para la bolsa de premios, con la misma regla que la función SQL campaign_prize_reserved:
+ * solo si la campaña tiene bolsa y % de premios, ya publicada (aprobada, en marcha, en pausa o terminada) y sin repartir.
+ */
+export function prizeReservedCents(c: { budget_cents: number | null; prize_pool_pct?: number | null; prizes_settled_at?: string | null; status: string }): number {
+  if (c.budget_cents == null || !c.prize_pool_pct || c.prize_pool_pct <= 0 || c.prizes_settled_at) return 0;
+  if (!["approved", "active", "paused", "finished"].includes(c.status)) return 0;
+  return Math.floor((c.budget_cents * Number(c.prize_pool_pct)) / 100);
+}

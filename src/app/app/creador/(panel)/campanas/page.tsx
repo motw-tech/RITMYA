@@ -4,7 +4,7 @@ import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { applicationStatusOf, creatorFacingBudget } from "@/lib/economics";
+import { applicationStatusOf, creatorFacingBudget, prizeReservedCents } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
@@ -95,7 +95,7 @@ function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app:
           </div>
           {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
         </div>
-        <BudgetBar total={net} spent={spent} />
+        <BudgetBar total={net} spent={spent} prizes={prizeReservedCents(c)} />
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}

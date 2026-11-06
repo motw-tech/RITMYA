@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creatorFacingBudget, deliveryLabel, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { creatorFacingBudget, deliveryLabel, prizeReservedCents, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -52,5 +52,22 @@ describe("bolsa y plazos", () => {
     expect(deliveryLabel(1)).toBe("24 horas");
     expect(deliveryLabel(7)).toBe("1 semana");
     expect(deliveryLabel(10)).toBe("10 días");
+  });
+});
+
+describe("prizeReservedCents (#423, igual que campaign_prize_reserved)", () => {
+  const base = { budget_cents: 30000, prize_pool_pct: 20, prizes_settled_at: null, status: "active" };
+  it("reserva el % de la bolsa en campañas publicadas sin repartir", () => {
+    expect(prizeReservedCents(base)).toBe(6000);
+    expect(prizeReservedCents({ ...base, status: "paused" })).toBe(6000);
+  });
+  it("no reserva nada sin publicar, ya repartida, sin bolsa o sin %", () => {
+    expect(prizeReservedCents({ ...base, status: "pending_review" })).toBe(0);
+    expect(prizeReservedCents({ ...base, prizes_settled_at: "2026-11-06T00:00:00Z" })).toBe(0);
+    expect(prizeReservedCents({ ...base, budget_cents: null })).toBe(0);
+    expect(prizeReservedCents({ ...base, prize_pool_pct: null })).toBe(0);
+  });
+  it("redondea hacia abajo como floor() en SQL", () => {
+    expect(prizeReservedCents({ ...base, budget_cents: 33333 })).toBe(6666);
   });
 });
