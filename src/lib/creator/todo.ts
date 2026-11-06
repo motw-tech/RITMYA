@@ -93,7 +93,7 @@ const firstVideoDue = cache(async (userId: string): Promise<{ id: string; campai
   return apps.filter((a) => open.has(a.campaign_id) && !withVideo.has(a.campaign_id));
 });
 
-export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first";
+export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first" | "event";
 
 export interface CreatorTodoItem {
   id: string;
@@ -102,7 +102,7 @@ export interface CreatorTodoItem {
   campaignName: string;
   /** Importe de la contraoferta (solo «counter»). */
   cents: number | null;
-  /** Plazo para publicar («publish» y «failed») o para subir el primer vídeo («first»). */
+  /** Plazo para publicar («publish» y «failed»), para subir el primer vídeo («first») o fecha del evento («event»). */
   deadline: string | null;
   /** Desde cuándo está pendiente. */
   since: string | null;
@@ -135,6 +135,13 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
       .limit(50),
   ]);
   if (e1) reportError("creatorTodo: contraofertas", e1, { userId });
+  // Eventos en los que le han aceptado y aún no se han celebrado (#438): campaignId/campaignName son el evento.
+  const { data: evApps, error: e3 } = await admin.from("event_applications").select("id, event_id, decided_at").eq("creator_id", userId).eq("status", "accepted").limit(50);
+  if (e3) reportError("creatorTodo: eventos", e3, { userId });
+  const evIds = (evApps ?? []).map((a) => a.event_id);
+  const { data: evs } = evIds.length
+    ? await admin.from("events").select("id, title, starts_at").in("id", evIds).in("status", ["published", "closed"]).gt("starts_at", new Date().toISOString())
+    : { data: [] as { id: string; title: string; starts_at: string }[] };
   if (e2) reportError("creatorTodo: vídeos", e2, { userId });
   const [first, approved] = await Promise.all([firstVideoDue(userId), isApproved(userId)]);
   const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id), ...first.map((a) => a.campaign_id)])];
@@ -158,6 +165,9 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
     ...(vids ?? [])
       .filter((v) => v.status === "changes_requested" && open.has(v.campaign_id))
       .map((v) => ({ id: v.id, kind: "changes" as const, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: null, since: v.decided_at })),
+    ...(evs ?? [])
+      .map((e) => ({ id: e.id, kind: "event" as const, campaignId: e.id, campaignName: e.title, cents: null, deadline: e.starts_at, since: (evApps ?? []).find((a) => a.event_id === e.id)?.decided_at ?? null }))
+      .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
   ];
   return items;
 }

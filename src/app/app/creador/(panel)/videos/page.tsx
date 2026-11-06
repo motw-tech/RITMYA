@@ -36,6 +36,8 @@ export default async function CreatorVideos() {
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
   const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
   const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  // Propuestas enviadas o con contraoferta, para no decir solo «no estás en ninguna campaña» (#438).
+  const waiting = (apps ?? []).filter((a) => a.status === "requested" || a.status === "countered").length;
   const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);
   const running = (campaigns ?? []).filter((c) => (c.status === "active" || c.status === "approved") && appOf(c.id)?.status === "accepted");
   // Las pausadas en las que sigue dentro también salen aunque aún no tenga vídeos: podrá subir cuando se reanude.
@@ -70,7 +72,7 @@ export default async function CreatorVideos() {
         </section>
       ) : !past.length ? (
         <div className="mt-6">
-          <EmptyState icon="videos" title="Aún no estás dentro de ninguna campaña" text="Cuando el artista acepte tu propuesta de precio, aquí podrás subir tus vídeos y seguir su aprobación." action={<Link href="/app/creador/campanas" className="btn-primary">Ver campañas</Link>} />
+          <EmptyState icon="videos" title="Aún no estás dentro de ninguna campaña" text={waiting ? `Tienes ${waiting} propuesta${waiting === 1 ? "" : "s"} esperando respuesta del artista. Cuando te acepte, aquí podrás subir tus vídeos y seguir su aprobación.` : "Cuando el artista acepte tu propuesta de precio, aquí podrás subir tus vídeos y seguir su aprobación."} action={<Link href="/app/creador/campanas" className="btn-primary">Ver campañas</Link>} />
         </div>
       ) : (
         <div className="mt-6">
