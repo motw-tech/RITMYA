@@ -5,7 +5,7 @@ import { getMyOrg } from "@/lib/orgs";
 import { orgTxLabel } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
-import { orgMoneySummary } from "@/lib/campaign-flow";
+import { orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { fetchAll } from "@/lib/paginate";
@@ -40,13 +40,14 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   const supabase = await createClient();
   // Una lectura que falla no puede pasar por «no hay movimientos» o «no hay facturas»: must y fetchAll lanzan (la
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
-  const [txRes, invoices, campaigns, money] = await Promise.all([
+  const [txRes, invoices, campaigns, money, free] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
     supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
     fetchAll((from, to) => supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
     orgMoneySummary(bundle.org.id),
+    orgFreeBalance(bundle.org.id),
   ]);
   // Página fuera de rango (enlace viejo o a mano): a la última que existe. PostgREST responde PGRST103 si el rango
   // empieza después del final; se cuenta aparte para saber cuál es la última.
@@ -78,10 +79,12 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
           </Notice>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(money.credit_limit_cents)}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
+        {/* Lo mismo que «Saldo libre» al crear una campaña (#431): el saldo menos lo que aún pueden gastar las abiertas. */}
+        <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(free, 0))} hint={balance - free > 0 ? `${formatMoney(balance - free)} comprometidos en tus campañas abiertas` : "Nada comprometido en campañas abiertas"} tone={free <= 0 ? "warn" : "ok"} />
         <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Ritmya: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
-        <Tile icon="videos" label="Vídeos aprobados" value={`−${formatMoney(money.charges_cents)}`} hint="Cargos de vídeos y premios" />
+        <Tile icon="videos" label="Vídeos aprobados" value={money.charges_cents ? `−${formatMoney(money.charges_cents)}` : formatMoney(0)} hint="Cargos de vídeos y premios" />
         <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Ritmya"} />
         <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>

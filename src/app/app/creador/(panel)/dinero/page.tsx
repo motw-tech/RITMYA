@@ -70,7 +70,7 @@ export default async function CreatorMoney() {
             </div>
             <div className="mt-4 grid gap-2 rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm sm:grid-cols-3">
               <div><p className="text-[11px] uppercase tracking-wide text-dim">Disponible</p><p className="font-semibold">{formatMoney(summary.available_cents)}</p></div>
-              <div><p className="text-[11px] uppercase tracking-wide text-dim">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/75">−{formatMoney(quote.fee_cents)}</p></div>
+              <div><p className="text-[11px] uppercase tracking-wide text-dim">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/75">{quote.fee_cents ? "−" : ""}{formatMoney(quote.fee_cents)}</p></div>
               <div><p className="text-[11px] uppercase tracking-wide text-dim">Recibes</p><p className="font-display text-lg font-extrabold text-ok">{formatMoney(quote.net_cents)}</p></div>
               <p className="text-xs text-dim sm:col-span-3">El {feePct} % cubre la gestión del cobro, la factura y la transferencia. Es lo único que se descuenta: dentro de las campañas cobras exactamente el precio que acordaste.</p>
             </div>
