@@ -57,7 +57,8 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
   const person = (uid: string, message: string | null, when: string) => {
     const acc = accountOf(uid);
     return (
-      <div className="min-w-0 flex-1">
+      // Ancho mínimo: si no cabe junto a Aceptar/Rechazar, los botones bajan de línea y el nombre no se parte (#427).
+      <div className="min-w-[14rem] flex-1">
         <p className="font-semibold">{name(uid)}</p>
         <p className="text-xs text-white/60">
           {acc ? `${platformLabel(acc.platform)} @${acc.handle}${acc.followers ? ` · ${formatNumber(acc.followers)} seguidores` : ""}` : "Sin cuenta vinculada"} · {formatDateTimeEs(when)}
@@ -100,7 +101,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
         <Tile label="Por responder" value={pending.length} icon="bell" tone={pending.length ? "warn" : undefined} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="bell" aside={pending.length ? `${pending.length} pendiente${pending.length > 1 ? "s" : ""}` : undefined}>Solicitudes por responder</SectionTitle>

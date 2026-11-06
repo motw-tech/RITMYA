@@ -53,7 +53,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
         </div>
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Panel>
           <SectionTitle icon="help">Qué es</SectionTitle>
           <p className="whitespace-pre-wrap text-sm">{e.description || "Sin descripción."}</p>
