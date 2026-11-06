@@ -2,7 +2,7 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ACTION_PREFIXES, describeAction, fetchActivity, OBJECT_TYPES, summarizeDetails } from "@/lib/activity";
+import { ACTION_PREFIXES, describeAction, fetchActivity, OBJECT_TYPES, objectTypeLabel, summarizeDetails } from "@/lib/activity";
 import { must } from "@/lib/must";
 import { z } from "@/lib/validation";
 import { formatDateTimeSecondsEs } from "@/lib/dates";
@@ -95,12 +95,21 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                 <tr key={r.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{formatDateTimeSecondsEs(r.created_at)}</td>
                   <td className="px-4 py-2 text-xs">{r.actor_id ? actors.get(r.actor_id) ?? "usuario borrado" : "sistema"}</td>
-                  <td className="px-4 py-2"><span className="font-medium">{describeAction(r.action)}</span><div className="font-mono text-[11px] text-muted">{r.action}</div></td>
+                  <td className="px-4 py-2"><span className="font-medium" title={r.action}>{describeAction(r.action)}</span></td>
                   <td className="px-4 py-2 text-xs">
-                    {r.object_type}
+                    {objectTypeLabel(r.object_type)}
                     {r.object_id && <div className="font-mono text-[11px] text-muted">{objectLink(r.object_type, r.object_id)}</div>}
                   </td>
-                  <td className="max-w-md break-words px-4 py-2 text-xs text-muted">{summarizeDetails(r.details)}</td>
+                  <td className="max-w-md break-words px-4 py-2 text-xs text-muted">
+                    {summarizeDetails(r.details)}
+                    {/* Los datos completos, para quien audita, sin ocupar la tabla (#434). */}
+                    {r.details != null && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-[11px]">ver datos</summary>
+                        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-background p-2 font-mono text-[11px]">{r.action}{"\n"}{JSON.stringify(r.details, null, 2)}</pre>
+                      </details>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
