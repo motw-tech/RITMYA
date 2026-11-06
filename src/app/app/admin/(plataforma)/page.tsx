@@ -17,6 +17,8 @@ import { QuickReview, RecheckHealthButton, RetryEmailButton } from "./InboxActio
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
 import { CronInbox } from "./CronInbox";
+import { EventReviewInbox } from "./eventos/RevisionEventos";
+import { eventsInReviewCount } from "@/lib/event-flow";
 
 const LIMIT = 20;
 
@@ -41,6 +43,7 @@ export default async function AdminInbox() {
   // Todo lo que no depende de nada se pide a la vez: contadores, listas, indicadores y atajos «ver como».
   // Las dos listas que solo se piden si su contador es > 0 salen en cuanto llegan los contadores, sin esperar al resto.
   const countsP = getAdminCounts();
+  const eventsInReviewP = eventsInReviewCount();
   const extrasP = countsP.then((c) =>
     Promise.all([
       c && c.bonus_unmeasured > 0 ? admin.rpc("admin_bonus_unmeasured", { p_limit: LIMIT }) : Promise.resolve({ data: [], error: null }),
@@ -124,13 +127,15 @@ export default async function AdminInbox() {
   const orgName = new Map((must(orgsRes, "organizaciones") ?? []).map((o) => [o.id, o.name]));
   const name = (id: string) => names.get(id) || id.slice(0, 8);
   const healthOk = health.every((h) => h.ok);
-  const total = inboxTotal(counts);
+  const total = inboxTotal(counts, await eventsInReviewP);
 
   return (
     <>
       <PageTitle title="Bandeja" intro={total ? `${total} cosa${total > 1 ? "s" : ""} esperando tu decisión.` : "Nada pendiente. Todo al día."} />
       {/* Campañas propuestas o editadas por las organizaciones, cambios y ampliaciones de bolsa (#144, #48). */}
       <CampaignReviewInbox />
+      {/* Eventos enviados por las organizaciones (#422). */}
+      <EventReviewInbox />
 
       {!healthOk && (
         <div className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm" role="status">

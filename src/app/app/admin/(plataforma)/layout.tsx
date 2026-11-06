@@ -20,7 +20,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
         {
           title: "Hoy",
           items: [
-            { href: "/app/admin", label: "Bandeja", exact: true, badge: c ? inboxTotal(c) : "error" },
+            { href: "/app/admin", label: "Bandeja", exact: true, badge: c ? inboxTotal(c, eventsInReview) : "error" },
             { href: "/app/admin/mensajes", label: "Mensajes", badge: n(c?.messages) },
           ],
         },
