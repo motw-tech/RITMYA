@@ -26,6 +26,8 @@ export interface AuthState {
   code?: string;
   /** Valores enviados, para no vaciar el formulario si falla. Nunca incluye contraseñas. */
   values?: Record<string, string>;
+  /** Destino tras una acción correcta que navega desde el cliente (ver acceptTerms). */
+  redirectTo?: string;
 }
 
 /** `signup`: enlace de confirmación del alta (si falla por abrirse en otro navegador, el email ya queda confirmado). */
@@ -227,7 +229,10 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version, source: "app" });
-  redirect(safeNext(formData.get("next")));
+  // No se hace redirect() aquí (#421): la página de destino se pintaría en esta misma petición con la sesión de
+  // loadSession (cache de React), que aún tiene la versión antigua de los términos, y requireRole devolvería a
+  // /app/terminos. El formulario navega desde el cliente con una petición nueva.
+  return { redirectTo: safeNext(formData.get("next")) };
 }
 
 /* ---------- Cerrar sesión ---------- */
