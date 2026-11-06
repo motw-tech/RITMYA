@@ -4,6 +4,7 @@
  * son la fuente de verdad; esto sirve para enseñar u ocultar acciones y para validar antes de llamarlas,
  * con los mismos criterios. Cada regla devuelve null si se puede, o el motivo en español si no.
  */
+import { formatMoney } from "@/lib/pricing";
 import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
 import { todayMadrid } from "@/lib/creator/rules";
 
@@ -104,6 +105,19 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
 }
 
 /** Cuántos vídeos caben con lo libre a un precio (null si la campaña no tiene bolsa). */
+/**
+ * Cuántos vídeos puede costar aceptar a un creador (#437): lo que cabe con lo libre, limitado por el máximo de vídeos
+ * por creador de la campaña. «caben 13» con un máximo de 3 hacía pensar que ese creador iba a subir 13.
+ */
+export function fitPhrase(fit: number | null, maxPerCreator: number | null | undefined, priceCents: number): string {
+  if (fit == null) return "";
+  const v = (n: number) => `${n} vídeo${n === 1 ? "" : "s"}`;
+  if (maxPerCreator == null || maxPerCreator <= 0) return `con lo libre caben ${v(fit)}`;
+  if (fit >= maxPerCreator) return `puede subir hasta ${v(maxPerCreator)} (${formatMoney(maxPerCreator * priceCents)}) y caben con lo libre`;
+  if (fit === 0) return `puede subir hasta ${v(maxPerCreator)}, pero ahora no cabe ninguno con lo libre`;
+  return `puede subir hasta ${v(maxPerCreator)}, pero con lo libre solo caben ${fit}`;
+}
+
 export function videosThatFit(freeCents: number | null, priceCents: number, bonusCents?: number | null, bonusPoolLeftCents?: number | null): number | null {
   if (freeCents == null || priceCents <= 0) return null;
   if (!bonusCents || bonusCents <= 0) return Math.max(0, Math.floor(freeCents / priceCents));

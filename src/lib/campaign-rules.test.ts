@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetThresholdCrossed,
+  fitPhrase,
   upcomingPrizeReserveCents,
   campaignEditMode,
   canAcceptProposal,
@@ -226,5 +227,19 @@ describe("upcomingPrizeReserveCents (#424)", () => {
   });
   it("sin bolsa de premios, nada", () => {
     expect(upcomingPrizeReserveCents("pending_review", { prize_pool_cents: null })).toBe(0);
+  });
+});
+
+describe("fitPhrase (#437)", () => {
+  it("sin máximo por creador, lo que cabe con lo libre", () => {
+    expect(fitPhrase(13, null, 9000)).toBe("con lo libre caben 13 vídeos");
+  });
+  it("con máximo, el creador no sube más que el máximo", () => {
+    expect(fitPhrase(13, 3, 9000).replace(/\s/g, " ")).toBe("puede subir hasta 3 vídeos (270 €) y caben con lo libre");
+    expect(fitPhrase(2, 3, 9000)).toBe("puede subir hasta 3 vídeos, pero con lo libre solo caben 2");
+    expect(fitPhrase(0, 1, 6000)).toBe("puede subir hasta 1 vídeo, pero ahora no cabe ninguno con lo libre");
+  });
+  it("sin dato de lo libre, nada", () => {
+    expect(fitPhrase(null, 3, 9000)).toBe("");
   });
 });
