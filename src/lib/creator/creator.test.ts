@@ -135,6 +135,20 @@ describe("precio del creador: misma función en cliente y servidor (#32, #100, #
     expect(tt.confirmed).toBe(true);
     expect(tt.startCents).toBe(tt.maxCents); // el precio del perfil se acota al rango
   });
+  it("el sugerido manual de Ritmya manda en los límites y en el rango de propuesta (#430)", () => {
+    const camp = { suggested_min_cents: null, suggested_max_cents: null };
+    const p = creatorPricing([tiktok, insta], "ES", DEFAULT_PRICING, 20_000);
+    expect(p.manual).toBe(20_000);
+    expect(p.bounds).toEqual(priceBoundsEur(20_000, DEFAULT_PRICING));
+    expect(creatorPricing([tiktok, insta], "ES", DEFAULT_PRICING).manual).toBeNull();
+    const tt = proposalRangeFor([tiktok, insta], "ES", "tiktok", camp, null, DEFAULT_PRICING, 20_000);
+    expect(tt.suggestedCents).toBe(20_000);
+    expect(tt.confirmed).toBe(true);
+    expect(tt.minCents).toBeLessThanOrEqual(20_000);
+    expect(tt.maxCents).toBeGreaterThanOrEqual(20_000);
+    // Sin cuenta vinculada en esa red, el manual no basta: rango por defecto.
+    expect(proposalRangeFor([tiktok, insta], "ES", "instagram", camp, null, DEFAULT_PRICING, 20_000)).toMatchObject({ minCents: 1000, maxCents: 5000, confirmed: false });
+  });
   it("la medición usa el mínimo de vídeos configurado (#113)", () => {
     const now = new Date("2026-11-04T12:00:00Z");
     const videos = Array.from({ length: 5 }, (_, i) => ({ views: 1000 * (i + 1), publishedAt: new Date(now.getTime() - i * 86400000) }));

@@ -41,7 +41,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
@@ -60,7 +60,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     if (!price) return fail(`Esta campaña paga por CPM: el precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
     cents = price;
   } else {
-    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params);
+    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
     if (cents < range.minCents || cents > range.maxCents) {
       return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
     }

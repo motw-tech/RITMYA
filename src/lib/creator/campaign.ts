@@ -121,7 +121,7 @@ export async function creatorCampaignView<T = undefined>(
   const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
-  const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params)]));
+  const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
   const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
 
   let reason: string | undefined;

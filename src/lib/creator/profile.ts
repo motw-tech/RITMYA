@@ -40,17 +40,17 @@ export async function saveProfileAndPrice(
   const admin = createAdminClient();
   const [params, { data: creator, error: e1 }, { data: accounts }] = await Promise.all([
     getPricingParams(),
-    admin.from("creators").select("review_status, rejected_final, display_name").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("review_status, rejected_final, display_name, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId).neq("link_status", "unlinked"),
   ]);
   if (e1 || !creator) return fail(toUserError(e1, "saveProfileAndPrice: leer"));
   if (creator.review_status === "suspended") return fail("Tu perfil está suspendido. Escríbenos desde Ayuda.");
   if (isRejectedFinal(creator)) return fail(REJECTED_TEXT);
 
-  const pricing = creatorPricing(accounts ?? [], audience, params);
+  const pricing = creatorPricing(accounts ?? [], audience, params, creator.suggested_override_cents);
   const { min, max } = pricing.bounds;
   if (price < min || price > max) {
-    const basis = pricing.confirmed ? "según las views de tu cuenta vinculada" : pricing.estimated ? "según las views que hemos medido" : "mientras no tengamos tus views medidas";
+    const basis = pricing.manual ? "según el precio sugerido que ha fijado Ritmya" : pricing.confirmed ? "según las views de tu cuenta vinculada" : pricing.estimated ? "según las views que hemos medido" : "mientras no tengamos tus views medidas";
     return fail(`Tu precio tiene que estar entre ${min} € y ${max} € (${basis}).`, "price");
   }
 
@@ -72,7 +72,9 @@ export async function saveProfileAndPrice(
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),
     audience_country: audience,
     price_cents: price * 100,
-    suggested_price_cents: pricing.confirmed?.cents ?? null,
+    // El sugerido manual del admin no se pisa al guardar el perfil (#430); el calculado va aparte.
+    suggested_price_cents: pricing.manual ?? pricing.confirmed?.cents ?? null,
+    suggested_computed_cents: pricing.confirmed?.cents ?? null,
     metrics_verified: !!pricing.confirmed,
     audience_factor: pricing.factor,
     review_status: next,

@@ -184,12 +184,14 @@ export interface CreatorPricing {
   estimated: { platform: string; views: number; cents: number } | null;
   /** Sugerido confirmado: solo cuentas vinculadas. Es el que se guarda y el que limita las propuestas. */
   confirmed: { platform: string; views: number; cents: number } | null;
-  /** Límites del precio del perfil (euros enteros), según el confirmado o, si no hay, el orientativo. */
+  /** Sugerido fijado a mano por Ritmya (creators.suggested_override_cents): manda sobre el calculado (#430). */
+  manual: number | null;
+  /** Límites del precio del perfil (euros enteros), según el manual, el confirmado o, si no hay, el orientativo. */
   bounds: { min: number; max: number };
 }
 
 /** Precio sugerido del creador a partir de sus cuentas y su audiencia. Misma función en cliente y servidor. */
-export function creatorPricing(accounts: PricedAccount[], audienceCountry: string | null | undefined, params: PricingParams = DEFAULT_PRICING): CreatorPricing {
+export function creatorPricing(accounts: PricedAccount[], audienceCountry: string | null | undefined, params: PricingParams = DEFAULT_PRICING, overrideCents: number | null = null): CreatorPricing {
   const factor = audienceFactor(audienceCountry, params);
   const calc = (a: PricedAccount | null) => {
     if (!a) return null;
@@ -198,7 +200,8 @@ export function creatorPricing(accounts: PricedAccount[], audienceCountry: strin
   };
   const confirmed = calc(pickPrimaryAccount(accounts, { linkedOnly: true }));
   const estimated = calc(pickPrimaryAccount(accounts));
-  return { factor, estimated, confirmed, bounds: priceBoundsEur(confirmed?.cents ?? estimated?.cents ?? null, params) };
+  const manual = overrideCents && overrideCents > 0 ? overrideCents : null;
+  return { factor, estimated, confirmed, manual, bounds: priceBoundsEur(manual ?? confirmed?.cents ?? estimated?.cents ?? null, params) };
 }
 
 /**
@@ -237,9 +240,12 @@ export function proposalRangeFor(
   campaign: { suggested_min_cents: number | null; suggested_max_cents: number | null },
   profilePriceCents: number | null,
   params: PricingParams = DEFAULT_PRICING,
+  overrideCents: number | null = null,
 ) {
   const acc = pickPrimaryAccount(accounts, { linkedOnly: true, platform });
-  const suggested = acc ? suggestedPriceCents(acc.median_views_30d ?? 0, true, params, audienceFactor(audienceCountry, params)) : null;
+  // Con un sugerido fijado a mano por Ritmya, ese manda (como en el inicio y en Mi cuenta, #430); sigue haciendo falta
+  // la cuenta vinculada de esa red.
+  const suggested = acc ? (overrideCents && overrideCents > 0 ? overrideCents : suggestedPriceCents(acc.median_views_30d ?? 0, true, params, audienceFactor(audienceCountry, params))) : null;
   const r = proposalRange(suggested, campaign.suggested_min_cents, campaign.suggested_max_cents, params);
   const start = profilePriceCents ? Math.min(r.maxCents, Math.max(r.minCents, Math.round(profilePriceCents / 100) * 100)) : r.suggestedCents;
   return { ...r, startCents: start, confirmed: suggested != null };
