@@ -25,7 +25,7 @@ export default async function ArtistOrganization() {
     <>
       <Banner icon="referrals" title={org.name} subtitle={`${orgTypeLabel(org.type)} · ${active.length} persona${active.length === 1 ? "" : "s"} con acceso${invited.length ? ` · ${invited.length} invitación${invited.length === 1 ? "" : "es"} pendiente${invited.length === 1 ? "" : "s"}` : ""}`} />
       {!hasOwner && <div className="mb-6"><Notice tone="warn" title="Tu organización no tiene responsable">Pide a Ritmya que nombre a alguien responsable: es quien gestiona el equipo, los datos y el dinero.</Notice></div>}
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="user">Datos de la organización</SectionTitle>
           <OrgDataForm canEdit={isOwner} org={{ id: org.id, name: org.name, spotify_url: org.spotify_url, instagram_url: org.instagram_url, tiktok_url: org.tiktok_url, website: org.website, contact_email: org.contact_email, contact_phone: org.contact_phone, fiscal_name: org.fiscal_name, fiscal_id: org.fiscal_id, fiscal_address: org.fiscal_address }} />

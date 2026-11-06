@@ -56,7 +56,7 @@ export async function TopUpSection({ orgId, servicePct, returnRef, returnHint }:
   return (
     <Panel className="mt-6">
       <SectionTitle icon="money">Añadir saldo</SectionTitle>
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Suspense>
           <TopUpForm orgId={orgId} notice={notice} servicePct={servicePct} minEur={TOPUP_MIN_CENTS / 100} maxEur={TOPUP_MAX_CENTS / 100} providerLabel={PROVIDER_LABEL[provider]} />
         </Suspense>

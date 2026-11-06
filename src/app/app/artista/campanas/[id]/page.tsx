@@ -278,7 +278,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       </div>
 
       {/* Gestión */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
           <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 pt-2">
             {TABS.map((tb) => (

@@ -94,7 +94,7 @@ export function Features({ items, cols = 3 }: { items: { title: string; text: st
 
 export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué necesitas", highlight = "saber?" }: { items: { q: string; a: string }[]; eyebrow?: string; title?: string; highlight?: string }) {
   return (
-    <div className="grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:gap-20">
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-20">
       <div>
         <div data-reveal>
           {eyebrow && (

@@ -129,7 +129,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="warn" title="La bolsa de esta campaña está agotada">Lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</Notice></div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="videos">Qué tiene que tener tu vídeo</SectionTitle>

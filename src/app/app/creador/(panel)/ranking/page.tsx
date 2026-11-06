@@ -24,7 +24,7 @@ export default async function CreatorRanking() {
         <Tile icon="check" label="Vídeos aprobados este trimestre" value={me?.videos ?? 0} hint={`${me?.on_time ?? 0} campañas entregadas a tiempo`} tone="ok" />
         <Tile icon="clock" label="Cierra" value={quarterEnd()} hint="Los puntos vuelven a cero cada trimestre" />
       </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="referrals" aside={failed ? undefined : `${rows.length} creadores`}>Clasificación</SectionTitle>
           {failed ? <Notice tone="warn" title="No hemos podido cargar el ranking">Inténtalo de nuevo en unos minutos.</Notice> : <QuarterLeaderboard rows={rows} meId={s.userId} />}

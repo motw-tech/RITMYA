@@ -52,7 +52,7 @@ export default async function CreatorStats() {
         <Tile icon="sparkles" label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios (y bonus de campañas anteriores)" tone="ok" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="upload">Sube tus estadísticas de los últimos 30 días</SectionTitle>
           <p className="mb-4 text-sm text-subtle">{panel.stats_instructions}</p>

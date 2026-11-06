@@ -89,7 +89,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
       <TopUpSection orgId={bundle.org.id} servicePct={servicePct} returnRef={sp.pedido} returnHint={sp.pago} />
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
           {txs?.length ? (

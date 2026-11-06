@@ -54,7 +54,7 @@ export default async function AdminRankingPage({ searchParams }: { searchParams:
       <div className="mb-4">
         <FilterPills base="/app/admin/ranking" params={{}} name="t" value={q.key} options={quarters.map((x) => [x.key, `${quarterNameEs(x)}${x.key === current.key ? " (en curso)" : ""}`] as [string, string])} label="Trimestre" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           {!rows.length ? (
             <Empty title={`Nadie en el ranking de ${quarterNameEs(q)}`} text="Solo aparecen los creadores con algún vídeo aprobado en el trimestre." />

@@ -58,7 +58,7 @@ export default async function CreatorMoney() {
         <Tile icon="invoice" label="Ya pagado (neto)" value={formatMoney(summary.paid_cents)} hint={summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"} />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <Panel>
             <div className="flex flex-wrap items-start justify-between gap-4">
