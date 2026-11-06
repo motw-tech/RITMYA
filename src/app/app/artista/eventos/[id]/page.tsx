@@ -12,7 +12,7 @@ import { primaryAccount } from "@/lib/creators";
 import { platformLabel } from "@/lib/platforms";
 import { formatNumber } from "@/lib/pricing";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canCancelEvent, canCloseEvent, canDecideEventApplication, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { canCancelEvent, canCloseEvent, canDecideEventApplication, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { CreatorAccount } from "@/lib/database.types";
 import { ApplicationDecision, EventActions } from "./EventControls";
 
@@ -157,7 +157,6 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
                 <p className="mt-1 whitespace-pre-wrap text-sm text-white/80">{e.requirements}</p>
               </>
             )}
-            <p className="mt-4 text-xs text-white/60">{NO_PAYMENT_TEXT}</p>
           </Panel>
           <Panel>
             <SectionTitle icon="alert">Gestionar el evento</SectionTitle>

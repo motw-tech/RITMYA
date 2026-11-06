@@ -6,11 +6,11 @@ import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll, inChunks } from "@/lib/paginate";
-import { eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 
 export const metadata = { title: "Eventos" };
 
-/** Eventos de la organización: grabaciones, conciertos… sin pago para los creadores. */
+/** Eventos de la organización: grabaciones, conciertos… con sus requisitos (p. ej. ser de una ciudad). */
 export default async function ArtistEvents() {
   const s = await requireRole("artist");
   const [bundle, supabase] = await Promise.all([getMyOrg(s), createClient()]);
@@ -34,8 +34,8 @@ export default async function ArtistEvents() {
 
   return (
     <>
-      <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia. No hay pago: ellos ganan la experiencia." action={newBtn} />
-      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas. {NO_PAYMENT_TEXT}</Notice></div>
+      <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia con tu artista." action={newBtn} />
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas.</Notice></div>
       {events.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {events.map((e) => {

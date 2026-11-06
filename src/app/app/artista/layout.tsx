@@ -30,7 +30,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       items: [
         // Total pendiente de decidir en el menú (#152).
         { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
-        // Eventos y conciertos (sin pago): solicitudes por responder en el menú.
+        // Eventos y conciertos: solicitudes por responder en el menú.
         { href: "/app/artista/eventos", label: "Eventos", icon: "ticket", badge: eventsTodo ? String(eventsTodo) : undefined },
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
       ],

@@ -21,7 +21,7 @@ const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] =>
     items: [
       { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns", badge: todo.campaigns ? String(todo.campaigns) : undefined },
       { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos", badge: todo.videos ? String(todo.videos) : undefined },
-      // Eventos y conciertos (sin pago).
+      // Eventos y conciertos.
       { href: "/app/creador/eventos", label: "Eventos", icon: "ticket" },
       { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
     ],

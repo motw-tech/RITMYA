@@ -3,7 +3,7 @@ import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { EventRow } from "@/lib/database.types";
-import { EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION, NO_PAYMENT_TEXT } from "@/lib/events";
+import { EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION } from "@/lib/events";
 import { saveEventOrg, type EventFormState } from "./actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 
@@ -54,8 +54,8 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
         <p id="ev-tz" className="help sm:col-span-2">Hora de España (Madrid). La fecha límite no puede ser posterior al evento.</p>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="ev-desc">Descripción</label>
-          <textarea className="input min-h-32" id="ev-desc" name="description" maxLength={EVENT_LIMITS.description} defaultValue={event?.description ?? ""} placeholder="Qué es, qué harán los creadores allí y qué se llevan." aria-describedby="ev-desc-help" />
-          <p id="ev-desc-help" className="help">Mínimo {MIN_EVENT_DESCRIPTION} caracteres para enviarlo a revisión. {NO_PAYMENT_TEXT}</p>
+          <textarea className="input min-h-32" id="ev-desc" name="description" maxLength={EVENT_LIMITS.description} defaultValue={event?.description ?? ""} placeholder="Qué es y qué harán los creadores. Por ejemplo: sale el álbum de Ami y buscamos creadores de Madrid para grabar con ella." aria-describedby="ev-desc-help" />
+          <p id="ev-desc-help" className="help">Mínimo {MIN_EVENT_DESCRIPTION} caracteres para enviarlo a revisión.</p>
         </div>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="ev-req">Requisitos (opcional)</label>

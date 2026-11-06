@@ -37,7 +37,7 @@ export default async function AdminEventDetail({ params }: { params: Promise<{ i
       <PageTitle title={e.title} intro={`${eventKindLabel(e.kind)} · ${org?.name ?? "Organización"} · ${e.city}`} actions={<span className={`badge ${st.light}`}>{st.label}</span>} />
       {e.status === "pending_review" && canManage && (
         <Card title="Revisión" className="mb-6">
-          <p className="mb-3 text-sm text-muted">Comprueba que la descripción, las fechas y el lugar son claros y que no hay pago de por medio. Al publicarlo, los creadores aprobados lo ven y pueden apuntarse.</p>
+          <p className="mb-3 text-sm text-muted">Comprueba que la descripción, las fechas el lugar y los requisitos son claros. Al publicarlo, los creadores aprobados lo ven y pueden apuntarse.</p>
           <EventReviewButtons id={e.id} />
         </Card>
       )}

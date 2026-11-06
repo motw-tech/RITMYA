@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptedByEvent } from "@/lib/event-flow";
-import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import { JoinEvent, LeaveEvent } from "../EventJoin";
 
 export const metadata = { title: "Evento" };
@@ -49,7 +49,6 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
             <p className="text-sm"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)}</p>
             <p className="text-sm text-subtle">{e.venue} · {e.city}</p>
             <p className="text-xs text-subtle">Apuntarse hasta el {formatEventDate(e.apply_by)} · {e.status === "published" ? `${left} de ${e.spots} plazas libres` : `${e.spots} plazas`}</p>
-            <p className="rounded-lg bg-white/[.04] px-3 py-2 text-xs"><strong>Sin pago.</strong> {NO_PAYMENT_TEXT}</p>
           </div>
         </div>
       </Panel>

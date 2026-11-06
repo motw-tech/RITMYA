@@ -56,7 +56,7 @@ export async function decideEventApplication(actorId: string, appId: string, acc
     [r.creator_id],
     () =>
       accept
-        ? { subject: `¡Vas a ${r.title}!`, text: `Te han aceptado en «${r.title}»: ${formatEventDate(r.starts_at)} en ${r.venue} (${r.city}). Recuerda que no hay pago: vas por la experiencia. Si al final no puedes ir, cancela tu solicitud desde tu panel para dejar la plaza a otro creador.`, cta: { label: "Ver el evento", href: creatorEventHref(r.event_id) } }
+        ? { subject: `¡Vas a ${r.title}!`, text: `Te han aceptado en «${r.title}»: ${formatEventDate(r.starts_at)} en ${r.venue} (${r.city}). Si al final no puedes ir, cancela tu solicitud desde tu panel para dejar la plaza a otro creador.`, cta: { label: "Ver el evento", href: creatorEventHref(r.event_id) } }
         : { subject: `${r.title}: esta vez no`, text: `Gracias por apuntarte a «${r.title}». Esta vez no ha salido: han elegido otros perfiles. Sigue atento, hay eventos nuevos a menudo.`, cta: { label: "Ver eventos", href: `${siteUrl()}/app/creador/eventos` } },
     `event_application:${appId}`,
   );

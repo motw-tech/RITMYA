@@ -1,7 +1,7 @@
 /**
  * Eventos y conciertos (puras, sin servidor): límites de los campos, formulario, fechas en hora de Madrid, etiquetas y
- * reglas de estado. Un evento no tiene pago: el creador gana la experiencia (ir a una grabación, la entrada de un
- * concierto…). Las funciones SQL (event_apply, event_decide, event_withdraw, event_cancel, event_close en
+ * reglas de estado. Un evento se presenta como una campaña con sus requisitos (p. ej. «ser de Madrid» para grabar
+ * con el artista); no se habla de pago (decisión del cliente, 06/11/2026). Las funciones SQL (event_apply, event_decide, event_withdraw, event_cancel, event_close en
  * supabase/migrations/20261105190300_eventos.sql) son la fuente de verdad; esto sirve para enseñar u ocultar acciones
  * y validar antes de llamarlas, con los mismos criterios. Cada regla devuelve null si se puede, o el motivo si no.
  */
@@ -53,8 +53,6 @@ export const EVENT_APPLICATION_STATUS: Record<EventApplicationStatus, { label: s
   withdrawn: { label: "Cancelada por el creador", tone: "bg-white/10 text-white/70" },
 };
 
-/** Texto que deja claro que no hay pago (ficha del creador, formulario de la organización y web). */
-export const NO_PAYMENT_TEXT = "Los eventos no se pagan: no cobras por ir, ganas la experiencia (la grabación, la entrada del concierto…).";
 
 /* ---------- Fechas en hora de Madrid ---------- */
 

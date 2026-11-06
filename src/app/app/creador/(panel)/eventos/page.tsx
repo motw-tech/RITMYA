@@ -7,7 +7,7 @@ import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/paginate";
 import { acceptedByEvent } from "@/lib/event-flow";
-import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { EventApplication, EventRow } from "@/lib/database.types";
 
 export const metadata = { title: "Eventos" };
@@ -54,7 +54,7 @@ export default async function CreatorEvents() {
           </div>
           <p className="text-xs text-subtle">{formatEventDate(e.starts_at)}</p>
           <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
-            <span>{e.status === "published" ? `${left} plaza${left === 1 ? "" : "s"} libre${left === 1 ? "" : "s"} · sin pago` : "Sin pago"}</span>
+            <span>{e.status === "published" ? `${left} plaza${left === 1 ? "" : "s"} libre${left === 1 ? "" : "s"}` : `${e.spots} plazas`}</span>
             <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
           </div>
         </div>
@@ -64,8 +64,8 @@ export default async function CreatorEvents() {
 
   return (
     <>
-      <Banner icon="ticket" title="Eventos y" highlight="conciertos" subtitle="Grabaciones, conciertos y experiencias con artistas. No cobras: vas por la experiencia." />
-      <div className="mb-6"><Notice tone="info" title="Sin pago">{NO_PAYMENT_TEXT} Te apuntas, la organización elige a quién acepta hasta llenar las plazas y te avisamos por email.</Notice></div>
+      <Banner icon="ticket" title="Eventos y" highlight="conciertos" subtitle="Grabaciones, conciertos y experiencias con artistas." />
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Mira los requisitos de cada evento (por ejemplo, la ciudad) y apúntate. Te apuntas, la organización elige a quién acepta hasta llenar las plazas y te avisamos por email.</Notice></div>
       {review === "suspended" || s.profile.status !== "active" ? (
         <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>
       ) : isRejectedFinal(bundle?.creator) ? (
