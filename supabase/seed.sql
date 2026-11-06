@@ -47,7 +47,20 @@ values ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-0000000
 on conflict (org_id, email) do nothing;
 select public.org_transaction('b0000000-0000-4000-8000-000000000001', 'deposit', 300000, 'Transferencia de prueba', null,
                               'a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001');
-insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days)
+-- Campañas como las crea la plataforma hoy (#436): con bolsa de premios (20 %: 10/6/4 % del total), no con el bonus
+-- por vídeo del sistema anterior. La segunda paga por CPM (5 € por 1.000 views).
+insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days, prize_pool_pct, prize_split)
 values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'Campaña de prueba', 'Artista Test', 'Canción Test',
-        'Baila el estribillo con tu cara en pantalla.', 200000, 10, 3, 'active', 7)
+        'Baila el estribillo con tu cara en pantalla.', 200000, 10, 3, 'active', 7, 20, '{10,6,4}')
+on conflict (id) do nothing;
+insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days, prize_pool_pct, prize_split, cpm_eur)
+values ('d0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'Campaña de prueba con CPM', 'Artista Test', 'Otra Canción',
+        'Grábate con la canción de fondo y la cara visible.', 30000, 3, 1, 'active', 7, 20, '{10,6,4}', 5)
+on conflict (id) do nothing;
+-- Evento publicado: grabación con plazas, para probar solicitudes, aceptados y mensajes.
+insert into public.events (id, org_id, title, description, kind, city, venue, starts_at, apply_by, spots, requirements, status, submitted_at, published_at)
+values ('e0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'Grabación de prueba en Madrid',
+        'Sale el single y buscamos creadores de Madrid para grabar con el artista en el estudio.', 'recording', 'Madrid',
+        'Estudio de prueba, Calle Falsa 1', now() + interval '14 days', now() + interval '10 days', 5,
+        'Mayor de 18. Publicar una story desde el evento.', 'published', now(), now())
 on conflict (id) do nothing;
