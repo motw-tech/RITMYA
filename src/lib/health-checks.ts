@@ -7,6 +7,9 @@ import { redsysConfig } from "@/lib/payments/redsys";
 import { isValidIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
 import { CRON_STATE_LABEL, CRON_TASKS, cronProblem, type CronState } from "@/lib/cron/state";
 
+/** Etiqueta del aviso de las tareas programadas (la Bandeja lo resume porque ya tienen su tarjeta, #433). */
+export const CRON_HEALTH_LABEL = "Ejecución de las tareas programadas";
+
 export interface HealthItem {
   ok: boolean;
   label: string;
@@ -57,10 +60,10 @@ export function sepaCheck(env: Env = process.env): HealthItem {
 /** Resumen de la última ejecución de cada tarea programada (ok si todas van bien). */
 export function cronRunsCheck(states: { job: string; label: string; state: CronState; detail: string }[]): HealthItem {
   const bad = states.filter((s) => cronProblem(s.state));
-  if (!bad.length) return { ok: true, label: "Ejecución de las tareas programadas", detail: `Las ${CRON_TASKS.length} tareas diarias van al día.` };
+  if (!bad.length) return { ok: true, label: CRON_HEALTH_LABEL, detail: `Las ${CRON_TASKS.length} tareas diarias van al día.` };
   return {
     ok: false,
-    label: "Ejecución de las tareas programadas",
+    label: CRON_HEALTH_LABEL,
     detail: bad.map((s) => `${s.label}: ${CRON_STATE_LABEL[s.state].toLowerCase()}${s.detail ? ` (${s.detail})` : ""}`).join(" · "),
   };
 }

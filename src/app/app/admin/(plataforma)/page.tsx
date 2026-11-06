@@ -17,6 +17,7 @@ import { QuickReview, RecheckHealthButton, RetryEmailButton } from "./InboxActio
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
 import { CronInbox } from "./CronInbox";
+import { CRON_HEALTH_LABEL } from "@/lib/health-checks";
 import { EventReviewInbox } from "./eventos/RevisionEventos";
 import { eventsInReviewCount } from "@/lib/event-flow";
 
@@ -127,11 +128,15 @@ export default async function AdminInbox() {
   const orgName = new Map((must(orgsRes, "organizaciones") ?? []).map((o) => [o.id, o.name]));
   const name = (id: string) => names.get(id) || id.slice(0, 8);
   const healthOk = health.every((h) => h.ok);
+  const healthIssues = health.filter((h) => !h.ok).length;
   const total = inboxTotal(counts, await eventsInReviewP);
+  // El titular cuenta también los avisos de configuración: «Todo al día» con avisos debajo se contradecía (#433).
+  const decisions = total ? `${total} cosa${total > 1 ? "s" : ""} esperando tu decisión` : "Nada por decidir";
+  const intro = healthIssues ? `${decisions} · ${healthIssues} aviso${healthIssues > 1 ? "s" : ""} de configuración.` : total ? `${decisions}.` : "Nada pendiente. Todo al día.";
 
   return (
     <>
-      <PageTitle title="Bandeja" intro={total ? `${total} cosa${total > 1 ? "s" : ""} esperando tu decisión.` : "Nada pendiente. Todo al día."} />
+      <PageTitle title="Bandeja" intro={intro} />
       {/* Campañas propuestas o editadas por las organizaciones, cambios y ampliaciones de bolsa (#144, #48). */}
       <CampaignReviewInbox />
       {/* Eventos enviados por las organizaciones (#422). */}
@@ -145,7 +150,8 @@ export default async function AdminInbox() {
           </div>
           <ul className="mt-1 space-y-1">
             {health.filter((h) => !h.ok).map((h) => (
-              <li key={h.label}><strong>{h.label}:</strong> <span className="text-muted">{h.detail}</span></li>
+              // Las tareas programadas tienen su propia tarjeta debajo con el detalle de cada una: aquí no se repiten (#433).
+              <li key={h.label}><strong>{h.label}:</strong> <span className="text-muted">{h.label === CRON_HEALTH_LABEL && !h.detail.startsWith("No se pudo") ? "el detalle de cada una está en «Tareas programadas con problemas», justo debajo." : h.detail}</span></li>
             ))}
           </ul>
         </div>
