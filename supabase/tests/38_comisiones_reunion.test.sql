@@ -47,7 +47,7 @@ select is((public.approve_video((select id from public.campaign_videos where cre
 -- Con abono al aprobar (por defecto), el pago ya está hecho.
 select is((select amount_cents from public.earnings where creator_id = '38111111-1111-1111-1111-111111111111' and kind = 'video'), 12000,
   'la creadora recibe 120 €');
-select is((select -amount_cents from public.org_transactions where org_id = '38aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'charge'), 13200::bigint,
+select is((select -amount_cents from public.org_transactions where org_id = '38aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'charge')::bigint, 13200::bigint,
   'a la organización se le cargan 132 €');
 select is((select margin_cents from public.org_transactions where org_id = '38aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'charge'), 1200::bigint,
   'y 12 € quedan como margen de Ritmya');
