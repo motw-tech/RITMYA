@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { deliveryLabel } from "@/lib/economics";
+import { creatorShareCents, deliveryLabel } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -70,7 +70,7 @@ export type Decision = { action: "accept" } | { action: "counter"; counter_cents
  */
 export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision, expectedCents?: number | null): Promise<Res> {
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents").eq("id", appId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents, markup_pct").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
   const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
@@ -89,7 +89,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
     // Con la fecha de fin antes del plazo normal, el plazo es el fin de la campaña.
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
-    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(r.price_cents)} por vídeo en «${c.name}». Tienes ${term} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}». Tienes ${term} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha aceptado a ${who} en ${c.name}`, `Ritmya ha aceptado a ${who} en «${c.name}» a ${formatMoney(r.price_cents)} por vídeo.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
     return { ok: true, info: `Aceptado a ${formatMoney(r.price_cents)} por vídeo. Tiene ${term} para subir su primer vídeo.` };
   }
@@ -114,7 +114,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
-    mailCreator(app.creator_id, () => ({ subject: `Contraoferta en ${c.name}`, text: `Te proponen ${formatMoney(d.counter_cents)} por vídeo en «${c.name}»${d.note ? `. Nota: ${d.note}` : ""}. Entra para aceptarla o enviar otra propuesta.`, cta: { label: "Responder", href: creatorHref } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `Contraoferta en ${c.name}`, text: `Te proponen ${formatMoney(creatorShareCents(d.counter_cents, app.markup_pct))} por vídeo en «${c.name}»${d.note ? `. Nota: ${d.note}` : ""}. Entra para aceptarla o enviar otra propuesta.`, cta: { label: "Responder", href: creatorHref } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha hecho una contraoferta a ${who}`, `Ritmya ha ofrecido ${formatMoney(d.counter_cents)} por vídeo a ${who} en «${c.name}».`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
     return { ok: true, info: `Contraoferta de ${formatMoney(d.counter_cents)} enviada. Te avisamos cuando responda.` };
   }
@@ -145,14 +145,18 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
  */
 export async function acceptCounterOffer(creatorId: string, campaignId: string, expectedCents: number): Promise<Res & { price_cents?: number }> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("accept_counter", { p_creator: creatorId, p_campaign: campaignId, p_expected_cents: expectedCents });
+  // El creador ve su parte de la contraoferta (sin el sobreprecio de Ritmya): se comprueba con lo guardado y a
+  // accept_counter se le pasa el importe guardado, que es lo que paga la bolsa.
+  const { data: own } = await admin.from("campaign_applications").select("counter_cents, markup_pct").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
+  if (!own?.counter_cents || creatorShareCents(own.counter_cents, own.markup_pct) !== expectedCents) return { ok: false, error: "La contraoferta ha cambiado. Recarga la página." };
+  const { data, error } = await admin.rpc("accept_counter", { p_creator: creatorId, p_campaign: campaignId, p_expected_cents: own.counter_cents });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
   const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
   const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
   const who = cr?.display_name ?? "Un creador";
   const name = c?.name ?? "la campaña";
-  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(r.price_cents)} por vídeo en «${name}». Tienes ${term} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
+  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}». Tienes ${term} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
   if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${formatMoney(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo del primer vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
   return { ok: true, price_cents: r.price_cents };
 }
@@ -165,7 +169,7 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
  */
 export async function reviewVideo(actorId: string, by: "org" | "admin", videoId: string, status: "approved" | "changes_requested" | "rejected", comment?: string): Promise<Res> {
   const admin = createAdminClient();
-  const { data: v } = await admin.from("campaign_videos").select("id, campaign_id, creator_id").eq("id", videoId).maybeSingle();
+  const { data: v } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, application_id").eq("id", videoId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
   const { data: c } = await admin.from("campaigns").select("name, org_id, start_date").eq("id", v.campaign_id).maybeSingle();
   const name = c?.name ?? "la campaña";
@@ -178,12 +182,15 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     // llega al verificar la publicación.
     const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null; budget_cents: number | null; spent_before_cents: number; spent_cents: number; committed_before_cents?: number; committed_cents?: number; balance_cents: number };
     const paid = r.paid !== false;
+    // Lo que recibe el creador: el precio sin el sobreprecio de Ritmya (el artista solo ve el cargo a la bolsa).
+    const { data: va } = v.application_id ? await admin.from("campaign_applications").select("markup_pct").eq("id", v.application_id).maybeSingle() : { data: null };
+    const creatorCents = creatorShareCents(r.price_cents, va?.markup_pct);
     const deadline = r.publish_deadline_at ? new Date(r.publish_deadline_at).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" }) : null;
     mailCreator(
       v.creator_id,
       () => ({
         subject: `Borrador aprobado · ${name}`,
-        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(r.price_cents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(r.price_cents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
+        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(creatorCents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(creatorCents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
         cta: { label: "Publicar y pegar el enlace", href: videosHref },
       }),
       `video:${videoId}`,
@@ -207,7 +214,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${formatMoney(r.price_cents)} · recibe el creador: ${formatMoney(r.price_cents)}${left != null ? ` · quedan ${formatMoney(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
+        ? `Cargo a la bolsa: ${formatMoney(r.price_cents)}${left != null ? ` · quedan ${formatMoney(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
         : `Aprobado. ${formatMoney(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
     };
   }

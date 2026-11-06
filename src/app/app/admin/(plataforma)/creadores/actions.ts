@@ -453,5 +453,5 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/admin");
-  return { ok: true, info: `Cobro creado: ${formatMoney(r.amount_cents)} − ${com.creator_withdraw_pct} % de gestión = ${formatMoney(r.net_cents)} a pagar. Págalo desde Dinero → Cobros.` };
+  return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar (sin comisión). Págalo desde Dinero → Cobros.` };
 }

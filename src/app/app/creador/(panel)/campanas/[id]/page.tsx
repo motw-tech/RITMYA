@@ -8,7 +8,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -169,7 +169,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
               {v.cpm && (
                 <li className="py-2 text-white/70">
-                  <div className="flex items-center justify-between gap-3"><span>Precio por CPM</span><strong className="text-white">{formatEur(Math.round(v.cpm.cpmEur * 100))} / 1.000 views</strong></div>
+                  <div className="flex items-center justify-between gap-3"><span>Precio por CPM</span><strong className="text-white">{formatMoney(Math.round(v.cpm.cpmEur * 100))} / 1.000 views</strong></div>
                   <p className="mt-0.5 text-xs text-white/45">
                     {v.cpm.prices[appPlatform]?.cents && v.cpm.prices[appPlatform]?.median
                       ? `Con tu media de ${formatNumber(v.cpm.prices[appPlatform].median)} views cobras ${formatEur(v.isIn && app?.agreed_cents ? app.agreed_cents : v.cpm.prices[appPlatform].cents)} por vídeo.`

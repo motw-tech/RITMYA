@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "./VideoSubmit";
 import { getCampaignFlow, type CampaignFlowSettings } from "@/lib/campaign-settings";
+import { toCreatorView } from "@/lib/economics";
 
 // La verificación del enlace publicado sigue después de responder (after) y puede tardar.
 export const maxDuration = 120;
@@ -35,7 +36,9 @@ export default async function CreatorVideos() {
   ]);
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
   const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
-  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
+  const creatorApps = (apps ?? []).map(toCreatorView);
+  const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
   // Propuestas enviadas o con contraoferta, para no decir solo «no estás en ninguna campaña» (#438).
   const waiting = (apps ?? []).filter((a) => a.status === "requested" || a.status === "countered").length;
   const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);

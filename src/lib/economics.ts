@@ -149,3 +149,28 @@ export function prizeReservedCents(c: { budget_cents: number | null; prize_pool_
   if (!["approved", "active", "paused", "finished"].includes(c.status)) return 0;
   return Math.floor((c.budget_cents * Number(c.prize_pool_pct)) / 100);
 }
+
+/**
+ * Sobreprecio al creador (reunión del 06/11/2026): las propuestas guardan lo que paga la bolsa (lo que ve el artista);
+ * el creador ve y cobra su parte. `markupPct` es el de la propuesta (campaign_applications.markup_pct; 0 en las
+ * anteriores). Mismo redondeo que creator_share_cents / artist_price_cents en SQL.
+ */
+export function creatorShareCents(artistCents: number, markupPct: number | null | undefined): number;
+export function creatorShareCents(artistCents: number | null | undefined, markupPct: number | null | undefined): number | null;
+export function creatorShareCents(artistCents: number | null | undefined, markupPct: number | null | undefined): number | null {
+  if (artistCents == null) return null;
+  return Math.round((artistCents * 100) / (100 + (Number(markupPct) || 0)));
+}
+export function artistPriceCents(creatorCents: number, markupPct: number | null | undefined): number {
+  return Math.round((creatorCents * (100 + (Number(markupPct) || 0))) / 100);
+}
+
+/** Propuesta tal como la ve el creador: importes sin el sobreprecio de Ritmya (su parte). */
+export function toCreatorView<T extends { proposed_cents?: number | null; counter_cents?: number | null; agreed_cents?: number | null; markup_pct?: number | null }>(a: T): T {
+  return {
+    ...a,
+    proposed_cents: creatorShareCents(a.proposed_cents, a.markup_pct),
+    counter_cents: creatorShareCents(a.counter_cents, a.markup_pct),
+    agreed_cents: creatorShareCents(a.agreed_cents, a.markup_pct),
+  };
+}

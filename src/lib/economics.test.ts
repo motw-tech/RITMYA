@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creatorFacingBudget, deliveryLabel, prizeReservedCents, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { artistPriceCents, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -69,5 +69,20 @@ describe("prizeReservedCents (#423, igual que campaign_prize_reserved)", () => {
   });
   it("redondea hacia abajo como floor() en SQL", () => {
     expect(prizeReservedCents({ ...base, budget_cents: 33333 })).toBe(6666);
+  });
+});
+
+describe("sobreprecio al creador (reunión 06/11/2026)", () => {
+  it("la bolsa paga el precio + 10 % y el creador recibe su precio", () => {
+    expect(artistPriceCents(10000, 10)).toBe(11000);
+    expect(creatorShareCents(11000, 10)).toBe(10000);
+    expect(creatorShareCents(13200, 10)).toBe(12000);
+  });
+  it("propuestas antiguas (sin %) no cambian", () => {
+    expect(creatorShareCents(9000, null)).toBe(9000);
+    expect(creatorShareCents(null, 10)).toBeNull();
+  });
+  it("toCreatorView convierte los tres importes de la propuesta", () => {
+    expect(toCreatorView({ proposed_cents: 11000, counter_cents: 9900, agreed_cents: 9900, markup_pct: 10 })).toEqual({ proposed_cents: 10000, counter_cents: 9000, agreed_cents: 9000, markup_pct: 10 });
   });
 });

@@ -108,6 +108,7 @@ export type Database = {
           decided_at: string | null
           decided_by: string | null
           id: string
+          markup_pct: number | null
           message: string | null
           platform: Database["public"]["Enums"]["platform"]
           proposed_cents: number | null
@@ -131,6 +132,7 @@ export type Database = {
           decided_at?: string | null
           decided_by?: string | null
           id?: string
+          markup_pct?: number | null
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
@@ -154,6 +156,7 @@ export type Database = {
           decided_at?: string | null
           decided_by?: string | null
           id?: string
+          markup_pct?: number | null
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
@@ -1806,6 +1809,7 @@ export type Database = {
           earning_id: string | null
           id: string
           kind: string
+          margin_cents: number | null
           org_id: string
           parent_id: string | null
           reason: string | null
@@ -1823,6 +1827,7 @@ export type Database = {
           earning_id?: string | null
           id?: string
           kind: string
+          margin_cents?: number | null
           org_id: string
           parent_id?: string | null
           reason?: string | null
@@ -1840,6 +1845,7 @@ export type Database = {
           earning_id?: string | null
           id?: string
           kind?: string
+          margin_cents?: number | null
           org_id?: string
           parent_id?: string | null
           reason?: string | null
@@ -2742,6 +2748,10 @@ export type Database = {
         }
         Returns: Json
       }
+      artist_price_cents: {
+        Args: { p_creator_cents: number; p_markup: number }
+        Returns: number
+      }
       assert_creator_active: { Args: { p_creator: string }; Returns: undefined }
       attach_payout_invoice: {
         Args: {
@@ -2978,6 +2988,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      creator_markup_pct: { Args: never; Returns: number }
       creator_minimum_status: {
         Args: { p_creators: string[] }
         Returns: {
@@ -2992,6 +3003,10 @@ export type Database = {
         }[]
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_payout_quote: {
+        Args: { p_creator: string; p_wait_days: number }
+        Returns: Json
+      }
       creator_pending_counts: {
         Args: { p_creator: string }
         Returns: {
@@ -3019,6 +3034,20 @@ export type Database = {
           p_creator: string
           p_platform?: Database["public"]["Enums"]["platform"]
         }
+        Returns: number
+      }
+      creator_request_payout: {
+        Args: {
+          p_creator: string
+          p_early: boolean
+          p_early_pct: number
+          p_min_cents: number
+          p_wait_days: number
+        }
+        Returns: Json
+      }
+      creator_share_cents: {
+        Args: { p_artist_cents: number; p_markup: number }
         Returns: number
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }

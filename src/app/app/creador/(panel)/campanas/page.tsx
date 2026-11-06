@@ -4,7 +4,7 @@ import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { applicationStatusOf, creatorFacingBudget, prizeReservedCents } from "@/lib/economics";
+import { applicationStatusOf, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
 import { formatEur } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
@@ -31,7 +31,9 @@ export default async function CreatorCampaigns() {
   ]);
   const list = campaigns ?? [];
   const avail = await availabilityOf(list);
-  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
+  const creatorApps = (apps ?? []).map(toCreatorView);
+  const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
   const running = (c: Campaign) => c.status === "approved" || c.status === "active";
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
   const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));

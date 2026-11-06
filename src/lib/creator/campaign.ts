@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPricingParams } from "@/lib/config";
+import { getCommissions, getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
@@ -9,6 +9,7 @@ import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAcco
 import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
+import { creatorShareCents, toCreatorView } from "@/lib/economics";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -122,7 +123,12 @@ export async function creatorCampaignView<T = undefined>(
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
-  const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
+  // El CPM de la campaña es lo que paga el artista; el creador ve y cobra su parte, sin el sobreprecio de Ritmya (el
+  // de su propuesta o, si aún no ha propuesto, el vigente).
+  const markup = app?.markup_pct ?? (cpmP ? (await getCommissions()).creator_markup_pct : 0);
+  const cpm = cpmP
+    ? { cpmEur: (Number(c.cpm_eur) * 100) / (100 + Number(markup || 0)), prices: Object.fromEntries(Object.entries(await cpmP).map(([k, x]) => [k, { median: x.median, cents: creatorShareCents(x.cents, markup) }])) }
+    : null;
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
@@ -135,7 +141,8 @@ export async function creatorCampaignView<T = undefined>(
   const needsFirstVideo = isIn && !!app?.deadline_at && !mine.some(countsForDeadline);
   return {
     c,
-    app: app ?? null,
+    // Importes de la propuesta sin el sobreprecio de Ritmya (lo que ve y cobra el creador).
+    app: app ? toCreatorView(app) : null,
     videos: mine,
     availability,
     paused,

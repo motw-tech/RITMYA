@@ -52,19 +52,30 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
   return ok();
 }
 
-/** Pide el cobro de todo el saldo disponible: importe, reserva de movimientos y "un solo cobro abierto", en una transacción. */
-export async function requestPayout(): Promise<ActionResult> {
+/**
+ * Pide un cobro (reunión del 06/11/2026): sin comisión, lo que ya lleva payout_wait_days (30) disponible; con `early`,
+ * todo lo disponible y se descuenta early_payout_pct (7,5 %) solo de lo que aún no los ha cumplido. Importe, reserva
+ * de movimientos y «un solo cobro abierto», en una transacción (request_payout).
+ */
+export async function requestPayout(input?: { early?: boolean }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const blocked = await creatorCannot(s.userId, "payout");
   if (blocked) return fail(blocked);
   const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);
-  const { data, error } = await createAdminClient().rpc("request_payout", { p_creator: s.userId, p_fee_pct: com.creator_withdraw_pct, p_min_cents: Math.round(panel.payout_min_eur * 100) });
+  const early = input?.early === true;
+  const { data, error } = await createAdminClient().rpc("creator_request_payout", {
+    p_creator: s.userId,
+    p_early_pct: com.early_payout_pct,
+    p_min_cents: Math.round(panel.payout_min_eur * 100),
+    p_wait_days: com.payout_wait_days,
+    p_early: early,
+  });
   if (error) return fail(error.code === "23505" ? "Ya tienes un cobro en curso. Espera a que se pague." : toUserError(error, "requestPayout", "No se pudo crear el cobro. Inténtalo de nuevo."));
-  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
+  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number; early_cents?: number };
   const admins = await adminRecipients();
   if (admins.length) {
     notifyLater("requestPayout", () =>
-      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro: ${formatMoney(r.amount_cents)} generados − ${com.creator_withdraw_pct} % gestión (${formatMoney(r.fee_cents)}) = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }, "/app/admin/dinero")),
+      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro${early ? " anticipado" : ""}: ${formatMoney(r.amount_cents)}${r.fee_cents ? ` − ${formatMoney(r.fee_cents)} (${com.early_payout_pct} % de los ${formatMoney(r.early_cents ?? 0)} con menos de ${com.payout_wait_days} días)` : ""} = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }, "/app/admin/dinero")),
     );
   }
   revalidatePath("/app/creador/dinero");
