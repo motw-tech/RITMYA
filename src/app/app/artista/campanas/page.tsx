@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 import { formatDateEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
@@ -95,6 +96,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             const spent = b?.spent_cents ?? 0;
             // Usado = bolsa − libre (gastado + en revisión + comprometido): lo que queda es «Libre» en la ficha.
             const used = b?.budget_cents != null && b.free_cents != null ? b.budget_cents - b.free_cents : spent;
+            // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
+            const pct = bundle?.org.service_pct;
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}
@@ -108,8 +111,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
                   </div>
                   <p className="text-xs text-white/70"><strong className="text-white">{k.accepted}</strong> creadores · <strong className="text-white">{k.approved}</strong> vídeos aprobados{k.requested ? <> · <span className="text-warn">{k.requested} propuestas</span></> : null}{k.submitted ? <> · <span className="text-warn">{k.submitted} vídeos por revisar</span></> : null}</p>
-                  <BudgetBar total={c.budget_cents} spent={used} label="quedan en la bolsa" usedLabel="Usado" />
-                  {c.budget_cents == null && <p className="text-xs text-white/60">Sin bolsa definida{spent ? ` · gastado ${formatMoney(spent)}` : ""}</p>}
+                  <BudgetBar total={toOrgGross(c.budget_cents, pct)} spent={toOrgGross(used, pct)} label="quedan en la bolsa" usedLabel="Usado" />
+                  {c.budget_cents == null && <p className="text-xs text-white/60">Sin bolsa definida{spent ? ` · gastado ${formatMoney(toOrgGross(spent, pct))}` : ""}</p>}
                 </Link>
                 <nav aria-label={`Accesos de ${c.name}`} className="grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 text-[11px] font-semibold text-white/70">
                   {([["propuestas", "Propuestas", "referrals"], ["creadores", "Creadores", "user"], ["videos", "Vídeos", "videos"], ["dinero", "Dinero", "money"]] as const).map(([k, l, ic]) => (

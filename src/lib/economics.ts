@@ -192,3 +192,39 @@ export function fromOrgGross(grossCents: number, servicePct: number | null | und
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
   return Math.round((grossCents * (100 - pct)) / 100);
 }
+
+/**
+ * Lo que escribe el artista (en bruto) pasado a neto para guardarlo. Si coincide con lo que ya se le enseñaba del
+ * valor guardado (`currentNetCents` en bruto), se conserva el guardado: así reenviar un formulario sin tocar un importe
+ * no lo cambia por el redondeo de ida y vuelta.
+ */
+export function orgInputToNet(grossCents: number | null, currentNetCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossCents == null) return null;
+  if (currentNetCents != null && toOrgGross(currentNetCents, servicePct) === grossCents) return currentNetCents;
+  return fromOrgGross(grossCents, servicePct);
+}
+
+/** CPM (€ por 1.000 views, dos decimales) tal como lo ve el artista: con el % de servicio dentro. */
+export function toOrgGrossCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netEur == null) return null;
+  return toOrgGross(Math.round(Number(netEur) * 100), servicePct) / 100;
+}
+
+/** CPM que escribe el artista (en bruto) pasado a neto, con la misma regla que orgInputToNet. */
+export function orgCpmToNet(grossEur: number | null, currentNetEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossEur == null) return null;
+  const net = orgInputToNet(Math.round(grossEur * 100), currentNetEur == null ? null : Math.round(Number(currentNetEur) * 100), servicePct);
+  return net == null ? null : net / 100;
+}
+
+/**
+ * Importe de un movimiento de la organización tal como lo ve el artista, o null si no se le enseña: los ingresos (y
+ * sus anulaciones) por lo que se pagó; el servicio de Ritmya (y su anulación) no se enseña; el resto (vídeos, premios,
+ * ajustes, devoluciones) en bruto. `reversedKind` = tipo del movimiento que anula (si es una anulación).
+ */
+export function orgTxShownCents(t: { kind: string; amount_cents: number; reversal_of?: string | null }, reversedKind: string | null | undefined, servicePct: number | null | undefined): number | null {
+  const kind = t.reversal_of ? reversedKind ?? t.kind : t.kind;
+  if (t.kind === "fee" || kind === "fee") return null;
+  if (kind === "deposit") return t.amount_cents;
+  return toOrgGross(t.amount_cents, servicePct);
+}

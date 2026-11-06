@@ -11,7 +11,8 @@ import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign,
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
-import { formatMoney } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
+import { fromOrgGross, orgCpmToNet, orgInputToNet, toOrgGross, toOrgGrossCpm } from "@/lib/economics";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { spanishTaxIdError } from "@/lib/creator/fiscal";
@@ -41,6 +42,41 @@ async function mailAdmins(kind: string, from: { name: string; email: string }, m
   const admins = await adminRecipients();
   if (admins.length) return sendEmail(contactNotificationMail(admins, { name: from.name, email: from.email, kind, message }, href));
   return Promise.resolve({ ok: false });
+}
+
+/*
+ * Importes del artista (reunión del 06/11/2026): el panel enseña y recibe lo que paga la organización, con su % de
+ * servicio dentro; por dentro (base de datos, saldos) todo va en neto. Lo que escribe se pasa a neto aquí, antes de
+ * guardarlo o llamar a la base de datos (fromOrgGross).
+ */
+async function orgServicePct(orgId: string): Promise<number | null> {
+  const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
+  if (error || !data) {
+    reportError("orgServicePct", error ?? new Error("Organización no encontrada"), { orgId });
+    return null;
+  }
+  return Number(data.service_pct) || 0;
+}
+const NO_PCT = "No se han podido leer los datos de tu organización. Inténtalo de nuevo.";
+
+type CampaignMoney = { budget_cents: number | null; cpm_eur: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null };
+/**
+ * Importes del formulario de campaña (en bruto) a neto. `current` = la campaña guardada: lo que no se ha tocado se
+ * conserva tal cual (sin el redondeo de ida y vuelta). Error si el CPM neto queda por debajo del mínimo de la base de datos.
+ */
+function campaignMoneyToNet<T extends CampaignMoney>(row: T, pct: number, current?: Partial<CampaignMoney>): { row: T } | { error: string; field: string } {
+  const net = {
+    ...row,
+    budget_cents: orgInputToNet(row.budget_cents, current?.budget_cents, pct),
+    cpm_eur: orgCpmToNet(row.cpm_eur, current?.cpm_eur, pct),
+    suggested_min_cents: orgInputToNet(row.suggested_min_cents, current?.suggested_min_cents, pct),
+    suggested_max_cents: orgInputToNet(row.suggested_max_cents, current?.suggested_max_cents, pct),
+  };
+  if (net.cpm_eur != null && net.cpm_eur < CAMPAIGN_CPM_LIMITS.min) {
+    const min = toOrgGrossCpm(CAMPAIGN_CPM_LIMITS.min, pct) ?? CAMPAIGN_CPM_LIMITS.min;
+    return { error: `CPM: mínimo ${formatMoney(Math.ceil(min * 100))} por 1.000 views`, field: "cpm_eur" };
+  }
+  return { row: net };
 }
 
 /* ---------- Organización activa (#147) ---------- */
@@ -84,9 +120,9 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     if (c.budget_cents != null) {
       // Margen = saldo libre + crédito permitido, igual que al aprobar vídeos y al ampliar la bolsa.
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
-      const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+      const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
+      if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, org?.service_pct))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
@@ -145,7 +181,10 @@ export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: 
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
   if (!g.ok) return denied(g);
-  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, p.data.amount_eur * 100, p.data.note, p.data.request_id);
+  // El artista escribe la ampliación en bruto (con su % de servicio dentro): la bolsa se amplía en neto.
+  const pct = await orgServicePct(g.orgId);
+  if (pct == null) return fail(NO_PCT);
+  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
   return r;
@@ -196,7 +235,12 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
   const admin = createAdminClient();
   const now = new Date().toISOString();
-  const row = campaignContentRow(p.data);
+  // Bolsa, CPM y orientación llegan en bruto: se guardan en neto.
+  const pct = await orgServicePct(g.orgId);
+  if (pct == null) return { error: NO_PCT };
+  const net = campaignMoneyToNet(campaignContentRow(p.data), pct);
+  if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
+  const row = net.row;
   const { data, error } = await admin
     .from("campaigns")
     .insert({ ...row, org_id: g.orgId, status: "pending_review", platform_pct: 0, creator_pct: 0, created_by: g.s.userId, submitted_by: g.s.userId, submitted_at: now })
@@ -227,11 +271,17 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!mode) return { error: "Esta campaña está cerrada: ya no se puede cambiar." };
   // En una campaña publicada la bolsa no viaja en el formulario: se conserva la actual.
   // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
-  const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? c.budget_cents / 100 : "" } : raw);
+  // El formulario va en bruto (con el % de servicio de la organización dentro); se guarda en neto. Lo que no se ha
+  // tocado se conserva tal cual (campaignMoneyToNet compara con la campaña guardada).
+  const pct = await orgServicePct(c.org_id);
+  if (pct == null) return { error: NO_PCT };
+  const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? toOrgGross(c.budget_cents, pct) / 100 : "" } : raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   const pastEnd = endDateProblem(p.data.end_date, c.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
-  const next = campaignContentRow(p.data);
+  const net = campaignMoneyToNet(campaignContentRow(p.data), pct, c);
+  if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
+  const next = net.row;
   const note = typeof raw.change_note === "string" ? raw.change_note.trim().slice(0, 1000) : "";
   const who = { name: g.s.profile.full_name ?? g.s.email, email: g.s.email };
   const now = new Date().toISOString();
@@ -556,7 +606,15 @@ export async function decideProposal(input: ProposalInput): Promise<Result> {
   const g = await orgGuard({ applicationId: p.data.application_id });
   if (!g.ok) return denied(g);
   const d = p.data;
-  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: d.counter_eur * 100, note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
+  // La contraoferta y el precio esperado llegan en bruto (lo que ve el artista): la contraoferta se guarda en neto y
+  // decideApplication compara el esperado con lo guardado pasado a bruto.
+  let counterNet = 0;
+  if (d.action === "counter") {
+    const pct = await orgServicePct(g.orgId);
+    if (pct == null) return fail(NO_PCT);
+    counterNet = fromOrgGross(d.counter_eur * 100, pct);
+  }
+  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: d.counter_eur * 100, note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(g.campaignId);
   return r;

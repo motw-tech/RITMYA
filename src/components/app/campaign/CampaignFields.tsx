@@ -5,6 +5,7 @@ import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from
 import { platformLabel } from "@/lib/platforms";
 import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
+import { orgCpmToNet, toOrgGross } from "@/lib/economics";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -53,11 +54,19 @@ export interface CampaignFieldsCpm {
 
 const cpmText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
-export function CampaignFields({ v, budget, errors, cpm = { editable: true } }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm }) {
+/**
+ * `servicePct` (solo el panel del artista, reunión del 06/11/2026): `v` ya llega con los importes en bruto (con este % de
+ * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
+ * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
+ */
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number }) {
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
   const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
   const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
-  const cpmExample = cpmValue != null && Number.isFinite(cpmValue) ? cpmPriceCents(20_000, cpmValue, cpm.pricing) : null;
+  const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
+  const cpmExample = cpmNet != null ? toOrgGross(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
+  // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
+  const eurStep = servicePct ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
   // Redes (#290): casillas, enviadas juntas en un campo oculto ("tiktok,instagram") para no perder valores.
   const [platforms, setPlatforms] = useState<string[]>(v?.platforms?.length ? v.platforms.filter((p) => p !== "facebook") : ["tiktok"]);
@@ -121,7 +130,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true } }: 
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         {budget.editable ? (
-          <input className="input" id="budget_eur" name="budget_eur" type="number" step="1" min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
+          <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
         ) : (
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
@@ -153,12 +162,12 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true } }: 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
-          <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step="1" min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
+          <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
           <Err errors={errors} name="suggested_min_eur" />
         </div>
         <div>
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
-          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step="1" min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
+          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
           <p className="help">Solo informa al creador; él propone su precio. Con CPM no se usa.</p>
         </div>

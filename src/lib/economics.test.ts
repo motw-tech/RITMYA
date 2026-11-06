@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artistPriceCents, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { artistPriceCents, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -84,5 +84,34 @@ describe("sobreprecio al creador (reunión 06/11/2026)", () => {
   });
   it("toCreatorView convierte los tres importes de la propuesta", () => {
     expect(toCreatorView({ proposed_cents: 11000, counter_cents: 9900, agreed_cents: 9900, markup_pct: 10 })).toEqual({ proposed_cents: 10000, counter_cents: 9000, agreed_cents: 9000, markup_pct: 10 });
+  });
+});
+
+describe("vista del artista en bruto (reunión 06/11/2026)", () => {
+  it("toOrgGross y fromOrgGross", () => {
+    expect(toOrgGross(80000, 20)).toBe(100000);
+    expect(fromOrgGross(100000, 20)).toBe(80000);
+    expect(toOrgGross(null, 20)).toBeNull();
+  });
+  it("orgInputToNet conserva el guardado si no cambia lo que ve el artista", () => {
+    // 333 € netos al 17 % se ven como 401,20 €: reenviar 401,20 € no los cambia.
+    expect(orgInputToNet(toOrgGross(33300, 17), 33300, 17)).toBe(33300);
+    expect(orgInputToNet(100000, 33300, 20)).toBe(80000);
+    expect(orgInputToNet(null, 33300, 20)).toBeNull();
+    expect(orgInputToNet(100000, null, 0)).toBe(100000);
+  });
+  it("CPM en bruto y vuelta", () => {
+    expect(toOrgGrossCpm(4, 20)).toBe(5);
+    expect(orgCpmToNet(5, null, 20)).toBe(4);
+    expect(orgCpmToNet(toOrgGrossCpm(3.33, 17), 3.33, 17)).toBe(3.33);
+    expect(toOrgGrossCpm(null, 20)).toBeNull();
+  });
+  it("orgTxShownCents: ingresos por lo pagado, sin servicio y el resto en bruto", () => {
+    expect(orgTxShownCents({ kind: "deposit", amount_cents: 300000 }, null, 20)).toBe(300000);
+    expect(orgTxShownCents({ kind: "fee", amount_cents: -60000 }, null, 20)).toBeNull();
+    expect(orgTxShownCents({ kind: "charge", amount_cents: -8000 }, null, 20)).toBe(-10000);
+    expect(orgTxShownCents({ kind: "adjustment", amount_cents: -300000, reversal_of: "x" }, "deposit", 20)).toBe(-300000);
+    expect(orgTxShownCents({ kind: "adjustment", amount_cents: 60000, reversal_of: "y" }, "fee", 20)).toBeNull();
+    expect(orgTxShownCents({ kind: "adjustment", amount_cents: 8000 }, null, 20)).toBe(10000);
   });
 });

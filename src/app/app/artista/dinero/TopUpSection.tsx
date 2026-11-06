@@ -40,7 +40,7 @@ function returnNotice(status: string | null | undefined, hint: string | undefine
 }
 
 /** «Añadir saldo» con la pasarela (#49). Sin pasarela configurada no se muestra nada (todo sigue como hoy). */
-export async function TopUpSection({ orgId, servicePct, returnRef, returnHint }: { orgId: string; servicePct: number; returnRef?: string; returnHint?: string }) {
+export async function TopUpSection({ orgId, returnRef, returnHint }: { orgId: string; returnRef?: string; returnHint?: string }) {
   const provider = activeProvider();
   if (!provider) return null;
   const supabase = await createClient();
@@ -58,7 +58,7 @@ export async function TopUpSection({ orgId, servicePct, returnRef, returnHint }:
       <SectionTitle icon="money">Añadir saldo</SectionTitle>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Suspense>
-          <TopUpForm orgId={orgId} notice={notice} servicePct={servicePct} minEur={TOPUP_MIN_CENTS / 100} maxEur={TOPUP_MAX_CENTS / 100} providerLabel={PROVIDER_LABEL[provider]} />
+          <TopUpForm orgId={orgId} notice={notice} minEur={TOPUP_MIN_CENTS / 100} maxEur={TOPUP_MAX_CENTS / 100} providerLabel={PROVIDER_LABEL[provider]} />
         </Suspense>
         {orders?.length ? (
           <ul className="divide-y divide-white/10 text-xs">

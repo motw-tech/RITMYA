@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { toOrgGross, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
 import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
@@ -11,7 +11,8 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 /**
  * Vídeos de una campaña con su creador, estado, precio, cargo, publicación, views y bonus, en CSV (#247, #353).
  * El cargo incluye los bonus (se cargan sin vídeo: se atribuyen por el movimiento del creador) y resta las
- * anulaciones (#329). Solo para miembros de su organización.
+ * anulaciones (#329). Solo para miembros de su organización. Importes en bruto, con el % de servicio de la
+ * organización dentro, como en el panel (reunión del 06/11/2026).
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("artist");
@@ -50,6 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const vid = t.video_id ?? (t.earning_id ? earningVideo.get(t.earning_id) : null) ?? null;
     if (vid) charged.set(vid, (charged.get(vid) ?? 0) - t.amount_cents);
   }
+  const eur = (cents: number | null | undefined) => eurCell(toOrgGross(cents, bundle.org.service_pct));
   const body = toCsv(
     ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus por vídeo", "Bonus por vídeo (€)"],
     videos.map((v) => [
@@ -57,8 +59,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       VIDEO_STATUS[v.status]?.label ?? v.status,
       formatDateTimeEs(v.created_at),
       v.decided_at ? formatDateTimeEs(v.decided_at) : "",
-      eurCell(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
-      eurCell(charged.get(v.id) ?? 0),
+      eur(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
+      eur(charged.get(v.id) ?? 0),
       // Desde el flujo de borrador el enlace es el de la publicación; video_url solo en vídeos antiguos (#353).
       v.published_url ?? v.video_url ?? "",
       v.status === "approved" ? PUBLICATION_STATUS[(v.publication_status ?? "pending") as PublicationStatus]?.label ?? "" : "",
@@ -67,7 +69,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       v.views_30d ?? "",
       // El bonus solo está en juego con el vídeo aprobado (uno anulado o rechazado no lo cobra, como PublicationPanel).
       v.status === "approved" && v.bonus_status ? BONUS_STATUS[v.bonus_status as BonusStatus]?.label ?? v.bonus_status : "",
-      v.status === "approved" && v.bonus_status && v.bonus_status !== "missed" && v.bonus_status !== "void" ? eurCell(v.bonus_reserved_cents ?? 0) : "",
+      v.status === "approved" && v.bonus_status && v.bonus_status !== "missed" && v.bonus_status !== "void" ? eur(v.bonus_reserved_cents ?? 0) : "",
     ]),
   );
   return csvResponse(`videos-${c.name}-${new Date().toISOString().slice(0, 10)}.csv`, body);

@@ -2,7 +2,7 @@ import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/compone
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
-import { orgTxLabel } from "@/lib/economics";
+import { orgTxLabel, orgTxShownCents, toOrgGross } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
@@ -42,7 +42,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
   const [txRes, invoices, campaigns, money, free] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
-    supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
+    supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).neq("kind", "fee").order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
     fetchAll((from, to) => supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
@@ -52,26 +52,42 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // Página fuera de rango (enlace viejo o a mano): a la última que existe. PostgREST responde PGRST103 si el rango
   // empieza después del final; se cuenta aparte para saber cuál es la última.
   if (page > 1 && (txRes.error?.code === "PGRST103" || (!txRes.error && !txRes.data?.length))) {
-    const { count } = mustCount(await supabase.from("org_transactions").select("id", { count: "exact", head: true }).eq("org_id", bundle.org.id), "movimientos");
+    const { count } = mustCount(await supabase.from("org_transactions").select("id", { count: "exact", head: true }).eq("org_id", bundle.org.id).neq("kind", "fee"), "movimientos");
     const last = Math.max(1, Math.ceil((count ?? 0) / PAGE));
     if (last < page) redirect(`/app/artista/dinero?${orgQ}p=${last}`);
   }
   const txs = must(txRes, "movimientos");
   const txTotal = txRes.count;
-  const balance = money.balance_cents;
   const servicePct = Number(bundle.org.service_pct ?? 20);
-  // % efectivo = lo cobrado de servicio / lo ingresado (cada ingreso puede llevar su propio %) (#239).
-  const effectivePct = money.deposits_cents ? Math.round((money.fees_cents / money.deposits_cents) * 1000) / 10 : null;
-  const otherCents = money.adjustments_cents - money.refunds_cents;
+  // Vista del artista (reunión del 06/11/2026): ve lo que paga, con el servicio de Ritmya dentro y nunca restado. Por
+  // dentro todo sigue en neto: el saldo, los cargos, los ajustes y lo comprometido se enseñan en bruto (toOrgGross), los
+  // ingresos por lo que se pagó y los movimientos «Servicio Ritmya» no se enseñan.
+  const gross = (cents: number) => toOrgGross(cents, servicePct);
+  const balance = gross(money.balance_cents);
+  const freeGross = gross(free);
+  const chargesGross = gross(money.charges_cents);
+  // Ajustes y devoluciones: lo que cuadra la cuenta en bruto (Ingresado − vídeos ± ajustes = saldo). Recoge también el
+  // redondeo y la diferencia de los ingresos que se hicieron con otro % de servicio.
+  const otherCents = balance - money.deposits_cents + chargesGross;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
-  const kinds = await earningKinds((txs ?? []).map((t) => t.earning_id));
+  // Y tipo de los movimientos que anula cada anulación: la de un ingreso se ve por lo pagado y la del servicio no se ve.
+  const reversedIds = [...new Set((txs ?? []).flatMap((t) => (t.reversal_of ? [t.reversal_of] : [])))];
+  const [kinds, reversed] = await Promise.all([
+    earningKinds((txs ?? []).map((t) => t.earning_id)),
+    reversedIds.length ? supabase.from("org_transactions").select("id, kind").in("id", reversedIds).then((r) => must(r, "movimientos anulados") ?? []) : Promise.resolve([] as { id: string; kind: string }[]),
+  ]);
+  const reversedKind = new Map(reversed.map((x) => [x.id, x.kind]));
+  const shownTxs = (txs ?? []).flatMap((t) => {
+    const cents = orgTxShownCents(t, t.reversal_of ? reversedKind.get(t.reversal_of) : null, servicePct);
+    return cents == null ? [] : [{ ...t, shown_cents: cents }];
+  });
   const pages = Math.max(1, Math.ceil((txTotal ?? 0) / PAGE));
 
   return (
     <>
-      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`${bundle.org.name}: cada euro que entra y sale, con su motivo. Tu tarifa de servicio actual es el ${servicePct} % de cada ingreso; dentro de las campañas no hay ninguna comisión más.`} />
+      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`${bundle.org.name}: cada euro que entra y sale, con su motivo. Dentro de las campañas no hay ninguna comisión más.`} />
       {notActive && (
         <div className="mb-6">
           <Notice tone="info" title={`Estás viendo ${bundle.org.name}`} action={<SwitchToOrg orgId={bundle.org.id} href="/app/artista/dinero" readOnly={!!s.viewingAs} />}>
@@ -80,35 +96,35 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(money.credit_limit_cents)}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
+        <Tile icon="money" label="Saldo para campañas" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Lo que queda para pagar vídeos · crédito permitido ${formatMoney(gross(money.credit_limit_cents))}` : "Lo que queda para pagar vídeos"} tone={balance < 0 ? "danger" : "brand"} />
         {/* Lo mismo que «Saldo libre» al crear una campaña (#431): el saldo menos lo que aún pueden gastar las abiertas. */}
-        <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(free, 0))} hint={balance - free > 0 ? `${formatMoney(balance - free)} comprometidos en tus campañas abiertas` : "Nada comprometido en campañas abiertas"} tone={free <= 0 ? "warn" : "ok"} />
-        <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint={money.fees_cents ? `Servicio Ritmya: −${formatMoney(money.fees_cents)}${effectivePct != null ? ` (${effectivePct} %)` : ""}` : "Pagos recibidos"} />
-        <Tile icon="videos" label="Vídeos aprobados" value={money.charges_cents ? `−${formatMoney(money.charges_cents)}` : formatMoney(0)} hint="Cargos de vídeos y premios" />
-        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(money.refunds_cents)}` : "Correcciones de Ritmya"} />
+        <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(freeGross, 0))} hint={balance - freeGross > 0 ? `${formatMoney(balance - freeGross)} comprometidos en tus campañas abiertas` : "Nada comprometido en campañas abiertas"} tone={free <= 0 ? "warn" : "ok"} />
+        <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint="Pagos recibidos" />
+        <Tile icon="videos" label="Vídeos aprobados" value={chargesGross ? `−${formatMoney(chargesGross)}` : formatMoney(0)} hint="Cargos de vídeos y premios" />
+        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(gross(money.refunds_cents))}` : "Correcciones de Ritmya"} />
         <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
       <p className="mt-3 text-xs text-white/60">
-        Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
+        Ingresado {formatMoney(money.deposits_cents)} − vídeos {formatMoney(chargesGross)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
-      <TopUpSection orgId={bundle.org.id} servicePct={servicePct} returnRef={sp.pedido} returnHint={sp.pago} />
+      <TopUpSection orgId={bundle.org.id} returnRef={sp.pedido} returnHint={sp.pago} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
-          {txs?.length ? (
+          {shownTxs.length ? (
             <ul className="divide-y divide-white/10 text-sm">
-              {txs.map((t) => (
+              {shownTxs.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null)}{t.campaign_id ? ` · ${cname(t.campaign_id) ?? "campaña"}` : ""}</p>
                     <p className="text-xs text-white/60">{formatDateTimeEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}</p>
                   </div>
-                  <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{t.amount_cents > 0 ? "+" : ""}{formatMoney(t.amount_cents)}</span>
+                  <span className={`font-semibold ${t.shown_cents < 0 ? "text-danger" : "text-ok"}`}>{t.shown_cents > 0 ? "+" : ""}{formatMoney(t.shown_cents)}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <EmptyState icon="money" title="Sin movimientos todavía" text={`Aquí verás cada ingreso (con el ${servicePct} % de servicio descontado como línea aparte), cada vídeo aprobado y cualquier ajuste, siempre con su motivo.`} />
+            <EmptyState icon="money" title="Sin movimientos todavía" text="Aquí verás cada ingreso, cada vídeo aprobado y cualquier ajuste, siempre con su motivo." />
           )}
           {pages > 1 && (
             <nav aria-label="Páginas de movimientos" className="mt-4 flex items-center justify-between text-xs text-white/60">

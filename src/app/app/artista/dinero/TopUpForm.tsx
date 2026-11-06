@@ -8,12 +8,11 @@ import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 const fmt = (eur: number) => formatMoney(Math.round(eur * 100));
 
 /** Importe y botón de pago. Redsys: formulario POST a su TPV; Adyen: redirección a su página de pago. */
-export function TopUpForm({ orgId, notice, servicePct, minEur, maxEur, providerLabel }: { orgId: string; notice: { tone: "ok" | "danger" | "info"; text: string } | null; servicePct: number; minEur: number; maxEur: number; providerLabel: string }) {
+export function TopUpForm({ orgId, notice, minEur, maxEur, providerLabel }: { orgId: string; notice: { tone: "ok" | "danger" | "info"; text: string } | null; minEur: number; maxEur: number; providerLabel: string }) {
   const { readOnly } = usePanel();
   const [amount, setAmount] = useState<number>(1000);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const fee = Math.round(amount * servicePct) / 100;
 
   const pay = () =>
     start(async () => {
@@ -55,7 +54,7 @@ export function TopUpForm({ orgId, notice, servicePct, minEur, maxEur, providerL
         </button>
       </div>
       <p className="text-xs text-white/50">
-        Pago seguro con {providerLabel}. Se descuenta el {servicePct} % de servicio ({fmt(fee || 0)}): tendrás <strong className="text-white/80">{fmt(Math.max(0, (amount || 0) - fee))}</strong> de saldo para campañas. Mínimo {fmt(minEur)} y máximo {fmt(maxEur)} por pago.
+        Pago seguro con {providerLabel}. Tendrás <strong className="text-white/80">{fmt(Math.max(0, amount || 0))}</strong> más de saldo para campañas. Mínimo {fmt(minEur)} y máximo {fmt(maxEur)} por pago.
       </p>
       {amount > maxEur && <p role="alert" className="text-xs text-danger">El máximo por pago es {fmt(maxEur)}: para más, haz varios pagos o escríbenos.</p>}
       {amount > 0 && amount < minEur && <p role="alert" className="text-xs text-danger">El mínimo por pago es {fmt(minEur)}.</p>}
