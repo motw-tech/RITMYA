@@ -96,7 +96,7 @@ export function madridQuarter(d = new Date()): Quarter {
   const q = Math.floor(m / 3);
   const start = madridMidnight(y, q * 3, 1);
   const end = q === 3 ? madridMidnight(y + 1, 0, 1) : madridMidnight(y, q * 3 + 3, 1);
-  return { key: `${y}-Q${q + 1}`, label: `Q${q + 1} ${y}`, start, end };
+  return { key: `${y}-Q${q + 1}`, label: `T${q + 1} ${y}`, start, end };
 }
 
 export function previousQuarter(d = new Date()): Quarter {

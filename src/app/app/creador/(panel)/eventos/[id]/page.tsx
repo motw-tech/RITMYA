@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptedByEvent, eventOrgMessages } from "@/lib/event-flow";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
+import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import { JoinEvent, LeaveEvent } from "../EventJoin";
 
 export const metadata = { title: "Evento" };
@@ -33,7 +33,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const venue = mine === "accepted" ? (await createAdminClient().from("events").select("venue").eq("id", e.id).maybeSingle()).data?.venue ?? null : null;
   // Mensajes de la organización a sus aceptados (#428): solo los ve quien está aceptado.
   const messages = mine === "accepted" ? await eventOrgMessages(e.id) : [];
-  const phase = eventPhase(e, now);
+  const phase = creatorEventPhase(e, now);
   const left = spotsLeft(e.spots, accepted);
   const applyNo = canApplyToEvent(e, accepted, mine, now);
   const leaveNo = canWithdrawFromEvent(mine, e.starts_at, now);

@@ -48,6 +48,7 @@ export default async function ArtistLayout({ children }: { children: React.React
   const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
   return (
     <CreatorShell
+      termsHref="/legal#terminos-artistas"
       groups={groups}
       user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}

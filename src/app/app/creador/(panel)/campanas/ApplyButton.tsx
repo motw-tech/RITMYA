@@ -111,7 +111,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatEur(app.proposed_cents)} ({platformLabel(app.platform)})</span>
-        {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
+        {canApply && (!cpm || platforms.length > 1) && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>{cpm ? "Cambiar de red" : "Cambiar"}</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );

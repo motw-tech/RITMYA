@@ -140,6 +140,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
+  const approvedCount = lite.filter((v) => v.status === "approved").length;
   const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
   // Agotada con lo gastado más lo comprometido (vídeos aprobados que se pagan al publicarse y bonus reservados).
   const exhausted = c.budget_cents != null && budgetUsedCents(budget) >= c.budget_cents;
@@ -249,7 +250,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"} hint={c.budget_cents != null ? (budget.prize_pool_cents ? `Va íntegra a los creadores: ${formatMoney(c.budget_cents - budget.prize_pool_cents)} para vídeos y ${formatMoney(budget.prize_pool_cents)} para premios` : "Va íntegra a los creadores") : "Sin bolsa: el límite es tu saldo"} tone="brand" />
-            <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${lite.filter((v) => v.status === "approved").length} vídeos aprobados${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
+            <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${approvedCount} vídeo${approvedCount === 1 ? "" : "s"} aprobado${approvedCount === 1 ? "" : "s"}${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
             <Tile icon="clock" label="Pendiente de aprobar" value={formatMoney(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
             <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint={upcomingPrizes || budget.bonus_reserved_cents || budget.unpaid_cents || budget.prize_reserved_cents ? `Bolsa − gastado − pendiente − ${[upcomingPrizes ? `${formatMoney(upcomingPrizes)} para premios (se reservan al publicarla)` : "", budget.prize_reserved_cents ? `${formatMoney(budget.prize_reserved_cents)} reservados para premios` : "", budget.bonus_reserved_cents ? `${formatMoney(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${formatMoney(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
           </div>

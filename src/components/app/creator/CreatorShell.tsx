@@ -55,6 +55,7 @@ export function CreatorShell({
   viewingAs,
   headerExtra,
   sidebarExtra,
+  termsHref = "/legal#terminos",
 }: {
   groups: PanelNavGroup[];
   user: { name: string; email: string; avatar?: string | null; status: string };
@@ -72,6 +73,8 @@ export function CreatorShell({
   /** Controles extra en la cabecera (p. ej. notificaciones) y sobre el menú (p. ej. selector de organización). */
   headerExtra?: React.ReactNode;
   sidebarExtra?: React.ReactNode;
+  /** Términos del pie: los de artistas en su panel. */
+  termsHref?: string;
 }) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -235,7 +238,7 @@ export function CreatorShell({
         <footer className="px-4 pb-6 text-center text-[11px] text-dim sm:px-8">
           © {new Date().getFullYear()} Ritmya ·{" "}
           <Link href="/legal" className="hover:text-white">Aviso legal</Link> ·{" "}
-          <Link href="/legal#terminos" className="hover:text-white">Términos</Link> ·{" "}
+          <Link href={termsHref} className="hover:text-white">Términos</Link> ·{" "}
           <Link href="/legal#privacidad" className="hover:text-white">Privacidad</Link>
         </footer>
       </div>

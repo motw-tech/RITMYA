@@ -404,7 +404,7 @@ export const DEFAULT_NAV: NavContent = {
     { label: "Para artistas", href: "/artistas" },
     { label: "¿Cómo funciona?", href: "/como-funciona" },
     { label: "Precios", href: "/precios" },
-    { label: "FAQ's", href: "/#faq" },
+    { label: "Preguntas", href: "/#faq" },
   ],
   login_label: "Entrar",
   signup_label: "Registrarse",

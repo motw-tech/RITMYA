@@ -226,6 +226,12 @@ export function canMessageEventAccepted(e: Pick<EventLike, "status" | "starts_at
   return null;
 }
 
+/** Para el creador, «Publicado» (término interno) es «Abierto»: se puede apuntar (#439). */
+export function creatorEventPhase(e: Pick<EventLike, "status" | "starts_at" | "apply_by">, now = new Date()): { label: string; tone: string } {
+  const p = eventPhase(e, now);
+  return e.status === "published" && p.label === EVENT_STATUS.published.label ? { ...p, label: "Abierto" } : p;
+}
+
 /** Etiqueta para un evento publicado según el momento: celebrado, inscripciones cerradas o el estado. */
 export function eventPhase(e: Pick<EventLike, "status" | "starts_at" | "apply_by">, now = new Date()): { label: string; tone: string } {
   if (e.status === "published") {

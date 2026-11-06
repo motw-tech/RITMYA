@@ -7,7 +7,7 @@ import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/paginate";
 import { acceptedByEvent } from "@/lib/event-flow";
-import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
+import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { EventApplication, EventRow } from "@/lib/database.types";
 
 export const metadata = { title: "Eventos" };
@@ -39,7 +39,7 @@ export default async function CreatorEvents() {
 
   const card = (e: Card) => {
     const app = appOf(e.id);
-    const st = app && upcoming(e) ? EVENT_APPLICATION_STATUS[app.status] : eventPhase(e, now);
+    const st = app && upcoming(e) ? EVENT_APPLICATION_STATUS[app.status] : creatorEventPhase(e, now);
     const left = spotsLeft(e.spots, taken.get(e.id) ?? 0);
     return (
       <Link key={e.id} href={`/app/creador/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
