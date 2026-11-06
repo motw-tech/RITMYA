@@ -38,7 +38,7 @@ export default async function CreatorMoney() {
   const canRequest = hasFiscal && !openPayout && matured >= minCents;
   const canEarly = hasFiscal && !openPayout && young > 0 && matured + young >= minCents;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
-  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
   const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
   const nextDate = quoteRaw.next_matures_at ? formatDateEs(quoteRaw.next_matures_at.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;

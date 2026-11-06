@@ -70,7 +70,7 @@ export const campaignContentSchema = z
     hashtags: hashtagsField,
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
-    delivery_days: z.coerce.number().int().min(1).max(90).default(7),
+    delivery_days: z.coerce.number().int().min(1).max(90).default(3),
     max_videos_per_creator: limit("Máx. vídeos por creador"),
     budget_eur: budget("Bolsa"),
     cpm_eur: cpmField(),

@@ -26,7 +26,9 @@ export default async function LegalPage() {
     titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
     email: email || "el email de contacto de esta web",
     comision_servicio: num(commissions.artist_pct),
-    comision_retirada: num(commissions.creator_withdraw_pct),
+    // {comision_retirada}: % de cobro anticipado (el nombre se conserva por los textos guardados); {plazo_cobro}: días sin comisión.
+    comision_retirada: num(commissions.early_payout_pct),
+    plazo_cobro: num(commissions.payout_wait_days),
     referidos_primera: num(commissions.referral_first_pct),
     referidos_vida: num(commissions.referral_lifetime_pct),
     // {bonus_bolsa}: % de la bolsa de cada campaña reservado para premios (el nombre se conserva por los textos guardados).

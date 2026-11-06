@@ -51,7 +51,7 @@ const fieldsSchema = z.object({
   hashtags: hashtagsField,
   brief: z.string().trim().max(5000).optional(),
   rules: z.string().trim().max(3000).optional(),
-  delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(7),
+  delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(3),
   max_videos_per_creator: limitInt,
   budget_eur: budgetMoney,
   cpm_eur: cpmField(),

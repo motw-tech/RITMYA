@@ -51,8 +51,8 @@ export const DEFAULT_PANEL: PanelContent = {
   support_whatsapp: "",
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
-  payout_note: "Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo ({payout_min} €). Al retirar se descuenta un {fee_pct} % de gestión (es lo único que se descuenta: por vídeo cobras tu precio completo). Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
-  invoice_note: "Para pagarte necesitamos una factura a nombre de Ritmya por el importe que recibes (ya con el {fee_pct} % de gestión descontado). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
+  payout_note: "Puedes pedir el cobro cuando tengas al menos {payout_min} €. Lo que lleva {payout_wait} días en tu saldo se cobra entero; si lo quieres antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no los ha cumplido. Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
+  invoice_note: "Para pagarte necesitamos una factura a nombre de Ritmya por el importe que recibes (si has cobrado por adelantado, ya con la gestión descontada). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
   stats_instructions:
     "Graba la pantalla de las estadísticas de tu cuenta principal (en TikTok: Perfil → Herramientas del creador → Análisis) con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
   ranking_prizes: ["Bono de 150 € y campaña destacada", "Bono de 75 €", "Bono de 40 €"],
@@ -66,8 +66,8 @@ export const DEFAULT_PANEL: PanelContent = {
   help_faq: [
     { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible {pay_when}. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
     { category: "Campañas", q: "¿Cuánto tiempo tengo para publicar mi vídeo?", a: "Cuando el artista aprueba tu borrador tienes {publish_days} días para publicarlo en tu cuenta vinculada y pegar el enlace en Mis vídeos. Si pasan {expire_days} días más sin publicarlo y ese vídeo todavía no se te ha pagado, la aprobación caduca y ya no se cobra: avísanos antes si tienes un problema." },
-    { category: "Cobros", q: "¿Hay alguna comisión?", a: "Una sola y la ves antes de pedir el cobro: un {fee_pct} % de gestión al retirar tu dinero (cubre la gestión, la factura y la transferencia). Por vídeo cobras exactamente el precio que acordaste con el artista; dentro de las campañas no se descuenta nada." },
-    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (ya con el {fee_pct} % descontado), a nombre de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
+    { category: "Cobros", q: "¿Hay alguna comisión?", a: "Ninguna si esperas {payout_wait} días: cobras entero el precio que acordaste por cada vídeo. Si quieres cobrar antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no ha cumplido esos días, y lo ves antes de confirmar el cobro." },
+    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (si cobras por adelantado, ya con la gestión descontada), a nombre de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
     { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
     { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado y tienes vinculada la cuenta de la red de la campaña, entra en Campañas y propón tu precio por vídeo (dentro de tu rango, que sale de tus views). El artista acepta tu propuesta, te hace una contraoferta o la rechaza. Si aceptas o te aceptan, estás dentro: tienes un plazo para subir tu primer vídeo." },
     { category: "Campañas", q: "¿Cómo funciona la bolsa de premios?", a: "En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo consigue más views a los 7 días de publicarlo, en proporción a su media de views, se llevan un premio. Los importes están en la ficha de la campaña y se reparten al cerrarla, directamente a tu saldo disponible. A igualdad, gana quien publicó antes." },
@@ -91,7 +91,7 @@ export const DEFAULT_PANEL: PanelContent = {
     { section: "Campañas", title: "Aprobación del vídeo", text: "El artista revisa que se oye el sound, sales tú y se cumple el brief. Puede aprobarlo, pedirte cambios (subes una nueva versión) o rechazarlo. Con el borrador aprobado tienes {publish_days} días para publicarlo y pegar el enlace, que tiene que ser de un vídeo de tu cuenta vinculada. Su precio pasa a tu saldo {pay_when}." },
     { section: "Campañas", title: "La bolsa de premios", text: "En las campañas con bolsa, una parte se reserva para premiar a los 3 creadores con mejor resultado: las views de su mejor vídeo a los 7 días de publicarlo, en proporción a su media de views. Así compites con tu propia media, no con el tamaño de tu cuenta. Los importes y tu posición provisional los ves en la ficha de la campaña; el premio se reparte al cerrarla y lo verás en Mi dinero como movimiento aparte." },
     { section: "Campañas", title: "Campañas con CPM fijo", text: "Algunas campañas fijan un CPM (€ por cada 1.000 views). En ellas no propones precio: cobras tu media de views / 1.000 × ese CPM, con el redondeo y los mínimos y máximos de la plataforma. Lo ves en la ficha de la campaña antes de apuntarte." },
-    { section: "Dinero", title: "Cómo cobrar: saldo, factura y transferencia", text: "Cuando tu saldo disponible llega al mínimo, pide el cobro en Mi dinero (se descuenta el % de gestión). Sube tu factura por el importe que recibes y te pagamos por transferencia en un máximo de 15 días desde que la recibimos." },
+    { section: "Dinero", title: "Cómo cobrar: saldo, factura y transferencia", text: "Cuando tu saldo disponible llega al mínimo, pide el cobro en Mi dinero: sin comisión lo que lleva {payout_wait} días en tu saldo, o todo ya con el % de cobro anticipado. Sube tu factura por el importe que recibes y te pagamos por transferencia en un máximo de 15 días desde que la recibimos." },
     { section: "Dinero", title: "Qué debe llevar tu factura", text: "Tus datos (nombre o razón social, NIF y dirección), los de Ritmya, número y fecha, el concepto y el importe exacto del cobro. Cuando tienes un cobro abierto, en Mi dinero te enseñamos todos esos datos y una plantilla ya rellenada para guardarla en PDF. Si tu factura debe llevar IVA o retención de IRPF, escríbenos antes de emitirla." },
     { section: "Dinero", title: "Referidos", text: "Comparte tu enlace desde Referidos. Si un creador se registra con él, cobras un porcentaje de lo que gane en su primera campaña y otro menor de todas las siguientes. Solo un nivel." },
     { section: "Normas", title: "Normas de la comunidad", text: "Vídeos con tu cara y grabados por ti, con el sound oficial y sin comprar views ni interacciones. Incumplirlo retira el pago y, con 3 avisos, revisamos la cuenta y podemos suspenderla." },
@@ -111,6 +111,8 @@ export function payWhenText(payOn: "approval" | "publication"): string {
 }
 
 export interface PanelTextVars {
+  /** Días para cobrar sin comisión (reunión del 06/11/2026). */
+  payout_wait?: number;
   fee_pct: number;
   payout_min: number;
   payout_days: string;
@@ -126,7 +128,7 @@ export interface PanelTextVars {
 
 /**
  * Rellena los marcadores de los textos del panel con los valores reales de la configuración (#106):
- * {fee_pct} (% de gestión al retirar), {payout_min} (mínimo en €), {payout_days} y, si se pasan, {bonus_day},
+ * {fee_pct} (% de cobro anticipado), {payout_wait} (días para cobrar sin comisión), {payout_min} (mínimo en €), {payout_days} y, si se pasan, {bonus_day},
  * {publish_days}, {expire_days} y {pay_when}.
  * Los textos guardados antes de existir los marcadores pueden llevar "10 %" escrito: si el % configurado es otro,
  * se sustituye también en las frases de gestión, para que nunca contradigan el desglose.
@@ -134,6 +136,7 @@ export interface PanelTextVars {
 export function fillPanelText(text: string, vars: PanelTextVars): string {
   const pct = String(vars.fee_pct).replace(".", ",");
   let out = text.replaceAll("{fee_pct}", pct).replaceAll("{payout_min}", String(vars.payout_min)).replaceAll("{payout_days}", vars.payout_days);
+  if (vars.payout_wait != null) out = out.replaceAll("{payout_wait}", String(vars.payout_wait));
   if (vars.bonus_day != null) out = out.replaceAll("{bonus_day}", String(vars.bonus_day));
   if (vars.publish_days != null) out = out.replaceAll("{publish_days}", String(vars.publish_days));
   if (vars.expire_days != null) out = out.replaceAll("{expire_days}", String(vars.expire_days));
