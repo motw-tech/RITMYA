@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetThresholdCrossed,
+  upcomingPrizeReserveCents,
   campaignEditMode,
   canAcceptProposal,
   canApproveCampaign,
@@ -210,5 +211,20 @@ describe("CSV y fechas", () => {
     expect(formatDateTimeEs("2026-11-04T17:00:00Z")).toContain("18:00");
     expect(formatDateTimeEs("2026-07-04T16:00:00Z")).toContain("18:00");
     expect(formatDateEs("2026-11-04")).toBe("04/11/2026");
+  });
+});
+
+describe("upcomingPrizeReserveCents (#424)", () => {
+  it("antes de publicar, toda la bolsa de premios prevista", () => {
+    expect(upcomingPrizeReserveCents("pending_review", { prize_pool_cents: 6000, prize_reserved_cents: 0 })).toBe(6000);
+    expect(upcomingPrizeReserveCents("draft", { prize_pool_cents: 6000 })).toBe(6000);
+  });
+  it("publicada o cerrada, nada (ya la reserva la base de datos o ya se repartió)", () => {
+    expect(upcomingPrizeReserveCents("active", { prize_pool_cents: 6000, prize_reserved_cents: 6000 })).toBe(0);
+    expect(upcomingPrizeReserveCents("finished", { prize_pool_cents: 6000, prize_reserved_cents: 0 })).toBe(0);
+    expect(upcomingPrizeReserveCents("cancelled", { prize_pool_cents: 6000 })).toBe(0);
+  });
+  it("sin bolsa de premios, nada", () => {
+    expect(upcomingPrizeReserveCents("pending_review", { prize_pool_cents: null })).toBe(0);
   });
 });

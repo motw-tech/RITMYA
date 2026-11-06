@@ -12,7 +12,7 @@ import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
-import { budgetUsedCents, canRequestChanges, isOverdue } from "@/lib/campaign-rules";
+import { budgetUsedCents, canRequestChanges, isOverdue, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
@@ -117,7 +117,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
           [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (sin pagar y bonus)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
-          ["Libre", budget.free_cents != null ? formatMoney(budget.free_cents) : "—"],
+          // Antes de publicarla, sin la parte de premios que se reservará al publicar (#424).
+          ["Libre", budget.free_cents != null ? `${formatMoney(budget.free_cents - upcomingPrizeReserveCents(c.status, budget))}${upcomingPrizeReserveCents(c.status, budget) ? ` (${formatMoney(upcomingPrizeReserveCents(c.status, budget))} de premios se reservan al publicarla)` : ""}` : "—"],
           ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>

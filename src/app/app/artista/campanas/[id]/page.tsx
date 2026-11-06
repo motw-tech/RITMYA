@@ -8,7 +8,7 @@ import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, deliveryLabel, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
-import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, videosThatFit } from "@/lib/campaign-rules";
+import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, isOverdue, memberCan, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
@@ -137,7 +137,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Publicaciones que la verificación automática no pudo confirmar: las revisa la organización (#326).
   const pubReview = approvedFull.filter((v) => v.publication_status === "submitted" && v.verification != null).length;
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
-  const free = budget.free_cents;
+  // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
+  const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
+  const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
   // Agotada con lo gastado más lo comprometido (vídeos aprobados que se pagan al publicarse y bonus reservados).
   const exhausted = c.budget_cents != null && budgetUsedCents(budget) >= c.budget_cents;
@@ -249,7 +251,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"} hint={c.budget_cents != null ? (budget.prize_pool_cents ? `Va íntegra a los creadores: ${formatMoney(c.budget_cents - budget.prize_pool_cents)} para vídeos y ${formatMoney(budget.prize_pool_cents)} para premios` : "Va íntegra a los creadores") : "Sin bolsa: el límite es tu saldo"} tone="brand" />
             <Tile icon="check" label="Gastado" value={formatMoney(budget.spent_cents)} hint={`${lite.filter((v) => v.status === "approved").length} vídeos aprobados${overspent ? ` · ${formatMoney(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
             <Tile icon="clock" label="Pendiente de aprobar" value={formatMoney(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
-            <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint={budget.bonus_reserved_cents || budget.unpaid_cents || budget.prize_reserved_cents ? `Bolsa − gastado − pendiente − ${[budget.prize_reserved_cents ? `${formatMoney(budget.prize_reserved_cents)} reservados para premios` : "", budget.bonus_reserved_cents ? `${formatMoney(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${formatMoney(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
+            <Tile icon="sparkles" label="Libre" value={free != null ? formatMoney(free) : "—"} hint={upcomingPrizes || budget.bonus_reserved_cents || budget.unpaid_cents || budget.prize_reserved_cents ? `Bolsa − gastado − pendiente − ${[upcomingPrizes ? `${formatMoney(upcomingPrizes)} para premios (se reservan al publicarla)` : "", budget.prize_reserved_cents ? `${formatMoney(budget.prize_reserved_cents)} reservados para premios` : "", budget.bonus_reserved_cents ? `${formatMoney(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${formatMoney(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
           </div>
           {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={freeOrg} creditCents={bundle.org.credit_limit_cents ?? 0} pendingRequest={budgetReq ?? null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {formatMoney(budgetReq.amount_cents)} pendiente de ingreso.</p>}

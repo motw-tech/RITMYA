@@ -167,6 +167,16 @@ export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number;
   return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0);
 }
 
+/**
+ * Reserva de premios que aún no se ha apartado porque la campaña no está publicada (borrador o en revisión): la base de
+ * datos solo la reserva al publicar (campaign_prize_reserved), así que hasta entonces «Libre» la incluía y luego bajaba
+ * sola (#424). Se resta en pantalla para enseñar desde el principio lo que de verdad queda para vídeos.
+ */
+export function upcomingPrizeReserveCents(status: string, b: { prize_pool_cents?: number | null; prize_reserved_cents?: number }): number {
+  if (!["draft", "pending_review", "pending_approval"].includes(status)) return 0;
+  return Math.max(0, (b.prize_pool_cents ?? 0) - (b.prize_reserved_cents ?? 0));
+}
+
 /* ---------- Creadores dentro ---------- */
 
 /** Motivos de aviso de la organización (#40): una categoría de la lista más el texto. */
