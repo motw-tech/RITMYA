@@ -14,6 +14,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { inChunks } from "@/lib/paginate";
 import type { CampaignStatus } from "@/lib/database.types";
 
+/** Más de 24 h sin responder (reunión del 06/11/2026: el equipo del artista tiene 24 h para perfiles y vídeos). */
+const REPLY_HOURS = 24;
+function lateReply(since: string | null | undefined) {
+  if (!since || Date.now() - new Date(since).getTime() < REPLY_HOURS * 3600 * 1000) return null;
+  return <span className="ml-1 rounded-full bg-danger/15 px-1.5 py-0.5 text-[10px] font-semibold text-danger">más de {REPLY_HOURS} h</span>;
+}
+
 export default async function ArtistHome() {
   const s = await requireRole("artist");
   const [bundle, panel] = await Promise.all([getMyOrg(s), getPanelContent()]);
@@ -120,14 +127,14 @@ export default async function ArtistHome() {
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {money(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {money(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
             {toReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-ok/15 text-ok", "Vídeo")}
-                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span>{lateReply(v.created_at)}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}

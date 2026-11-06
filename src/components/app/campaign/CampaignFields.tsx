@@ -186,7 +186,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         </div>
         <div>
           <label className="label" htmlFor="delivery_days">Plazo del primer vídeo</label>
-          <select className="input" id="delivery_days" name="delivery_days" defaultValue={v?.delivery_days ?? 7}>
+          <select className="input" id="delivery_days" name="delivery_days" defaultValue={v?.delivery_days ?? 3}>
             {DELIVERY_OPTIONS.map(([d, l]) => (<option key={d} value={d}>{l}</option>))}
           </select>
           <p className="help">Desde que se acepta al creador.</p>
