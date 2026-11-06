@@ -110,28 +110,28 @@ export default async function ArtistHome() {
             {pending.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-warn/15 text-warn", "Campaña")}
-                <span className="min-w-0 flex-1"><strong>{c.name}</strong> espera tu aprobación</span>
+                <span className="min-w-[12rem] flex-1"><strong>{c.name}</strong> espera tu aprobación</span>
                 <Link href={`/app/artista/campanas/${c.id}`} className="btn-primary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-0 flex-1"><strong>{cname(p.creator_id)}</strong> pide {formatMoney(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {formatMoney(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span></span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
             {toReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-ok/15 text-ok", "Vídeo")}
-                <span className="min-w-0 flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span></span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
             {pubReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Publicación")}
-                <span className="min-w-0 flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
+                <span className="min-w-[12rem] flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos&estado=publicacion`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}

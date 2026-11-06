@@ -84,7 +84,8 @@ export default async function CreatorHome() {
     return (
       <li key={`${t.kind}:${t.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
         {row.pill}
-        <span className="min-w-0 flex-1">{row.text}</span>
+        {/* Ancho mínimo: en el móvil el botón baja de línea en vez de dejar el texto a una palabra por línea (#426). */}
+        <span className="min-w-[12rem] flex-1">{row.text}</span>
         <Link href={row.href} className="btn-secondary text-xs">{row.cta}</Link>
       </li>
     );
