@@ -13,6 +13,12 @@ import type { EventApplicationStatus, EventKind, EventStatus } from "@/lib/datab
 type No = string | null;
 
 /** Mismos límites que los CHECK de la tabla events (y los maxLength del formulario). */
+/**
+ * Eventos visibles para organizaciones y creadores. Se lanzó sin ellos (reunión del 06/11/2026): EVENTS_ENABLED=true en
+ * el entorno los vuelve a abrir (menú, páginas y avisos). El admin los ve siempre para prepararlos.
+ */
+export const EVENTS_ENABLED = process.env.EVENTS_ENABLED === "true";
+
 export const EVENT_LIMITS = {
   title: 120,
   description: 5000,

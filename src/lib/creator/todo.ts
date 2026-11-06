@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { EVENTS_ENABLED } from "@/lib/events";
 import { reportError } from "@/lib/db";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { uploadState } from "@/lib/creator/rules";
@@ -138,7 +139,7 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   // Eventos en los que le han aceptado y aún no se han celebrado (#438): campaignId/campaignName son el evento.
   const { data: evApps, error: e3 } = await admin.from("event_applications").select("id, event_id, decided_at").eq("creator_id", userId).eq("status", "accepted").limit(50);
   if (e3) reportError("creatorTodo: eventos", e3, { userId });
-  const evIds = (evApps ?? []).map((a) => a.event_id);
+  const evIds = EVENTS_ENABLED ? (evApps ?? []).map((a) => a.event_id) : [];
   const { data: evs } = evIds.length
     ? await admin.from("events").select("id, title, starts_at").in("id", evIds).in("status", ["published", "closed"]).gt("starts_at", new Date().toISOString())
     : { data: [] as { id: string; title: string; starts_at: string }[] };

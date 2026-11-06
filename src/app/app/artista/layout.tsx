@@ -12,6 +12,7 @@ import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/l
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
 import { activeProvider } from "@/lib/payments";
 import { orgEventPendingCount } from "@/lib/event-flow";
+import { EVENTS_ENABLED } from "@/lib/events";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
@@ -20,7 +21,7 @@ export default async function ArtistLayout({ children }: { children: React.React
   const s = await requireRole("artist");
   // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
   // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
-  const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), orgEventPendingCount(orgId)]) : null));
+  const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), EVENTS_ENABLED ? orgEventPendingCount(orgId) : 0]) : null));
   const [bundle, theme, panel, invites, orgCounts] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP]);
   const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
@@ -31,7 +32,7 @@ export default async function ArtistLayout({ children }: { children: React.React
         // Total pendiente de decidir en el menú (#152).
         { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
         // Eventos y conciertos: solicitudes por responder en el menú.
-        { href: "/app/artista/eventos", label: "Eventos", icon: "ticket", badge: eventsTodo ? String(eventsTodo) : undefined },
+        ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const, badge: eventsTodo ? String(eventsTodo) : undefined }] : []),
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
       ],
     },
