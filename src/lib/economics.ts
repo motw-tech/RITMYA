@@ -174,3 +174,21 @@ export function toCreatorView<T extends { proposed_cents?: number | null; counte
     agreed_cents: creatorShareCents(a.agreed_cents, a.markup_pct),
   };
 }
+
+/**
+ * Vista del artista (reunión del 06/11/2026): ve lo que paga, con el % de servicio de su organización dentro, aunque por
+ * dentro su saldo, la bolsa y los cargos van sin él (el servicio se descuenta al ingresar). Solo para enseñar importes:
+ * 800 € de bolsa al 20 % se ven como 1.000 €. Lo que escribe el artista (bolsa, CPM, contraofertas…) se pasa a neto con
+ * fromOrgGross antes de guardarlo.
+ */
+export function toOrgGross(netCents: number, servicePct: number | null | undefined): number;
+export function toOrgGross(netCents: number | null | undefined, servicePct: number | null | undefined): number | null;
+export function toOrgGross(netCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netCents == null) return null;
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((netCents * 100) / (100 - pct));
+}
+export function fromOrgGross(grossCents: number, servicePct: number | null | undefined): number {
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((grossCents * (100 - pct)) / 100);
+}

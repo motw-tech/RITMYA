@@ -36,7 +36,7 @@ export function CampaignCover({ image, video, className = "", rounded = "rounded
  * Barra de bolsa: cuánto queda. `usedLabel`: cómo se llama lo usado (p. ej. «Usado» si incluye lo comprometido).
  * `prizes`: parte de `spent` que es la reserva de la bolsa de premios; se pinta aparte y no cuenta como gastado (#423).
  */
-export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", light = false, usedLabel = "Gastado" }: { total: number | null; spent: number; prizes?: number; label?: string; light?: boolean; usedLabel?: string }) {
+export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", light = false, usedLabel = "Gastado", percentOnly = false }: { total: number | null; spent: number; prizes?: number; label?: string; light?: boolean; usedLabel?: string; percentOnly?: boolean }) {
   if (total == null) return null;
   const reserved = Math.min(Math.max(0, prizes), total);
   const left = Math.max(0, total - spent);
@@ -48,6 +48,21 @@ export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", lig
   const usedWidth = total > 0 ? Math.min(100, (videoUsed / total) * 100) : 0;
   const prizeWidth = total > 0 ? Math.min(100 - usedWidth, (reserved / total) * 100) : 0;
   const eur = (c: number) => formatMoney(c);
+  // Creadores: solo el % de la campaña completada, nunca el presupuesto en euros (reunión del 06/11/2026).
+  if (percentOnly) {
+    const done = over ? 100 : pct;
+    return (
+      <div>
+        <div className="flex items-baseline justify-between text-xs">
+          <span className={light ? "text-foreground" : "text-white"}>Completada al <strong className="text-sm">{done} %</strong></span>
+          <span className={light ? "text-muted" : "text-dim"}>{done >= 90 ? "¡Quedan pocas plazas!" : `${100 - done} % por cubrir`}</span>
+        </div>
+        <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
+          <div className="h-full rounded-full bg-gradient-to-r from-brand to-[#ffb199]" style={{ width: `${done}%` }} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div>
       <div className="flex items-baseline justify-between text-xs">
