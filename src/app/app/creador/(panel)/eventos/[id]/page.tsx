@@ -21,7 +21,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const supabase = await createClient();
   // La RLS solo deja ver eventos publicados (o cerrados/cancelados en los que se apuntó) a creadores aprobados y activos.
   const [{ data: e }, { data: app }] = await Promise.all([
-    supabase.from("events").select("id, org_id, title, description, kind, city, venue, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
+    supabase.from("events").select("id, org_id, title, description, kind, city, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
     supabase.from("event_applications").select("*").eq("event_id", id).eq("creator_id", s.userId).maybeSingle(),
   ]);
   if (!e) notFound();
@@ -29,6 +29,8 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const accepted = taken.get(e.id) ?? 0;
   const now = new Date();
   const mine = app?.status ?? null;
+  // La dirección exacta solo para los aceptados (#429): con su sesión no se puede leer, se pide con la clave de servicio.
+  const venue = mine === "accepted" ? (await createAdminClient().from("events").select("venue").eq("id", e.id).maybeSingle()).data?.venue ?? null : null;
   // Mensajes de la organización a sus aceptados (#428): solo los ve quien está aceptado.
   const messages = mine === "accepted" ? await eventOrgMessages(e.id) : [];
   const phase = eventPhase(e, now);
@@ -50,7 +52,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
             </div>
             <h1 className="font-display text-2xl font-extrabold">{e.title}</h1>
             <p className="text-sm"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)}</p>
-            <p className="text-sm text-subtle">{e.venue} · {e.city}</p>
+            <p className="text-sm text-subtle">{venue ? `${venue} · ${e.city}` : `${e.city} · la dirección exacta te la damos si te aceptan`}</p>
             <p className="text-xs text-subtle">Apuntarse hasta el {formatEventDate(e.apply_by)} · {e.status === "published" ? `${left} de ${e.spots} plazas libres` : `${e.spots} plazas`}</p>
           </div>
         </div>
@@ -74,7 +76,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
               <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${EVENT_APPLICATION_STATUS[mine].tone}`}>{EVENT_APPLICATION_STATUS[mine].label}</span>
               <p className="text-sm text-subtle">
                 {mine === "pending" && "La organización todavía no ha respondido. Te avisamos por email."}
-                {mine === "accepted" && (e.status === "cancelled" ? "El evento se ha cancelado." : `¡Vas! ${formatEventDate(e.starts_at)} en ${e.venue} (${e.city}). Si al final no puedes ir, cancela tu plaza para que la aproveche otro creador.`)}
+                {mine === "accepted" && (e.status === "cancelled" ? "El evento se ha cancelado." : `¡Vas! ${formatEventDate(e.starts_at)} en ${venue ?? e.city}${venue ? ` (${e.city})` : ""}. Si al final no puedes ir, cancela tu plaza para que la aproveche otro creador.`)}
                 {mine === "rejected" && "Esta vez no ha salido. Sigue atento: hay eventos nuevos a menudo."}
               </p>
               {app?.message && <p className="text-xs text-subtle">Tu mensaje: «{app.message}»</p>}

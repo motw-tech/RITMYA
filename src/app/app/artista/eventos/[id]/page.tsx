@@ -26,7 +26,8 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   const [{ data: event }, apps] = await Promise.all([
-    supabase.from("events").select("*").eq("id", id).maybeSingle(),
+    // Clave de servicio por la dirección (#429); la organización se comprueba justo después (notFound si no es suya).
+    createAdminClient().from("events").select("*").eq("id", id).maybeSingle(),
     fetchAll((from, to) => supabase.from("event_applications").select("*").eq("event_id", id).order("created_at").order("id").range(from, to)),
   ]);
   if (!event) notFound();

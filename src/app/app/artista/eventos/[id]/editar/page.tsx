@@ -4,7 +4,7 @@ import { Banner, Notice, Panel } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { canEditEvent } from "@/lib/events";
 import { EventForm } from "../../EventForm";
 
@@ -14,8 +14,8 @@ export default async function EditOrgEvent({ params }: { params: Promise<{ id: s
   const s = await requireRole("artist");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
-  const { data: event } = await supabase.from("events").select("*").eq("id", id).maybeSingle();
+  // Clave de servicio por la dirección (#429); la organización se comprueba justo después (notFound si no es suya).
+  const { data: event } = await createAdminClient().from("events").select("*").eq("id", id).maybeSingle();
   if (!event) notFound();
   // La organización sale del evento (los enlaces de los avisos abren aunque no sea la activa).
   const bundle = await getMyOrg(s, { orgId: event.org_id });

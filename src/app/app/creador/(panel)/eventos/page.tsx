@@ -12,7 +12,7 @@ import type { EventApplication, EventRow } from "@/lib/database.types";
 
 export const metadata = { title: "Eventos" };
 
-type Card = Pick<EventRow, "id" | "title" | "kind" | "city" | "venue" | "starts_at" | "apply_by" | "spots" | "status" | "image_url">;
+type Card = Pick<EventRow, "id" | "title" | "kind" | "city" | "starts_at" | "apply_by" | "spots" | "status" | "image_url">;
 
 /**
  * Eventos y conciertos: los suyos (solicitud pendiente o aceptada), los abiertos con plazas y, aparte, los anteriores
@@ -25,7 +25,7 @@ export default async function CreatorEvents() {
   const canSee = review === "approved" && s.profile.status === "active";
   const [events, apps] = canSee
     ? await Promise.all([
-        fetchAll<Card>((from, to) => supabase.from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url").order("starts_at").order("id").range(from, to)),
+        fetchAll<Card>((from, to) => supabase.from("events").select("id, title, kind, city, starts_at, apply_by, spots, status, image_url").order("starts_at").order("id").range(from, to)),
         fetchAll<EventApplication>((from, to) => supabase.from("event_applications").select("*").eq("creator_id", s.userId).order("id").range(from, to)),
       ])
     : [[] as Card[], [] as EventApplication[]];

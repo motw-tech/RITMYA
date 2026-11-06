@@ -5,6 +5,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 
@@ -23,7 +24,9 @@ export default async function ArtistEvents() {
     );
   }
   const events = await fetchAll((from, to) =>
-    supabase.from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url, review_note").eq("org_id", bundle.org.id).order("starts_at", { ascending: false }).order("id").range(from, to),
+    // Con la clave de servicio: la dirección (venue) no se puede leer con la sesión del usuario (#429); el filtro por
+    // la organización comprobada por getMyOrg hace de permiso.
+    createAdminClient().from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url, review_note").eq("org_id", bundle.org.id).order("starts_at", { ascending: false }).order("id").range(from, to),
   );
   const apps = await inChunks<{ event_id: string; status: string }>(events.map((e) => e.id), (ids) =>
     fetchAll<{ event_id: string; status: string }>((from, to) => supabase.from("event_applications").select("event_id, status").in("event_id", ids).in("status", ["pending", "accepted"]).order("id").range(from, to)).then((data) => ({ data, error: null })),
