@@ -24,7 +24,11 @@ export const EVENT_LIMITS = {
   message: 500,
   reason: 500,
   reviewNote: 1000,
+  /** Mensaje de la organización a sus creadores aceptados (#428). */
+  orgMessage: 1500,
 } as const;
+/** Mensajes de la organización a los aceptados por evento y día (#428): para avisos, no para spam. */
+export const MAX_EVENT_MESSAGES_PER_DAY = 5;
 /** Descripción mínima para enviar a revisión (como el brief de una campaña). */
 export const MIN_EVENT_DESCRIPTION = 20;
 /** Motivo mínimo al cancelar y nota mínima al devolver (los ven creadores u organización). */
@@ -203,6 +207,22 @@ export function canDecideEventApplication(app: EventApplicationStatus, e: EventL
   if (e.status !== "published") return "El evento no está publicado.";
   if (new Date(e.starts_at) <= now) return "El evento ya ha empezado.";
   if (accept && accepted >= e.spots) return `Ya no quedan plazas: el evento tiene ${e.spots} y están todas ocupadas.`;
+  return null;
+}
+
+/** Quitar a un creador ya aceptado (#428): solo aceptados y antes de que empiece un evento publicado o cerrado. */
+export function canRemoveAcceptedFromEvent(app: EventApplicationStatus, e: Pick<EventLike, "status" | "starts_at">, now = new Date()): No {
+  if (app !== "accepted") return "Solo se puede quitar a un creador aceptado.";
+  if (e.status !== "published" && e.status !== "closed") return "El evento no está publicado.";
+  if (new Date(e.starts_at) <= now) return "El evento ya ha empezado.";
+  return null;
+}
+
+/** Escribir a los aceptados (#428): evento publicado o cerrado, con alguien aceptado y no más de un día después. */
+export function canMessageEventAccepted(e: Pick<EventLike, "status" | "starts_at">, accepted: number, now = new Date()): No {
+  if (e.status !== "published" && e.status !== "closed") return "El evento no está publicado.";
+  if (!accepted) return "Todavía no has aceptado a nadie.";
+  if (new Date(e.starts_at).getTime() + 24 * 3600 * 1000 <= now.getTime()) return "El evento ya se celebró.";
   return null;
 }
 

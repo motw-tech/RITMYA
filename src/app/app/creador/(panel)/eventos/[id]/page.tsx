@@ -6,7 +6,8 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { acceptedByEvent } from "@/lib/event-flow";
+import { acceptedByEvent, eventOrgMessages } from "@/lib/event-flow";
+import { formatDateTimeEs } from "@/lib/dates";
 import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import { JoinEvent, LeaveEvent } from "../EventJoin";
 
@@ -28,6 +29,8 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const accepted = taken.get(e.id) ?? 0;
   const now = new Date();
   const mine = app?.status ?? null;
+  // Mensajes de la organización a sus aceptados (#428): solo los ve quien está aceptado.
+  const messages = mine === "accepted" ? await eventOrgMessages(e.id) : [];
   const phase = eventPhase(e, now);
   const left = spotsLeft(e.spots, accepted);
   const applyNo = canApplyToEvent(e, accepted, mine, now);
@@ -76,6 +79,14 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
               </p>
               {app?.message && <p className="text-xs text-subtle">Tu mensaje: «{app.message}»</p>}
               {!leaveNo && !s.viewingAs && <LeaveEvent eventId={e.id} accepted={mine === "accepted"} />}
+              {messages.length > 0 && (
+                <div className="border-t border-white/10 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-subtle">Mensajes de {org?.name ?? "la organización"}</p>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {messages.map((m, i) => <li key={i} className="rounded-lg bg-white/[.04] p-2.5"><span className="text-xs text-subtle">{formatDateTimeEs(m.at)}</span><p className="mt-0.5 whitespace-pre-wrap">{m.text}</p></li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           ) : s.viewingAs ? (
             <p className="text-sm text-subtle">Solo lectura (modo vista).</p>

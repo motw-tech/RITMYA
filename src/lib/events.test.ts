@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canMessageEventAccepted,
+  canRemoveAcceptedFromEvent,
   canApplyToEvent,
   canCancelEvent,
   canCloseEvent,
@@ -109,5 +111,24 @@ describe("reglas de estado", () => {
     expect(eventPhase(published, now).label).toBe("Publicado");
     expect(eventPhase(published, new Date("2026-11-16T00:00:00Z")).label).toBe("Inscripciones cerradas");
     expect(eventPhase(published, new Date("2026-11-21T00:00:00Z")).label).toBe("Celebrado");
+  });
+});
+
+describe("aceptados: quitar y escribir (#428)", () => {
+  const now = new Date("2026-11-10T10:00:00Z");
+  const ev = { status: "published" as const, starts_at: "2026-11-20T18:00:00Z" };
+  it("quitar: solo aceptados y antes de que empiece", () => {
+    expect(canRemoveAcceptedFromEvent("accepted", ev, now)).toBeNull();
+    expect(canRemoveAcceptedFromEvent("accepted", { ...ev, status: "closed" }, now)).toBeNull();
+    expect(canRemoveAcceptedFromEvent("pending", ev, now)).not.toBeNull();
+    expect(canRemoveAcceptedFromEvent("accepted", { ...ev, status: "cancelled" }, now)).not.toBeNull();
+    expect(canRemoveAcceptedFromEvent("accepted", ev, new Date("2026-11-20T18:00:00Z"))).not.toBeNull();
+  });
+  it("escribir: con aceptados, publicado o cerrado, hasta un día después", () => {
+    expect(canMessageEventAccepted(ev, 2, now)).toBeNull();
+    expect(canMessageEventAccepted(ev, 0, now)).not.toBeNull();
+    expect(canMessageEventAccepted({ ...ev, status: "pending_review" }, 2, now)).not.toBeNull();
+    expect(canMessageEventAccepted(ev, 2, new Date("2026-11-21T10:00:00Z"))).toBeNull();
+    expect(canMessageEventAccepted(ev, 2, new Date("2026-11-21T19:00:00Z"))).not.toBeNull();
   });
 });
