@@ -178,8 +178,9 @@ export function CreatorShell({
   return (
     <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_1fr]">
       {viewingAs && (
-        <div className="sticky top-0 z-[60] flex h-10 items-center justify-center gap-x-3 overflow-hidden bg-brand px-4 text-center text-xs font-semibold text-white md:col-span-2">
-          <Icon name="user" size={14} /> <span className="truncate">Modo vista: estás viendo el panel como <strong>{user.name}</strong> (solo lectura).</span>
+        <div className="sticky top-0 z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
+          {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}
+          <Icon name="user" size={14} className="shrink-0" /> <span className="md:truncate">Modo vista de <strong>{user.name}</strong>: solo lectura, los formularios y botones están bloqueados.</span>
           <form action={viewingAs.exitAction}>
             <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button>
           </form>

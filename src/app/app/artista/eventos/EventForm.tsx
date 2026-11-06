@@ -17,6 +17,11 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
   const back = event ? `/app/artista/eventos/${event.id}` : "/app/artista/eventos";
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" aria-describedby="event-form-help">
+      {readOnly && (
+        <p role="note" className="rounded-lg border border-white/15 bg-white/[.04] px-3 py-2 text-sm sm:col-span-2">
+          <strong>Modo vista: solo lectura.</strong> Estás viendo el panel de la organización desde el admin, así que no se puede rellenar ni guardar. Para crear un evento, entra con la cuenta de la organización.
+        </p>
+      )}
       <fieldset disabled={readOnly || pending} className="contents">
         <input type="hidden" name="org_id" value={orgId} />
         {event && <input type="hidden" name="id" value={event.id} />}
