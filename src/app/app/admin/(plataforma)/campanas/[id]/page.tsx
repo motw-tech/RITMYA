@@ -116,7 +116,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
-          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (sin pagar y bonus)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
+          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (vídeos sin pagar y bonus por vídeo)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
           // Antes de publicarla, sin la parte de premios que se reservará al publicar (#424).
           ["Libre", budget.free_cents != null ? `${formatMoney(budget.free_cents - upcomingPrizeReserveCents(c.status, budget))}${upcomingPrizeReserveCents(c.status, budget) ? ` (${formatMoney(upcomingPrizeReserveCents(c.status, budget))} de premios se reservan al publicarla)` : ""}` : "—"],
           ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],

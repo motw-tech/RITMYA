@@ -173,7 +173,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             </div>
             {canAdjust && (
               <>
-                <p className="label">Añadir bonus o ajuste</p>
+                <p className="label">Añadir premio o ajuste</p>
                 <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
                 {creator.referred_by && <p className="help">Tiene padrino: un bonus de campaña le genera sola la comisión de referido (los ajustes y los bonus sin campaña que asume Ritmya no), salvo que el padrino se haya dado de baja o tenga el mismo IBAN o NIF.</p>}
               </>

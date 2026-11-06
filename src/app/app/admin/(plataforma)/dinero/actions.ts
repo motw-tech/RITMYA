@@ -61,7 +61,7 @@ export async function addEarning(_prev: ActionState, formData: FormData): Promis
     if (cents < 0 && available + cents < 0) return { confirm: `El disponible de ${name} quedará en ${formatMoney(available + cents)} (ahora ${formatMoney(available)}). ¿Seguro?` };
   }
   const input = { creator_id: d.creator_id, kind: d.kind, cents, campaign_id: d.campaign_id || null, cost_bearer: d.cost_bearer ?? null, sound: d.sound || null, description: d.description || null, status: d.status, request_id: d.request_id ?? null };
-  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Bonus" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`, d.request_id);
+  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Premio" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`, d.request_id);
   if (pending) return pending;
   return execAddEarning(s.userId, input);
 }

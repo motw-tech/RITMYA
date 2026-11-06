@@ -42,7 +42,7 @@ export async function removeCreatorAccount(
     const parts = [
       balanceCents ? `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(money.availableCents)} disponibles y ${formatMoney(money.pendingCents)} pendientes).` : "",
       money.awaitingCents ? `Tiene ${formatMoney(money.awaitingCents)} en vídeos aprobados sin pagar (sin publicar, con el enlace por verificar o esperando el pago): con la baja no se pagan.` : "",
-      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus en juego.` : "",
+      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus por vídeo en juego.` : "",
     ];
     return { ok: false, balanceCents: money.confirmCents, unpaidCents: balanceCents, awaitingCents: money.awaitingCents, error: parts.filter(Boolean).join(" ") };
   }

@@ -106,7 +106,7 @@ export default async function AdminRankingPage({ searchParams }: { searchParams:
             ) : (
               <p className="text-sm text-muted">No hay premios configurados.</p>
             )}
-            <p className="help mt-2">Se cambian en <Link href="/app/admin/panel" className="text-brand hover:underline">Textos del panel</Link>. Entregar un premio crea un bonus disponible para el creador, pagado por Ritmya, con el motivo «{prizeDescription(q, 1)}», y queda en Actividad.</p>
+            <p className="help mt-2">Se cambian en <Link href="/app/admin/panel" className="text-brand hover:underline">Textos del panel</Link>. Entregar un premio lo abona en el saldo del creador, ya disponible y pagado por Ritmya, con el motivo «{prizeDescription(q, 1)}», y queda en Actividad.</p>
           </Card>
           <Card title="Cómo se suman los puntos">
             <ul className="space-y-1.5 text-xs">

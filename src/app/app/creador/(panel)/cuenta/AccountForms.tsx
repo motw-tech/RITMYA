@@ -58,7 +58,7 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
           {(awaiting || lostBonus) && (
             <div className="mt-3 space-y-2 rounded-lg bg-black/20 p-3 text-xs">
               {awaiting && <p>Tienes <strong>{awaiting}</strong> en vídeos aprobados que aún no se han pagado (sin publicar, con el enlace pendiente de verificar o esperando el pago). Si borras la cuenta, no se pagan: espera a tenerlos en tu saldo si quieres cobrarlos.</p>}
-              {lostBonus && <p>Pierdes <strong>{lostBonus}</strong> de bonus en juego: al borrar la cuenta se anulan.</p>}
+              {lostBonus && <p>Pierdes <strong>{lostBonus}</strong> de bonus por vídeo en juego (campañas anteriores): al borrar la cuenta se anulan.</p>}
             </div>
           )}
           {balance && (

@@ -14,7 +14,7 @@ export async function CronInbox() {
   if (!bad.length) return null;
   return (
     <Card title={`Tareas programadas con problemas (${bad.length})`}>
-      <p className="mb-2 text-xs text-muted">Mientras no se arreglen pueden quedar views sin medir, bonus sin pagar o saldos sin conciliar. El detalle de cada ejecución está en la tabla cron_runs.</p>
+      <p className="mb-2 text-xs text-muted">Mientras no se arreglen pueden quedar views sin medir, premios sin repartir o saldos sin conciliar. El detalle de cada ejecución está en la tabla cron_runs.</p>
       <ul className="divide-y divide-border text-sm">
         {bad.map((s) => (
           <li key={s.job} className="flex flex-wrap items-center gap-2 py-2">

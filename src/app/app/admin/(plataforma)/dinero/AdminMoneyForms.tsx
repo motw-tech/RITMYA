@@ -220,7 +220,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>
         <select id={id("kind")} name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="bonus">Premio o bonus</option>
+          <option value="bonus">Premio (abono manual)</option>
           <option value="adjustment">Ajuste (+/−)</option>
         </select>
       </div>

@@ -51,7 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (vid) charged.set(vid, (charged.get(vid) ?? 0) - t.amount_cents);
   }
   const body = toCsv(
-    ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus", "Bonus (€)"],
+    ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus por vídeo", "Bonus por vídeo (€)"],
     videos.map((v) => [
       creatorName.get(v.creator_id) ?? v.creator_id,
       VIDEO_STATUS[v.status]?.label ?? v.status,

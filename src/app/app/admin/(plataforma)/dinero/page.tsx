@@ -113,7 +113,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       )}
 
       <Card title="Añadir o quitar dinero a un creador" className="mb-6">
-        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
+        <p className="mb-3 text-xs text-muted">Premio o corrección. Un premio ligado a una campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
         {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
       </Card>
 
