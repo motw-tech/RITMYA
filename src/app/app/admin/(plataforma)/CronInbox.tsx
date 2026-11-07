@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/app/ui";
+import { InboxBlock } from "@/components/app/InboxBlock";
 import { cronStatus } from "@/lib/cron/status";
 import { CRON_STATE_LABEL, cronProblem } from "@/lib/cron/state";
 import { waitingFor } from "@/lib/admin-labels";
@@ -13,16 +13,16 @@ export async function CronInbox() {
   const bad = all.filter((s) => cronProblem(s.state));
   if (!bad.length) return null;
   return (
-    <Card title={`Tareas programadas con problemas (${bad.length})`}>
+    <InboxBlock title="Tareas programadas con problemas" total={bad.length}>
       <p className="mb-2 text-xs text-muted">Mientras no se arreglen pueden quedar views sin medir, premios sin repartir o saldos sin conciliar. El detalle de cada ejecución está en la tabla cron_runs.</p>
-      <ul className="divide-y divide-border text-sm">
+      <ul className="divide-y divide-border">
         {bad.map((s) => (
           <li key={s.job} className="flex flex-wrap items-center gap-2 py-2">
             <span className="min-w-0 flex-1">
               <span className="font-medium">{s.label}</span> <span className="text-muted">· /api/cron/{s.job}{s.lastStartedAt ? ` · última ${waitingFor(s.lastStartedAt)}` : ""}</span>
               {s.detail && <span className="block text-xs text-danger">{s.detail}</span>}
               {s.job === "conciliacion" && (
-                <Link href="/app/admin/dinero#conciliacion" className="block text-xs text-brand hover:underline">
+                <Link href="/app/admin/dinero#conciliacion" className="block text-xs text-muted hover:text-foreground hover:underline">
                   Ver la conciliación →
                 </Link>
               )}
@@ -31,6 +31,6 @@ export async function CronInbox() {
           </li>
         ))}
       </ul>
-    </Card>
+    </InboxBlock>
   );
 }

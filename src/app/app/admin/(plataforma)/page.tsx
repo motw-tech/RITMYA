@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, PageTitle } from "@/components/app/ui";
+import { InboxBlock } from "@/components/app/InboxBlock";
 import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -42,21 +43,7 @@ const isKind = (v: string | undefined): v is Kind => KINDS.some((x) => x.k === v
  */
 function Section({ k, filter, title, total, shown, href, children }: { k: Kind; filter?: Kind; title: string; total: number; shown: number; href?: string; children: ReactNode }) {
   if (!total || (filter && filter !== k)) return null;
-  return (
-    <section className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface">
-      <header className="flex items-center justify-between gap-2 border-b border-border bg-background/60 px-4 py-2">
-        <h2 className="text-[13px] font-semibold">
-          {title} <span className="ml-1 rounded bg-foreground/[0.07] px-1.5 text-[11px] font-medium tabular-nums text-muted">{total}</span>
-        </h2>
-        {total > shown && href && (
-          <Link href={href} className="text-xs font-medium text-muted hover:text-foreground">
-            Ver los {total} →
-          </Link>
-        )}
-      </header>
-      <div className="px-4 py-1 text-[13px] [&>p:first-child]:pt-2">{children}</div>
-    </section>
-  );
+  return <InboxBlock title={title} total={total} shown={shown} href={href}>{children}</InboxBlock>;
 }
 
 export default async function AdminInbox({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {

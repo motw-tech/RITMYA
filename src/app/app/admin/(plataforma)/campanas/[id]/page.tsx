@@ -140,8 +140,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
             {canManage && <StatusButtons id={c.id} status={c.status} orgPaused={orgPaused} />}
@@ -273,9 +273,10 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <p className="text-sm text-muted">Ningún vídeo todavía.</p>
             )}
           </Card>
+          <History type="campaign" id={c.id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           {prizes && (
             <Card title="Bolsa de premios">
               {prizes === "error" ? <p className="text-sm text-muted">No se ha podido cargar la bolsa de premios.</p> : <PrizeBoard info={prizes} light audience="admin" />}
@@ -292,19 +293,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados de la bolsa · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
             ) : null}
           </Card>
-          <Card title="Cómo se reparte el dinero">
+          <details className="card [&[open]>summary]:mb-3">
+            <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
               <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{Number(c.prize_pool_pct)} %</strong> se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
             </ol>
-          </Card>
+          </details>
           <Card title="Datos de la campaña">
             {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
             <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} usedCents={usedCents} budgetLocked={!canMoney} readOnly={!canManage} />
           </Card>
-          <History type="campaign" id={c.id} />
           {/* Borrar exige «Organizaciones y equipos» (deleteCampaign): sin él no se enseña un botón que falla. */}
           {hasPermission(s.profile, "org.delete") && (
             <Card title="Zona peligrosa">

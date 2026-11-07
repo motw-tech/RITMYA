@@ -89,8 +89,8 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         }
       />
       {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{AVISOS[f.aviso]}</p>}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>
             {canTeam ? <InviteMemberForm orgId={org.id} hasOwner={members.some((m) => m.role === "owner" && m.status === "active")} /> : readOnlyNote("Organizaciones y equipos")}
@@ -126,7 +126,11 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           <History type="organization" id={org.id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
+          <Card title="Datos de la organización">
+            {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
+          </Card>
           <Card title={`Saldo: ${formatMoney(balance)}`}>
             <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
             <p className="mb-3 text-xs text-muted">
@@ -176,10 +180,6 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             ) : null}
           </Card>
 
-          <Card title="Datos de la organización">
-            {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
-            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
-          </Card>
           {canTeam && (
             <Card title="Zona peligrosa">
               <DeleteOrgButton id={org.id} name={org.name} />

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/app/ui";
+import { InboxBlock } from "@/components/app/InboxBlock";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeEs } from "@/lib/dates";
 import { eventKindLabel, formatEventDate } from "@/lib/events";
@@ -33,12 +33,12 @@ export async function EventReviewInbox() {
   const orgName = new Map((must(orgsRes, "organizaciones") ?? []).map((o) => [o.id, o.name]));
   const total = res.count ?? events.length;
   return (
-    <Card title={`Eventos para revisar y publicar (${total})`} className="mb-6">
-      <ul className="divide-y divide-border text-sm">
+    <InboxBlock title="Eventos para revisar y publicar" total={total} shown={events.length} href="/app/admin/eventos?estado=pending_review" className="mb-3">
+      <ul className="divide-y divide-border">
         {events.map((e) => (
           <li key={e.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <Link href={`/app/admin/eventos/${e.id}`} className="font-semibold hover:text-brand">{e.title}</Link>
+              <Link href={`/app/admin/eventos/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
               <p className="text-xs text-muted">
                 {orgName.get(e.org_id) ?? "Organización"} · {eventKindLabel(e.kind)} · {e.city} · {formatEventDate(e.starts_at)}
                 {e.submitted_at ? ` · enviado ${formatDateTimeEs(e.submitted_at)}` : ""}
@@ -48,11 +48,6 @@ export async function EventReviewInbox() {
           </li>
         ))}
       </ul>
-      {total > events.length && (
-        <Link href="/app/admin/eventos?estado=pending_review" className="btn-ghost mt-2 text-xs">
-          Se muestran {events.length} de {total} · ver todos →
-        </Link>
-      )}
-    </Card>
+    </InboxBlock>
   );
 }

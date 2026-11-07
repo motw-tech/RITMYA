@@ -124,8 +124,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
+      <div className="mt-6 grid gap-5 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <Card title={canManage && !deleted ? "Ficha (editable)" : "Ficha"}>
             {deleted ? <p className="mb-3 text-sm text-muted">Cuenta dada de baja: su ficha queda en solo lectura.</p> : !canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
             <CreatorProfileForm
@@ -283,9 +283,10 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <p className="text-sm text-muted">Sin mediciones automáticas.</p>
             )}
           </Card>
+          <History creatorId={id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           <Card title="Revisión">
             {(() => {
               // Mínimo para entrar (TikTok): visible también sin permiso de gestión. Los ya aprobados no se tocan.
@@ -336,7 +337,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             <p className="text-sm text-muted">Estado: {accountStatusLabel[profile.status]}{profile.status === "suspended" && profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}</p>
             {deleted ? <p className="mt-2 text-xs text-muted">Cuenta dada de baja: su acceso está cerrado y no se puede desbloquear.</p> : canDelete ? <CreatorAccountStatusForm creatorId={id} status={profile.status} /> : <p className="mt-2 text-xs text-muted">Solo puedes consultar: no tienes el permiso «Dar de baja creadores».</p>}
           </Card>
-          <History creatorId={id} />
         </div>
       </div>
     </>
