@@ -10,6 +10,10 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { logActivity, toJson } from "@/lib/db";
 import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
+import { fiscalKindOf, paysByPaypal } from "@/lib/creator/validation";
+
+/** IBAN o email de PayPal enmascarado para avisos y registros. */
+const maskDest = (v: string) => (v.includes("@") ? `PayPal ${v.replace(/^(.).*(@.*)$/, "$1***$2")}` : maskIban(v));
 import { fiscalSchema, firstIssue, type FiscalInput } from "@/lib/creator/validation";
 import { creatorCannot, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
@@ -28,8 +32,12 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
   const admin = createAdminClient();
   const { data: row, error: e0 } = await admin.from("creators").select("fiscal").eq("user_id", s.userId).maybeSingle();
   if (e0 || !row) return fail(toUserError(e0, "saveFiscal: leer"));
-  const before = (row.fiscal ?? null) as { iban?: string } | null;
-  const ibanChanged = !!before?.iban && before.iban !== p.data.iban;
+  const before = (row.fiscal ?? null) as { iban?: string; paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
+  const kind = fiscalKindOf(p.data);
+  // A dónde va el dinero: el IBAN o, para particulares, el email de PayPal. Cambiarlo tiene las mismas garantías.
+  const destBefore = before ? (paysByPaypal(before) ? before.paypal_email : before.iban) || "" : "";
+  const destAfter = kind === "particular" ? p.data.paypal_email ?? "" : p.data.iban;
+  const ibanChanged = !!destBefore && destBefore !== destAfter;
   if (ibanChanged) {
     // Con un cobro en curso no se cambia, salvo que la transferencia se devolviera (IBAN mal o cerrado) y no esté ya
     // en una remesa ni en una transferencia de Adyen: se le vuelve a pagar al IBAN corregido.
@@ -39,12 +47,12 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
     const reauth = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
     if (reauth) return fail(reauth, "password");
   }
-  const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind: p.data.is_company ? "empresa" : p.data.vat_registered ? "autonomo" : "particular" }) }).eq("user_id", s.userId);
+  const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: kind === "particular" ? "" : p.data.iban, paypal_email: kind === "particular" ? p.data.paypal_email : undefined }) }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveFiscal"));
-  await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskIban(before?.iban), to: maskIban(p.data.iban) } : undefined);
+  await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskDest(destBefore), to: maskDest(destAfter) } : undefined);
   if (ibanChanged) {
     notifyLater("saveFiscal: aviso de IBAN", () =>
-      sendEmail(simpleMail(s.email, "Tu IBAN ha cambiado", `Hemos cambiado el IBAN de tus cobros de ${maskIban(before?.iban)} a ${maskIban(p.data.iban)}. Si no has sido tú, escríbenos cuanto antes respondiendo a este correo o desde Ayuda.`, { label: "Revisar mis datos", href: `${siteUrl()}/app/creador/dinero` })),
+      sendEmail(simpleMail(s.email, "Tus datos de cobro han cambiado", `Hemos cambiado a dónde te pagamos: de ${maskDest(destBefore)} a ${maskDest(destAfter)}. Si no has sido tú, escríbenos cuanto antes respondiendo a este correo o desde Ayuda.`, { label: "Revisar mis datos", href: `${siteUrl()}/app/creador/dinero` })),
     );
   }
   revalidatePath("/app/creador/dinero");

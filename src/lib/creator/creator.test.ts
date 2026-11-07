@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, ibanError, ibanFixable, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
-import { fiscalSchema, nichesSchema } from "@/lib/creator/validation";
+import { fiscalSchema, nichesSchema, paysByPaypal } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -167,5 +167,22 @@ describe("ranking: cada regla, su cálculo (#124)", () => {
     const r = scoreRow({ ...base, warnings: 1, streaks: 0 });
     expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.warning);
     expect(r.strikes).toBe(1);
+  });
+});
+
+describe("cobro por PayPal de particulares (07/11/2026)", () => {
+  const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES" as const, iban: "" };
+  it("un particular necesita el email de PayPal y no el IBAN", () => {
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular", paypal_email: "laura@correo.com" }).success).toBe(true);
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular" }).success).toBe(false);
+  });
+  it("autónomos y sociedades siguen necesitando IBAN", () => {
+    expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", paypal_email: "laura@correo.com" }).success).toBe(false);
+    expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", iban: "ES9121000418450200051332" }).success).toBe(true);
+  });
+  it("solo paga por PayPal quien eligió «particular»", () => {
+    expect(paysByPaypal({ kind: "particular" })).toBe(true);
+    expect(paysByPaypal({ kind: "empresa" })).toBe(false);
+    expect(paysByPaypal({})).toBe(false);
   });
 });

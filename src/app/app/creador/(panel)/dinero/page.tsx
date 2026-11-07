@@ -9,6 +9,7 @@ import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
 import { ibanFixable } from "@/lib/creator/fiscal";
+import { paysByPaypal } from "@/lib/creator/validation";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -32,6 +33,8 @@ export default async function CreatorMoney() {
   const earlyNet = matured + young - earlyFee;
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id;
+  // Particulares: cobran por PayPal, sin factura (decisiones del 07/11/2026).
+  const paypal = paysByPaypal(fiscal);
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
   const minCents = Math.round(panel.payout_min_eur * 100);
   // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
@@ -94,13 +97,15 @@ export default async function CreatorMoney() {
             {openPayout && invoice && (
               <div className="mt-4 space-y-3">
                 <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
-                  {openPayout.status === "requested"
+                  {paypal
+                    ? `Te lo enviamos por PayPal a ${fiscal?.paypal_email ?? "tu cuenta"} en un máximo de 15 días y te avisamos por email. No necesitas factura.`
+                    : openPayout.status === "requested"
                     ? fill(panel.invoice_note)
                     : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
-                <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />
+                {!paypal && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
                 {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
-                {openPayout.batch_id || openPayout.transfer_provider_ref ? (
+                {paypal ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
                   <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
                 ) : (
                   <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
@@ -165,13 +170,20 @@ export default async function CreatorMoney() {
                   ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
                   : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
                 { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Lo que lleva ${waitDays} días en tu saldo, entero; antes, se descuenta un ${feeText} % de esa parte.` },
-                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
-                { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
+                ...(paypal
+                  ? [
+                      { n: "3", title: "Sin factura", text: "Como particular no tienes que enviarnos nada: con tus datos de cobro es suficiente." },
+                      { n: "4", title: "PayPal", text: "Te lo enviamos a tu cuenta de PayPal en un máximo de 15 días.", tone: "ok" as const },
+                    ]
+                  : [
+                      { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
+                      { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" as const },
+                    ]),
               ]}
             />
-            <p className="mt-3 text-xs text-subtle">
+            {!paypal && <p className="mt-3 text-xs text-subtle">
               ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
-            </p>
+            </p>}
           </Panel>
         </div>
       </div>

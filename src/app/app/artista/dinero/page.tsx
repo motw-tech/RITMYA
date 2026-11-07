@@ -71,6 +71,10 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // Ajustes y devoluciones: lo que cuadra la cuenta en bruto (Ingresado − vídeos ± ajustes = saldo). Recoge también el
   // redondeo y la diferencia de los ingresos que se hicieron con otro % de servicio.
   const otherCents = balance - money.deposits_cents + chargesGross + services;
+  // Sin ajustes ni devoluciones de verdad, lo que queda es solo el redondeo de céntimos al pasar a bruto: se dice así
+  // y no como un ajuste que no existe en el historial.
+  const onlyRounding = !money.adjustments_cents && !money.refunds_cents;
+  const otherLabel = onlyRounding ? "Redondeo" : "Ajustes y devoluciones";
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
@@ -103,11 +107,11 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(freeGross, 0))} hint={balance - freeGross > 0 ? `${formatMoney(balance - freeGross)} comprometidos en tus campañas abiertas` : "Nada comprometido en campañas abiertas"} tone={free <= 0 ? "warn" : "ok"} />
         <Tile icon="check" label="Ingresado" value={formatMoney(money.deposits_cents)} hint="Pagos recibidos" />
         <Tile icon="videos" label="Vídeos aprobados" value={chargesGross ? `−${formatMoney(chargesGross)}` : formatMoney(0)} hint="Cargos de vídeos y premios" />
-        <Tile icon="sparkles" label="Ajustes y devoluciones" value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={money.refunds_cents ? `Devuelto: ${formatMoney(gross(money.refunds_cents))}` : "Correcciones de Ritmya"} />
+        <Tile icon="sparkles" label={otherLabel} value={`${otherCents > 0 ? "+" : otherCents < 0 ? "−" : ""}${formatMoney(Math.abs(otherCents))}`} hint={onlyRounding ? "Céntimos de redondeo al mostrar los importes" : money.refunds_cents ? `Devuelto: ${formatMoney(gross(money.refunds_cents))} · incluye el redondeo de céntimos` : "Correcciones de Ritmya · incluye el redondeo de céntimos"} />
         <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
       <p className="mt-3 text-xs text-white/60">
-        Ingresado {formatMoney(money.deposits_cents)} − vídeos {formatMoney(chargesGross)}{services ? ` − servicios contratados ${formatMoney(services)}` : ""} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
+        Ingresado {formatMoney(money.deposits_cents)} − vídeos {formatMoney(chargesGross)}{services ? ` − servicios contratados ${formatMoney(services)}` : ""} {otherCents >= 0 ? "+" : "−"} {otherLabel.toLowerCase()} {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
       <TopUpSection orgId={bundle.org.id} returnRef={sp.pedido} returnHint={sp.pago} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">

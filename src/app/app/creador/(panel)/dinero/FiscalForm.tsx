@@ -3,7 +3,7 @@ import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { FISCAL_COUNTRIES } from "@/lib/niches";
 import { cleanIban, ibanError, maskIban } from "@/lib/creator/fiscal";
-import type { FiscalInput } from "@/lib/creator/validation";
+import { FISCAL_KINDS, fiscalKindOf, type FiscalInput } from "@/lib/creator/validation";
 import type { Msg } from "@/lib/creator/result";
 import { saveFiscal } from "./actions";
 
@@ -23,6 +23,8 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
     postal_code: initial?.postal_code ?? "",
     country: (FISCAL_COUNTRIES.some(([c]) => c === initial?.country) ? initial?.country : "ES") as FiscalInput["country"],
     iban: initial?.iban ?? "",
+    paypal_email: initial?.paypal_email ?? "",
+    kind: fiscalKindOf(initial),
     is_company: initial?.is_company ?? false,
     vat_registered: initial?.vat_registered ?? false,
   }));
@@ -33,7 +35,8 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(!initial?.tax_id);
   const set = (p: Partial<FiscalInput>) => setV((x) => ({ ...x, ...p }));
-  const ibanChanged = !!initial?.iban && cleanIban(v.iban) !== cleanIban(initial.iban);
+  const paypal = v.kind === "particular";
+  const ibanChanged = paypal ? !!(initial?.paypal_email || initial?.iban) && (v.paypal_email ?? "").trim().toLowerCase() !== (initial?.paypal_email ?? "") : !!initial?.iban && cleanIban(v.iban) !== cleanIban(initial.iban);
   const ibanHint = v.iban.length >= 15 ? ibanError(v.iban) : null;
   const err = (name: string) => (field === name && msg && !msg.ok ? { "aria-invalid": true, "aria-describedby": `${id}-msg` } : {});
 
@@ -43,7 +46,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <div>
           <p className="font-semibold">{v.fiscal_name}</p>
           <p className="text-subtle">{v.tax_id} · {v.address}, {v.postal_code} {v.city} ({v.country})</p>
-          <p className="text-subtle">IBAN {maskIban(v.iban)}</p>
+          <p className="text-subtle">{paypal ? `PayPal ${v.paypal_email}` : `IBAN ${maskIban(v.iban)}`}</p>
           <FormMessage msg={msg} className="mt-1 text-xs" />
         </div>
         <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setEditing(true); }}>Editar</button>
@@ -70,11 +73,13 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
       }}
     >
       <fieldset className="sm:col-span-2">
-        <legend className="label">¿Facturas como…?</legend>
-        <div className="flex gap-2">
-          <button type="button" className="vz-chip" data-on={!v.is_company} aria-pressed={!v.is_company} onClick={() => set({ is_company: false })}>Particular / autónomo</button>
-          <button type="button" className="vz-chip" data-on={!!v.is_company} aria-pressed={!!v.is_company} onClick={() => set({ is_company: true })}>Empresa</button>
+        <legend className="label">¿Cómo cobras?</legend>
+        <div className="flex flex-wrap gap-2">
+          {FISCAL_KINDS.map(([k, label]) => (
+            <button key={k} type="button" className="vz-chip" data-on={v.kind === k} aria-pressed={v.kind === k} onClick={() => set({ kind: k, is_company: k === "empresa", vat_registered: k === "autonomo" })}>{label}</button>
+          ))}
         </div>
+        <p className="help">{paypal ? "Como particular te pagamos por PayPal, sin factura." : "Autónomos y sociedades cobran por transferencia y nos envían su factura."}</p>
       </fieldset>
       <div>
         <label className="label" htmlFor={`${id}-name`}>{v.is_company ? "Razón social" : "Nombre y apellidos"}</label>
@@ -104,6 +109,13 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
           </select>
         </div>
       </div>
+      {paypal ? (
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor={`${id}-paypal`}>Email de tu cuenta de PayPal</label>
+        <input id={`${id}-paypal`} type="email" className="input" value={v.paypal_email ?? ""} onChange={(e) => set({ paypal_email: e.target.value })} placeholder="tu@correo.com" required autoComplete="email" disabled={openPayout && !!initial?.paypal_email} {...err("paypal_email")} />
+        <p className="help">{openPayout && initial?.paypal_email ? "Tienes un cobro en curso: lo pagamos a esta cuenta de PayPal. Podrás cambiarla cuando esté pagado." : "Te enviamos el dinero a esta cuenta de PayPal."}</p>
+      </div>
+      ) : (
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${id}-iban`}>IBAN donde quieres cobrar</label>
         <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
@@ -113,6 +125,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
             : ibanHint ?? (ibanReturned ? "Tu banco nos devolvió la última transferencia: corrige aquí tu IBAN y te la volvemos a enviar a la cuenta nueva." : "Solo lo usamos para hacerte la transferencia. De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…).")}
         </p>
       </div>
+      )}
       {ibanChanged && (
         <div className="sm:col-span-2">
           {hasPassword ? (

@@ -113,6 +113,10 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   if (p.data.decision === "approve") {
     const no = canApproveCampaign(c.status);
     if (no) return fail(no);
+    // Una organización sin aceptar no publica campañas por su cuenta (tampoco las que prepara Ritmya): las publica el
+    // admin o la organización cuando Ritmya acepte su cuenta (decisiones del 07/11/2026).
+    const { data: orgRow } = await admin.from("organizations").select("review_status").eq("id", c.org_id).maybeSingle();
+    if (orgRow && orgRow.review_status !== "approved") return fail("Vuestra cuenta está pendiente de revisión: podréis aprobar campañas en cuanto Ritmya la acepte. Si corre prisa, escríbenos y la publicamos nosotros.");
     // Aprobar una campaña con bolsa reserva saldo de la organización: como «Ampliar bolsa», solo el responsable.
     if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.");
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");

@@ -459,7 +459,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <p className="mt-2 text-xs text-white/70">
                             {v.status === "approved" ? (
                               unpaid ? (
-                                <>Borrador aprobado: <strong className="text-white">{money(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo al verificarse la publicación.</>
+                                <>Vídeo aceptado: <strong className="text-white">{money(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo al verificarse la publicación.</>
                               ) : (
                               <>Coste del vídeo: <strong className="text-white">{money(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-white">{money(charge)}</strong> (con la comisión del modelo anterior)</> : null}</>
                               )
