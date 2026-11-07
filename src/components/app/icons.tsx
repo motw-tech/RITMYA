@@ -5,7 +5,7 @@ export type IconName =
   | "home" | "campaigns" | "videos" | "stats" | "money" | "referrals" | "user" | "link" | "help"
   | "upload" | "check" | "clock" | "alert" | "copy" | "whatsapp" | "logout" | "menu" | "close"
   | "search" | "chevron" | "external" | "invoice" | "shield" | "bell" | "sparkles" | "refresh" | "trash"
-  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket" | "camera" | "dance" | "mic";
+  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket" | "camera" | "dance" | "mic" | "inbox" | "settings";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
@@ -46,6 +46,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   camera: <><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" /></>,
   dance: <><circle cx="13" cy="4.5" r="2" /><path d="M13 7.5 11 13l3 3v5M11 13l-3 2-2 4M12.5 9 17 11l2-3M12 9.5 8 9 6 6" /></>,
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" /></>,
+  inbox: <><path d="M4 13 6.5 5h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M4 13h4.5l1 2.5h5l1-2.5H20" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2" /><circle cx="12" cy="12" r="6.6" /></>,
 };
 
 export function Icon({ name, size = 20, className = "", ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

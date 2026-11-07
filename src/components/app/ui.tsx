@@ -6,8 +6,8 @@ export function PageTitle({ title, intro, actions }: { title: string; intro?: st
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
-        {intro && <p className="mt-1 text-sm text-muted">{intro}</p>}
+        <h1 className="text-xl font-semibold">{title}</h1>
+        {intro && <p className="mt-1 max-w-3xl text-[13px] text-muted">{intro}</p>}
       </div>
       {actions}
     </div>
@@ -17,7 +17,7 @@ export function PageTitle({ title, intro, actions }: { title: string; intro?: st
 export function Card({ children, className = "", title }: { children: ReactNode; className?: string; title?: string }) {
   return (
     <section className={`card ${className}`}>
-      {title && <h2 className="mb-3 text-base font-semibold">{title}</h2>}
+      {title && <h2 className="mb-3 text-sm font-semibold">{title}</h2>}
       {children}
     </section>
   );
@@ -26,8 +26,8 @@ export function Card({ children, className = "", title }: { children: ReactNode;
 export function KpiTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="card">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className="font-display mt-1 text-2xl font-bold">{value}</p>
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="help">{hint}</p>}
     </div>
   );
