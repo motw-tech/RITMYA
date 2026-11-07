@@ -1,15 +1,37 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ReviewStatus } from "@/lib/database.types";
 import { reviewStatusLabel } from "@/lib/admin-labels";
 
-export function PageTitle({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
+/**
+ * Cabecera de página. En las fichas (estilo Attio): miga de pan para volver a la lista (`back`) y los datos clave en una
+ * fila de «etiqueta valor» (`meta`) en lugar de una frase.
+ */
+export function PageTitle({ title, intro, actions, back, meta }: { title: string; intro?: string; actions?: ReactNode; back?: { href: string; label: string }; meta?: { label: string; value: ReactNode }[] }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">{title}</h1>
-        {intro && <p className="mt-1 max-w-3xl text-[13px] text-muted">{intro}</p>}
+    <div className="mb-6">
+      {back && (
+        <nav aria-label="Miga de pan" className="mb-1 text-xs text-muted">
+          <Link href={back.href} className="hover:text-foreground">{back.label}</Link> <span aria-hidden>/</span>
+        </nav>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          {intro && <p className="mt-1 max-w-3xl text-[13px] text-muted">{intro}</p>}
+        </div>
+        {actions}
       </div>
-      {actions}
+      {meta && meta.length > 0 && (
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px]">
+          {meta.map((m) => (
+            <div key={m.label} className="flex items-baseline gap-1.5">
+              <dt className="text-xs text-muted">{m.label}</dt>
+              <dd className="font-medium">{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

@@ -73,12 +73,18 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
     <>
       <PageTitle
         title={org.name}
-        intro={`${orgTypeLabel(org.type)} · alta el ${formatDateEs(org.created_at)} · saldo ${formatMoney(balance)}`}
+        back={{ href: "/app/admin/artistas", label: "Artistas" }}
+        meta={[
+          { label: "Tipo", value: orgTypeLabel(org.type) },
+          { label: "Saldo", value: <span className={balance < 0 ? "text-danger" : ""}>{formatMoney(balance)}</span> },
+          { label: "Campañas", value: campaigns.length },
+          { label: "Equipo", value: members.filter((m) => m.status === "active").length },
+          { label: "Alta", value: formatDateEs(org.created_at) },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canManage && org.review_status !== "approved" && <OrgReviewButtons id={org.id} status={org.review_status} />}
             {canManage && <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>}
-            <Link href="/app/admin/artistas" className="btn-ghost">← Volver</Link>
           </div>
         }
       />
@@ -105,7 +111,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                 {campaigns.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium text-brand hover:underline">{c.name}</Link>
+                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
                       <p className="text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}{c.budget_cents ? ` · ${formatEur(c.budget_cents)}` : ""}</p>
                     </div>
                     <span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span>

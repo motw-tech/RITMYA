@@ -71,13 +71,13 @@ export function Pagination({ base, params, page, size = PAGE_SIZE, total, shown,
 /** Filtros con forma de «pastilla»: el activo expone aria-current (#187). */
 export function FilterPills({ base, params, name, value, options, label }: { base: string; params: Record<string, string | undefined>; name: string; value: string; options: [string, string][]; label: string }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-2">
+    <nav aria-label={label} className="flex flex-wrap items-center gap-1.5">
       {options.map(([v, l]) => (
         <Link
           key={v}
           href={hrefWith(base, params, { [name]: v, pagina: undefined })}
           aria-current={value === v ? "page" : undefined}
-          className={`rounded-full px-3 py-1.5 text-sm ${value === v ? "bg-foreground text-white" : "border border-border hover:bg-foreground/5"}`}
+          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${value === v ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-muted hover:text-foreground"}`}
         >
           {l}
         </Link>

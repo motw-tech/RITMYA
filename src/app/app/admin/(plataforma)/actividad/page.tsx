@@ -88,7 +88,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3">Cuándo</th><th className="px-4 py-3">Quién</th><th className="px-4 py-3">Qué</th><th className="px-4 py-3">Sobre</th><th className="px-4 py-3">Detalle</th></tr>
+              <tr><th className="px-4 py-2">Cuándo</th><th className="px-4 py-2">Quién</th><th className="px-4 py-2">Qué</th><th className="px-4 py-2">Sobre</th><th className="px-4 py-2">Detalle</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((r) => (

@@ -90,7 +90,13 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     <>
       <PageTitle
         title={creator.display_name || "(sin nombre)"}
-        intro={`${email} · entra con ${provider} · alta el ${fmtDate(creator.created_at)} · paso del asistente ${Math.min(creator.onboarding_step, 5)}/5`}
+        back={{ href: "/app/admin/creadores", label: "Creadores" }}
+        meta={[
+          { label: "Email", value: email },
+          { label: "Entra con", value: provider },
+          { label: "Alta", value: fmtDate(creator.created_at) },
+          { label: "Asistente", value: `paso ${Math.min(creator.onboarding_step, 5)}/5` },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-border">{creator.review_status === "rejected" && !creator.rejected_final ? "Cambios pedidos" : reviewStatusLabel[creator.review_status]}</span>
@@ -99,7 +105,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {/* Enlace de acceso de un solo uso para este creador. */}
             {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
             {!deleted && canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
-            <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>
           </div>
         }
       />

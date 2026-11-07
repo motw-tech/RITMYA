@@ -35,7 +35,7 @@ export default async function OverdueInvoicesPage({ searchParams }: { searchPara
             {rows.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="flex-1">
-                  <Link href={`/app/admin/artistas/${i.org_id}`} className="font-medium text-brand hover:underline">{orgName.get(i.org_id) ?? "organización"}</Link> · factura {i.number} · {formatMoney(i.amount_cents)}
+                  <Link href={`/app/admin/artistas/${i.org_id}`} className="font-medium hover:underline">{orgName.get(i.org_id) ?? "organización"}</Link> · factura {i.number} · {formatMoney(i.amount_cents)}
                   {i.concept ? <span className="text-muted"> · {i.concept}</span> : null}
                   <span className="text-xs text-danger"> · emitida el {formatDateEs(i.issued_at)} ({waitingFor(i.issued_at)})</span>
                 </span>

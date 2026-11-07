@@ -21,7 +21,7 @@ import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
-import { formatDateTimeEs } from "@/lib/dates";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -106,7 +106,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     <>
       <PageTitle
         title={c.name}
-        intro={`${org?.name ?? ""} · ${[c.artist_name, c.song_title].filter(Boolean).join(" – ")}`}
+        back={{ href: "/app/admin/campanas", label: "Campañas" }}
+        meta={[
+          { label: "Organización", value: org ? <Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{org.name}</Link> : "—" },
+          { label: "Canción", value: [c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—" },
+          { label: "Fechas", value: c.start_date ? `${formatDateEs(c.start_date)} → ${c.end_date ? formatDateEs(c.end_date) : "…"}` : "Sin publicar" },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className={`badge ${st.light}`}>{st.label}</span>
@@ -114,7 +119,6 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             <CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" />
             {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
             <Link href={`/app/admin/campanas/${c.id}/informe`} className={c.status === "finished" ? "btn-primary" : "btn-ghost"}>Informe de la campaña</Link>
-            <Link href="/app/admin/campanas" className="btn-ghost">← Volver</Link>
           </div>
         }
       />
@@ -208,7 +212,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   return (
                     <div key={a.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-semibold text-brand hover:underline">{x?.display_name ?? "Creador"}</Link>
+                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${as.light}`}>{as.label}</span>
                         <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
                       </div>
@@ -249,7 +253,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   return (
                     <div key={v.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-semibold text-brand hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
+                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${vs.light}`}>{vs.label}</span>
                         <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
                         {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(v.video_url)} ↗</a>}
