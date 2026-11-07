@@ -74,7 +74,7 @@ export async function CampaignReviewInbox() {
   const pausedWarning = (id: string) => (orgs?.find((o) => o.id === id)?.status === "paused" ? "La organización está en pausa: mientras lo esté, la campaña no admite creadores ni corren sus plazos. ¿Publicarla igualmente?" : undefined);
   const camp = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   return (
-    <Card title="Campañas de las organizaciones" className="mb-6">
+    <Card title="Campañas de las organizaciones" className="mb-3">
       {!!inReview.length && (
         <>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Para revisar y publicar ({inReviewRes.count ?? inReview.length})</p>
