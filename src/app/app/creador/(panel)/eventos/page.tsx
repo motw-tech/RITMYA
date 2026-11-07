@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyCreator } from "@/lib/creators";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +20,7 @@ type Card = Pick<EventRow, "id" | "title" | "kind" | "city" | "starts_at" | "app
  * en los que se apuntó. Solo creadores aprobados y activos (la RLS no enseña eventos a los demás).
  */
 export default async function CreatorEvents() {
+  requireEventsEnabled();
   const s = await requireRole("creator");
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const review = bundle?.creator.review_status;

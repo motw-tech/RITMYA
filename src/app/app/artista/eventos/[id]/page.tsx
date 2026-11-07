@@ -4,6 +4,7 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,6 +21,7 @@ import { ApplicationDecision, EventActions, MessageAccepted, RemoveAccepted } fr
 export const metadata = { title: "Evento" };
 
 export default async function OrgEventDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ creado?: string }> }) {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const { id } = await params;
   const sp = await searchParams;

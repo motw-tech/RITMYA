@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { countsForMax, publishBlockText, uploadState } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
@@ -113,7 +113,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           </SectionTitle>
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
-            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatEur(app.agreed_cents)}</strong> por vídeo aprobado</> : null}
+            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo aprobado</> : null}
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>

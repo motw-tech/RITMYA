@@ -13,6 +13,7 @@ import type { TablesUpdate } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { formatMoney } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 
 /**
  * Bandeja del admin para lo que proponen las organizaciones (#144, #48): campañas nuevas o editadas en revisión,
@@ -45,7 +46,7 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
   // Con la fecha de fin ya pasada nadie podría apuntarse: que la organización ponga otra.
   if (cur?.end_date && cur.end_date < todayMadrid()) return { ok: false, error: "La fecha de fin ya ha pasado. Devuélvesela a la organización para que ponga otra." };
-  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, submitted_by, budget_cents");
+  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
@@ -57,13 +58,16 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
   let short = false;
   let credit = 0;
+  // La organización ve los importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
+  let servicePct = 0;
   if (c.budget_cents != null) {
-    const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
+    const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
     credit = org?.credit_limit_cents ?? 0;
+    servicePct = Number(org?.service_pct ?? 0);
     short = !freeError && free != null && Number(free) + credit < 0;
   }
-  const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(c.budget_cents)}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añadid saldo antes de que lleguen.` : "";
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añadid saldo antes de que lleguen.` : "";
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
   return { ok: true, info: `Publicada. Avisamos a la organización.${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.` : ""}` };
 }

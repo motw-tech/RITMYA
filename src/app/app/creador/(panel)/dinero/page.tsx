@@ -23,6 +23,7 @@ export default async function CreatorMoney() {
   // Cobro a 30 días sin comisión o anticipado con comisión (reunión del 06/11/2026).
   const waitDays = com.payout_wait_days;
   const feePct = com.early_payout_pct;
+  const feeText = String(feePct).replace(".", ",");
   const { data: q } = await createAdminClient().rpc("creator_payout_quote", { p_creator: s.userId, p_wait_days: waitDays });
   const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; next_matures_at?: string | null };
   const matured = Number(quoteRaw.matured_cents ?? 0);
@@ -86,7 +87,7 @@ export default async function CreatorMoney() {
               <div className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm">
                 <p className="text-[11px] uppercase tracking-wide text-dim">Cobro anticipado</p>
                 <p className="font-display text-lg font-extrabold">{formatMoney(earlyNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Todo ya: se descuenta un {feePct} % de gestión solo de lo que aún no tiene {waitDays} días ({earlyFee ? `−${formatMoney(earlyFee)}` : "0 €"}).</p>
+                <p className="mt-1 text-xs text-subtle">Todo ya: se descuenta un {feeText} % de gestión solo de lo que aún no tiene {waitDays} días ({earlyFee ? `−${formatMoney(earlyFee)}` : "0 €"}).</p>
                 <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={!canEarly && !openPayout && hasFiscal && young === 0 ? "No tienes nada pendiente de cumplir los días." : undefined} label="Cobrar ahora" /></div>
               </div>
             </div>
@@ -163,7 +164,7 @@ export default async function CreatorMoney() {
                 flow.pay_on === "publication"
                   ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
                   : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
-                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Se descuenta el ${feePct} % de gestión.` },
+                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Lo que lleva ${waitDays} días en tu saldo, entero; antes, se descuenta un ${feeText} % de esa parte.` },
                 { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
                 { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
               ]}

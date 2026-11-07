@@ -155,8 +155,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <p id="cpm_eur-help" className="help">
           {cpm.note ??
             (cpmExample != null
-              ? `Cada creador cobra su media de views / 1.000 × CPM, sin negociar (con el redondeo y los mínimos y máximos de la plataforma). Ej.: con 20.000 views de media, ${formatMoney(cpmExample)} por vídeo.`
-              : "Vacío: cada creador propone su precio. Con CPM, cobra su media de views / 1.000 × CPM, sin negociar.")}
+              ? `Cada vídeo ${servicePct != null ? "te cuesta" : "cuesta a la bolsa"} la media de views del creador / 1.000 × CPM, sin negociar (con el redondeo y los mínimos y máximos de la plataforma). Ej.: con 20.000 views de media, ${formatMoney(cpmExample)} por vídeo.`
+              : `Vacío: cada creador propone su precio. Con CPM, cada vídeo ${servicePct != null ? "te cuesta" : "cuesta a la bolsa"} la media de views del creador / 1.000 × CPM, sin negociar.`)}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">

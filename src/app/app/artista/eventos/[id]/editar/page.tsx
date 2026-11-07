@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Banner, Notice, Panel } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canEditEvent } from "@/lib/events";
@@ -11,6 +12,7 @@ import { EventForm } from "../../EventForm";
 export const metadata = { title: "Editar evento" };
 
 export default async function EditOrgEvent({ params }: { params: Promise<{ id: string }> }) {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

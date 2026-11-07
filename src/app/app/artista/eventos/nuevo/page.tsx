@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Banner, Notice, Panel } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { EventForm } from "../EventForm";
 
 export const metadata = { title: "Nuevo evento" };
 
 export default async function NewOrgEvent() {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const bundle = await getMyOrg(s);
   if (!bundle) {

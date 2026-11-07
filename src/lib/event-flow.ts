@@ -5,7 +5,8 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { notifyOrg, userContact } from "@/lib/notify";
-import { formatEventDate, MAX_EVENT_MESSAGES_PER_DAY } from "@/lib/events";
+import { EVENTS_ENABLED, formatEventDate, MAX_EVENT_MESSAGES_PER_DAY } from "@/lib/events";
+import { notFound } from "next/navigation";
 import { fetchAll, inChunks } from "@/lib/paginate";
 
 /**
@@ -15,6 +16,14 @@ import { fetchAll, inChunks } from "@/lib/paginate";
  */
 
 type Res = { ok: boolean; error?: string; info?: string };
+
+/**
+ * Páginas de eventos con EVENTS_ENABLED apagado: 404 desde la propia página (no solo desde el layout, que se pinta en
+ * paralelo y dejaba el contenido de la página dentro del HTML).
+ */
+export function requireEventsEnabled() {
+  if (!EVENTS_ENABLED) notFound();
+}
 
 export const creatorEventHref = (id: string) => `${siteUrl()}/app/creador/eventos/${id}`;
 export const orgEventHref = (id: string) => `/app/artista/eventos/${id}`;

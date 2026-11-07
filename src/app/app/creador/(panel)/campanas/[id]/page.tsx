@@ -8,7 +8,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -119,7 +119,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {!v.overdue && v.firstVideoDue && app?.deadline_at && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatEur(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatMoney(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
       )}
       {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
         <div className="mt-6"><Notice tone="info" title="Tu plazo para el primer vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para subir vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
@@ -172,9 +172,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                   <div className="flex items-center justify-between gap-3"><span>Precio por CPM</span><strong className="text-white">{formatMoney(Math.round(v.cpm.cpmEur * 100))} / 1.000 views</strong></div>
                   <p className="mt-0.5 text-xs text-white/45">
                     {v.cpm.prices[appPlatform]?.cents && v.cpm.prices[appPlatform]?.median
-                      ? `Con tu media de ${formatNumber(v.cpm.prices[appPlatform].median)} views cobras ${formatEur(v.isIn && app?.agreed_cents ? app.agreed_cents : v.cpm.prices[appPlatform].cents)} por vídeo.`
+                      ? `Con tu media de ${formatNumber(v.cpm.prices[appPlatform].median)} views cobras ${formatMoney(v.isIn && app?.agreed_cents ? app.agreed_cents : v.cpm.prices[appPlatform].cents)} por vídeo.`
                       : "El precio sale de tu media de views en tu cuenta vinculada: aún no la tenemos medida."}
-                    {v.isIn && app?.agreed_cents ? ` Tu precio quedó fijado al aceptarte: ${formatEur(app.agreed_cents)}.` : ""}
+                    {v.isIn && app?.agreed_cents ? ` Tu precio quedó fijado al aceptarte: ${formatMoney(app.agreed_cents)}.` : ""}
                   </p>
                 </li>
               )}

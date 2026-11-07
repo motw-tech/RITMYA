@@ -3,6 +3,7 @@ import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,6 +14,7 @@ export const metadata = { title: "Eventos" };
 
 /** Eventos de la organización: grabaciones, conciertos… con sus requisitos (p. ej. ser de una ciudad). */
 export default async function ArtistEvents() {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const [bundle, supabase] = await Promise.all([getMyOrg(s), createClient()]);
   if (!bundle) {

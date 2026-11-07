@@ -23,7 +23,9 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
         onClick={() =>
           start(async () => {
             const r = await requestPayout({ early });
-            setMsg(r.ok ? { ok: true, text: "Cobro solicitado. Ahora sube tu factura." } : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
+            // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
+            // «ahora sube tu factura» suelto se quedaba después de subirla.
+            setMsg(r.ok ? null : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
           })
         }
       >

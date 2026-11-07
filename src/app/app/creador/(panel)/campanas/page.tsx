@@ -5,7 +5,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { applicationStatusOf, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
@@ -51,7 +51,7 @@ export default async function CreatorCampaigns() {
 
   return (
     <>
-      <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Tú propones tu precio por vídeo; el artista lo acepta o te hace una contraoferta." />
+      <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Propones tu precio por vídeo y el artista lo acepta o te hace una contraoferta; en las campañas con CPM el precio sale de tu media de views." />
       {review === "suspended" ? (
         <div className="mb-6"><Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice></div>
       ) : isRejectedFinal(bundle?.creator) ? (
@@ -101,7 +101,7 @@ function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app:
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}
-            <span>{app?.agreed_cents ? `Cobras ${formatEur(app.agreed_cents)} por vídeo` : state ?? "Tú propones tu precio"}</span>
+            <span>{app?.agreed_cents ? `Cobras ${formatMoney(app.agreed_cents)} por vídeo` : state ?? (c.cpm_eur != null ? "Precio por CPM (según tus views)" : "Tú propones tu precio")}</span>
           </span>
           <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
         </div>

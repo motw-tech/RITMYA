@@ -4,6 +4,7 @@ import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptedByEvent, eventOrgMessages } from "@/lib/event-flow";
@@ -15,6 +16,7 @@ export const metadata = { title: "Evento" };
 
 /** Ficha de un evento para el creador: qué es, cuándo y dónde, plazas libres, «Me apunto» y el estado de su solicitud. */
 export default async function CreatorEvent({ params }: { params: Promise<{ id: string }> }) {
+  requireEventsEnabled();
   const s = await requireRole("creator");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
