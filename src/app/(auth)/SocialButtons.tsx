@@ -59,7 +59,7 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
           <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
             política de privacidad
           </Link>
-          .
+          , y confirmas que tienes 18 años o más.
         </p>
       )}
       <div className="flex items-center gap-3 text-xs text-white/65" aria-hidden>

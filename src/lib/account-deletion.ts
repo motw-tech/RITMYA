@@ -159,3 +159,59 @@ async function removeFiles(bucket: "privado" | "media", folders: string[], keep:
     }
   }
 }
+
+/**
+ * Baja de una persona de artista, sello o distribuidora (App Store 5.1.1(v): quien crea una cuenta tiene que poder
+ * borrarla). La organización y su dinero no son de la persona: se conservan (obligación fiscal) y, si era la única
+ * persona activa, la organización queda pausada y se avisa a los admins para devolver el saldo si lo piden. Si había
+ * más gente y era la propietaria, pasa a serlo la persona activa más antigua. La cuenta se anonimiza y se banea
+ * (igual que la de un creador con historial), se revoca Sign in with Apple y se quitan sus identidades OAuth.
+ */
+export async function removeArtistAccount(userId: string, actorId: string, reason: string): Promise<{ ok: boolean; error?: string; pausedOrgs?: string[] }> {
+  const admin = createAdminClient();
+  const { data: mine, error: me } = await admin.from("organization_members").select("id, org_id, role, email, full_name").eq("user_id", userId).in("status", ["active", "invited"]);
+  if (me) return { ok: false, error: "No se ha podido comprobar tu organización. Inténtalo de nuevo." };
+  const pausedOrgs: string[] = [];
+  for (const m of mine ?? []) {
+    const { data: others } = await admin.from("organization_members").select("id, role").eq("org_id", m.org_id).eq("status", "active").neq("user_id", userId).order("joined_at", { ascending: true });
+    if (!others?.length) {
+      checked("baja artista: pausar organización", await admin.from("organizations").update({ status: "paused" }).eq("id", m.org_id));
+      pausedOrgs.push(m.org_id);
+    } else if (m.role === "owner" && !others.some((o) => o.role === "owner")) {
+      checked("baja artista: nueva propietaria", await admin.from("organization_members").update({ role: "owner" }).eq("id", others[0].id));
+    }
+  }
+  const apple = await revokeAppleTokens(userId);
+  // Fuera los datos personales de sus membresías (la fila se queda para el historial de la organización).
+  checked(
+    "baja artista: membresías",
+    await admin.from("organization_members").update({ status: "removed", full_name: null, email: `baja-${userId}@usuarios.viralizamos.invalid` }).eq("user_id", userId),
+  );
+  const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
+  if (e2) return { ok: false, error: e2.message };
+  const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
+    email: `baja-${userId}@usuarios.viralizamos.invalid`,
+    email_confirm: true,
+    ban_duration: "876000h",
+    app_metadata: { deleted: true },
+  });
+  if (e3) reportError("baja artista: auth", e3, { userId });
+  else {
+    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
+    if (e4) reportError("baja artista: identidades OAuth", e4, { userId });
+  }
+  await logActivity(actorId === userId ? null : actorId, "artist.delete", "profile", userId, { reason, paused_orgs: pausedOrgs, apple });
+  if (pausedOrgs.length) {
+    const { data: orgs } = await admin.from("organizations").select("id, name").in("id", pausedOrgs);
+    const { mailAdmins } = await import("@/lib/campaign-flow");
+    for (const o of orgs ?? []) {
+      mailAdmins(
+        "baja de artista",
+        { name: o.name, email: "hola@viralizamos.es" },
+        `La única persona activa de ${o.name} ha borrado su cuenta. La organización queda pausada: revisa sus campañas en marcha y, si queda saldo, devuélvelo cuando lo pidan.`,
+        `${siteUrl()}/app/admin/artistas/${o.id}`,
+      );
+    }
+  }
+  return { ok: true, pausedOrgs };
+}

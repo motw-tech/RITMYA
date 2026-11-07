@@ -34,6 +34,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      reports: {
+        Row: {
+          created_at: string
+          details: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          reason: string
+          reporter_id: string | null
+          resolution: string | null
+          target_id: string
+          target_type: string
+        }
+        Insert: {
+          created_at?: string
+          details?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reason: string
+          reporter_id?: string | null
+          resolution?: string | null
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          created_at?: string
+          details?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reason?: string
+          reporter_id?: string | null
+          resolution?: string | null
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: []
+      }
       apple_tokens: {
         Row: {
           access_token: string | null

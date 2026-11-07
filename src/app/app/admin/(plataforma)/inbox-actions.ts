@@ -27,3 +27,18 @@ export async function recheckHealth(): Promise<void> {
   updateTag(HEALTH_TAG);
   revalidatePath("/app/admin");
 }
+
+/** Cierra una denuncia (App Store 1.2) con una nota breve de lo que se ha hecho. */
+export async function resolveReport(id: string, resolution: string): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ id: z.string().uuid(), resolution: z.string().trim().max(500) }).safeParse({ id, resolution });
+  if (!p.success) return { error: "Datos no válidos." };
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { error } = await createAdminClient().from("reports").update({ handled_at: new Date().toISOString(), handled_by: s.userId, resolution: p.data.resolution || null }).eq("id", p.data.id).is("handled_at", null);
+  if (error) return { error: "No se ha podido cerrar la denuncia." };
+  await audit(s.userId, "report.resolve", "report", p.data.id, { resolution: p.data.resolution || null });
+  revalidatePath("/app/admin");
+  return { ok: true };
+}

@@ -55,7 +55,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     return { error: pw ? passwordMessage(raw.password) : (parsed.error.issues[0]?.message ?? "Revisa los campos"), values };
   }
   const d = parsed.data;
-  if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad.", values };
+  if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad y confirmar que tienes 18 años o más.", values };
   const artist = d.kind === "artist" && !d.ref;
   if (artist && (d.org_name ?? "").length < 2) return { error: "Escribe el nombre del artista o del sello.", values };
   if (!(await hitLimit(ipKey("signup", await clientIp()), LIMITS.signupIp))) return { error: RATE_LIMITED, values };

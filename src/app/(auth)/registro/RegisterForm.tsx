@@ -85,8 +85,8 @@ export function RegisterForm({ auth, refCode, initialKind = "creator" }: { auth:
             y la{" "}
             <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
               política de privacidad
-            </Link>
-            .
+            </Link>{" "}
+            y confirmo que tengo 18 años o más.
           </span>
         </label>
         <FormMessage error={state.error} />

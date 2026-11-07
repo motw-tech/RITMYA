@@ -18,6 +18,7 @@ import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
+import { ReportButton } from "@/components/app/ReportButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
@@ -35,7 +36,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const flowP = getCampaignFlow();
   // Bolsa de premios: la ve cualquier creador que vea la campaña (importes y ranking provisional). Si falla la lectura,
   // se dice en su panel en vez de ocultarla.
-  const v = await creatorCampaignView(s.userId, id, bundleP, (camp, participant) => ({
+  const v = await creatorCampaignView(s.userId, id, bundleP, (camp) => ({
     // Anónima para los creadores (reunión del 07/11/2026): cada uno ve solo su puesto, el resto con asteriscos.
     prizes: campaignPrizeInfo(camp).then((info) => info && anonymizePrizeInfo(info, s.userId)).catch(() => "error" as const),
   }));
@@ -97,6 +98,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
+            {/* App Store 1.2: se puede denunciar una campaña desde la propia app. */}
+            {!s.viewingAs && <ReportButton target="campaign" id={c.id} label="Denunciar esta campaña" />}
             {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
             {cancelled ? (
               <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Ritmya han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>

@@ -13,7 +13,8 @@ import { creatorNames, getAdminCounts, inboxTotal } from "@/lib/admin-data";
 import { isoDaysAgo, olderThanDays, waitingFor } from "@/lib/admin-labels";
 import type { CreatorAccount } from "@/lib/database.types";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
-import { QuickReview, RecheckHealthButton, RetryEmailButton } from "./InboxActions";
+import { QuickReview, RecheckHealthButton, ResolveReportButton, RetryEmailButton } from "./InboxActions";
+import { reportReasonLabel } from "@/lib/reports";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
 import { CronInbox } from "./CronInbox";
@@ -24,11 +25,12 @@ import { eventsInReviewCount } from "@/lib/event-flow";
 const LIMIT = 20;
 
 /** Familias de la bandeja: los filtros de arriba (reunión del 07/11/2026, estilo Attio). */
-type Kind = "dinero" | "creadores" | "campanas" | "mensajes" | "sistema";
+type Kind = "dinero" | "creadores" | "campanas" | "denuncias" | "mensajes" | "sistema";
 const KINDS: { k: Kind; label: string }[] = [
   { k: "dinero", label: "Dinero" },
   { k: "creadores", label: "Creadores" },
   { k: "campanas", label: "Campañas" },
+  { k: "denuncias", label: "Denuncias" },
   { k: "mensajes", label: "Mensajes" },
   { k: "sistema", label: "Sistema" },
 ];
@@ -78,6 +80,11 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
   );
   // Atajos "ver como": un creador aprobado (o el último) y una persona de alguna organización.
   // (el orden del enum no pone «approved» delante: se pide primero un aprobado y, si no hay, el último que se dio de alta).
+  // Denuncias abiertas (App Store 1.2): las más antiguas primero.
+  const reportsP = Promise.all([
+    admin.from("reports").select("id", { count: "exact", head: true }).is("handled_at", null),
+    admin.from("reports").select("id, reporter_id, target_type, target_id, reason, details, created_at").is("handled_at", null).order("created_at").limit(LIMIT),
+  ]);
   const samplesP = Promise.all([
     admin.from("creators").select("user_id, display_name").eq("review_status", "approved").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("creators").select("user_id, display_name").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -157,11 +164,20 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
   const healthOk = health.every((h) => h.ok);
   const healthIssues = health.filter((h) => !h.ok).length;
   const eventsInReview = await eventsInReviewP;
-  const total = inboxTotal(counts, eventsInReview);
+  const [reportsCountRes, reportsRes] = await reportsP;
+  const reportsTotal = reportsCountRes.count ?? 0;
+  const reports = must(reportsRes, "denuncias") ?? [];
+  const [reportCampaigns, reportCreators] = await Promise.all([
+    reports.some((r) => r.target_type === "campaign") ? admin.from("campaigns").select("id, name").in("id", reports.filter((r) => r.target_type === "campaign").map((r) => r.target_id)) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    creatorNames([...reports.filter((r) => r.target_type === "creator").map((r) => r.target_id), ...reports.map((r) => r.reporter_id ?? "")]),
+  ]);
+  const reportCampaignName = new Map((reportCampaigns.data ?? []).map((c) => [c.id, c.name]));
+  const total = inboxTotal(counts, eventsInReview) + reportsTotal;
   const byKind: Record<Kind, number> = {
     dinero: counts.approvals + (counts.payment_incidents ?? 0) + counts.payouts_open + counts.invoices_overdue,
     creadores: counts.pending_creators + counts.links + counts.stats_pending,
     campanas: eventsInReview + counts.campaigns_review + counts.change_requests + (counts.budget_requests ?? 0) + counts.videos_submitted + counts.publications_review + (counts.bonus_unmeasured ?? 0) + counts.overdue + counts.campaigns_pending + counts.applications,
+    denuncias: reportsTotal,
     mensajes: counts.messages,
     sistema: counts.emails_failed,
   };
@@ -413,6 +429,27 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
             </ul>
           </Section>
         )}
+
+        <Section k="denuncias" filter={tipo} title="Denuncias" total={reportsTotal} shown={reports.length}>
+          <p className="text-xs text-muted">Revisa el contenido y, si hace falta, suspende al creador o pausa la campaña desde su ficha. Cierra la denuncia con lo que hayas hecho.</p>
+          <ul className="divide-y divide-border">
+            {reports.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="min-w-0 flex-1">
+                  {r.target_type === "campaign" ? (
+                    <>Campaña <Link href={`/app/admin/campanas/${r.target_id}`} className="font-medium hover:underline">{reportCampaignName.get(r.target_id) ?? "campaña"}</Link></>
+                  ) : (
+                    <>Creador <Link href={`/app/admin/creadores/${r.target_id}`} className="font-medium hover:underline">{reportCreators.get(r.target_id) || "creador"}</Link></>
+                  )}{" "}
+                  <span className="badge bg-danger/15 text-danger">{reportReasonLabel(r.reason)}</span>{" "}
+                  <span className="text-xs text-muted">· {waitingFor(r.created_at)}</span>
+                  {r.details && <span className="block text-xs text-muted">«{r.details}»</span>}
+                </span>
+                {canManage && <ResolveReportButton id={r.id} />}
+              </li>
+            ))}
+          </ul>
+        </Section>
 
         {counts.messages > 0 && (
           <Section k="mensajes" filter={tipo} title="Mensajes sin atender" total={counts.messages} shown={messages.length} href="/app/admin/mensajes">
