@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/auth";
 import { RegisterForm } from "./RegisterForm";
 import { getAuthContent } from "@/lib/config";
 import { getEnabledProviders } from "@/lib/auth-settings";
+import { visibleProviders } from "@/lib/auth-providers";
 import { REF_RE, referralCodeExists } from "@/lib/referrals";
 
 export const metadata: Metadata = { title: "Crear cuenta" };
@@ -14,8 +15,8 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   if (await getAuthUser()) redirect("/app");
   const candidate = ref && REF_RE.test(ref) ? ref.toLowerCase() : undefined;
   const [cfg, enabled, refOk] = await Promise.all([getAuthContent(), getEnabledProviders(), referralCodeExists(candidate)]);
-  // Solo mostramos los proveedores que Supabase tiene activados; si no se puede comprobar, todos.
-  const auth = enabled ? { ...cfg, providers: cfg.providers.filter((p) => enabled.has(p)) } : cfg;
+  // Solo los proveedores que Supabase tiene activados (si no se puede comprobar, todos) y Apple delante si hay otros.
+  const auth = { ...cfg, providers: visibleProviders(cfg.providers, enabled) };
   // "Vienes invitado" solo si el código existe de verdad.
   return <RegisterForm auth={auth} refCode={refOk ? candidate : undefined} initialKind={tipo === "artista" ? "artist" : "creator"} />;
 }

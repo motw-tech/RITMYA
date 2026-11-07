@@ -58,7 +58,7 @@ export const PROVIDER_LABEL: Record<OAuthProvider, string> = {
  */
 
 export const DEFAULT_AUTH: AuthContent = {
-  providers: ["google", "discord"],
+  providers: ["apple", "google", "discord"],
   icons: {},
   headline: "COBRA POR",
   highlight: "TUS VÍDEOS",
@@ -69,6 +69,18 @@ export const DEFAULT_AUTH: AuthContent = {
   signup_subtitle: "para empezar en Ritmya",
   age_note: "Solo pueden cobrar mayores de 18 años.",
 };
+
+/**
+ * Proveedores que se enseñan en la pantalla de acceso: los elegidos en el admin que Supabase tiene activados (si no se
+ * pudo comprobar, todos los elegidos). Si sale alguno y Apple está activado en Supabase, Apple va el primero aunque no
+ * se haya elegido: App Store obliga a ofrecer «Iniciar sesión con Apple» cuando hay otro inicio de sesión de terceros.
+ */
+export function visibleProviders(chosen: OAuthProvider[], enabled: Set<OAuthProvider> | null): OAuthProvider[] {
+  if (!enabled) return chosen;
+  const list = chosen.filter((p) => enabled.has(p));
+  if (!list.length || !enabled.has("apple")) return list;
+  return ["apple", ...list.filter((p) => p !== "apple")];
+}
 
 /** Logo personalizado del proveedor (solo si es del bucket media); undefined = logo por defecto. */
 export const providerIcon = (auth: AuthContent, p: OAuthProvider) => (isMediaUrl(auth.icons?.[p]) ? auth.icons?.[p] : undefined);

@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
 import { notifyOrg } from "@/lib/notify";
 import { siteUrl } from "@/lib/env";
+import { revokeAppleTokens } from "@/lib/apple-auth";
 
 /**
  * Baja de un creador (#19, #35). Los registros económicos (movimientos, cobros, facturas, vídeos aprobados)
@@ -18,6 +19,8 @@ import { siteUrl } from "@/lib/env";
  * fiscales (IBAN) para poder pagarle (el admin le crea el cobro desde su ficha). Los vídeos aprobados sin pagar se
  * liberan: con la baja ya no se pagan ni se cargan a la organización (release_creator_commitments y pay_video).
  * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
+ * Si entró con Apple, se revocan sus tokens en Apple antes de borrar o anonimizar (App Store 5.1.1(v)); un fallo de
+ * Apple queda en el registro de errores y no para la baja.
  */
 export async function removeCreatorAccount(
   userId: string,
@@ -68,11 +71,12 @@ export async function removeCreatorAccount(
   const keep = new Set<string>([...(keepPayouts ?? []).map((p) => p.invoice_path ?? ""), ...(keepVideos ?? []).map((v) => v.file_path ?? "")]);
   await removeFiles("privado", [`${userId}/stats`, `${userId}/videos`, `${userId}/facturas`], keep);
   await removeFiles("media", [`avatars/${userId}`], new Set());
+  const apple = await revokeAppleTokens(userId);
 
   if (!hasHistory) {
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) return { ok: false, error: error.message };
-    await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason });
+    await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason, apple });
     return { ok: true, mode: "deleted" };
   }
 
@@ -118,7 +122,7 @@ export async function removeCreatorAccount(
     const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
     if (e4) reportError("baja: identidades OAuth", e4, { userId });
   }
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null });
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null, apple });
   return { ok: true, mode: "anonymized" };
 }
 

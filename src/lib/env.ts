@@ -46,6 +46,11 @@ const serverSchema = z.object({
   APIFY_YOUTUBE_VIDEO_ACTOR: optional,
   // Tareas programadas (/api/cron/*): Vercel Cron manda `Authorization: Bearer <CRON_SECRET>`.
   CRON_SECRET: optional,
+  // Sign in with Apple: clave .p8 (contenido) para revocar tokens al borrar una cuenta; los IDs tienen valor por defecto.
+  APPLE_PRIVATE_KEY: optional,
+  APPLE_TEAM_ID: optional,
+  APPLE_KEY_ID: optional,
+  APPLE_SERVICES_ID: optional,
   // Pasarela de pago para recargar saldo (#49): redsys | adyen. Sin ella, ingresos a mano como hasta ahora.
   PAYMENT_PROVIDER: z.enum(["redsys", "adyen"]).optional().or(z.literal("")),
   REDSYS_MERCHANT_CODE: optional,

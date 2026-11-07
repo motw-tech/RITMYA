@@ -22,6 +22,8 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
     const supabase = createClient();
     const params = new URLSearchParams({ next: safeNext(next) });
     if (refCode) params.set("ref", refCode);
+    // Con Apple, el callback guarda sus tokens para poder revocarlos si se borra la cuenta (App Store 5.1.1(v)).
+    if (provider === "apple") params.set("p", "apple");
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/auth/callback?${params.toString()}` },

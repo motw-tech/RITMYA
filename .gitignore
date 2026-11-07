@@ -43,3 +43,6 @@ next-env.d.ts
 
 # worktrees locales de Claude Code
 /.claude/worktrees/
+
+# Claves privadas de Apple (Sign in with Apple, APNs): nunca en git
+*.p8
