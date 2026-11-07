@@ -6,6 +6,7 @@ import { platformLabel } from "@/lib/platforms";
 import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { orgCpmToNet, toOrgGross } from "@/lib/economics";
+import { campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -55,11 +56,22 @@ export interface CampaignFieldsCpm {
 const cpmText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 /**
+ * Servicios de Ritmya (reunión del 06/11/2026): casillas svc_select, svc_trend y svc_review. Con `prices` (panel del
+ * artista) cada una enseña su precio y el total, calculado con la bolsa escrita (en bruto); sin ellos (admin), solo
+ * fijan los modos de la campaña, sin cuota. `editable` false: se ven los contratados, sin cambiarlos.
+ */
+export interface CampaignFieldsServices {
+  editable: boolean;
+  prices?: ServicePrices;
+  note?: string;
+}
+
+/**
  * `servicePct` (solo el panel del artista, reunión del 06/11/2026): `v` ya llega con los importes en bruto (con este % de
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; services?: CampaignFieldsServices }) {
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
   const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
   const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
@@ -71,6 +83,11 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // Redes (#290): casillas, enviadas juntas en un campo oculto ("tiktok,instagram") para no perder valores.
   const [platforms, setPlatforms] = useState<string[]>(v?.platforms?.length ? v.platforms.filter((p) => p !== "facebook") : ["tiktok"]);
   const toggle = (p: string) => setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
+  const [chosen, setChosen] = useState<ServiceChoice>(() => campaignServices(v ?? {}));
+  // La cuota de «elegir creadores» depende de la bolsa tal como se escribe (en bruto en el panel del artista).
+  const fees = services?.prices ? serviceFeesCents(services.prices, chosen, budgetCents) : null;
+  // «Creadme el trend» en el panel del artista: el brief lo escribe Ritmya (en el admin, Ritmya lo escribe antes de publicarla).
+  const briefOptional = chosen.trend && !!services?.prices;
   return (
     <>
       <div className="sm:col-span-2">
@@ -107,6 +124,14 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <input className="input" id="material_url" name="material_url" defaultValue={v?.material_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://drive.google.com/…" inputMode="url" />
         <Err errors={errors} name="material_url" />
       </div>
+      <div>
+        <label className="label" htmlFor="content_type">Tipo de campaña</label>
+        <select className="input" id="content_type" name="content_type" defaultValue={v?.content_type ?? "other"}>
+          {CONTENT_TYPES.map((t) => (<option key={t} value={t}>{CONTENT_TYPE_INFO[t].label}</option>))}
+        </select>
+        <Err errors={errors} name="content_type" />
+        <p className="help">Los creadores pueden filtrar las campañas por tipo.</p>
+      </div>
       <fieldset className="sm:col-span-2">
         <legend className="label">Redes en las que se publica</legend>
         <input type="hidden" name="platforms" value={platforms.join(",")} />
@@ -126,7 +151,29 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="hashtags" />
         <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.</p>
       </div>
-      <LimitedTextarea id="brief" name="brief" label="Brief para los creadores" defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={`Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
+      {services && (
+        <fieldset className="sm:col-span-2">
+          <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se suman a la bolsa)" : ""}</legend>
+          <div className="grid gap-2 py-1">
+            {SERVICE_KEYS.map((k) => (
+              <label key={k} className="flex min-h-11 items-start gap-2 text-sm">
+                {/* Sin poder cambiarlos, se envían los actuales (una casilla desactivada no viaja en el formulario). */}
+                {!services.editable && chosen[k] && <input type="hidden" name={`svc_${k}`} value="on" />}
+                <input type="checkbox" className="mt-1" name={services.editable ? `svc_${k}` : undefined} checked={chosen[k]} disabled={!services.editable} onChange={() => setChosen((cur) => ({ ...cur, [k]: !cur[k] }))} />
+                <span>
+                  <span className="font-medium">{SERVICE_INFO[k].label}</span>
+                  {fees && <span className="ml-1 font-semibold">· {formatMoney(serviceFeesCents(services.prices!, { [k]: true }, budgetCents).total)}</span>}
+                  <span className="help block">{SERVICE_INFO[k].help}{k === "select" && services.prices ? ` ${formatMoney(Math.round(services.prices.select_fee_per_1000 * 100))} por cada ${formatMoney(100_000)} de bolsa, mínimo ${formatMoney(Math.round(services.prices.select_fee_min * 100))}.` : ""}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <Err errors={errors} name="services" />
+          {fees && fees.total > 0 && <p className="help font-semibold">Servicios: {formatMoney(fees.total)}. Se cobran a tu saldo, aparte de la bolsa, cuando Ritmya publica la campaña.</p>}
+          {services.note && <p className="help">{services.note}</p>}
+        </fieldset>
+      )}
+      <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Brief para los creadores (opcional)" : "Brief para los creadores"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       <div>
         <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
         {budget.editable ? (

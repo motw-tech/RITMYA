@@ -12,7 +12,7 @@ import { formatDateTimeEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/must";
 import { OrgCampaignForm } from "../../CampaignForm";
-import { getPricingParams } from "@/lib/config";
+import { getPricingParams, getServicePrices } from "@/lib/config";
 import { CancelChangeRequest } from "./CancelChangeRequest";
 
 export default async function EditOrgCampaign({ params }: { params: Promise<{ id: string }> }) {
@@ -49,7 +49,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} servicePct={bundle.org.service_pct} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} pricing={await getPricingParams().catch(() => undefined)} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} servicePct={bundle.org.service_pct} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} pricing={await getPricingParams().catch(() => undefined)} servicePrices={await getServicePrices().catch(() => undefined)} />
           </Panel>
         </>
       )}

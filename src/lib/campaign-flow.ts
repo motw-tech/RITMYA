@@ -10,6 +10,7 @@ import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterO
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
 import { todayMadrid } from "@/lib/creator/rules";
+import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
 /**
@@ -93,8 +94,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents, markup_pct").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur").eq("id", app.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
+  // «Elegid los creadores por mí» (reunión del 06/11/2026): las propuestas las decide Ritmya (aceptar lo vuelve a
+  // comprobar accept_application; contraofertas y rechazos solo pasan por aquí).
+  if (by === "org" && c.selection_mode === "ritmya") return { ok: false, error: RITMYA_SELECTS };
   // Campaña con CPM: el precio sale de la media de views del creador y no se negocia (el trigger de la base de datos
   // campaign_applications_cpm_price también lo impide).
   if (d.action === "counter" && c.cpm_eur != null) return { ok: false, error: "Esta campaña tiene un CPM fijo: el precio de cada creador sale de su media de views y no se negocia. Acepta o rechaza la propuesta." };
@@ -203,7 +207,9 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, application_id").eq("id", videoId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
-  const { data: c } = await admin.from("campaigns").select("name, org_id, start_date").eq("id", v.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("name, org_id, start_date, review_mode").eq("id", v.campaign_id).maybeSingle();
+  // «Gestionad las aprobaciones por mí»: los vídeos los decide Ritmya (approve_video y decide_video lo vuelven a comprobar).
+  if (by === "org" && c?.review_mode === "ritmya") return { ok: false, error: RITMYA_REVIEWS };
   const name = c?.name ?? "la campaña";
   const videosHref = `${siteUrl()}/app/creador/videos`;
 
@@ -265,6 +271,19 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     `video:${videoId}`,
   );
   return { ok: true, info: status === "changes_requested" ? "Cambios pedidos: se lo hemos enviado al creador." : "Vídeo rechazado: se lo hemos enviado al creador." };
+}
+
+/**
+ * La campaña del vídeo tiene «Gestionad las aprobaciones por mí» (review_mode = 'ritmya'): la organización no
+ * decide sus vídeos (ni anula aprobaciones ni verifica publicaciones a mano). Devuelve el mensaje para la
+ * organización o null.
+ */
+export async function orgVideoDecisionBlocked(videoId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("id", videoId).maybeSingle();
+  if (!v) return null;
+  const { data: c } = await admin.from("campaigns").select("review_mode").eq("id", v.campaign_id).maybeSingle();
+  return c?.review_mode === "ritmya" ? RITMYA_REVIEWS : null;
 }
 
 /**
@@ -360,7 +379,7 @@ export async function orgMoneySummary(orgId: string): Promise<OrgMoneySummary> {
     reportError("org_money_summary", error, { orgId });
     throw new Error("No se ha podido leer el saldo de la organización.");
   }
-  return (data as unknown as OrgMoneySummary) ?? { balance_cents: 0, deposits_cents: 0, fees_cents: 0, charges_cents: 0, refunds_cents: 0, adjustments_cents: 0, movements: 0, credit_limit_cents: 0 };
+  return (data as unknown as OrgMoneySummary) ?? { balance_cents: 0, deposits_cents: 0, fees_cents: 0, charges_cents: 0, refunds_cents: 0, adjustments_cents: 0, services_cents: 0, movements: 0, credit_limit_cents: 0 };
 }
 
 /**

@@ -4,16 +4,19 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { formatDateTimeEs } from "@/lib/dates";
 import { must } from "@/lib/must";
-import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
+import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "./RevisionButtons";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { platformLabel } from "@/lib/platforms";
+import { contentTypeInfo } from "@/lib/campaign-services";
+import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 
 const show = (k: string, v: unknown) => {
   if (v == null || v === "") return "—";
   // Redes con su nombre («TikTok, Instagram»), no el valor interno.
   if (k === "platforms" && Array.isArray(v)) return v.length ? v.map((x) => platformLabel(String(x))).join(", ") : "—";
+  if (k === "content_type") return contentTypeInfo(String(v)).label;
   if (k.endsWith("_cents") && typeof v === "number") return formatMoney(v);
   const s = String(v);
   return s.length > 140 ? `${s.slice(0, 140)}…` : s;
@@ -45,7 +48,7 @@ export async function CampaignReviewInbox() {
   // Si una consulta falla se enseña el error de la página, no un bloque vacío (#171, #324).
   // Dos consultas: las devueltas con comentarios (esperan a la organización) no ocupan el hueco de las nuevas por
   // revisar; con una sola lista limitada a 30, muchas devueltas dejaban fuera una campaña recién enviada.
-  const sel = "id, name, org_id, budget_cents, submitted_at, review_note";
+  const sel = "id, name, org_id, budget_cents, submitted_at, review_note, content_type, selection_mode, review_mode, trend_by_ritmya, service_fee_cents, brief";
   const [inReviewRes, returnedRes, changesRes, budgetsRes] = await Promise.all([
     admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").or("review_note.is.null,review_note.eq.").order("submitted_at", { ascending: true }).limit(LIMIT),
     admin.from("campaigns").select(sel, { count: "exact" }).eq("status", "pending_review").not("review_note", "is", null).neq("review_note", "").order("submitted_at", { ascending: true }).limit(LIMIT),
@@ -80,7 +83,10 @@ export async function CampaignReviewInbox() {
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <Link href={`/app/admin/campanas/${c.id}`} className="font-semibold hover:text-brand">{c.name}</Link>
-                  <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
+                  <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.service_fee_cents > 0 ? ` · servicios ${formatMoney(c.service_fee_cents)} (se cobran al publicarla)` : ""}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
+                  <p className="mt-1 flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" /></p>
+                  {/* «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla. */}
+                  {c.trend_by_ritmya && <p className="mt-1 text-xs font-semibold text-warn">Ritmya tiene que crear el trend{(c.brief ?? "").trim().length < MIN_BRIEF ? ": escribe el brief en la campaña antes de publicarla." : "."}</p>}
                 </div>
                 {canManage && <CampaignReviewButtons id={c.id} warning={pausedWarning(c.org_id)} />}
               </li>

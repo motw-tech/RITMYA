@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
@@ -78,6 +79,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 <Icon name={platformInfo(p.value)?.icon ?? "tiktok"} size={14} /> <span className="sr-only sm:not-sr-only">{platformLabel(p.value)}</span>
               </span>
             ))}
+            <CampaignTypeBadge type={c.content_type} />
             {c.end_date && !endedLabel && <span className="text-[11px] text-dim">{ended ? "terminó el" : "hasta el"} {formatDateEs(c.end_date)}</span>}
           </div>
           <div>

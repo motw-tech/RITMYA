@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { campaignServices, contentTypeInfo, DEFAULT_SERVICE_PRICES, serviceFeesCents, servicesFromForm, servicesRow } from "@/lib/campaign-services";
+import { briefProblem, campaignContentSchema } from "@/lib/campaign-form";
+
+describe("servicios de Ritmya con cuota fija", () => {
+  it("elegir creadores: 100 € por cada 1.000 € de bolsa en bruto, mínimo 100 €", () => {
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true }, 500_000)).toEqual({ select: 50_000, total: 50_000 });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true }, 50_000)).toEqual({ select: 10_000, total: 10_000 });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true }, null)).toEqual({ select: 10_000, total: 10_000 });
+  });
+  it("trend y aprobaciones a precio fijo; se suman", () => {
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true, trend: true, review: true }, 200_000)).toEqual({ select: 20_000, trend: 10_000, review: 10_000, total: 40_000 });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, {}, 200_000)).toEqual({ total: 0 });
+  });
+  it("casillas del formulario → columnas de la campaña y vuelta", () => {
+    const choice = servicesFromForm({ svc_select: "on", svc_review: "on" });
+    expect(choice).toEqual({ select: true, trend: false, review: true });
+    expect(servicesRow(choice)).toEqual({ selection_mode: "ritmya", review_mode: "ritmya", trend_by_ritmya: false });
+    expect(campaignServices(servicesRow(choice))).toEqual(choice);
+  });
+  it("tipo de campaña: etiqueta e icono, lo desconocido es «Otro»", () => {
+    expect(contentTypeInfo("dance_trend").label).toBe("Trend de baile");
+    expect(contentTypeInfo("lipsync").icon).toBe("mic");
+    expect(contentTypeInfo(null).key).toBe("other");
+    expect(contentTypeInfo("raro").label).toBe("Otro");
+  });
+  it("el formulario acepta el tipo y por defecto es «Otro»", () => {
+    expect(campaignContentSchema.parse({ name: "Prueba", content_type: "photo_trend" }).content_type).toBe("photo_trend");
+    expect(campaignContentSchema.parse({ name: "Prueba" }).content_type).toBe("other");
+    expect(campaignContentSchema.safeParse({ name: "Prueba", content_type: "karaoke" }).success).toBe(false);
+  });
+  it("con «Creadme el trend» el brief no es obligatorio", () => {
+    expect(briefProblem("")).not.toBeNull();
+    expect(briefProblem("", { trendByRitmya: true })).toBeNull();
+  });
+});

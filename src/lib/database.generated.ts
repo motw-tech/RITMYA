@@ -34,6 +34,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_entries: {
+        Row: {
+          amount_cents: number
+          category: string
+          concept: string
+          created_at: string
+          created_by: string | null
+          entity: string
+          entry_date: string
+          id: string
+          kind: string
+          note: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          amount_cents: number
+          category: string
+          concept: string
+          created_at?: string
+          created_by?: string | null
+          entity?: string
+          entry_date: string
+          id?: string
+          kind: string
+          note?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          category?: string
+          concept?: string
+          created_at?: string
+          created_by?: string | null
+          entity?: string
+          entry_date?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: []
+      }
       activity_log: {
         Row: {
           action: string
@@ -587,6 +635,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          content_type: string
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
@@ -617,8 +666,12 @@ export type Database = {
           prizes_note: string | null
           prizes_released_cents: number | null
           prizes_settled_at: string | null
+          review_mode: string
           review_note: string | null
           rules: string | null
+          selection_mode: string
+          service_fee_cents: number
+          service_fees: Json
           song_title: string | null
           sound_url: string | null
           start_date: string | null
@@ -627,6 +680,7 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          trend_by_ritmya: boolean
           updated_at: string
         }
         Insert: {
@@ -634,6 +688,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
@@ -664,8 +719,12 @@ export type Database = {
           prizes_note?: string | null
           prizes_released_cents?: number | null
           prizes_settled_at?: string | null
+          review_mode?: string
           review_note?: string | null
           rules?: string | null
+          selection_mode?: string
+          service_fee_cents?: number
+          service_fees?: Json
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
@@ -674,6 +733,7 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          trend_by_ritmya?: boolean
           updated_at?: string
         }
         Update: {
@@ -681,6 +741,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
@@ -711,8 +772,12 @@ export type Database = {
           prizes_note?: string | null
           prizes_released_cents?: number | null
           prizes_settled_at?: string | null
+          review_mode?: string
           review_note?: string | null
           rules?: string | null
+          selection_mode?: string
+          service_fee_cents?: number
+          service_fees?: Json
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
@@ -721,6 +786,7 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          trend_by_ritmya?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -2633,6 +2699,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_accounting_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       admin_bonus_unmeasured: {
         Args: { p_limit?: number }
         Returns: {
@@ -2850,6 +2920,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      charge_campaign_service_fee: {
+        Args: { p_actor: string; p_campaign: string }
+        Returns: Json
+      }
       claim_cron_notices: {
         Args: { p_limit?: number }
         Returns: {
@@ -2919,6 +2993,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          content_type: string
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
@@ -2949,8 +3024,12 @@ export type Database = {
           prizes_note: string | null
           prizes_released_cents: number | null
           prizes_settled_at: string | null
+          review_mode: string
           review_note: string | null
           rules: string | null
+          selection_mode: string
+          service_fee_cents: number
+          service_fees: Json
           song_title: string | null
           sound_url: string | null
           start_date: string | null
@@ -2959,6 +3038,7 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          trend_by_ritmya: boolean
           updated_at: string
         }[]
         SetofOptions: {

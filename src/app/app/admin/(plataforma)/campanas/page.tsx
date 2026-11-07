@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { Empty, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { fetchAll } from "@/lib/paginate";
@@ -125,6 +126,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                     <td className="px-4 py-3">
                       <Link href={`/app/admin/campanas/${c.id}`} className="font-medium text-brand hover:underline">{c.name}</Link>
                       <div className="text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</div>
+                      <div className="mt-1 flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" /></div>
                     </td>
                     <td className="px-4 py-3"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
                     <td className="px-4 py-3 text-right">{c.budget_cents ? formatEur(c.budget_cents) : "—"}</td>

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyOrg } from "@/lib/campaign-flow";
-import { briefProblem, CHANGE_REQUEST_FIELDS, FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
+import { briefProblem, CHANGE_REQUEST_FIELDS, FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { madridDayEndIso } from "@/lib/dates";
 import { todayMadrid } from "@/lib/creator/rules";
@@ -40,20 +40,25 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, end_date").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, end_date, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
+  // «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla (la organización la envió sin él).
+  if (cur?.trend_by_ritmya && noBrief) return { ok: false, error: `Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» (mínimo ${MIN_BRIEF} caracteres) antes de publicarla.` };
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
   // Con la fecha de fin ya pasada nadie podría apuntarse: que la organización ponga otra.
   if (cur?.end_date && cur.end_date < todayMadrid()) return { ok: false, error: "La fecha de fin ya ha pasado. Devuélvesela a la organización para que ponga otra." };
-  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents");
+  // Al publicarla se cobra la cuota de los servicios contratados (trigger campaigns_charge_service_fee): si ni con el
+  // crédito permitido hay saldo, la base de datos rechaza la publicación con el motivo.
+  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents, service_fee_cents");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
+  const feeCents = c.service_fee_cents > 0 ? c.service_fee_cents : 0;
   // La organización la aprobó al enviarla: queda registrada como decisión suya. El aviso del panel («… está aprobada»)
   // lo crea el trigger campaigns_on_status; aquí solo el correo.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
-  await audit(s.userId, "campaign.review_approved", "campaign", c.id);
+  await audit(s.userId, "campaign.review_approved", "campaign", c.id, feeCents ? { service_fee_cents: feeCents } : undefined);
   // Como al aprobarla la organización (decideCampaign): si la bolsa supera el saldo libre + el crédito, se avisa.
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
   let short = false;
@@ -67,9 +72,9 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
     short = !freeError && free != null && Number(free) + credit < 0;
   }
   const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añadid saldo antes de que lleguen.` : "";
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
-  return { ok: true, info: `Publicada. Avisamos a la organización.${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.` : ""}` };
+  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.` : ""}` };
 }
 
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */

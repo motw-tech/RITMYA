@@ -26,7 +26,7 @@ export type MemberStatus = "invited" | "active" | "removed";
 export type CampaignStatus = "draft" | "pending_review" | "pending_approval" | "approved" | "active" | "paused" | "finished" | "cancelled";
 export type ApplicationStatus = "requested" | "countered" | "accepted" | "rejected" | "withdrawn" | "removed";
 export type VideoStatus = "submitted" | "approved" | "changes_requested" | "rejected" | "cancelled" | "replaced";
-export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment";
+export type OrgTxKind = "deposit" | "fee" | "charge" | "refund" | "adjustment" | "service_fee";
 export type OrgInvoiceStatus = "pending" | "paid" | "void";
 export type BudgetRequestStatus = "pending" | "applied" | "cancelled";
 export type ChangeRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -133,6 +133,8 @@ export interface OrgMoneySummary {
   charges_cents: number;
   refunds_cents: number;
   adjustments_cents: number;
+  /** Servicios contratados (cuota fija de las campañas, movimientos «service_fee»), en positivo. */
+  services_cents: number;
   movements: number;
   credit_limit_cents: number;
 }

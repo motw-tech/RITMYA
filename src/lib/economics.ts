@@ -98,7 +98,7 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   replaced: { label: "Sustituido por otra versión", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
-export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Ritmya", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Ritmya" };
+export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Ritmya", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Ritmya", service_fee: "Servicios contratados" };
 
 /**
  * Etiqueta de un movimiento de la organización en la lista y en el CSV (#352): la anulación de un cargo (la haga la
@@ -220,7 +220,7 @@ export function orgCpmToNet(grossEur: number | null, currentNetEur: number | nul
 /**
  * Importe de un movimiento de la organización tal como lo ve el artista, o null si no se le enseña: los ingresos (y
  * sus anulaciones) por lo que se pagó; el servicio de Ritmya (y su anulación) no se enseña; el resto (vídeos, premios,
- * ajustes, devoluciones) en bruto. `reversedKind` = tipo del movimiento que anula (si es una anulación).
+ * ajustes, devoluciones y servicios contratados, que se cobran en neto: charge_campaign_service_fee) en bruto. `reversedKind` = tipo del movimiento que anula (si es una anulación).
  */
 export function orgTxShownCents(t: { kind: string; amount_cents: number; reversal_of?: string | null }, reversedKind: string | null | undefined, servicePct: number | null | undefined): number | null {
   const kind = t.reversal_of ? reversedKind ?? t.kind : t.kind;

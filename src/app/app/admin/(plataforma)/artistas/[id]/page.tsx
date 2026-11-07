@@ -123,6 +123,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
             <p className="mb-3 text-xs text-muted">
               Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)}
+              {money.services_cents ? ` − servicios contratados ${formatMoney(money.services_cents)}` : ""}
               {money.refunds_cents ? ` − devoluciones ${formatMoney(money.refunds_cents)}` : ""}
               {money.adjustments_cents ? ` ${money.adjustments_cents > 0 ? "+" : "−"} ajustes ${formatMoney(Math.abs(money.adjustments_cents))}` : ""} = {formatMoney(balance)}
               {money.credit_limit_cents ? ` · crédito permitido ${formatMoney(money.credit_limit_cents)}` : ""}

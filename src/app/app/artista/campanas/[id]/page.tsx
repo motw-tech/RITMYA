@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
@@ -87,6 +89,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
+  // Servicios de Ritmya (reunión del 06/11/2026): con «Elegid los creadores por mí» las propuestas y con «Gestionad las
+  // aprobaciones» los vídeos los decide Ritmya; aquí se ven sin botones (el servidor tampoco lo permitiría).
+  const services = campaignServices(c);
+  const ritmyaPicks = services.select;
+  const ritmyaReviews = services.review;
   // Importes como los ve el artista (reunión del 06/11/2026): lo que paga, con el % de servicio de su organización
   // dentro. Por dentro (bolsa, saldo, cargos, precios) todo va en neto; aquí solo se enseña (g) y se pasa a los
   // componentes de decisión ya en bruto (la acción convierte lo que escriba).
@@ -244,9 +251,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
+            <CampaignTypeBadge type={c.content_type} />
+            <CampaignServiceBadges c={c} />
             <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo del primer vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
+              {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
+              <Link href={`${base}/informe`} className={`${c.status === "finished" ? "btn-primary" : "btn-ghost"} min-h-11 text-xs`}><Icon name="stats" size={14} /> Informe de la campaña</Link>
               <a href={`${base}/export`} className="btn-ghost min-h-11 text-xs" download><Icon name="invoice" size={14} /> CSV</a>
             </span>
           </div>
@@ -275,10 +286,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Ritmya"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
           ) : exhausted && c.status !== "cancelled" && c.status !== "finished" ? (
             <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
-          ) : pendingProps.length || pendingCount || pubReview || overdue.length ? (
-            <Notice tone="info" title={`Te toca: ${[pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>Usa las pestañas de abajo.</Notice>
+          ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
+            <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>Usa las pestañas de abajo.</Notice>
           ) : (
             <p className="text-xs text-white/60">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
+          )}
+          {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
+            <p className="text-xs text-white/60">
+              Servicios de Ritmya: {SERVICE_KEYS.filter((k) => services[k]).map((k) => SERVICE_INFO[k].label).join(", ") || "ninguno"}
+              {/* La cuota es el precio que viste al contratarla: tal cual, sin pasar a bruto. */}
+              {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${["draft", "pending_review", "pending_approval"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
+            </p>
           )}
           {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Ritmya">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
           {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Ritmya no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
@@ -300,6 +318,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {tab === "propuestas" && (
               <>
                 <p className="mb-4 text-xs text-white/60">{cpmFixed ? `Esta campaña paga ${money(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma) y no se negocia. Acepta o rechaza.` : "Cada creador propone su precio por vídeo. Acepta, haz contraoferta o rechaza."} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">
@@ -333,7 +352,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter ? "Si el creador acepta" : "Si aceptas"}, cada vídeo suyo que apruebes descuenta <strong className="text-white">{money(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, gn(perVideo))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.{a.message ? ` · «${a.message}»` : ""}
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={g(a.proposed_cents)} freeCents={g(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={g(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={g(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={g(a.proposed_cents)} freeCents={g(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={g(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={g(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}
@@ -395,6 +414,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             {tab === "videos" && (
               <>
+                {ritmyaReviews && <div className="mb-4"><Notice tone="info" title="Ritmya gestiona las aprobaciones de esta campaña">Contrataste «Gestionad las aprobaciones»: aquí ves los vídeos y lo que cuesta cada uno, pero los aprueba, pide cambios o rechaza Ritmya, y también revisa las publicaciones.</Notice></div>}
                 {/* Filtros en la URL (#248) */}
                 <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
                   {VIDEO_FILTERS.map((f, i) => (
@@ -460,13 +480,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
                             {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
                           </p>
-                          <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos} />
-                          {(v.status === "submitted" || v.status === "changes_requested") && (
+                          <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos && !ritmyaReviews} />
+                          {!ritmyaReviews && (v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
                               <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={g(price)} bonusCents={g(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={g(poolLeft)} freeCents={g(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
                             </div>
                           )}
-                          {v.status === "approved" && !reverseNo && isOwner && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={g(price)} paid={!unpaid} /></div>}
+                          {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={g(price)} paid={!unpaid} /></div>}
                         </li>
                       );
                     })}

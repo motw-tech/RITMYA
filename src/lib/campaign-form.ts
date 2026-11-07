@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS } from "@/lib/pricing";
+import { CONTENT_TYPES } from "@/lib/campaign-services";
 
 export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
 
@@ -68,6 +69,8 @@ export const campaignContentSchema = z
     material_url: url("Material"),
     platforms: platformsField,
     hashtags: hashtagsField,
+    // Tipo de campaña (reunión del 06/11/2026): trend de fotos, de baile, lipsync u otro.
+    content_type: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(CONTENT_TYPES, { error: "Tipo de campaña no válido." }).default("other")),
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(3),
@@ -106,6 +109,7 @@ export function campaignContentRow(d: CampaignContentInput) {
     material_url: d.material_url || null,
     platforms: d.platforms,
     hashtags: d.hashtags,
+    content_type: d.content_type,
     brief: d.brief || null,
     rules: d.rules || null,
     delivery_days: d.delivery_days,
@@ -122,7 +126,7 @@ export function campaignContentRow(d: CampaignContentInput) {
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
 /** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Ritmya). La bolsa va aparte (Ampliar bolsa). */
-export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "content_type", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 
 export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
@@ -135,6 +139,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
   material_url: "Material",
   platforms: "Redes",
   hashtags: "Hashtags",
+  content_type: "Tipo de campaña",
   brief: "Brief",
   rules: "Reglas",
   delivery_days: "Plazo del primer vídeo",
@@ -165,7 +170,9 @@ export function campaignDiff<K extends string>(before: Record<string, unknown>, 
  * publicarla (admin). Las campañas ya publicadas sin brief no se tocan.
  */
 export const MIN_BRIEF = 20;
-export function briefProblem(brief: string | null | undefined): string | null {
+export function briefProblem(brief: string | null | undefined, opts: { trendByRitmya?: boolean } = {}): string | null {
+  // «Creadme el trend» (reunión del 06/11/2026): el brief lo escribe Ritmya; la organización puede enviarla sin él.
+  if (opts.trendByRitmya) return null;
   return (brief ?? "").trim().length >= MIN_BRIEF ? null : `Escribe el brief para los creadores (mínimo ${MIN_BRIEF} caracteres): es lo que leen antes de proponer su precio.`;
 }
 

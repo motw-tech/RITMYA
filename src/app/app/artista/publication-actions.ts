@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { assertMember, orgGuard } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decidePublication, recheckPublication, type PublicationDecision } from "@/lib/publication-review";
+import { orgVideoDecisionBlocked } from "@/lib/campaign-flow";
 
 /** Acciones de la organización sobre la publicación de un vídeo aprobado (#291). */
 
@@ -29,6 +30,9 @@ export async function decidePublicationOrg(input: PublicationDecision): Promise<
   if (!z.string().uuid().safeParse(input?.video_id).success) return { ok: false, error: "Vídeo no encontrado." };
   const g = await orgGuard({ videoId: input.video_id }, "videos");
   if (!g.ok) return { ok: false, error: g.error };
+  // «Gestionad las aprobaciones por mí»: las publicaciones también las revisa Ritmya.
+  const ritmya = await orgVideoDecisionBlocked(input.video_id);
+  if (ritmya) return { ok: false, error: ritmya };
   return decidePublication("org", g.s.userId, input);
 }
 

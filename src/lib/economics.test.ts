@@ -113,5 +113,7 @@ describe("vista del artista en bruto (reunión 06/11/2026)", () => {
     expect(orgTxShownCents({ kind: "adjustment", amount_cents: -300000, reversal_of: "x" }, "deposit", 20)).toBe(-300000);
     expect(orgTxShownCents({ kind: "adjustment", amount_cents: 60000, reversal_of: "y" }, "fee", 20)).toBeNull();
     expect(orgTxShownCents({ kind: "adjustment", amount_cents: 8000 }, null, 20)).toBe(10000);
+    // Servicios contratados (cuota fija): se cobran en neto y se ven en bruto (300 € de cuota → 240 € netos).
+    expect(orgTxShownCents({ kind: "service_fee", amount_cents: -24000 }, null, 20)).toBe(-30000);
   });
 });

@@ -37,6 +37,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
             { href: "/app/admin/campanas", label: "Campañas", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.overdue + (c.bonus_unmeasured ?? 0) : undefined) },
             { href: "/app/admin/eventos", label: "Eventos", badge: eventsInReview || undefined },
             { href: "/app/admin/dinero", label: "Cobros y movimientos", badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },
+            { href: "/app/admin/contabilidad", label: "Contabilidad" },
             { href: "/app/admin/estadisticas", label: "Estadísticas de creadores", badge: n(c?.stats_pending) },
             { href: "/app/admin/ranking", label: "Ranking" },
           ],

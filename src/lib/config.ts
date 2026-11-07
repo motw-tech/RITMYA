@@ -5,6 +5,7 @@ import { draftMode } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
 import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
+import { DEFAULT_SERVICE_PRICES, type ServicePrices } from "@/lib/campaign-services";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -287,6 +288,21 @@ export async function readMoneyConfig(): Promise<
 /** Versión (updated_at) de los parámetros de precio vigentes, o null si nunca se han guardado. */
 export async function getPricingVersion(): Promise<string | null> {
   return (await readPrivate("pricing")).updatedAt;
+}
+
+/* ---------- Servicios de Ritmya con cuota fija (reunión del 06/11/2026) ---------- */
+
+/** Precios de «Elegid los creadores por mí», «Creadme el trend» y «Gestionad las aprobaciones» (clave 'services'). */
+export const getServicePrices = async () => numericObject<ServicePrices>(await getPrivate("services"), DEFAULT_SERVICE_PRICES);
+
+/** Igual, con su versión, para el formulario de Parámetros: si la lectura falla, el error (no los valores por defecto). */
+export async function readServicePrices(): Promise<{ ok: true; prices: ServicePrices; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("services");
+    return { ok: true, prices: numericObject<ServicePrices>(r.value, DEFAULT_SERVICE_PRICES), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
 }
 
 /* ---------- Mínimo para entrar como creador (TikTok) ---------- */

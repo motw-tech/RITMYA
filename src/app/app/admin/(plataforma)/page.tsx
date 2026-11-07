@@ -119,12 +119,16 @@ export default async function AdminInbox() {
   const [names, accountsRes, campaignsRes, orgsRes] = await Promise.all([
     creatorNames(creatorIds),
     pendingCreators.length ? admin.from("creator_accounts").select("*").in("creator_id", pendingCreators.map((c) => c.user_id)) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
-    campaignIds.length ? admin.from("campaigns").select("id, name").in("id", campaignIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
+    campaignIds.length ? admin.from("campaigns").select("id, name, selection_mode, review_mode").in("id", campaignIds) : Promise.resolve({ data: [] as { id: string; name: string; selection_mode: string; review_mode: string }[], error: null }),
     orgIds.length ? admin.from("organizations").select("id, name").in("id", orgIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
   ]);
   const accByCreator = new Map<string, CreatorAccount[]>();
   for (const a of must(accountsRes, "cuentas") ?? []) accByCreator.set(a.creator_id, [...(accByCreator.get(a.creator_id) ?? []), a]);
-  const campaignName = new Map((must(campaignsRes, "campañas") ?? []).map((c) => [c.id, c.name]));
+  const campaignRows = must(campaignsRes, "campañas") ?? [];
+  const campaignName = new Map(campaignRows.map((c) => [c.id, c.name]));
+  // Campañas con «Elegid los creadores por mí» o «Gestionad las aprobaciones»: decide Ritmya (la organización no puede).
+  const ritmyaSelects = new Set(campaignRows.filter((c) => c.selection_mode === "ritmya").map((c) => c.id));
+  const ritmyaReviews = new Set(campaignRows.filter((c) => c.review_mode === "ritmya").map((c) => c.id));
   const orgName = new Map((must(orgsRes, "organizaciones") ?? []).map((o) => [o.id, o.name]));
   const name = (id: string) => names.get(id) || id.slice(0, 8);
   const healthOk = health.every((h) => h.ok);
@@ -240,11 +244,11 @@ export default async function AdminInbox() {
 
         {counts.videos_submitted > 0 && (
           <Section title="Vídeos de campaña en revisión" total={counts.videos_submitted} shown={videos.length} href="/app/admin/campanas?pendiente=videos">
-            <p className="mb-2 text-xs text-muted">Los revisa la organización; si tardan, puedes aprobarlos o pedir cambios tú desde la campaña.</p>
+            <p className="mb-2 text-xs text-muted">Los revisa la organización; si tardan, puedes aprobarlos o pedir cambios tú desde la campaña. Los marcados «aprueba Ritmya» solo los puedes decidir tú.</p>
             <ul className="divide-y divide-border text-sm">
               {videos.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· subido {waitingFor(v.updated_at)}</span></span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium text-brand hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} {ritmyaReviews.has(v.campaign_id) && <span className="badge bg-brand-soft text-brand">aprueba Ritmya</span>} <span className="text-xs text-muted">· subido {waitingFor(v.updated_at)}</span></span>
                   <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Revisar</Link>
                 </li>
               ))}
@@ -321,10 +325,11 @@ export default async function AdminInbox() {
 
         {counts.applications > 0 && (
           <Section title="Creadores que piden entrar en campañas" total={counts.applications} shown={apps.length} href="/app/admin/campanas?pendiente=propuestas">
+            {apps.some((a) => ritmyaSelects.has(a.campaign_id)) && <p className="mb-2 text-xs text-muted">Las marcadas «elige Ritmya» solo las puedes decidir tú: la organización contrató que elijamos los creadores.</p>}
             <ul className="divide-y divide-border text-sm">
               {apps.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link> → {campaignName.get(a.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· {waitingFor(a.created_at)}</span></span>
+                  <span className="flex-1"><Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium text-brand hover:underline">{name(a.creator_id)}</Link> → {campaignName.get(a.campaign_id) ?? "campaña"} {ritmyaSelects.has(a.campaign_id) && <span className="badge bg-brand-soft text-brand">elige Ritmya</span>} <span className="text-xs text-muted">· {waitingFor(a.created_at)}</span></span>
                   <Link href={`/app/admin/campanas/${a.campaign_id}`} className="btn-secondary text-xs">Decidir</Link>
                 </li>
               ))}

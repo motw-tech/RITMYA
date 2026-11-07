@@ -63,12 +63,14 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // dentro todo sigue en neto: el saldo, los cargos, los ajustes y lo comprometido se enseñan en bruto (toOrgGross), los
   // ingresos por lo que se pagó y los movimientos «Servicio Ritmya» no se enseñan.
   const gross = (cents: number) => toOrgGross(cents, servicePct);
+  // Servicios contratados (cuota fija): se cobran en neto (la cuota sin el % de servicio) y se ven en bruto, como el resto.
+  const services = gross(money.services_cents ?? 0);
   const balance = gross(money.balance_cents);
   const freeGross = gross(free);
   const chargesGross = gross(money.charges_cents);
   // Ajustes y devoluciones: lo que cuadra la cuenta en bruto (Ingresado − vídeos ± ajustes = saldo). Recoge también el
   // redondeo y la diferencia de los ingresos que se hicieron con otro % de servicio.
-  const otherCents = balance - money.deposits_cents + chargesGross;
+  const otherCents = balance - money.deposits_cents + chargesGross + services;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
@@ -105,7 +107,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone={pendingInv ? "warn" : undefined} />
       </div>
       <p className="mt-3 text-xs text-white/60">
-        Ingresado {formatMoney(money.deposits_cents)} − vídeos {formatMoney(chargesGross)} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
+        Ingresado {formatMoney(money.deposits_cents)} − vídeos {formatMoney(chargesGross)}{services ? ` − servicios contratados ${formatMoney(services)}` : ""} {otherCents >= 0 ? "+" : "−"} ajustes y devoluciones {formatMoney(Math.abs(otherCents))} = <strong className="text-white/70">saldo {formatMoney(balance)}</strong>
       </p>
       <TopUpSection orgId={bundle.org.id} returnRef={sp.pedido} returnHint={sp.pago} />
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
