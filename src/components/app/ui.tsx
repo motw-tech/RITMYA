@@ -55,3 +55,18 @@ export function Empty({ title, text }: { title: string; text?: string }) {
     </div>
   );
 }
+
+/** Cifras en una sola franja con separadores (estilo Attio): en lugar de varias tarjetas sueltas. */
+export function StatStrip({ items, className = "" }: { items: { label: string; value: string; hint?: string; danger?: boolean }[]; className?: string }) {
+  return (
+    <dl className={`grid overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none ${className}`}>
+      {items.map((it) => (
+        <div key={it.label} className="border-b border-border px-4 py-3 last:border-b-0 sm:border-r lg:border-b-0 lg:last:border-r-0">
+          <dt className="text-xs font-medium text-muted">{it.label}</dt>
+          <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${it.danger ? "text-danger" : ""}`}>{it.value}</dd>
+          {it.hint && <dd className="mt-0.5 text-[11px] leading-snug text-muted">{it.hint}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}

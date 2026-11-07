@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, KpiTile, PageTitle } from "@/components/app/ui";
+import { Card, PageTitle, StatStrip } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -57,28 +57,27 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
         actions={<a href={`/app/admin/contabilidad/export?${qs}`} className="btn-secondary" download>Descargar CSV</a>}
       />
 
-      <Card className="mb-6">
-        <form className="flex flex-wrap items-end gap-3" method="get">
+      <form className="mb-4 flex flex-wrap items-end gap-2" method="get">
           <div><label className="label" htmlFor="acc-from">Desde</label><input id="acc-from" name="desde" type="date" className="input" defaultValue={from} /></div>
           <div><label className="label" htmlFor="acc-to">Hasta</label><input id="acc-to" name="hasta" type="date" className="input" defaultValue={to} /></div>
           <button className="btn-primary">Ver</button>
           <Link href={`/app/admin/contabilidad?desde=${today.slice(0, 7)}-01&hasta=${today}`} className="btn-ghost text-xs">Este mes</Link>
           <Link href={`/app/admin/contabilidad?desde=${today.slice(0, 4)}-01-01&hasta=${today}`} className="btn-ghost text-xs">Este año</Link>
-        </form>
-      </Card>
+      </form>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label="Ingresos de artistas" value={formatMoney(t.deposits)} hint={`Pagado a creadores: ${formatMoney(t.creators_paid)}`} />
-        <KpiTile label="Ingresos de Ritmya" value={formatMoney(income)} hint={`Servicio ${formatMoney(t.service)} · sobreprecio ${formatMoney(t.margin)} · cuotas ${formatMoney(t.service_fees)} · cobros ${formatMoney(t.payout_fees)}${t.manual_income ? ` · otros ${formatMoney(t.manual_income)}` : ""}`} />
-        <KpiTile label="Gastos de Ritmya" value={formatMoney(costs)} hint={`Premios, ajustes y referidos ${formatMoney(t.ritmya_costs)} · otros ${formatMoney(t.manual_expense)}`} />
-        <KpiTile label="Resultado" value={formatMoney(t.result)} hint={`Del ${formatDateEs(from)} al ${formatDateEs(to)}`} />
-      </div>
-
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <KpiTile label="Dinero de clientes sin gastar (hoy)" value={formatMoney(summary.orgs_balance)} hint="Saldo de todas las organizaciones: no es de Ritmya hasta que se gasta." />
-        <KpiTile label="Se debe a creadores (hoy)" value={formatMoney(summary.creators_owed)} hint="Disponible y pendiente, sin pedir todavía." />
-        <KpiTile label="Cobros pedidos sin pagar (hoy)" value={formatMoney(summary.payouts_open)} hint="Neto a transferir." />
-      </div>
+      {/* Reunión del 07/11/2026: cuatro cifras y la tabla, nada más; los saldos de hoy en una línea. */}
+      <StatStrip
+        className="mb-2"
+        items={[
+          { label: "Entra de artistas", value: formatMoney(t.deposits) },
+          { label: "Pagado a creadores", value: formatMoney(t.creators_paid) },
+          { label: "Ingresos de Ritmya", value: formatMoney(income), hint: `Servicio, sobreprecio, cuotas y gestión de cobros${t.manual_income ? " y otros" : ""}` },
+          { label: "Resultado", value: formatMoney(t.result), danger: t.result < 0, hint: `Tras ${formatMoney(costs)} de gastos (premios, ajustes, referidos y otros) · del ${formatDateEs(from)} al ${formatDateEs(to)}` },
+        ]}
+      />
+      <p className="mb-6 text-xs text-muted">
+        Hoy: <span title="Saldo de todas las organizaciones: no es de Ritmya hasta que se gasta.">{formatMoney(summary.orgs_balance)} de clientes sin gastar</span> · <span title="Disponible y pendiente, sin pedir todavía.">{formatMoney(summary.creators_owed)} se debe a creadores</span> · <span title="Neto a transferir.">{formatMoney(summary.payouts_open)} en cobros pedidos sin pagar</span>
+      </p>
 
       <Card title="Mes a mes" className="mb-6">
         <div className="overflow-x-auto">
@@ -107,7 +106,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
         <p className="mt-3 text-xs text-muted">Pasa el ratón por cada concepto para ver qué incluye. Los ingresos y el servicio cuentan en la fecha del ingreso; el sobreprecio y las cuotas, en la del cargo; lo pagado a creadores y la gestión de cobros, en la fecha de pago; los premios y referidos, cuando se generan. Lo anulado no cuenta.</p>
       </Card>
 
-      <Card title="Apuntes manuales">
+      <details className="card [&[open]>summary]:mb-3">
+        <summary className="cursor-pointer text-sm font-semibold">Apuntes manuales{entries.length ? <span className="ml-1 font-normal text-muted">({entries.length})</span> : null}</summary>
         {canEdit ? <AddEntryForm today={today} /> : <p className="text-sm text-muted">Para apuntar gastos o ingresos necesitas el permiso «Mover dinero».</p>}
         <div className="mt-5 overflow-x-auto">
           {entries.length ? (
@@ -133,7 +133,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
             <p className="text-sm text-muted">No hay apuntes en estas fechas.</p>
           )}
         </div>
-      </Card>
+      </details>
     </>
   );
 }
