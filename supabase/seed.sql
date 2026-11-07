@@ -51,12 +51,15 @@ select public.org_transaction('b0000000-0000-4000-8000-000000000001', 'deposit',
 -- por vídeo del sistema anterior. La segunda paga por CPM (5 € por 1.000 views).
 insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days, prize_pool_pct, prize_split)
 values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'Campaña de prueba', 'Artista Test', 'Canción Test',
-        'Baila el estribillo con tu cara en pantalla.', 200000, 10, 3, 'active', 7, 20, '{10,6,4}')
+        'Baila el estribillo con tu cara en pantalla.', 200000, 10, 3, 'approved', 7, 20, '{10,6,4}')
 on conflict (id) do nothing;
 insert into public.campaigns (id, org_id, name, artist_name, song_title, brief, budget_cents, max_creators, max_videos_per_creator, status, delivery_days, prize_pool_pct, prize_split, cpm_eur)
 values ('d0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'Campaña de prueba con CPM', 'Artista Test', 'Otra Canción',
-        'Grábate con la canción de fondo y la cara visible.', 30000, 3, 1, 'active', 7, 20, '{10,6,4}', 5)
+        'Grábate con la canción de fondo y la cara visible.', 30000, 3, 1, 'approved', 7, 20, '{10,6,4}', 5)
 on conflict (id) do nothing;
+-- Se insertan aprobadas (una campaña que nace «en marcha» es del sistema anterior y no lleva bolsa de premios, ver
+-- campaigns_prize_defaults) y luego se ponen en marcha.
+update public.campaigns set status = 'active' where id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002');
 -- Evento publicado: grabación con plazas, para probar solicitudes, aceptados y mensajes.
 insert into public.events (id, org_id, title, description, kind, city, venue, starts_at, apply_by, spots, requirements, status, submitted_at, published_at)
 values ('e0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'Grabación de prueba en Madrid',
