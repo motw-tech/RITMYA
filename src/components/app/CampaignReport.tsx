@@ -7,6 +7,7 @@ import { toOrgGross } from "@/lib/economics";
 import { videoCost } from "@/lib/campaign-metrics";
 import { campaignReportKpis, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
 import { platformLabel } from "@/lib/platforms";
+import { PRIZE_WAIT_TEXT } from "@/lib/prizes";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import type { Campaign, CampaignVideo } from "@/lib/database.types";
@@ -226,7 +227,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-muted">{prizes.wait ?? "Aún no hay vídeos en el ranking."}</p>
+              <p className="mt-2 text-sm text-muted">{(prizes.wait && PRIZE_WAIT_TEXT[prizes.wait]) ?? "Aún no hay vídeos en el ranking."}</p>
             )}
             {prizes !== "error" && prizes.poolCents != null && (
               <p className="mt-2 text-[11px] text-muted">

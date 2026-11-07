@@ -153,7 +153,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       {services && (
         <fieldset className="sm:col-span-2">
-          <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se suman a la bolsa)" : ""}</legend>
+          <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se cobran aparte de la bolsa)" : ""}</legend>
           <div className="grid gap-2 py-1">
             {SERVICE_KEYS.map((k) => (
               <label key={k} className="flex min-h-11 items-start gap-2 text-sm">

@@ -222,7 +222,7 @@ const SERVICE_FIELD_LABEL: Record<string, string> = { selection_mode: "Elegir lo
 const SERVICES_OWNER_ONLY = "Los servicios de Ritmya se cobran a vuestro saldo al publicar la campaña: los contrata o los cambia el responsable. Déjalos como estaban y pídeselo.";
 
 /**
- * Servicios elegidos con su cuota (reunión del 06/11/2026): se suman a la bolsa y se cobran tal cual al publicar.
+ * Servicios elegidos con su cuota (reunión del 06/11/2026): se cobran aparte de la bolsa, una vez, al publicar.
  * `grossBudgetEur`: la bolsa como la escribe el artista (en bruto). Si los servicios y la bolsa no cambian respecto a la
  * campaña guardada, se conserva la cuota guardada (un cambio de precios en Parámetros no la toca).
  */
