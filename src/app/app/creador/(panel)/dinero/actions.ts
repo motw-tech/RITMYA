@@ -39,7 +39,7 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
     const reauth = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
     if (reauth) return fail(reauth, "password");
   }
-  const { error } = await admin.from("creators").update({ fiscal: toJson(p.data) }).eq("user_id", s.userId);
+  const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind: p.data.is_company ? "empresa" : p.data.vat_registered ? "autonomo" : "particular" }) }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveFiscal"));
   await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskIban(before?.iban), to: maskIban(p.data.iban) } : undefined);
   if (ibanChanged) {

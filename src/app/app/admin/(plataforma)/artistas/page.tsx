@@ -74,7 +74,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
                   <tr key={o.id} className="hover:bg-background/60">
                     <td className="px-4 py-3"><Link href={`/app/admin/artistas/${o.id}`} className="font-medium text-brand hover:underline">{o.name}</Link></td>
                     <td className="px-4 py-3">{orgTypeLabel(o.type)}</td>
-                    <td className="px-4 py-3"><span className={`badge ${o.status === "active" ? "bg-ok/15 text-ok" : "bg-border text-muted"}`}>{o.status === "active" ? "Activa" : "Pausada"}</span></td>
+                    <td className="px-4 py-3">{o.review_status !== "approved" ? <span className={`badge ${o.review_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{o.review_status === "rejected" ? "Rechazada" : "Por revisar"}</span> : <span className={`badge ${o.status === "active" ? "bg-ok/15 text-ok" : "bg-border text-muted"}`}>{o.status === "active" ? "Activa" : "Pausada"}</span>}</td>
                     <td className={`px-4 py-3 text-right font-medium ${Number(st?.balance_cents ?? 0) < 0 ? "text-danger" : ""}`}>{formatMoney(Number(st?.balance_cents ?? 0))}</td>
                     <td className="px-4 py-3 text-right">{st?.members ?? 0}</td>
                     <td className="px-4 py-3 text-right">{st?.campaigns ?? 0} <span className="text-xs text-muted">({st?.active_campaigns ?? 0} en marcha)</span></td>

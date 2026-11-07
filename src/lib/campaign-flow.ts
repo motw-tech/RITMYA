@@ -54,7 +54,7 @@ function mailCreator(creatorId: string, build: (name: string | null) => { subjec
 }
 
 /** Aviso a los admins de Ritmya (contacto interno). */
-function mailAdmins(kind: string, from: { name: string; email: string }, message: string, href?: string) {
+export function mailAdmins(kind: string, from: { name: string; email: string }, message: string, href?: string) {
   after(async () => {
     const admins = await adminRecipients();
     if (admins.length) deliver([contactNotificationMail(admins, { name: from.name, email: from.email, kind, message }, href)], `admins:${kind}`);

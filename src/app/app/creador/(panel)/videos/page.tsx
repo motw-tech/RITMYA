@@ -53,13 +53,13 @@ export default async function CreatorVideos() {
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
   const publishBlock = publishBlockText(review?.review_status);
   // Si no puede subir por su perfil, se lo decimos a él; no es cosa de la campaña.
-  const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos." : undefined;
+  const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para enviar vídeos." : undefined;
   const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
   const changes = (videos ?? []).filter((v) => v.status === "changes_requested").length;
 
   return (
     <>
-      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle={`Sube el borrador de cada vídeo sin publicarlo. El artista lo aprueba, pide cambios o lo rechaza; ${flow.pay_on === "publication" ? "cuando lo publiques y comprobemos el enlace, el dinero pasa a tu saldo" : "al aprobarlo, el dinero pasa a tu saldo"}. Después lo publicas y pegas aquí el enlace.`} />
+      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle="Publica cada vídeo en tu cuenta vinculada con el sound y los hashtags de la campaña y pega aquí el enlace. Cuando comprobamos que está publicado, el dinero pasa a tu saldo." />
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
@@ -113,7 +113,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           </SectionTitle>
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
-            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo aprobado</> : null}
+            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</> : null}
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
@@ -124,9 +124,9 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
         {canSubmit && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
       </div>
       {canSubmit && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
-      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
-      {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
-      {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</p>}
+      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
+      {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
+      {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes enviar más vídeos hasta que el artista amplíe la bolsa o se libere dinero.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
       {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
     </Panel>

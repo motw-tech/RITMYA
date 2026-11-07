@@ -7,7 +7,6 @@ import { notifyOrg } from "@/lib/campaign-flow";
 import { briefProblem, CHANGE_REQUEST_FIELDS, FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { madridDayEndIso } from "@/lib/dates";
-import { todayMadrid } from "@/lib/creator/rules";
 import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
@@ -40,14 +39,13 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, end_date, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
   // «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla (la organización la envió sin él).
   if (cur?.trend_by_ritmya && noBrief) return { ok: false, error: `Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» (mínimo ${MIN_BRIEF} caracteres) antes de publicarla.` };
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
-  // Con la fecha de fin ya pasada nadie podría apuntarse: que la organización ponga otra.
-  if (cur?.end_date && cur.end_date < todayMadrid()) return { ok: false, error: "La fecha de fin ya ha pasado. Devuélvesela a la organización para que ponga otra." };
+  // Las fechas las pone la base de datos al publicarla: empieza hoy (o el inicio elegido) y dura un mes (campaigns_one_month).
   // Al publicarla se cobra la cuota de los servicios contratados (trigger campaigns_charge_service_fee): si ni con el
   // crédito permitido hay saldo, la base de datos rechaza la publicación con el motivo.
   const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents, service_fee_cents");

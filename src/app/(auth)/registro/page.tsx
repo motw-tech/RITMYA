@@ -9,13 +9,13 @@ import { REF_RE, referralCodeExists } from "@/lib/referrals";
 export const metadata: Metadata = { title: "Crear cuenta" };
 
 /** Registro público: solo creadores. Los artistas y sellos reciben un enlace de acceso generado desde el admin. */
-export default async function RegistroPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
-  const { ref } = await searchParams;
+export default async function RegistroPage({ searchParams }: { searchParams: Promise<{ ref?: string; tipo?: string }> }) {
+  const { ref, tipo } = await searchParams;
   if (await getAuthUser()) redirect("/app");
   const candidate = ref && REF_RE.test(ref) ? ref.toLowerCase() : undefined;
   const [cfg, enabled, refOk] = await Promise.all([getAuthContent(), getEnabledProviders(), referralCodeExists(candidate)]);
   // Solo mostramos los proveedores que Supabase tiene activados; si no se puede comprobar, todos.
   const auth = enabled ? { ...cfg, providers: cfg.providers.filter((p) => enabled.has(p)) } : cfg;
   // "Vienes invitado" solo si el código existe de verdad.
-  return <RegisterForm auth={auth} refCode={refOk ? candidate : undefined} />;
+  return <RegisterForm auth={auth} refCode={refOk ? candidate : undefined} initialKind={tipo === "artista" ? "artist" : "creator"} />;
 }

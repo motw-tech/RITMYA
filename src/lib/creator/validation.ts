@@ -20,7 +20,15 @@ export const nichesSchema = z
   .max(MAX_NICHES, `Como máximo ${MAX_NICHES} tipos de contenido.`)
   .transform((xs) => [...new Set(xs)]);
 
-export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema });
+/** ¿Necesita factura? (reunión del 07/11/2026): autónomos y sociedades facturan; los particulares, no. */
+export const FISCAL_KINDS = [
+  ["particular", "Particular", "Persona física sin alta de autónomo"],
+  ["autonomo", "Autónomo", "Dado de alta como autónomo: emites factura"],
+  ["empresa", "Sociedad", "Cobras a través de una empresa"],
+] as const;
+export type FiscalKind = (typeof FISCAL_KINDS)[number][0];
+export const fiscalKindSchema = z.enum(["particular", "autonomo", "empresa"], { error: "Dinos si eres particular, autónomo o sociedad." });
+export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema });
 export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema });
 export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
 /** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */

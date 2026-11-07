@@ -2069,6 +2069,9 @@ export type Database = {
           instagram_url: string | null
           name: string
           paused_at: string | null
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           service_pct: number
           spotify_url: string | null
           status: string
@@ -2090,6 +2093,9 @@ export type Database = {
           instagram_url?: string | null
           name: string
           paused_at?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -2111,6 +2117,9 @@ export type Database = {
           instagram_url?: string | null
           name?: string
           paused_at?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -3493,6 +3502,18 @@ export type Database = {
           p_platform: Database["public"]["Enums"]["platform"]
           p_url: string
           p_video: string
+          p_video_key?: string
+        }
+        Returns: Json
+      }
+      submit_video_link: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_external_id: string
+          p_handle?: string
+          p_platform: Database["public"]["Enums"]["platform"]
+          p_url: string
           p_video_key?: string
         }
         Returns: Json

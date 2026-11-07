@@ -7,6 +7,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(16);
+-- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
+update public.config set value = value || '{"pay_on": "approval"}'::jsonb where key = 'campaigns';
 update public.config set value = value || '{"creator_markup_pct": 10}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------

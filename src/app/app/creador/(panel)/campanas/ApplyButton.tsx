@@ -76,7 +76,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatMoney(app.agreed_cents)} por vídeo aprobado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatMoney(app.agreed_cents)} por vídeo publicado</p>
       </div>
     );
   // El motivo, si el artista o Ritmya lo escribieron, se enseña junto al estado (#149).
@@ -149,7 +149,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </div>
           <p className="text-subtle">
             {cpmPrice.cents && cpmPrice.median
-              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatMoney(cpmPrice.cents)} por vídeo aprobado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
+              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatMoney(cpmPrice.cents)} por vídeo publicado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
               : `Esta campaña paga por CPM y aún no tenemos medida tu media de views en ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
           </p>
         </>

@@ -10,11 +10,9 @@ import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { campaignPrizeInfo } from "@/lib/prize-data";
+import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
-import { CampaignLeaderboard } from "@/components/app/creator/Leaderboard";
-import { campaignRanking, rankingOrNull } from "@/lib/ranking";
 import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
 import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
@@ -35,18 +33,17 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   // bolsa de premios, en cuanto se sabe la campaña, sin esperar al resto de la ficha.
   const bundleP = getMyCreator(s.userId);
   const flowP = getCampaignFlow();
-  // Ranking de la campaña: solo para quien participa (#102).
   // Bolsa de premios: la ve cualquier creador que vea la campaña (importes y ranking provisional). Si falla la lectura,
   // se dice en su panel en vez de ocultarla.
   const v = await creatorCampaignView(s.userId, id, bundleP, (camp, participant) => ({
-    ranking: participant ? rankingOrNull(campaignRanking(camp.id)) : Promise.resolve([]),
-    prizes: campaignPrizeInfo(camp).catch(() => "error" as const),
+    // Anónima para los creadores (reunión del 07/11/2026): cada uno ve solo su puesto, el resto con asteriscos.
+    prizes: campaignPrizeInfo(camp).then((info) => info && anonymizePrizeInfo(info, s.userId)).catch(() => "error" as const),
   }));
   if (!v || !v.extra) notFound();
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [ranking, flow, prizes] = await Promise.all([v.extra.ranking, flowP, v.extra.prizes]);
+  const [flow, prizes] = await Promise.all([flowP, v.extra.prizes]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
@@ -56,8 +53,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   // Por qué no puede subir: su perfil (no la campaña), la pausa o que la campaña ya no admite vídeos.
   const review = bundle?.creator?.review_status;
   const noUploadText = review === "suspended" ? SUSPENDED_TEXT
-    : v.isIn && review !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos."
-    : paused && v.isIn ? "En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa."
+    : v.isIn && review !== "approved" ? "Tu perfil tiene que estar aprobado para enviar vídeos."
+    : paused && v.isIn ? "En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa."
     : v.videos.length > 0 ? "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste." : null;
   const missingLink = !v.platforms.some((p) => p.linked);
   // La red de su propuesta; sin propuesta, la primera vinculada (la que Proposal elige de partida).
@@ -124,11 +121,11 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatMoney(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
       )}
       {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
-        <div className="mt-6"><Notice tone="info" title="Tu plazo para el primer vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para subir vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
+        <div className="mt-6"><Notice tone="info" title="Tu plazo para el primer vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
       )}
       {/* Misma cuenta que submit_video: lo libre descuenta los borradores en revisión, los aprobados sin pagar y los bonus reservados (#354). */}
       {v.budgetShort && (
-        <div className="mt-6"><Notice tone="warn" title="La bolsa de esta campaña está agotada">Lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</Notice></div>
+        <div className="mt-6"><Notice tone="warn" title="La bolsa de esta campaña está agotada">Lo que queda libre no cubre otro vídeo a tu precio. No puedes enviar más vídeos hasta que el artista amplíe la bolsa o se libere dinero.</Notice></div>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -190,10 +187,6 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               {prizes === "error" ? <p className="text-sm text-subtle">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} meId={s.userId} limit={5} audience="creator" />}
             </Panel>
           )}
-          <Panel>
-            <SectionTitle icon="sparkles" aside="Puntos de esta campaña">Top creadores</SectionTitle>
-            {v.participant && !ranking ? <p className="text-sm text-subtle">No hemos podido cargar el ranking. Inténtalo de nuevo en unos minutos.</p> : v.participant ? <CampaignLeaderboard rows={ranking ?? []} meId={s.userId} /> : <p className="text-sm text-subtle">El ranking de la campaña lo ven los creadores que participan en ella.</p>}
-          </Panel>
         </div>
       </div>
     </>

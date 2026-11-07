@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OrgReviewButtons } from "../OrgReviewButtons";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
@@ -75,6 +76,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         intro={`${orgTypeLabel(org.type)} · alta el ${formatDateEs(org.created_at)} · saldo ${formatMoney(balance)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {canManage && org.review_status !== "approved" && <OrgReviewButtons id={org.id} status={org.review_status} />}
             {canManage && <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>}
             <Link href="/app/admin/artistas" className="btn-ghost">← Volver</Link>
           </div>

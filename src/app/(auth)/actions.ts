@@ -42,11 +42,13 @@ const signUpSchema = z.object({
   password: z.string().refine(passwordOk, { message: "La contraseña necesita mínimo 8 caracteres (máximo 72), una mayúscula, una minúscula, un número y un símbolo." }),
   consent: z.string().optional(),
   ref: z.string().trim().max(20).optional(),
+  kind: z.enum(["creator", "artist"]).optional(),
+  org_name: z.string().trim().max(120, "El nombre es demasiado largo").optional(),
 });
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const raw = Object.fromEntries(formData) as Record<string, string>;
-  const values = { full_name: raw.full_name ?? "", email: raw.email ?? "", consent: raw.consent ? "on" : "" };
+  const values = { full_name: raw.full_name ?? "", email: raw.email ?? "", consent: raw.consent ? "on" : "", kind: raw.kind === "artist" ? "artist" : "creator", org_name: raw.org_name ?? "" };
   const parsed = signUpSchema.safeParse(raw);
   if (!parsed.success) {
     const pw = typeof raw.password === "string" && !passwordOk(raw.password) && parsed.error.issues.some((i) => i.path[0] === "password");
@@ -54,9 +56,12 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   }
   const d = parsed.data;
   if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad.", values };
+  const artist = d.kind === "artist" && !d.ref;
+  if (artist && (d.org_name ?? "").length < 2) return { error: "Escribe el nombre del artista o del sello.", values };
   if (!(await hitLimit(ipKey("signup", await clientIp()), LIMITS.signupIp))) return { error: RATE_LIMITED, values };
 
-  // El registro público es solo para creadores (el trigger los crea así); artistas y sellos entran por invitación del admin.
+  // El trigger crea la cuenta como creador; si es de artista, se convierte justo después (abajo) y su organización
+  // queda en revisión (reunión del 07/11/2026).
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: d.email,
@@ -75,11 +80,34 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);
     await logActivity(data.user.id, "auth.terms_accepted", "profile", data.user.id, { version, source: "signup" });
     if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
+    if (artist) await createPendingArtist(data.user.id, d.email, d.full_name, d.org_name ?? d.full_name);
   }
 
   // Si la confirmación por email está desactivada en Supabase, ya hay sesión.
   if (data.session) redirect("/app");
   redirect(`/auth/confirmar?email=${encodeURIComponent(d.email)}`);
+}
+
+/**
+ * Alta pública de artista o sello: el perfil pasa a artista, se crea su organización en revisión (review_status
+ * 'pending': entra y lo ve todo, pero no puede enviar campañas hasta que Ritmya la acepte) y se avisa a los admins.
+ * Si algo falla, la cuenta queda como creador y se avisa para revisarla a mano.
+ */
+async function createPendingArtist(userId: string, mail: string, fullName: string, orgName: string) {
+  const admin = createAdminClient();
+  try {
+    const { error: e1 } = await admin.from("profiles").update({ role: "artist" }).eq("id", userId);
+    if (e1) throw e1;
+    const { data: org, error: e2 } = await admin.from("organizations").insert({ name: orgName, review_status: "pending", created_by: userId }).select("id").single();
+    if (e2) throw e2;
+    const { error: e3 } = await admin.from("organization_members").insert({ org_id: org.id, user_id: userId, email: mail, role: "owner", status: "active" });
+    if (e3) throw e3;
+    await logActivity(userId, "org.signup", "organization", org.id, { name: orgName });
+    const { mailAdmins } = await import("@/lib/campaign-flow");
+    mailAdmins("cuenta de artista nueva", { name: fullName, email: mail }, `${fullName} ha creado la cuenta de artista «${orgName}». Revísala y acéptala para que pueda enviar campañas.`, `/app/admin/artistas/${org.id}`);
+  } catch (e) {
+    reportError("signUp: alta de artista", e, { user: userId });
+  }
 }
 
 /* ---------- Entrar con contraseña ---------- */

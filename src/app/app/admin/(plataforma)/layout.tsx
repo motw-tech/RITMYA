@@ -39,7 +39,6 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
             { href: "/app/admin/dinero", label: "Cobros y movimientos", badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },
             { href: "/app/admin/contabilidad", label: "Contabilidad" },
             { href: "/app/admin/estadisticas", label: "Estadísticas de creadores", badge: n(c?.stats_pending) },
-            { href: "/app/admin/ranking", label: "Ranking" },
           ],
         },
         {

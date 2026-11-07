@@ -45,7 +45,7 @@ export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = nu
       {v.payment_pending_at && !v.earning_id && <p className="mt-1 text-warn">Publicación verificada. El pago está pendiente: la organización tiene que añadir saldo y te llegará en cuanto lo haga.</p>}
       {(ps === "pending" || ps === "failed") && (
         <>
-          {ps === "pending" && <p className="mt-1">Tu borrador está aprobado: publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}
+          {ps === "pending" && <p className="mt-1">Publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}
           {publishBlock ? <p className="mt-1 text-warn">{publishBlock}</p> : <PublicationStep videoId={v.id} retry={ps === "failed"} />}
         </>
       )}

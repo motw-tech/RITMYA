@@ -70,6 +70,13 @@ export default async function ArtistLayout({ children }: { children: React.React
       }
     >
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
+      {bundle && bundle.org.review_status !== "approved" && (
+        <Notice tone={bundle.org.review_status === "rejected" ? "danger" : "info"} title={bundle.org.review_status === "rejected" ? "No hemos podido aceptar tu cuenta" : "Estamos revisando tu cuenta"}>
+          {bundle.org.review_status === "rejected"
+            ? "Escríbenos desde Ayuda si crees que es un error."
+            : "Puedes entrar y verlo todo, pero no podrás enviar campañas hasta que Ritmya acepte la cuenta. Te avisamos por email."}
+        </Notice>
+      )}
       {bundle && bundle.org.status !== "active" && (
         <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
           Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Sí puedes consultarlo todo, cambiar los datos de la organización y el equipo, y leer los avisos.{" "}

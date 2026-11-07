@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
-import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { orgCpmToNet, toOrgGross } from "@/lib/economics";
 import { campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
@@ -244,9 +243,11 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <input className="input" id="start_date" name="start_date" type="date" defaultValue={v?.start_date ?? ""} />
         <Err errors={errors} name="start_date" />
       </div>
+      {/* Todas las campañas duran un mes (reunión del 07/11/2026): el fin lo pone la base de datos al publicarla. */}
       <div>
-        <label className="label" htmlFor="end_date">Fin</label>
-        <input className="input" id="end_date" name="end_date" type="date" defaultValue={v?.end_date ?? ""} min={v?.end_date && v.end_date < todayMadrid() ? v.end_date : todayMadrid()} />
+        <p className="label">Duración</p>
+        <p className="input flex items-center text-muted">Un mes{v?.end_date ? ` · termina el ${v.end_date.split("-").reverse().join("/")}` : " desde que se publica"}</p>
+        <input type="hidden" name="end_date" value={v?.end_date ?? ""} />
         <Err errors={errors} name="end_date" />
       </div>
     </>
