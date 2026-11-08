@@ -1,4 +1,4 @@
-# Viralizamos
+# Ritmya
 
 Marketplace que conecta artistas, sellos, distribuidoras, managers y marcas (organizaciones con equipo) con creadores de contenido con cara. Las organizaciones financian campañas con una bolsa; los creadores proponen su precio por vídeo, la organización acepta o contraoferta, el creador sube el vídeo, se aprueba, se carga a la bolsa y se abona al creador, que pide el cobro con factura.
 
@@ -15,7 +15,7 @@ Stack: Next.js 16 (App Router) · React 19 · Supabase (Postgres, Auth, Storage)
 
 ## El dinero (modelo actual)
 
-1. **Ingreso de la organización**: Viralizamos registra el ingreso y descuenta en el mismo momento su **% de servicio** (`organizations.service_pct`, 20 % por defecto) como movimiento aparte. Lo que queda es saldo para campañas.
+1. **Ingreso de la organización**: Ritmya registra el ingreso y descuenta en el mismo momento su **% de servicio** (`organizations.service_pct`, 20 % por defecto) como movimiento aparte. Lo que queda es saldo para campañas.
 2. **Bolsa de la campaña**: va íntegra a creadores. Cada vídeo aprobado descuenta **exactamente el precio acordado** con ese creador (sin comisiones dentro de la campaña).
 3. **Aprobar un vídeo** (función `approve_video`): en una transacción crea el movimiento del creador, el cargo a la organización, marca el vídeo y genera la comisión de referido. Comprueba propuesta aceptada del mismo creador y campaña, bolsa, saldo de la organización (más su `credit_limit_cents`) y máximo de vídeos por creador.
 4. **Cobro del creador** (`request_payout`): reserva todo su saldo disponible en un cobro; al retirar se descuenta el **% de gestión** (`config.commissions.creator_withdraw_pct`, 10 % por defecto). Estados: pedido → factura recibida → pagado; pedido/factura → rechazado. Pagado y rechazado son finales.
@@ -64,7 +64,7 @@ Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<d
 ## Acceso y seguridad
 - **Contraseñas.** Supabase → Authentication → Policies (Passwords): longitud mínima **8** y requisitos **"Lowercase, uppercase letters, digits and symbols"**; activa **Leaked password protection** si el plan lo permite. Tiene que coincidir con `src/lib/password.ts` (`PASSWORD_RULES`), así Supabase rechaza por API lo mismo que la app. Activa también **Secure password change** (Providers → Email).
 - **Plantillas de email** (Authentication → Email Templates). Copia el HTML de `supabase/templates/` (confirmation → *Confirm signup*, magic_link → *Magic Link*, recovery → *Reset Password*, email_change → *Change Email Address*). Usan `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=…`: el enlace funciona en cualquier navegador o dispositivo y solo se gasta al pulsar el botón en `/auth/confirmar` (las previsualizaciones de WhatsApp o los filtros de correo no lo consumen). Con las plantillas por defecto también funciona, pero solo en el mismo navegador donde se pidió el enlace.
-  Pon también los asuntos (los mismos que `supabase/config.toml`): *Confirm signup* «Confirma tu cuenta de Viralizamos», *Magic Link* «Tu enlace para entrar en Viralizamos», *Reset Password* «Crea una contraseña nueva en Viralizamos» y *Change Email Address* «Confirma tu nuevo email en Viralizamos».
+  Pon también los asuntos (los mismos que `supabase/config.toml`): *Confirm signup* «Confirma tu cuenta de Ritmya», *Magic Link* «Tu enlace para entrar en Ritmya», *Reset Password* «Crea una contraseña nueva en Ritmya» y *Change Email Address* «Confirma tu nuevo email en Ritmya».
   No mandes correos de Auth desde el dashboard de Supabase (*Send magic link*, *Send password recovery*, *Invite user*…): no llevan `redirect_to`, así que `{{ .RedirectTo }}` es solo la Site URL (sin `/auth/callback?next=…`) y el enlace queda roto. Usa los enlaces de acceso del panel de admin o los formularios de la web.
 - **Enlaces de acceso** (admin → artistas/creadores): se generan con `generateLink` y llevan a `/auth/confirmar?token_hash=…`, que muestra con qué cuenta se va a entrar y un botón "Entrar". Caducan según *Email OTP Expiration* (deja 3600 s: el texto de WhatsApp dice "caduca en 1 hora"). No se pueden generar para admins ni para emails sin cuenta, y quedan en `activity_log` (`auth.access_link_generated`).
 - **MFA de admins.** Authentication → Multi-Factor → **TOTP** (enroll y verify activados). Un admin que la active tendrá que meter el código al entrar en `/app/admin`; con `REQUIRE_ADMIN_MFA=true` es obligatoria para todos.
@@ -152,7 +152,7 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 | `REDSYS_MERCHANT_CODE`, `REDSYS_TERMINAL`, `REDSYS_SECRET_KEY`, `REDSYS_ENV` | TPV de Redsys (`test` = sis-t). Notificación online: `<NEXT_PUBLIC_SITE_URL>/api/pagos/redsys` |
 | `ADYEN_API_KEY`, `ADYEN_MERCHANT_ACCOUNT`, `ADYEN_HMAC_KEY`, `ADYEN_ENV`, `ADYEN_LIVE_PREFIX`, `ADYEN_WEBHOOK_USERNAME`, `ADYEN_WEBHOOK_PASSWORD` | Adyen Checkout (sesiones «hosted») y webhook en `<NEXT_PUBLIC_SITE_URL>/api/pagos/adyen` (HMAC y Basic Auth) |
 | `ADYEN_TRANSFERS_API_KEY`, `ADYEN_BALANCE_ACCOUNT_ID` | Opcionales, solo con Adyen: pagos a creadores con la Transfers API |
-| `SEPA_DEBTOR_NAME`, `SEPA_DEBTOR_IBAN`, `SEPA_DEBTOR_BIC`, `SEPA_INITIATING_PARTY_ID` | Cuenta de Viralizamos que paga las remesas SEPA |
+| `SEPA_DEBTOR_NAME`, `SEPA_DEBTOR_IBAN`, `SEPA_DEBTOR_BIC`, `SEPA_INITIATING_PARTY_ID` | Cuenta de Ritmya que paga las remesas SEPA |
 
 ## Despliegue y entornos
 
@@ -167,14 +167,15 @@ Ver `.env.example` (es la lista completa). Obligatorias: `NEXT_PUBLIC_SUPABASE_U
 1. Crea un proyecto en [supabase.com](https://supabase.com) (región Frankfurt).
 2. Aplica las migraciones con la CLI (`supabase link` y `supabase db push`, ver «Migraciones»).
 3. Authentication → Providers → Email: deja activado, con **Confirm email** y **Secure email change** activados. En **Authentication → URL Configuration** pon:
-   - Site URL: `https://viralizamos.es` (o la URL de Vercel mientras tanto). Tiene que tener **el mismo host que `NEXT_PUBLIC_SITE_URL`**: es a donde Supabase manda los enlaces si la redirección pedida no está en la lista.
-   - Redirect URLs (con comodín `**`: la app siempre pide `/auth/callback?next=…`, y Supabase compara la URL entera, query incluida, así que una entrada exacta como `https://viralizamos.es/auth/callback` **no** casa):
-     - `https://viralizamos.es/auth/callback**`
-     - `https://viralizamos.vercel.app/auth/callback**`
+   - Site URL: `https://ritmya.com` (o la URL de Vercel mientras tanto). Tiene que tener **el mismo host que `NEXT_PUBLIC_SITE_URL`**: es a donde Supabase manda los enlaces si la redirección pedida no está en la lista.
+   - Redirect URLs (con comodín `**`: la app siempre pide `/auth/callback?next=…`, y Supabase compara la URL entera, query incluida, así que una entrada exacta como `https://ritmya.com/auth/callback` **no** casa):
+     - `https://ritmya.com/auth/callback**`
+     - `https://www.ritmya.com/auth/callback**` (si también sirves www)
+     - `https://<proyecto>.vercel.app/auth/callback**` (la URL de Vercel, mientras se use)
      - `https://*-marcocachigarcia-yahooes-projects.vercel.app/**` (previews de Vercel del equipo actual; cambia el slug si el proyecto pasa a otro equipo)
      - `http://localhost:3000/auth/callback**`
 4. **Plantillas de email**: sube al proyecto de producción las de `supabase/templates/` (ver «Acceso y seguridad»). Sin ellas, Supabase usa las suyas por defecto y los enlaces solo funcionan en el mismo navegador donde se pidieron.
-5. **SMTP propio** (Authentication → Emails → SMTP Settings → *Enable Custom SMTP*): host `smtp.resend.com`, puerto `465`, usuario `resend`, contraseña = la API key de Resend (`RESEND_API_KEY`), remitente = la dirección de `EMAIL_FROM` (de un dominio verificado en Resend) y nombre «Viralizamos». Después sube el límite de envíos de Auth (Authentication → Rate Limits, *emails sent per hour*): con el SMTP de Supabase solo salen unos pocos correos por hora y los registros, enlaces y recuperaciones dejan de llegar sin avisar (la app no enseña ese error para no revelar qué emails tienen cuenta; queda en los logs del servidor).
+5. **SMTP propio** (Authentication → Emails → SMTP Settings → *Enable Custom SMTP*): host `smtp.resend.com`, puerto `465`, usuario `resend`, contraseña = la API key de Resend (`RESEND_API_KEY`), remitente = la dirección de `EMAIL_FROM` (de un dominio verificado en Resend) y nombre «Ritmya». Después sube el límite de envíos de Auth (Authentication → Rate Limits, *emails sent per hour*): con el SMTP de Supabase solo salen unos pocos correos por hora y los registros, enlaces y recuperaciones dejan de llegar sin avisar (la app no enseña ese error para no revelar qué emails tienen cuenta; queda en los logs del servidor).
 6. Project Settings → API: copia `Project URL`, `anon key` y `service_role key`.
 7. Seguridad del acceso (ver "Acceso y seguridad" más abajo): política de contraseñas, plantillas de email y MFA.
 8. **Límite de subida**: Storage → Settings → *Global file size limit* a **200 MB** (lo mismo que `file_size_limit` en `supabase/config.toml` y el límite de los buckets). El límite global manda sobre el de cada bucket: si se queda en 50 MB, los vídeos más grandes fallan aunque la app diga «máximo 200 MB». Según el plan de Supabase puede que el plan gratuito no permita subirlo tanto (en el momento de escribir esto, el Free se queda en 50 MB y hace falta Pro); compruébalo en la documentación de Supabase.

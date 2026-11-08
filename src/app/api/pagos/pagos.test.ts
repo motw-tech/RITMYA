@@ -41,10 +41,15 @@ describe("/api/pagos/adyen", () => {
     expect(await res.text()).toBe("[accepted]");
     expect(completePayment).toHaveBeenCalledWith("adyen", expect.objectContaining({ orderRef: "2611ABCD1234", ok: true, amountCents: 50000 }));
   });
-  it("firma falsa → no se aplica nada", async () => {
+  it("firma falsa → no se aplica nada y no se da por entregado (Adyen reintenta)", async () => {
     const res = await post([{ NotificationRequestItem: { ...item, additionalData: { hmacSignature: "falsa" } } }]);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
     expect(completePayment).not.toHaveBeenCalled();
+  });
+  it("una firma falsa junto a elementos válidos: se aplican los válidos y se acepta", async () => {
+    const res = await post([{ NotificationRequestItem: { ...item, additionalData: { hmacSignature: "falsa" } } }, signed(item)]);
+    expect(res.status).toBe(200);
+    expect(completePayment).toHaveBeenCalledTimes(1);
   });
   it("contracargo → incidencia, no pago (#309)", async () => {
     await post([signed({ ...item, pspReference: "C1", eventCode: "CHARGEBACK" })]);

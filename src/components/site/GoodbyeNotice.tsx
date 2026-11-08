@@ -22,7 +22,7 @@ export function GoodbyeNotice() {
   return (
     <div className="bg-foreground px-4 py-2 text-center text-xs text-white" role="status">
       Hemos borrado tu cuenta. Si te quedaba saldo por cobrar, escríbenos a{" "}
-      <a href="mailto:hola@viralizamos.es" className="font-semibold underline">hola@viralizamos.es</a>.{" "}
+      <a href="mailto:hola@ritmya.com" className="font-semibold underline">hola@ritmya.com</a>.{" "}
       <button type="button" className="ml-1 font-semibold underline" onClick={() => setShow(false)}>
         Cerrar
       </button>

@@ -100,7 +100,7 @@ export async function deleteMyAccount(input: { confirm: string; password?: strin
           : `Tienes ${formatMoney(r.awaitingCents ?? r.balanceCents)} en vídeos aprobados sin pagar: con la baja no se pagan. Espera a cobrarlos o marca que borras la cuenta igualmente.`,
     );
   }
-  if (!r.ok) return fail(r.error ?? "No se ha podido dar de baja la cuenta. Escríbenos a hola@viralizamos.es.");
+  if (!r.ok) return fail(r.error ?? "No se ha podido dar de baja la cuenta. Escríbenos a hola@ritmya.com.");
   // Sin cookies de sesión de una cuenta que ya no existe (o que queda anonimizada y bloqueada).
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);

@@ -28,7 +28,7 @@ export async function removeCreatorAccount(
   const admin = createAdminClient();
   const { data: open } = await admin.from("payouts").select("id").eq("creator_id", userId).in("status", ["requested", "invoice_received"]).limit(1);
   // El texto va dirigido al creador (lo ve en Mi cuenta); el admin muestra el suyo con `openPayout`.
-  if (open?.length) return { ok: false, openPayout: true, error: "Tienes un cobro en curso: espera a que te lo paguemos o escríbenos a hola@viralizamos.es si necesitas borrar la cuenta antes." };
+  if (open?.length) return { ok: false, openPayout: true, error: "Tienes un cobro en curso: espera a que te lo paguemos o escríbenos a hola@ritmya.com si necesitas borrar la cuenta antes." };
 
   const { data: summary, error: se } = await admin.rpc("creator_money_summary", { p_creator: userId });
   if (se) return { ok: false, error: "No se ha podido comprobar el saldo. Inténtalo de nuevo." };

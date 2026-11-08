@@ -22,6 +22,9 @@ export async function POST(req: NextRequest) {
   }
   const { payments, events, invalid } = parseAdyenWebhook(cfg, body);
   if (invalid) reportError("pago adyen: elementos con firma no válida", new Error("hmac"), { invalid });
+  // Ningún elemento con firma válida (p. ej. ADYEN_HMAC_KEY mal puesta o rotada): no se responde «[accepted]», así
+  // Adyen reintenta y marca el webhook como fallido en vez de dar el pago por entregado y perderlo.
+  if (invalid && !payments.length && !events.length) return new NextResponse("Firma no válida", { status: 401 });
   let retry = false;
   for (const p of payments) {
     const r = await completePayment("adyen", p);

@@ -420,7 +420,7 @@ export const DEFAULT_NAV: NavContent = {
     { label: "Contacto", href: "/contacto" },
   ],
   footer_text: "Artistas y sellos lanzan campañas; creadores con cara publican con su sound y cobran por vídeo aprobado.",
-  footer_email: "hola@viralizamos.es",
+  footer_email: "hola@ritmya.com",
   footer_claim: "Creadores reales. Views reales. Sin exclusividad.",
   contact_phone: "",
   booking_url: "",

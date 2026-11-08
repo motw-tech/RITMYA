@@ -54,7 +54,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
       )}
       {rejectedFinal && (
         <div className="mb-6">
-          <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@viralizamos.es.</Notice>
+          <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@ritmya.com.</Notice>
         </div>
       )}
 

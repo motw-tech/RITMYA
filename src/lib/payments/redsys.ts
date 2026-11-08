@@ -137,10 +137,14 @@ export function redsysEvent(n: PaymentNotification): PaymentEvent | null {
   // En las devoluciones Redsys responde 0900 si se ha hecho.
   const code = Number.parseInt(String(n.raw.Ds_Response ?? ""), 10);
   const success = n.ok || code === 900;
+  // Varias devoluciones del mismo pedido (parciales, o una fallida y luego otra correcta) comparten pedido y
+  // código: la referencia lleva también importe, fecha, hora y respuesta para que cada una quede como incidencia
+  // propia. La misma notificación repetida por Redsys sigue dando la misma referencia (no se duplica).
+  const stamp = [n.providerRef ?? "", n.amountCents ?? "", String(n.raw.Ds_Date ?? "").trim(), String(n.raw.Ds_Hour ?? "").trim(), String(n.raw.Ds_Response ?? "").trim()].join("|");
   return {
     kind: "refund",
     orderRef: n.orderRef,
-    providerRef: n.providerRef,
+    providerRef: stamp.slice(0, 200),
     eventCode: "DEVOLUCION",
     success,
     amountCents: n.amountCents,
