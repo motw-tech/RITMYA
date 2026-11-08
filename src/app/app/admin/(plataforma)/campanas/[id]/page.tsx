@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OnBehalfForms } from "../OnBehalfForms";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
@@ -273,6 +274,11 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <p className="text-sm text-muted">Ningún vídeo todavía.</p>
             )}
           </Card>
+          {canManage && !["finished", "cancelled"].includes(c.status) && (
+            <Card title="En nombre de un creador">
+              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} />
+            </Card>
+          )}
           <History type="campaign" id={c.id} />
         </div>
 

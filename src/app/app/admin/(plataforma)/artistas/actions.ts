@@ -591,3 +591,24 @@ export async function reviewOrganization(input: { id: string; decision: "approve
   revalidatePath(`/app/admin/artistas/${org.id}`);
   return { ok: true };
 }
+
+/**
+ * Borra la cuenta personal de una persona de una organización desde el admin (decisiones del 07/11/2026: el admin lo
+ * puede todo). Igual que si la borrara ella (removeArtistAccount): la organización y su dinero se conservan.
+ */
+export async function deleteMemberAccountAdmin(userId: string, reason: string): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(userId).success) return { ok: false, error: "Persona no válida." };
+  if (reason.trim().length < 3) return { ok: false, error: "Escribe el motivo." };
+  const admin = createAdminClient();
+  const { data: prof } = await admin.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (prof?.role !== "artist") return { ok: false, error: "Solo se borran desde aquí cuentas de artistas o sellos." };
+  const { removeArtistAccount } = await import("@/lib/account-deletion");
+  const r = await removeArtistAccount(userId, s.userId, `Baja hecha por Ritmya: ${reason.trim().slice(0, 300)}`);
+  if (!r.ok) return { ok: false, error: r.error ?? "No se ha podido borrar la cuenta." };
+  await audit(s.userId, "artist.delete_by_admin", "profile", userId, { reason: reason.trim().slice(0, 300), paused_orgs: r.pausedOrgs ?? [] });
+  revalidatePath("/app/admin/artistas", "layout");
+  return { ok: true, info: r.pausedOrgs?.length ? "Cuenta borrada. Era la única persona activa: la organización queda pausada." : "Cuenta borrada." };
+}

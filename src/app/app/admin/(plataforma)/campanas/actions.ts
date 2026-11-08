@@ -491,3 +491,57 @@ export async function strikeAdmin(_prev: ActionState, formData: FormData): Promi
   revalidatePath("/app/creador", "layout");
   return { ok: true, info: `Lleva ${r.count} aviso(s)/penalización(es).` };
 }
+
+
+/* ---------- En nombre de un creador (decisiones del 07/11/2026: desde admin se puede todo y se ve que fue Ritmya) ---------- */
+
+/** Busca un creador por email o por su @ en alguna red. */
+async function findCreator(who: string): Promise<{ id: string; name: string } | null> {
+  const admin = createAdminClient();
+  const q = who.trim().replace(/^@/, "").toLowerCase();
+  if (!q) return null;
+  if (q.includes("@")) {
+    const { findAccountByEmail } = await import("@/lib/admin-users");
+    const acc = await findAccountByEmail(q).catch(() => null);
+    if (acc?.role !== "creator") return null;
+    const { data } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.id).maybeSingle();
+    return data ? { id: data.user_id, name: data.display_name ?? q } : null;
+  }
+  const { data: acc } = await admin.from("creator_accounts").select("creator_id").ilike("handle", q).limit(1).maybeSingle();
+  if (!acc) return null;
+  const { data: c } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.creator_id).maybeSingle();
+  return c ? { id: c.user_id, name: c.display_name ?? q } : null;
+}
+
+/** Presenta la propuesta de un creador a una campaña en su nombre (el creador y el artista ven que la envió Ritmya). */
+export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio" });
+  const creator = await findCreator(p.data.who);
+  if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
+  const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
+  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message });
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: Math.round(p.data.price_eur * 100) });
+  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath("/app/creador/campanas");
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: `Propuesta de ${creator.name} enviada. La verá como enviada por Ritmya.` };
+}
+
+/** Envía el enlace del vídeo publicado de un creador en su nombre (queda marcado «Enviado por Ritmya en tu nombre»). */
+export async function sendVideoLinkAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ campaign_id: uuid(), creator_id: uuid(), url: z.string().trim().min(10).max(400) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { url: "Enlace" });
+  const { sendVideoLink } = await import("@/lib/video-link");
+  const r = await sendVideoLink(p.data.creator_id, p.data.campaign_id, p.data.url, { kind: "admin", actorId: s.userId });
+  if (!r.ok) return { error: r.error ?? "No se ha podido enviar." };
+  await audit(s.userId, "video.link_by_admin", "campaign", p.data.campaign_id, { creator_id: p.data.creator_id, video_id: r.videoId ?? null });
+  return { ok: true, info: "Enlace enviado en su nombre. Se comprueba la publicación en unos minutos." };
+}

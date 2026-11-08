@@ -72,6 +72,8 @@ export async function removeCreatorAccount(
   await removeFiles("privado", [`${userId}/stats`, `${userId}/videos`, `${userId}/facturas`], keep);
   await removeFiles("media", [`avatars/${userId}`], new Set());
   const apple = await revokeAppleTokens(userId);
+  const { data: who } = await admin.from("creators").select("display_name").eq("user_id", userId).maybeSingle();
+  await scrubPersonalData(userId, [who?.display_name]);
 
   if (!hasHistory) {
     const { error } = await admin.auth.admin.deleteUser(userId);
@@ -124,6 +126,19 @@ export async function removeCreatorAccount(
   }
   await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null, apple });
   return { ok: true, mode: "anonymized" };
+}
+
+/**
+ * Quita el email y el nombre de la persona de email_log y activity_log (decisión del 07/11/2026: se quedan los
+ * identificadores; lo económico se conserva por ley). Un fallo no para la baja.
+ */
+async function scrubPersonalData(userId: string, extraNames: (string | null | undefined)[] = []) {
+  const admin = createAdminClient();
+  const { data: u } = await admin.auth.admin.getUserById(userId);
+  const { data: p } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  const names = [p?.full_name, ...extraNames].filter((n): n is string => !!n && n.trim().length >= 3);
+  const { error } = await admin.rpc("scrub_personal_data", { p_user: userId, p_email: u?.user?.email ?? "", p_names: names });
+  if (error) reportError("baja: limpiar datos personales", error, { userId });
 }
 
 /**
@@ -182,6 +197,7 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
     }
   }
   const apple = await revokeAppleTokens(userId);
+  await scrubPersonalData(userId, (mine ?? []).map((m) => m.full_name));
   // Fuera los datos personales de sus membresías (la fila se queda para el historial de la organización).
   checked(
     "baja artista: membresías",

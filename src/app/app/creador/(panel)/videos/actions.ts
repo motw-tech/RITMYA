@@ -1,5 +1,4 @@
 "use server";
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -8,7 +7,6 @@ import { siteUrl } from "@/lib/env";
 import { platformLabel } from "@/lib/platforms";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
-import { reportError } from "@/lib/db";
 
 /**
  * Sube el BORRADOR de un vídeo a una campaña (#291, #37, #31, #290): siempre el archivo sin publicar; el enlace se
@@ -81,47 +79,8 @@ export async function submitVideoLink(input: { campaign_id: string; url: string 
   if (!p.success) return { ok: false, error: "Pega el enlace completo del vídeo publicado." };
   const blocked = await creatorCannot(s.userId, "campaigns");
   if (blocked) return { ok: false, error: blocked };
-  const { parseVideoUrl } = await import("@/lib/scraping/urls");
-  const link = parseVideoUrl(p.data.url);
-  if (!link.ok) return { ok: false, error: link.error };
-  const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("platform, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
-  if (!app || app.status !== "accepted") return { ok: false, error: "Solo puedes enviar vídeos a campañas en las que estás dentro." };
-  if (link.platform !== app.platform) {
-    return { ok: false, error: `En esta campaña participas con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
-  }
-  const { data, error } = await admin.rpc("submit_video_link", {
-    p_creator: s.userId,
-    p_campaign: p.data.campaign_id,
-    p_url: link.url,
-    p_platform: link.platform,
-    p_external_id: link.key.split(":")[1] ?? null,
-    p_video_key: link.key,
-    p_handle: link.handle,
-  });
-  if (error) return { ok: false, error: toUserError(error, "submitVideoLink") };
-  const videoId = (data as { video_id?: string } | null)?.video_id;
-  after(async () => {
-    if (!videoId) return;
-    try {
-      const { publicationCheckBlocked } = await import("@/lib/publication-review");
-      if (await publicationCheckBlocked(videoId)) return;
-      const { verifyPublication } = await import("@/lib/views");
-      await verifyPublication(videoId);
-    } catch (e) {
-      reportError("submitVideoLink: verificación", e, { video: videoId });
-    }
-  });
-  notifyLater("submitVideoLink", async () => {
-    const email = await allowed("videoMail", `${p.data.campaign_id}:${s.userId}`);
-    const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", p.data.campaign_id).maybeSingle();
-    if (!c) return;
-    const name = await creatorDisplayName(s.userId, s.profile.full_name);
-    const { notifyOrg } = await import("@/lib/campaign-flow");
-    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha publicado un vídeo para «${c.name}».`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true, email });
-  });
-  revalidatePath("/app/creador/videos");
-  revalidatePath(`/app/creador/campanas/${p.data.campaign_id}`);
-  revalidatePath("/app/artista", "layout");
+  const { sendVideoLink } = await import("@/lib/video-link");
+  const r = await sendVideoLink(s.userId, p.data.campaign_id, p.data.url, { kind: "creator", name: s.profile.full_name });
+  if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, info: "Enlace enviado. Comprobamos que está publicado en unos minutos y te avisamos por email." };
 }

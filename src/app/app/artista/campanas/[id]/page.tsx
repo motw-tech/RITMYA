@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
@@ -353,7 +354,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-white">{money(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, gn(perVideo))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.{a.message ? ` · «${a.message}»` : ""}
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-2"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /></div>
+                          <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
                           {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={g(a.proposed_cents)} freeCents={g(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={g(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={g(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );

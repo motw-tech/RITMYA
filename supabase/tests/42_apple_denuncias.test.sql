@@ -21,7 +21,7 @@ select ok((select relrowsecurity from pg_class where oid = 'public.reports'::reg
 select throws_ok($$ insert into public.apple_tokens (user_id) values ('42111111-1111-1111-1111-111111111111') $$, '23514', null, 'hace falta al menos un token');
 select lives_ok($$ insert into public.apple_tokens (user_id, refresh_token) values ('42111111-1111-1111-1111-111111111111', 'r1') $$, 'se guarda el refresh token');
 delete from auth.users where id = '42111111-1111-1111-1111-111111111111';
-select is((select count(*)::int from public.apple_tokens where user_id = '42111111-1111-1111-1111-111111111111'), 0, 'al borrar el usuario se borran sus tokens');
+select is((select count(*)::int from public.apple_tokens where user_id is null and refresh_token = 'r1'), 1, 'al borrar el usuario los tokens se quedan (sin usuario) para poder revocarlos');
 
 -- ---------- reports ----------
 select throws_ok($$ insert into public.reports (target_type, target_id, reason) values ('campaign', gen_random_uuid(), 'porque si') $$, '23514', null, 'motivo fuera de la lista');

@@ -443,7 +443,7 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   const com = await getCommissions();
   const { data, error } = await createAdminClient().rpc("admin_request_payout", { p_creator: parsed.data.id, p_actor: s.userId, p_fee_pct: com.creator_withdraw_pct });
   if (error) {
-    if (error.hint === "no_fiscal") return { error: "No tiene datos de cobro (NIF e IBAN): hay que pedírselos por correo antes de crear el cobro." };
+    if (error.hint === "no_fiscal") return { error: "No tiene datos de cobro completos (NIF y, según su tipo, IBAN o email de PayPal): rellénalos o pídeselos antes de crear el cobro." };
     if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
     if (error.hint === "below_minimum") return { error: "No tiene saldo disponible para cobrar." };
     return { error: dbErrorMessage(error) };
@@ -454,4 +454,32 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/admin");
   return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar (sin comisión). Págalo desde Dinero → Cobros.` };
+}
+
+
+/**
+ * Datos de cobro de un creador desde el admin (decisiones del 07/11/2026: el admin lo puede todo y se ve). Exige
+ * «Pagar cobros». Un cobro ya pedido conserva el destino con el que se pidió (payouts.destination). Se avisa al creador.
+ */
+export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.pay");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(creatorId).success) return { ok: false, error: "Creador no válido." };
+  const { fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
+  const p = fiscalSchema.safeParse(input);
+  if (!p.success) {
+    const i = p.error.issues[0];
+    return { ok: false, error: i?.message ?? "Datos no válidos.", field: i?.path?.[0] ? String(i.path[0]) : undefined };
+  }
+  const kind = fiscalKindOf(p.data);
+  const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: kind === "particular" ? "" : p.data.iban, paypal_email: kind === "particular" ? p.data.paypal_email : undefined };
+  const { error } = await createAdminClient().from("creators").update({ fiscal: JSON.parse(JSON.stringify(fiscal)) }).eq("user_id", creatorId);
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  await audit(s.userId, "creator.fiscal_by_admin", "creator", creatorId, { kind });
+  const { email, name } = await userContact(creatorId);
+  if (email) await sendEmail(simpleMail(email, "Ritmya ha actualizado tus datos de cobro", `Hola ${name}, desde Ritmya hemos actualizado tus datos de cobro en tu nombre. Si no lo esperabas, respóndenos a este correo.`, undefined, "creator.fiscal_by_admin"), { creator_id: creatorId });
+  revalidatePath(`/app/admin/creadores/${creatorId}`);
+  revalidatePath("/app/creador/dinero");
+  return { ok: true };
 }

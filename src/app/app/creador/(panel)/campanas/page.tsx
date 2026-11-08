@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
@@ -34,7 +35,11 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
   ]);
-  const all = campaigns ?? [];
+  // Bloqueos (App Store 1.2): las campañas de organizaciones bloqueadas (por él o que le bloquearon) no salen, salvo
+  // en las que ya tiene propuesta.
+  const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
+  const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
+  const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
   const list = typeFilter ? all.filter((c) => contentTypeInfo(c.content_type).key === typeFilter) : all;
   const avail = await availabilityOf(list);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.

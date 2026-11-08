@@ -34,6 +34,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      user_blocks: {
+        Row: {
+          actor_id: string | null
+          blocked_by: string
+          created_at: string
+          creator_id: string
+          id: string
+          org_id: string
+          reason: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          blocked_by: string
+          created_at?: string
+          creator_id: string
+          id?: string
+          org_id: string
+          reason?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          blocked_by?: string
+          created_at?: string
+          creator_id?: string
+          id?: string
+          org_id?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
       reports: {
         Row: {
           created_at: string
@@ -75,22 +105,34 @@ export type Database = {
       }
       apple_tokens: {
         Row: {
+          id: string
+          revoke_attempts: number
+          revoke_error: string | null
+          revoke_pending_at: string | null
           access_token: string | null
           refresh_token: string | null
           updated_at: string
-          user_id: string
+          user_id: string | null
         }
         Insert: {
+          id?: string
+          revoke_attempts?: number
+          revoke_error?: string | null
+          revoke_pending_at?: string | null
           access_token?: string | null
           refresh_token?: string | null
           updated_at?: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
+          id?: string
+          revoke_attempts?: number
+          revoke_error?: string | null
+          revoke_pending_at?: string | null
           access_token?: string | null
           refresh_token?: string | null
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -2421,6 +2463,8 @@ export type Database = {
       }
       payouts: {
         Row: {
+          destination: string | null
+          method: string
           admin_note: string | null
           amount_cents: number
           batch_id: string | null
@@ -2444,6 +2488,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          destination?: string | null
+          method?: string
           admin_note?: string | null
           amount_cents: number
           batch_id?: string | null
@@ -2467,6 +2513,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          destination?: string | null
+          method?: string
           admin_note?: string | null
           amount_cents?: number
           batch_id?: string | null
@@ -3374,6 +3422,10 @@ export type Database = {
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
       org_money_summary: { Args: { p_org: string }; Returns: Json }
+      payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
+      fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
+      org_tx_is_service_fee: { Args: { p_kind: string; p_reversal_of: string }; Returns: boolean }
+      scrub_personal_data: { Args: { p_user: string; p_email: string; p_names?: string[] }; Returns: undefined }
       org_overdue_applications: {
         Args: { p_limit?: number; p_org: string }
         Returns: {

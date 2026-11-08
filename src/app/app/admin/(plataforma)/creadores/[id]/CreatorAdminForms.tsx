@@ -253,16 +253,16 @@ export function CreatorAccountStatusForm({ creatorId, status }: { creatorId: str
  * que se crea desde aquí.
  * Sin datos de cobro no se puede: hay que pedírselos (el botón lo explica).
  */
-export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal, deleted = true }: { creatorId: string; availableLabel: string; hasFiscal: boolean; deleted?: boolean }) {
+export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal, deleted = true, paypal = false, accountState = deleted ? "deleted" : "suspended" }: { creatorId: string; availableLabel: string; hasFiscal: boolean; deleted?: boolean; paypal?: boolean; accountState?: "deleted" | "suspended" | "active" }) {
   const [state, action, pending] = useActionState(requestPayoutForDeleted, {} as ActionState);
   return (
     <form action={action} className="mt-4 space-y-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-xs">
       <input type="hidden" name="id" value={creatorId} />
-      <p>Cuenta {deleted ? "dada de baja" : "bloqueada"} con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</p>
+      <p>{accountState === "active" ? <>Tiene <strong>{availableLabel}</strong> disponibles. Puedes pedir el cobro en su nombre: lo verá en su panel como pedido por Ritmya.</> : <>Cuenta {accountState === "deleted" ? "dada de baja" : "bloqueada"} con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</>}</p>
       {hasFiscal ? (
-        <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={`Se crea un cobro de ${availableLabel} (menos la comisión de gestión) con sus datos de cobro. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
+        <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={`Se crea un cobro de ${availableLabel} (sin comisión) a su ${paypal ? "cuenta de PayPal" : "IBAN"}. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
       ) : (
-        <p className="text-warn">No tiene datos de cobro (NIF e IBAN): pídeselos por correo antes de crear el cobro.</p>
+        <p className="text-warn">No tiene datos de cobro (NIF y {paypal ? "email de PayPal" : "IBAN"}): rellénalos en «Datos de cobro» o pídeselos antes de crear el cobro.</p>
       )}
       <FormMsg state={state} />
     </form>

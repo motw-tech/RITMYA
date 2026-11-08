@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BlocksCard } from "../../BlocksCard";
+import { DeleteMemberAccount } from "../DeleteMemberAccount";
 import { OrgReviewButtons } from "../OrgReviewButtons";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
@@ -97,7 +99,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <><ViewAsButton userId={m.user_id} label="Ver su panel" />{canTeam && m.status !== "removed" && <DeleteMemberAccount userId={m.user_id} name={m.full_name || m.email} />}</> : null} canLink={canLinks} canRemove={canTeam} />
                 ))}
               </ul>
             ) : (
@@ -123,6 +125,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             )}
             {campaigns.length >= 200 && <Link href={`/app/admin/campanas?org=${org.id}`} className="btn-ghost mt-2 text-xs">Ver todas en Campañas →</Link>}
           </Card>
+          <BlocksCard orgId={org.id} canManage={canManage} />
           <History type="organization" id={org.id} />
         </div>
 

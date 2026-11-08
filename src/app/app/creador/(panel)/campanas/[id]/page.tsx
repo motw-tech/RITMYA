@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -99,7 +100,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
             {/* App Store 1.2: se puede denunciar una campaña desde la propia app. */}
-            {!s.viewingAs && <ReportButton target="campaign" id={c.id} label="Denunciar esta campaña" />}
+            {!s.viewingAs && <div className="flex flex-wrap items-center gap-3"><ReportButton target="campaign" id={c.id} label="Denunciar esta campaña" /><BlockButton kind="org" id={c.id} label="Bloquear a esta organización" /></div>}
             {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
             {cancelled ? (
               <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Ritmya han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>

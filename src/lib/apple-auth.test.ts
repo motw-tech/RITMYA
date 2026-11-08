@@ -6,14 +6,16 @@ const reportError = vi.fn();
 vi.mock("@/lib/db", () => ({ reportError: (...a: unknown[]) => reportError(...a) }));
 
 // Cliente admin falso: una fila de apple_tokens en memoria.
-let row: { refresh_token: string | null; access_token: string | null } | null = null;
+let row: { id: string; refresh_token: string | null; access_token: string | null; revoke_attempts?: number } | null = null;
 const deleted: string[] = [];
 const upserts: unknown[] = [];
+const updates: Record<string, unknown>[] = [];
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
       delete: () => ({ eq: async (_c: string, id: string) => (deleted.push(id), { error: null }) }),
+      update: (r: Record<string, unknown>) => ({ eq: async () => (updates.push(r), { error: null }) }),
       upsert: async (r: unknown) => (upserts.push(r), { error: null }),
     }),
   }),
@@ -29,6 +31,7 @@ beforeEach(() => {
   row = null;
   deleted.length = 0;
   upserts.length = 0;
+  updates.length = 0;
   reportError.mockClear();
 });
 
@@ -71,7 +74,7 @@ describe("revokeAppleTokens", () => {
     expect(f).not.toHaveBeenCalled();
   });
   it("revoca el refresh token y borra la fila", async () => {
-    row = { refresh_token: "ref", access_token: "acc" };
+    row = { id: "t1", refresh_token: "ref", access_token: "acc" };
     const f = vi.fn(async () => new Response("", { status: 200 }));
     expect(await revokeAppleTokens("u1", { fetch: f as unknown as typeof fetch, config: cfg })).toBe("revoked");
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
@@ -80,19 +83,22 @@ describe("revokeAppleTokens", () => {
     expect(body.get("token")).toBe("ref");
     expect(body.get("token_type_hint")).toBe("refresh_token");
     expect(body.get("client_id")).toBe("com.majotek.ritmya.web");
-    expect(deleted).toEqual(["u1"]);
+    expect(deleted).toEqual(["t1"]);
   });
-  it("si Apple falla, lo registra, no borra la fila y no lanza", async () => {
-    row = { refresh_token: null, access_token: "acc" };
+  it("si Apple falla, lo registra, deja la fila pendiente de reintento y no lanza", async () => {
+    row = { id: "t2", refresh_token: null, access_token: "acc" };
     const f = vi.fn(async () => new Response("invalid_client", { status: 400 }));
     expect(await revokeAppleTokens("u1", { fetch: f as unknown as typeof fetch, config: cfg })).toBe("failed");
     expect(deleted).toEqual([]);
     expect(reportError).toHaveBeenCalled();
+    expect(updates[0]).toMatchObject({ revoke_attempts: 1 });
+    expect(updates[0]).toHaveProperty("revoke_pending_at");
   });
   it("sin la clave .p8 configurada avisa y no llama a Apple", async () => {
-    row = { refresh_token: "ref", access_token: null };
+    row = { id: "t3", refresh_token: "ref", access_token: null };
     const f = vi.fn();
     expect(await revokeAppleTokens("u1", { fetch: f, config: null })).toBe("no-config");
     expect(f).not.toHaveBeenCalled();
+    expect(updates[0]).toHaveProperty("revoke_pending_at");
   });
 });

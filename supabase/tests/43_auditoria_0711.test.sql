@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(9);
+select plan(15);
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('43111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a43-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora PayPal"}', now(), now()),
@@ -25,6 +25,8 @@ select throws_ok($$ select service_pct from public.organizations where id = '43a
 select is((select name from public.organizations where id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Sello 43', 'pero sí el resto de datos de su organización');
 select is((select count(*)::int from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'fee'), 0, 'no ve el movimiento de servicio');
 select ok((select count(*) from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit') = 1, 'sí ve su ingreso');
+select throws_ok($$ select service_pct from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$, '42501', null, 'ni el % guardado en cada ingreso');
+select throws_ok($$ select public.org_money_summary('43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null, 'ni el resumen con la comisión');
 reset role;
 select set_config('request.jwt.claims', '', true);
 
@@ -45,8 +47,20 @@ update public.creators set review_status = 'approved',
 where user_id = '43111111-1111-1111-1111-111111111111';
 insert into public.earnings (creator_id, kind, amount_cents, status, available_at) values ('43111111-1111-1111-1111-111111111111', 'adjustment', 3000, 'available', now() - interval '40 days');
 select throws_like($$ select public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) $$, '%datos de cobro%', 'sin email de PayPal no se puede pedir el cobro');
+update public.creators set fiscal = fiscal || '{"iban":"ES9121000418450200051332"}' where user_id = '43111111-1111-1111-1111-111111111111';
+select throws_like($$ select public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) $$, '%datos de cobro%', 'un particular con solo IBAN tampoco: cobra por PayPal');
 update public.creators set fiscal = fiscal || '{"paypal_email":"creadora@correo.com"}' where user_id = '43111111-1111-1111-1111-111111111111';
-select is((public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) ->> 'net_cents')::int, 3000, 'con PayPal y sin IBAN, el particular pide su cobro');
+select is((public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) ->> 'net_cents')::int, 3000, 'con PayPal, el particular pide su cobro');
+select is((select method || ' ' || destination from public.payouts where creator_id = '43111111-1111-1111-1111-111111111111'), 'paypal creadora@correo.com', 'el cobro guarda el método y el destino confirmados');
+
+-- ---------- 4. Bloqueos ----------
+insert into public.campaigns (id, org_id, name, status, budget_cents, content_type) values
+  ('43cccccc-cccc-cccc-cccc-cccccccccccc', '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña 43', 'active', 100000, 'other');
+insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values ('43111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.43', 'linked', now());
+insert into public.user_blocks (org_id, creator_id, blocked_by) values ('43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '43111111-1111-1111-1111-111111111111', 'org');
+select throws_like($$ select public.apply_to_campaign('43111111-1111-1111-1111-111111111111', '43cccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$, '%esta organización%', 'un creador bloqueado no se apunta');
+delete from public.user_blocks where creator_id = '43111111-1111-1111-1111-111111111111';
+select lives_ok($$ select public.apply_to_campaign('43111111-1111-1111-1111-111111111111', '43cccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$, 'sin el bloqueo, sí');
 
 select * from finish();
 rollback;

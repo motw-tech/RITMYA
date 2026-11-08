@@ -77,7 +77,7 @@ describe("datos fiscales (#233)", () => {
     expect(spanishTaxIdError("B12345674")).toBeNull();
   });
   it("el esquema no admite «OT» como país fiscal ni un NIF español erróneo", () => {
-    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332" };
+    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332", kind: "autonomo" as const };
     expect(fiscalSchema.safeParse(base).success).toBe(true);
     expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
@@ -183,6 +183,8 @@ describe("cobro por PayPal de particulares (07/11/2026)", () => {
   it("solo paga por PayPal quien eligió «particular»", () => {
     expect(paysByPaypal({ kind: "particular" })).toBe(true);
     expect(paysByPaypal({ kind: "empresa" })).toBe(false);
-    expect(paysByPaypal({})).toBe(false);
+    // Sin tipo guardado cuenta como particular, igual que en SQL (fiscal_kind).
+    expect(paysByPaypal({})).toBe(true);
+    expect(paysByPaypal({ is_company: true })).toBe(false);
   });
 });

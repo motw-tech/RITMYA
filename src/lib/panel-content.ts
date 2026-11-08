@@ -51,7 +51,7 @@ export const DEFAULT_PANEL: PanelContent = {
   support_whatsapp: "",
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
-  payout_note: "Puedes pedir el cobro cuando tengas al menos {payout_min} €. Lo que lleva {payout_wait} días en tu saldo se cobra entero; si lo quieres antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no los ha cumplido. Pagamos por transferencia en un máximo de 15 días desde que recibimos tu factura.",
+  payout_note: "Puedes pedir el cobro cuando tengas al menos {payout_min} €. Lo que lleva {payout_wait} días en tu saldo se cobra entero; si lo quieres antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no los ha cumplido. Si eres particular te lo enviamos por PayPal, sin factura; si eres autónomo o sociedad, por transferencia en un máximo de 15 días desde que recibimos tu factura.",
   invoice_note: "Para pagarte necesitamos una factura a nombre de Ritmya por el importe que recibes (si has cobrado por adelantado, ya con la gestión descontada). Aquí debajo tienes los datos que debe llevar y una plantilla para hacerla.",
   stats_instructions:
     "Graba la pantalla de las estadísticas de tu cuenta principal (en TikTok: Perfil → Herramientas del creador → Análisis) con el periodo de los últimos 30 días. Enséñanos Visión general (views), Espectadores (sexo, edad y países) y pasa despacio por cada apartado. Máximo 2 minutos.",
@@ -65,11 +65,11 @@ export const DEFAULT_PANEL: PanelContent = {
   ],
   help_faq: [
     { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo pasa íntegro a tu saldo disponible {pay_when}. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
-    { category: "Campañas", q: "¿Cuánto tiempo tengo para publicar mi vídeo?", a: "Cuando el artista aprueba tu borrador tienes {publish_days} días para publicarlo en tu cuenta vinculada y pegar el enlace en Mis vídeos. Si pasan {expire_days} días más sin publicarlo y ese vídeo todavía no se te ha pagado, la aprobación caduca y ya no se cobra: avísanos antes si tienes un problema." },
+    { category: "Campañas", q: "¿Cuánto tiempo tengo para publicar mi vídeo?", a: "Cuando entras en una campaña tienes un plazo para publicar tu primer vídeo en tu cuenta vinculada y pegar el enlace; lo ves en la ficha de la campaña. Siempre antes de que la campaña termine: después ya no se admiten vídeos." },
     { category: "Cobros", q: "¿Hay alguna comisión?", a: "Ninguna si esperas {payout_wait} días: cobras entero el precio que acordaste por cada vídeo. Si quieres cobrar antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no ha cumplido esos días, y lo ves antes de confirmar el cobro." },
-    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Sí. Para pagarte necesitamos una factura por el importe que recibes (si cobras por adelantado, ya con la gestión descontada), a nombre de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
-    { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
-    { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado y tienes vinculada la cuenta de la red de la campaña, entra en Campañas y propón tu precio por vídeo (dentro de tu rango, que sale de tus views). El artista acepta tu propuesta, te hace una contraoferta o la rechaza. Si aceptas o te aceptan, estás dentro: tienes un plazo para subir tu primer vídeo." },
+    { category: "Cobros", q: "¿Necesito hacer factura?", a: "Solo si eres autónomo o sociedad. Si eres particular no: te pagamos por PayPal con tus datos de cobro. Si eres autónomo o sociedad, necesitamos una factura por el importe que recibes (si cobras por adelantado, ya con la gestión descontada), a nombre de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },
+    { category: "Cobros", q: "¿Cuánto tarda el pago?", a: "Como máximo 15 días: si eres particular, desde que pides el cobro (por PayPal); si eres autónomo o sociedad, desde que recibimos tu factura correcta. Te avisamos por email cuando esté hecho." },
+    { category: "Campañas", q: "¿Cómo consigo campañas?", a: "Cuando tu perfil está aprobado y tienes vinculada la cuenta de la red de la campaña, entra en Campañas y propón tu precio por vídeo (dentro de tu rango, que sale de tus views). El artista acepta tu propuesta, te hace una contraoferta o la rechaza. Si aceptas o te aceptan, estás dentro: tienes un plazo para publicar tu primer vídeo y pegar el enlace." },
     { category: "Campañas", q: "¿Cómo funciona la bolsa de premios?", a: "En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo consigue más views a los 7 días de publicarlo, en proporción a su media de views, se llevan un premio. Los importes están en la ficha de la campaña y se reparten al cerrarla, directamente a tu saldo disponible. A igualdad, gana quien publicó antes." },
     { category: "Campañas", q: "¿Puedo retirarme de una campaña?", a: "Sí: desde la ficha de la campaña puedes retirar tu propuesta o, si ya estás dentro, dejar la campaña. Solo cobras por los vídeos que haces y se aprueban. Si ya estás dentro, avísalo cuanto antes para que el artista busque a otro creador." },
     { category: "Campañas", q: "¿Qué pasa si no aprueban mi vídeo?", a: "Te diremos qué cambiar (por ejemplo, el sound no se oye bien o falta tu cara). Puedes volver a subirlo. Si no se aprueba, no se cobra." },
@@ -107,7 +107,7 @@ export const PAYOUT_WHEN = "cuando quieras";
 
 /** {pay_when}: cuándo pasa el precio del vídeo al saldo, según Admin → Parámetros → Vídeos y bonus (pay_on). */
 export function payWhenText(payOn: "approval" | "publication"): string {
-  return payOn === "publication" ? "cuando comprobamos que has publicado el vídeo aprobado" : "cuando el artista aprueba el borrador";
+  return payOn === "publication" ? "cuando comprobamos que has publicado el vídeo" : "cuando el artista aprueba el borrador";
 }
 
 export interface PanelTextVars {

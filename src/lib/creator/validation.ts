@@ -51,8 +51,8 @@ export const fiscalSchema = z
     vat_registered: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
-    // Solo con el tipo elegido de forma explícita: los datos antiguos sin tipo siguen cobrando por IBAN.
-    if (v.kind === "particular") {
+    // Particular = PayPal siempre (no hay usuarios antiguos que migrar); la misma regla que payout_destination_ok en SQL.
+    if (fiscalKindOf(v) === "particular") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.paypal_email ?? "")) ctx.addIssue({ code: "custom", path: ["paypal_email"], message: "Escribe el email de tu cuenta de PayPal." });
     } else {
       const iban = ibanError(v.iban);
@@ -74,7 +74,7 @@ export function fiscalKindOf(f: { kind?: string | null; is_company?: boolean | n
   return f?.is_company ? "empresa" : f?.vat_registered ? "autonomo" : "particular";
 }
 /** ¿Se le paga por PayPal? (particulares) */
-export const paysByPaypal = (f: Parameters<typeof fiscalKindOf>[0]) => f?.kind === "particular";
+export const paysByPaypal = (f: Parameters<typeof fiscalKindOf>[0]) => fiscalKindOf(f) === "particular";
 export type FiscalData = z.output<typeof fiscalSchema>;
 
 /** Primer error de zod como { error, field }. */

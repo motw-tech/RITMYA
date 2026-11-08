@@ -12,7 +12,7 @@ import { saveFiscal } from "./actions";
  * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar, salvo que la transferencia se haya devuelto
  * (`ibanReturned`): entonces se corrige y se le vuelve a pagar al nuevo. Solo cuentas con IBAN de la zona SEPA.
  */
-export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = false }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean; ibanReturned?: boolean }) {
+export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = false, adminSave }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean; ibanReturned?: boolean; /** Admin: guarda en nombre del creador (sin contraseña ni bloqueo por cobro en curso). */ adminSave?: (v: FiscalInput) => Promise<{ ok: boolean; error?: string; field?: string }> }) {
   const id = useId();
   // Lo último guardado: «Cancelar» vuelve a esto y descarta lo que se estaba editando.
   const [saved, setSaved] = useState<FiscalInput>(() => ({
@@ -61,7 +61,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveFiscal({ ...v, password: ibanChanged ? password : undefined });
+          const r = adminSave ? await adminSave(v) : await saveFiscal({ ...v, password: ibanChanged ? password : undefined });
           setField(r.ok ? null : (r.field ?? null));
           setMsg(r.ok ? { ok: true, text: ibanChanged ? "Datos guardados. Te hemos enviado un email avisando del cambio de IBAN." : "Datos guardados." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
           if (r.ok) {
@@ -112,13 +112,13 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
       {paypal ? (
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${id}-paypal`}>Email de tu cuenta de PayPal</label>
-        <input id={`${id}-paypal`} type="email" className="input" value={v.paypal_email ?? ""} onChange={(e) => set({ paypal_email: e.target.value })} placeholder="tu@correo.com" required autoComplete="email" disabled={openPayout && !!initial?.paypal_email} {...err("paypal_email")} />
+        <input id={`${id}-paypal`} type="email" className="input" value={v.paypal_email ?? ""} onChange={(e) => set({ paypal_email: e.target.value })} placeholder="tu@correo.com" required autoComplete="email" disabled={!adminSave && openPayout && !!initial?.paypal_email} {...err("paypal_email")} />
         <p className="help">{openPayout && initial?.paypal_email ? "Tienes un cobro en curso: lo pagamos a esta cuenta de PayPal. Podrás cambiarla cuando esté pagado." : "Te enviamos el dinero a esta cuenta de PayPal."}</p>
       </div>
       ) : (
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${id}-iban`}>IBAN donde quieres cobrar</label>
-        <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
+        <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={!adminSave && openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
         <p id={`${id}-iban-help`} className="help">
           {openPayout && initial?.iban
             ? "Tienes un cobro en curso: lo pagamos a este IBAN. Podrás cambiarlo cuando esté pagado."
@@ -126,7 +126,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         </p>
       </div>
       )}
-      {ibanChanged && (
+      {ibanChanged && !adminSave && (
         <div className="sm:col-span-2">
           {hasPassword ? (
             <>

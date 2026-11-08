@@ -58,41 +58,72 @@ export async function saveAppleTokens(userId: string, tokens: { refresh?: string
   if (error) reportError("apple: guardar tokens", error, { userId });
 }
 
+type TokenRow = { id: string; refresh_token: string | null; access_token: string | null; revoke_attempts?: number | null };
+
+/** Llama a Apple con el token de la fila. true = revocado. */
+async function revokeRow(row: TokenRow, cfg: AppleConfig, doFetch: typeof fetch): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [token, hint] = row.refresh_token ? [row.refresh_token, "refresh_token"] : [row.access_token ?? "", "access_token"];
+  try {
+    const res = await doFetch(APPLE_REVOKE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: cfg.clientId, client_secret: appleClientSecret(cfg), token, token_type_hint: hint }).toString(),
+    });
+    if (!res.ok) return { ok: false, error: `Apple respondió ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /**
- * Revoca en Apple los tokens del usuario (refresh primero; si no hay, el de acceso) y borra la fila. Devuelve qué pasó;
- * nunca lanza. «none» = el usuario no entró con Apple (o no tenemos sus tokens).
+ * Revoca en Apple los tokens del usuario (refresh primero; si no hay, el de acceso) y borra la fila. Si falla (Apple o
+ * falta la clave), la fila queda marcada como pendiente y la tarea diaria la reintenta (retryAppleRevocations); la
+ * baja sigue adelante. Nunca lanza. «none» = el usuario no entró con Apple (o no tenemos sus tokens).
  */
 export async function revokeAppleTokens(
   userId: string,
   deps: { fetch?: typeof fetch; config?: AppleConfig | null } = {},
 ): Promise<"revoked" | "none" | "no-config" | "failed"> {
   const admin = createAdminClient();
-  const { data, error } = await admin.from("apple_tokens").select("refresh_token, access_token").eq("user_id", userId).maybeSingle();
+  const { data, error } = await admin.from("apple_tokens").select("id, refresh_token, access_token, revoke_attempts").eq("user_id", userId).maybeSingle();
   if (error) {
     reportError("apple: leer tokens", error, { userId });
     return "failed";
   }
   if (!data) return "none";
   const cfg = deps.config === undefined ? appleConfig() : deps.config;
-  if (!cfg) {
-    reportError("apple: falta APPLE_PRIVATE_KEY", new Error("No se pueden revocar los tokens de Sign in with Apple"), { userId });
-    return "no-config";
+  const r = cfg ? await revokeRow(data, cfg, deps.fetch ?? fetch) : ({ ok: false, error: "Falta APPLE_PRIVATE_KEY" } as const);
+  if (r.ok) {
+    await admin.from("apple_tokens").delete().eq("id", data.id);
+    return "revoked";
   }
-  const [token, hint] = data.refresh_token ? [data.refresh_token, "refresh_token"] : [data.access_token ?? "", "access_token"];
-  try {
-    const res = await (deps.fetch ?? fetch)(APPLE_REVOKE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: cfg.clientId, client_secret: appleClientSecret(cfg), token, token_type_hint: hint }).toString(),
-    });
-    if (!res.ok) {
-      reportError("apple: revocar", new Error(`Apple respondió ${res.status}`), { userId, body: (await res.text().catch(() => "")).slice(0, 200) });
-      return "failed";
+  reportError("apple: revocar (queda pendiente)", new Error(r.error), { userId });
+  await admin.from("apple_tokens").update({ revoke_pending_at: new Date().toISOString(), revoke_attempts: (data.revoke_attempts ?? 0) + 1, revoke_error: r.error.slice(0, 300) }).eq("id", data.id);
+  return cfg ? "failed" : "no-config";
+}
+
+/** Tarea diaria: reintenta las revocaciones de Apple que quedaron pendientes. */
+export async function retryAppleRevocations(deps: { fetch?: typeof fetch; config?: AppleConfig | null } = {}): Promise<{ pending: number; revoked: number; errors: number }> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("apple_tokens").select("id, refresh_token, access_token, revoke_attempts").not("revoke_pending_at", "is", null).order("revoke_pending_at").limit(200);
+  if (error) {
+    reportError("apple: leer pendientes", error);
+    return { pending: 0, revoked: 0, errors: 1 };
+  }
+  const cfg = deps.config === undefined ? appleConfig() : deps.config;
+  if (!cfg || !data?.length) return { pending: data?.length ?? 0, revoked: 0, errors: data?.length && !cfg ? 1 : 0 };
+  let revoked = 0;
+  let errors = 0;
+  for (const row of data) {
+    const r = await revokeRow(row, cfg, deps.fetch ?? fetch);
+    if (r.ok) {
+      await admin.from("apple_tokens").delete().eq("id", row.id);
+      revoked++;
+    } else {
+      errors++;
+      await admin.from("apple_tokens").update({ revoke_attempts: (row.revoke_attempts ?? 0) + 1, revoke_error: r.error.slice(0, 300) }).eq("id", row.id);
     }
-  } catch (e) {
-    reportError("apple: revocar", e, { userId });
-    return "failed";
   }
-  await admin.from("apple_tokens").delete().eq("user_id", userId);
-  return "revoked";
+  return { pending: data.length, revoked, errors };
 }

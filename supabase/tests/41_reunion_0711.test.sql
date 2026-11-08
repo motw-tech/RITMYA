@@ -9,7 +9,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(16);
-update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
+-- Con el sobreprecio vigente (10 %): la creadora pide 100 €, la bolsa paga 110 €.
+update public.config set value = value || '{"creator_markup_pct": 10}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -39,7 +40,7 @@ select is((select prize_split from public.campaigns where id = '41dddddd-dddd-dd
 -- ---------- 2. Vídeo con enlace, sin borrador ----------
 select isnt(public.apply_to_campaign('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc', 10000, null), null, 'la creadora propone 100 €');
 select is((public.accept_application((select id from public.campaign_applications where creator_id = '41111111-1111-1111-1111-111111111111'),
-  '41333333-3333-3333-3333-333333333333', 'org') ->> 'price_cents')::int, 10000, 'la organización la acepta');
+  '41333333-3333-3333-3333-333333333333', 'org') ->> 'price_cents')::int, 11000, 'la organización la acepta a 110 € (con el 10 % de sobreprecio)');
 create temp table r as
   select public.submit_video_link('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc',
     'https://www.tiktok.com/@creadora.l/video/7400000000000000001', 'tiktok', '7400000000000000001', 'tiktok:7400000000000000001', 'creadora.l') as j;
@@ -49,8 +50,8 @@ select is((select earning_id from public.campaign_videos where id = (select (j -
 select is((public.verify_publication((select (j ->> 'video_id')::uuid from r), null, 'system', true, '{"owner":"ok"}', null, now()) ->> 'ok')::boolean, true,
   'se verifica la publicación');
 select isnt((select earning_id from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), null, 'y entonces se paga');
-select is((select -sum(amount_cents) from public.org_transactions where campaign_id = '41cccccc-cccc-cccc-cccc-cccccccccccc')::bigint, 10000::bigint,
-  'a la organización se le cargan los 100 € pactados');
+select is((select -sum(amount_cents) from public.org_transactions where campaign_id = '41cccccc-cccc-cccc-cccc-cccccccccccc')::bigint, 11000::bigint,
+  'a la organización se le cargan 110 € (100 € de la creadora + 10 € de sobreprecio)');
 select throws_like($$ select public.submit_video_link('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc',
     'https://www.tiktok.com/@creadora.l/video/7400000000000000001', 'tiktok', '7400000000000000001', 'tiktok:7400000000000000001', 'creadora.l') $$,
   '%ya se ha enviado%', 'el mismo vídeo no vale dos veces');

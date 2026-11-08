@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { BlocksCard } from "../../BlocksCard";
+import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
+import { saveCreatorFiscalAdmin } from "../actions";
+import { paysByPaypal } from "@/lib/creator/validation";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
@@ -69,7 +73,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
   const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name, fiscal").eq("user_id", creator.referred_by).maybeSingle() : null;
   const referrer: { user_id: string; display_name: string | null; fiscal: unknown } | null = referrerRes ? must(referrerRes, "padrino") : null;
-  const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
+  const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const email = userRes?.user?.email ?? "";
   const provider = userRes?.user?.app_metadata?.provider ?? "email";
   // Cuenta dada de baja (anonimizada): la misma marca que lee creator_deleted en la base de datos.
@@ -204,7 +208,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
-            {canPay && (deleted || profile.status === "suspended") && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && !!fiscal?.iban} deleted={deleted} />}
+            {canPay && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && (paysByPaypal(fiscal) ? !!fiscal?.paypal_email : !!fiscal?.iban)} paypal={paysByPaypal(fiscal)} deleted={deleted} accountState={deleted ? "deleted" : profile.status === "suspended" ? "suspended" : "active"} />}
             {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
             {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
@@ -225,17 +229,24 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : null}
           </Card>
 
-          <Card title="Datos de cobro (los rellena el creador)">
+          <Card title="Datos de cobro">
             {fiscal?.tax_id ? (
               <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "Razón social" : "Nombre"}</dt><dd>{fiscal.fiscal_name}</dd></div>
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{fiscal.tax_id}</dd></div>
                 <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{fiscal.address}, {fiscal.postal_code} {fiscal.city} ({fiscal.country})</dd></div>
-                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>
+                {paysByPaypal(fiscal) ? <div><dt className="text-xs text-muted">PayPal (particular)</dt><dd className="break-all">{fiscal.paypal_email || "—"}</dd></div> : <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>}
                 <div><dt className="text-xs text-muted">IVA</dt><dd>{fiscal.vat_registered ? "Sus facturas llevan IVA" : "Sin IVA"}</dd></div>
               </dl>
             ) : (
               <p className="text-sm text-muted">Todavía no los ha rellenado.</p>
+            )}
+            {canPay && !deleted && (
+              <details className="mt-3 rounded-lg border border-border p-3 [&[open]>summary]:mb-3">
+                <summary className="cursor-pointer text-xs font-medium">{fiscal?.tax_id ? "Cambiar en su nombre" : "Rellenar en su nombre"}</summary>
+                <FiscalForm initial={fiscal as never} hasPassword={false} openPayout={false} adminSave={saveCreatorFiscalAdmin.bind(null, id)} />
+                <p className="help mt-2">Le avisamos por email de que Ritmya ha cambiado sus datos. Un cobro ya pedido se paga al destino con el que se pidió.</p>
+              </details>
             )}
           </Card>
 
@@ -283,6 +294,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <p className="text-sm text-muted">Sin mediciones automáticas.</p>
             )}
           </Card>
+          <BlocksCard creatorId={id} canManage={canManage} />
           <History creatorId={id} />
         </div>
 

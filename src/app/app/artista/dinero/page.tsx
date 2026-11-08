@@ -42,7 +42,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
   const [txRes, invoices, campaigns, money, free] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
-    supabase.from("org_transactions").select("*", { count: "exact" }).eq("org_id", bundle.org.id).neq("kind", "fee").order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
+    supabase.from("org_transactions").select("id, org_id, kind, amount_cents, reason, campaign_id, video_id, earning_id, budget_used_cents, reversal_of, parent_id, created_by, created_at", { count: "exact" }).eq("org_id", bundle.org.id).neq("kind", "fee").order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
     fetchAll((from, to) => supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).

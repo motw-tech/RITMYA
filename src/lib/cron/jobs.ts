@@ -74,13 +74,13 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const ended = !!c.end_date && c.end_date < todayMadrid();
       const email = ended ? null : await userEmail(a.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha subido su borrador en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=creadores` }))))));
+      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su primer vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=creadores` }))))));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(
           late
-            ? simpleMail(email, `Plazo vencido · ${c.name}`, `El plazo para subir tu borrador en «${c.name}» terminó el ${due}. Súbelo cuanto antes desde Mis vídeos o escríbenos si tienes algún problema.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-            : simpleMail(email, `Te quedan menos de 24 h · ${c.name}`, `Recuerda: tienes hasta el ${due} para subir el borrador de tu vídeo en «${c.name}».`, { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` }),
+            ? simpleMail(email, `Plazo vencido · ${c.name}`, `El plazo para publicar tu vídeo en «${c.name}» terminó el ${due}. Publícalo y pega el enlace cuanto antes desde Mis vídeos o escríbenos si tienes algún problema.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+            : simpleMail(email, `Te quedan menos de 24 h · ${c.name}`, `Recuerda: tienes hasta el ${due} para publicar tu vídeo en «${c.name}» y pegar el enlace.`, { label: "Enviar mi vídeo", href: `${siteUrl()}/app/creador/videos` }),
         );
         if (r.ok) sent++;
         return mailDone(r);
@@ -295,10 +295,15 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
       ["tareas programadas", async () => ({ cron: await alertCronProblems() })],
     ]);
   },
-  /** Diario: limpieza de archivos abandonados del bucket privado (#312) y cierre de los eventos ya celebrados. */
+  /**
+   * Diario: limpieza de archivos abandonados del bucket privado (#312), cierre de los eventos ya celebrados y reintento
+   * de las revocaciones de Sign in with Apple que fallaron al borrar una cuenta (App Store 5.1.1(v)).
+   */
   limpieza: async () => {
     const files = await cleanPrivateStorage();
     const events = await closePastEvents();
-    return { ...files, events_closed: events.closed, errors: (Number(files.errors) || 0) + events.errors };
+    const { retryAppleRevocations } = await import("@/lib/apple-auth");
+    const apple = await retryAppleRevocations();
+    return { ...files, events_closed: events.closed, apple_revocations: apple, errors: (Number(files.errors) || 0) + events.errors + apple.errors };
   },
 };

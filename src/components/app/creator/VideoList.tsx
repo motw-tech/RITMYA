@@ -10,7 +10,7 @@ import { formatDateTimeEs } from "@/lib/dates";
  * Notas que pone el sistema en org_comment (withdraw_application, campaigns_on_status, bajas de cuenta, caducidad y
  * anulaciones de Ritmya): no son del artista.
  */
-const SYSTEM_NOTES = ["El creador dejó la campaña", "Campaña terminada", "Campaña cancelada", "Sustituido por una nueva versión", "El creador dio de baja su cuenta", "Aprobación caducada", "Anulado por Ritmya"];
+const SYSTEM_NOTES = ["El creador dejó la campaña", "Campaña terminada", "Campaña cancelada", "Sustituido por una nueva versión", "El creador dio de baja su cuenta", "Aprobación caducada", "Anulado por Ritmya", "Enviado por Ritmya"];
 const isSystemNote = (note: string) => SYSTEM_NOTES.some((p) => note.startsWith(p));
 
 /**

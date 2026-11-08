@@ -98,7 +98,7 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
  */
 export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
-  const p = z.object({ id: uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional(), without_invoice: z.string().optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: uuid(), status: z.enum(["requested", "invoice_received", "paid", "rejected"]), note: z.string().trim().max(300).optional(), without_invoice: z.string().optional(), reference: z.string().trim().max(120).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { note: "Nota" });
   // Todo el ciclo del cobro (factura recibida, pedir otra factura, pagar, rechazar) es de quien paga los cobros.
   const denied = permissionError(s.profile, "money.pay");
@@ -106,7 +106,7 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
   if (p.data.status === "rejected" && (p.data.note ?? "").length < 3) return { error: "Escribe el motivo del rechazo en la nota: lo recibe el creador.", fieldErrors: { note: "Obligatoria para rechazar." } };
   // «Pedir otra factura»: el creador recibe la nota por correo para saber qué corregir (set_payout_status también la exige).
   if (p.data.status === "requested" && (p.data.note ?? "").length < 3) return { error: "Escribe en la nota qué falla en la factura: se la enviamos al creador.", fieldErrors: { note: "Obligatoria para pedir otra factura." } };
-  const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1" };
+  const input = { id: p.data.id, status: p.data.status, note: p.data.note, without_invoice: p.data.without_invoice === "1", reference: p.data.reference || undefined };
   // Rechazar o devolver a «falta factura» un cobro con un pago pendiente de aprobación dejaría la petición colgando
   // (y al aprobarse pagaría un cobro rechazado): primero hay que decidirla o retirarla.
   if (p.data.status === "rejected" || p.data.status === "requested") {
@@ -116,7 +116,7 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
   }
   if (p.data.status === "paid") {
     const admin = createAdminClient();
-    const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref").eq("id", p.data.id).maybeSingle();
+    const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref, method").eq("id", p.data.id).maybeSingle();
     if (error) return { error: dbErrorMessage(error) };
     if (!payout) return { error: "Cobro no encontrado." };
     // En una remesa abierta o con la transferencia de Adyen iniciándose no se pide otro pago (E1).
@@ -128,10 +128,14 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
     const waiting = await pendingPayoutApproval(p.data.id);
     if (waiting && "error" in waiting) return { error: waiting.error };
     if (waiting) return { error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}». Espera a que se decida.` };
-    if (!payout.invoice_path && !input.without_invoice) return { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
+    // PayPal (particulares): sin factura, pero con la referencia de la operación para poder rastrear el pago.
+    if (payout.method === "paypal") {
+      if (!input.reference || input.reference.length < 4) return { error: "Escribe la referencia de la operación de PayPal.", fieldErrors: { reference: "Obligatoria para pagos por PayPal." } };
+      input.without_invoice = true;
+    } else if (!payout.invoice_path && !input.without_invoice) return { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
     const net = payout.net_cents ?? payout.amount_cents;
     const { name } = await userContact(payout.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${input.without_invoice ? " (sin factura)" : ""}`);
+    const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${payout.method === "paypal" ? ` por PayPal (ref. ${input.reference})` : input.without_invoice ? " (sin factura)" : ""}`);
     if (pending) return pending;
   }
   return execPayoutStatus(s.userId, input);

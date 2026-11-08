@@ -40,7 +40,7 @@ export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label
  * confirmación con el importe neto y el destinatario (#186). Un cobro en una remesa enviada al banco no se toca y
  * uno con transferencia de Adyen solo se marca como pagado (#295).
  */
-export function PayoutActions({ id, status, netLabel, creatorName, batch = null, transfer = null, canPay = true }: { id: string; status: string; netLabel: string; creatorName: string; batch?: string | null; transfer?: string | null; /** «Pagar cobros»: pagar, rechazar y marcar devuelta. */ canPay?: boolean }) {
+export function PayoutActions({ id, status, netLabel, creatorName, batch = null, transfer = null, canPay = true, paypal = null }: { id: string; status: string; netLabel: string; creatorName: string; batch?: string | null; transfer?: string | null; /** «Pagar cobros»: pagar, rechazar y marcar devuelta. */ canPay?: boolean; /** Email de PayPal si el cobro es de un particular. */ paypal?: string | null }) {
   const [state, action, pending] = useActionState(setPayoutStatus, {} as ActionState);
   const noteId = useId();
   if (status === "paid") return state.ok ? <FormMsg state={state} /> : canPay ? <PayoutReturnForm id={id} netLabel={netLabel} creatorName={creatorName} /> : null;
@@ -67,7 +67,14 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
       <input id={noteId} name="note" className="input max-w-56 text-xs" placeholder={status === "invoice_received" ? "Nota (la ve el creador; obligatoria para pedir otra factura o rechazar)" : "Nota (la ve el creador)"} maxLength={300} {...fieldA11y(state, "note")} />
       {status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
       {status === "invoice_received" && <ConfirmButton label="Pedir otra factura" name="status" value="requested" className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, pedir otra" effect={<>La factura actual sale del cobro y <strong>{creatorName}</strong> recibe un correo con la nota (obligatoria) para subir otra.</>} />}
-      {status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
+      {paypal && status === "requested" && (
+        <>
+          <label className="sr-only" htmlFor={`${noteId}-ref`}>Referencia de PayPal</label>
+          <input id={`${noteId}-ref`} name="reference" className="input max-w-44 text-xs" placeholder="Referencia de PayPal" maxLength={120} {...fieldA11y(state, "reference")} />
+          <ConfirmButton label="Marcar pagado por PayPal" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está enviado" effect={<>Registra el pago de <strong>{netLabel}</strong> por PayPal a <strong>{paypal}</strong> con la referencia escrita y avisa a {creatorName} por correo. No se puede deshacer.</>} />
+        </>
+      )}
+      {!paypal && status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
       <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
       {state.confirm && status === "requested" && (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
@@ -76,7 +83,7 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
           <button name="status" value="paid" className="btn-primary text-xs" disabled={pending}>Sí, pagar {netLabel} sin factura</button>
         </span>
       )}
-      {status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
+      {!paypal && status === "requested" && !state.confirm && <button name="status" value="paid" className="btn-ghost text-xs" disabled={pending}>Pagar sin factura…</button>}
       {!state.confirm && <FormMsg state={state} className="w-full" />}
     </form>
   );
