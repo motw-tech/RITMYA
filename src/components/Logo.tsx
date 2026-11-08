@@ -44,7 +44,7 @@ export function Monogram({ size = 32 }: { size?: number }) {
       style={{ width: size, height: size, fontSize: size * 0.6 }}
       aria-hidden
     >
-      v
+      r
     </span>
   );
 }
