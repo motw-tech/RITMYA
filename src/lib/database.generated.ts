@@ -2800,10 +2800,7 @@ export type Database = {
         Returns: number
       }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
-      campaign_prize_reserved: {
-        Args: { p_campaign: string }
-        Returns: number
-      }
+      campaign_prize_reserved: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_standings: {
         Args: { p_campaign: string; p_final?: boolean }
         Returns: {
@@ -3167,6 +3164,13 @@ export type Database = {
         Returns: string
       }
       org_balance: { Args: { p_org: string }; Returns: number }
+      org_balances: {
+        Args: never
+        Returns: {
+          balance_cents: number
+          org_id: string
+        }[]
+      }
       org_campaign_budgets: {
         Args: { p_campaigns: string[]; p_org: string }
         Returns: Json
@@ -3189,13 +3193,6 @@ export type Database = {
       org_can_review_videos: {
         Args: { p_org: string; p_user: string }
         Returns: boolean
-      }
-      org_balances: {
-        Args: never
-        Returns: {
-          balance_cents: number
-          org_id: string
-        }[]
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
       org_money_summary: { Args: { p_org: string }; Returns: Json }
@@ -3246,10 +3243,7 @@ export type Database = {
           status: string
         }[]
       }
-      prize_settings: {
-        Args: never
-        Returns: Record<string, unknown>
-      }
+      prize_settings: { Args: never; Returns: Record<string, unknown> }
       publish_deadline_videos: {
         Args: { p_from: string; p_to: string }
         Returns: {
