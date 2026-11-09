@@ -1,15 +1,37 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ReviewStatus } from "@/lib/database.types";
 import { reviewStatusLabel } from "@/lib/admin-labels";
 
-export function PageTitle({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
+/**
+ * Cabecera de página. En las fichas (estilo Attio): miga de pan para volver a la lista (`back`) y los datos clave en una
+ * fila de «etiqueta valor» (`meta`) en lugar de una frase.
+ */
+export function PageTitle({ title, intro, actions, back, meta }: { title: string; intro?: string; actions?: ReactNode; back?: { href: string; label: string }; meta?: { label: string; value: ReactNode }[] }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
-        {intro && <p className="mt-1 text-sm text-muted">{intro}</p>}
+    <div className="mb-6">
+      {back && (
+        <nav aria-label="Miga de pan" className="mb-1 text-xs text-muted">
+          <Link href={back.href} className="hover:text-foreground">{back.label}</Link> <span aria-hidden>/</span>
+        </nav>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          {intro && <p className="mt-1 max-w-3xl text-[13px] text-muted">{intro}</p>}
+        </div>
+        {actions}
       </div>
-      {actions}
+      {meta && meta.length > 0 && (
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px]">
+          {meta.map((m) => (
+            <div key={m.label} className="flex items-baseline gap-1.5">
+              <dt className="text-xs text-muted">{m.label}</dt>
+              <dd className="font-medium">{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -17,7 +39,7 @@ export function PageTitle({ title, intro, actions }: { title: string; intro?: st
 export function Card({ children, className = "", title }: { children: ReactNode; className?: string; title?: string }) {
   return (
     <section className={`card ${className}`}>
-      {title && <h2 className="mb-3 text-base font-semibold">{title}</h2>}
+      {title && <h2 className="mb-3 text-sm font-semibold">{title}</h2>}
       {children}
     </section>
   );
@@ -26,8 +48,8 @@ export function Card({ children, className = "", title }: { children: ReactNode;
 export function KpiTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="card">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className="font-display mt-1 text-2xl font-bold">{value}</p>
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="help">{hint}</p>}
     </div>
   );
@@ -53,5 +75,20 @@ export function Empty({ title, text }: { title: string; text?: string }) {
       <p className="font-semibold">{title}</p>
       {text && <p className="mt-1 text-sm text-muted">{text}</p>}
     </div>
+  );
+}
+
+/** Cifras en una sola franja con separadores (estilo Attio): en lugar de varias tarjetas sueltas. */
+export function StatStrip({ items, className = "" }: { items: { label: string; value: string; hint?: string; danger?: boolean }[]; className?: string }) {
+  return (
+    <dl className={`grid overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none ${className}`}>
+      {items.map((it) => (
+        <div key={it.label} className="border-b border-border px-4 py-3 last:border-b-0 sm:border-r lg:border-b-0 lg:last:border-r-0">
+          <dt className="text-xs font-medium text-muted">{it.label}</dt>
+          <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${it.danger ? "text-danger" : ""}`}>{it.value}</dd>
+          {it.hint && <dd className="mt-0.5 text-[11px] leading-snug text-muted">{it.hint}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }

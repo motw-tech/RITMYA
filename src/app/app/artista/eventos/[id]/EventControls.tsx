@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { EVENT_LIMITS, MIN_EVENT_REASON } from "@/lib/events";
-import { cancelEventOrg, closeEventOrg, decideEventApplicationOrg, type Result } from "../actions";
+import { cancelEventOrg, closeEventOrg, decideEventApplicationOrg, messageAcceptedOrg, removeAcceptedOrg, type Result } from "../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -87,6 +87,45 @@ export function EventActions({ eventId, cancelNo, closeNo, accepted, pending: pe
           </div>
         </div>
       )}
+      <ResultMsg msg={msg} />
+    </div>
+  );
+}
+
+/** Quitar a un creador aceptado, con motivo (#428). `blocked`: por qué no se puede (evento empezado…). */
+export function RemoveAccepted({ applicationId, name, blocked }: { applicationId: string; name: string; blocked: string | null }) {
+  const { readOnly } = usePanel();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const { pending, msg, run } = useRun();
+  if (readOnly || blocked) return null;
+  if (!open) return <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setOpen(true)}>Quitar</button>;
+  return (
+    <div role="group" aria-label={`Quitar a ${name}`} className="w-full space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <label className="label" htmlFor={`rm-${applicationId}`}>Motivo (se lo enviamos a {name})</label>
+      <textarea id={`rm-${applicationId}`} autoFocus className="input min-h-16" value={reason} maxLength={EVENT_LIMITS.reason} onChange={(e) => setReason(e.target.value)} placeholder="Ha cambiado el aforo, no ha confirmado la asistencia…" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-primary min-h-11 bg-danger text-xs" disabled={pending || reason.trim().length < MIN_EVENT_REASON} aria-busy={pending} onClick={() => run(() => removeAcceptedOrg({ application_id: applicationId, reason }), () => setOpen(false))}>{pending ? "Guardando…" : "Sí, quitar y liberar la plaza"}</button>
+        <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>No</button>
+      </div>
+      <ResultMsg msg={msg} />
+    </div>
+  );
+}
+
+/** Escribir a todos los creadores aceptados (#428): les llega por email y lo ven en la ficha del evento. */
+export function MessageAccepted({ eventId, accepted, blocked }: { eventId: string; accepted: number; blocked: string | null }) {
+  const { readOnly } = usePanel();
+  const [text, setText] = useState("");
+  const { pending, msg, run } = useRun();
+  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  return (
+    <div className="space-y-2 text-xs">
+      <label className="label" htmlFor={`msg-${eventId}`}>Escribir a los {accepted} aceptado{accepted === 1 ? "" : "s"}</label>
+      <textarea id={`msg-${eventId}`} className="input min-h-24" value={text} maxLength={EVENT_LIMITS.orgMessage} onChange={(e) => setText(e.target.value)} placeholder="Hora de llegada, acreditación, qué traer, cambios de última hora…" aria-describedby={`msg-${eventId}-help`} />
+      <p id={`msg-${eventId}-help`} className="text-white/60">Les llega por email y lo ven en la ficha del evento. No compartimos vuestros emails ni teléfonos. {text.length} / {EVENT_LIMITS.orgMessage}</p>
+      <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || text.trim().length < MIN_EVENT_REASON} aria-busy={pending} onClick={() => run(() => messageAcceptedOrg({ event_id: eventId, message: text }), () => setText(""))}>{pending ? "Enviando…" : "Enviar mensaje"}</button>
       <ResultMsg msg={msg} />
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { Empty, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { fetchAll } from "@/lib/paginate";
@@ -89,7 +90,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageTitle title="Campañas" intro="Las creas tú para una organización; su equipo la aprueba desde su panel y los creadores se apuntan desde el suyo." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
+      <PageTitle title="Campañas" intro="Las proponen las organizaciones desde su panel (o las creas tú para una); las revisas y las publicas, y los creadores se apuntan desde el suyo." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
       <div className="mb-4 space-y-2">
         {f.pendiente && (
           <p className="text-sm">
@@ -115,27 +116,28 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3">Campaña</th><th className="px-4 py-3">Organización</th><th className="px-4 py-3 text-right">Presupuesto</th><th className="px-4 py-3 text-right">Apuntados</th><th className="px-4 py-3">Fechas</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3"><span className="sr-only">Acciones</span></th></tr>
+              <tr><th className="px-4 py-2">Campaña</th><th className="px-4 py-2">Organización</th><th className="px-4 py-2 text-right">Presupuesto</th><th className="px-4 py-2 text-right">Apuntados</th><th className="px-4 py-2">Fechas</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2"><span className="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {campaigns.map((c) => {
                 const st = byCampaign.get(c.id);
                 return (
                   <tr key={c.id} className="hover:bg-background/60">
-                    <td className="px-4 py-3">
-                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium text-brand hover:underline">{c.name}</Link>
+                    <td className="px-4 py-2">
+                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
                       <div className="text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</div>
+                      <div className="mt-1 flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" /></div>
                     </td>
-                    <td className="px-4 py-3"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
-                    <td className="px-4 py-3 text-right">{c.budget_cents ? formatEur(c.budget_cents) : "—"}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-2"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
+                    <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(c.budget_cents) : "—"}</td>
+                    <td className="px-4 py-2 text-right">
                       {st?.accepted ?? 0} <span className="text-xs text-muted">/ {st?.applications ?? 0}</span>
                       {st?.requested ? <div className="text-[11px] text-warn">{st.requested} por decidir</div> : null}
                       {st?.videos_submitted ? <div className="text-[11px] text-warn">{st.videos_submitted} vídeo(s) en revisión</div> : null}
                       {f.pendiente && pendingItems.get(c.id) ? <div className="text-[11px] text-warn">{pendingItems.get(c.id)} {PENDING[f.pendiente]}</div> : null}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted">{formatDateEs(c.start_date)} → {formatDateEs(c.end_date)}</td>
-                    <td className="px-4 py-3"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
+                    <td className="px-4 py-2 text-xs text-muted">{formatDateEs(c.start_date)} → {formatDateEs(c.end_date)}</td>
+                    <td className="px-4 py-2"><span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span></td>
                     <td className="px-2 py-3">{canManage && <CampaignRowActions id={c.id} name={c.name} status={c.status} canDelete={canDelete} />}</td>
                   </tr>
                 );

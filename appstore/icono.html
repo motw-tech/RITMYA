@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=block" rel="stylesheet">
+<style>
+  html,body{margin:0;width:1024px;height:1024px;overflow:hidden}
+  .bg{position:absolute;inset:0;background:radial-gradient(120% 120% at 15% 10%,#ff7a4d 0%,#ff5a36 42%,#e8345a 100%)}
+  .rings{position:absolute;inset:0}
+  .mark{position:absolute;left:0;top:0;width:1024px;height:1024px;display:flex;align-items:center;justify-content:center;
+        font-family:'Outfit',sans-serif;font-weight:800;font-size:760px;line-height:1;color:#fff;letter-spacing:-0.04em}
+  .mark span{position:absolute;top:50%;transform:translate(-50%,-56%)}
+</style></head>
+<body>
+<div class="bg"></div>
+<!-- ondas de sonido suaves detrás -->
+<svg class="rings" viewBox="95 0 1024 1024">
+  <g fill="none" stroke="#fff" stroke-linecap="round">
+    <path d="M770 300a300 300 0 0 1 0 424" stroke-width="34" opacity=".22"/>
+    <path d="M850 220a420 420 0 0 1 0 584" stroke-width="34" opacity=".12"/>
+  </g>
+</svg>
+<div class="mark">
+  <span style="left:375px;opacity:.22">r</span>
+  <span style="left:335px;opacity:.45">r</span>
+  <span style="left:295px;">r</span>
+</div>
+</body></html>

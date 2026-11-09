@@ -1,0 +1,93 @@
+import "server-only";
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { siteUrl } from "@/lib/env";
+import { platformLabel } from "@/lib/platforms";
+import { allowed, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
+import { reportError } from "@/lib/db";
+
+/** Nota visible para el creador cuando el admin envía el vídeo por él (decisión del 07/11/2026: que se vea). */
+export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
+
+/**
+ * Envío de un vídeo con su enlace (reunión del 07/11/2026: sin borrador ni aprobación), por el creador o por el admin
+ * en su nombre. submit_video_link crea el vídeo, lo acepta al precio pactado (con las comprobaciones de bolsa y saldo)
+ * y deja la publicación pendiente de verificar con las comprobaciones de red, cuenta vinculada y enlace repetido. La
+ * verificación (Apify) se lanza después de responder.
+ */
+export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
+  const { parseVideoUrl } = await import("@/lib/scraping/urls");
+  const link = parseVideoUrl(url);
+  if (!link.ok) return { ok: false, error: link.error };
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
+  if (!app || app.status !== "accepted") return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
+  if (link.platform !== app.platform) {
+    return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
+  }
+  // Un vídeo suyo que «No cumple» y aún no se ha pagado sigue reservando su precio en la bolsa: el enlace nuevo lo
+  // sustituye (submit_publication sobre ese mismo vídeo) en vez de crear otro, para no reservar dos veces.
+  const { data: failed } = await admin
+    .from("campaign_videos")
+    .select("id")
+    .eq("campaign_id", campaignId)
+    .eq("creator_id", creatorId)
+    .eq("status", "approved")
+    .eq("publication_status", "failed")
+    .is("earning_id", null)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  const { data, error } = failed
+    ? await admin
+        .rpc("submit_publication", {
+          p_creator: creatorId,
+          p_video: failed.id,
+          p_url: link.url,
+          p_platform: link.platform,
+          p_external_id: link.key.split(":")[1] ?? null,
+          p_video_key: link.key,
+          p_handle: link.handle,
+        })
+        .then((r) => ({ data: r.error ? null : { video_id: failed.id }, error: r.error }))
+    : await admin.rpc("submit_video_link", {
+    p_creator: creatorId,
+    p_campaign: campaignId,
+    p_url: link.url,
+    p_platform: link.platform,
+    p_external_id: link.key.split(":")[1] ?? null,
+    p_video_key: link.key,
+    p_handle: link.handle,
+  });
+  if (error) return { ok: false, error: toUserError(error, "sendVideoLink") };
+  const videoId = (data as { video_id?: string } | null)?.video_id;
+  if (videoId && by.kind === "admin") {
+    const { error: e } = await admin.from("campaign_videos").update({ org_comment: SENT_BY_RITMYA }).eq("id", videoId);
+    if (e) reportError("sendVideoLink: nota de Ritmya", e, { video: videoId });
+  }
+  after(async () => {
+    if (!videoId) return;
+    try {
+      const { publicationCheckBlocked } = await import("@/lib/publication-review");
+      if (await publicationCheckBlocked(videoId)) return;
+      const { verifyPublication } = await import("@/lib/views");
+      await verifyPublication(videoId);
+    } catch (e) {
+      reportError("sendVideoLink: verificación", e, { video: videoId });
+    }
+  });
+  notifyLater("sendVideoLink", async () => {
+    const email = await allowed("videoMail", `${campaignId}:${creatorId}`);
+    const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", campaignId).maybeSingle();
+    if (!c) return;
+    const name = await creatorDisplayName(creatorId, by.kind === "creator" ? by.name : null);
+    const { notifyOrg } = await import("@/lib/campaign-flow");
+    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha publicado un vídeo para «${c.name}».`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true, email });
+  });
+  revalidatePath("/app/creador/videos");
+  revalidatePath(`/app/creador/campanas/${campaignId}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath(`/app/admin/campanas/${campaignId}`);
+  return { ok: true, videoId };
+}

@@ -66,3 +66,21 @@ export async function submitVideo(input: { campaign_id: string; file_path?: stri
   revalidatePath("/app/artista", "layout");
   return ok();
 }
+
+/**
+ * Envío de un vídeo con su enlace (reunión del 07/11/2026: sin borrador ni aprobación). submit_video_link crea el vídeo,
+ * lo acepta al precio pactado (con las comprobaciones de bolsa y saldo) y deja la publicación pendiente de verificar
+ * con las mismas comprobaciones que submitPublication (red, cuenta vinculada, enlace repetido). La verificación (Apify)
+ * se lanza después de responder; si no se puede comprobar todo, queda para revisión manual.
+ */
+export async function submitVideoLink(input: { campaign_id: string; url: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("creator");
+  const p = z.object({ campaign_id: z.uuid(), url: z.string().trim().min(10).max(400) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Pega el enlace completo del vídeo publicado." };
+  const blocked = await creatorCannot(s.userId, "campaigns");
+  if (blocked) return { ok: false, error: blocked };
+  const { sendVideoLink } = await import("@/lib/video-link");
+  const r = await sendVideoLink(s.userId, p.data.campaign_id, p.data.url, { kind: "creator", name: s.profile.full_name });
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, info: "Enlace enviado. Comprobamos que está publicado en unos minutos y te avisamos por email." };
+}

@@ -10,7 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("artistas", {
     title: "Para artistas y sellos",
-    description: "Tu canción en decenas de cuentas reales. Presupuesto cerrado, propuestas con precio por creador y aprobación de cada vídeo antes de publicarse.",
+    description: "Tu canción en decenas de cuentas reales. Presupuesto cerrado, propuestas con precio por creador y solo pagas los vídeos publicados que cumplen tu brief.",
     path: "/artistas",
   });
 }
@@ -27,10 +27,10 @@ export default async function ArtistasPage() {
       <Hero
         eyebrow={meta.eyebrow || "Para artistas y sellos"}
         title={meta.title || "Tu canción en decenas de cuentas reales."}
-        intro={meta.intro || "Creas tu campaña con tu sound y tu presupuesto. Los creadores te envían propuestas con su precio, tú eliges y apruebas cada vídeo antes de que se publique."}
+        intro={meta.intro || "Creas tu campaña con tu sound y tu presupuesto. Los creadores te envían propuestas con su precio y tú eliges quién entra, o lo elegimos por ti. Solo pagas los vídeos publicados que cumplen tu brief."}
       >
-        <Link href="/contacto" className="btn-primary">
-          Solicitar acceso
+        <Link href="/registro?tipo=artista" className="btn-primary">
+          Crear cuenta de artista
         </Link>
         <Link href="/precios" className="btn-secondary">
           Ver precios
@@ -41,10 +41,10 @@ export default async function ArtistasPage() {
         <Features
           items={[
             { title: "Creadores con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales antes de aceptar su propuesta." },
-            { title: "Apruebas antes de publicar", text: "Cada creador sube su vídeo para revisión. Lo apruebas o pides cambios. Nada sale sin tu OK." },
-            { title: "Presupuesto cerrado", text: "Ingresas saldo y cada vídeo aprobado se paga con él al precio acordado. Lo que no uses sigue en tu saldo." },
-            { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. O fija un CPM en la campaña y cada creador cobra según su media de views, sin negociar." },
-            { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos en revisión y dinero de cada campaña, en una pantalla y con tu equipo." },
+            { title: "Solo pagas lo publicado", text: "Cada creador publica su vídeo siguiendo tu brief y pega el enlace. Comprobamos que lleva tu canción y está dentro de fechas; si no cumple, no se paga." },
+            { title: "Presupuesto cerrado", text: "Pones el presupuesto de la campaña, todo incluido. Cada vídeo verificado se paga con él al precio acordado y lo que no se gaste queda en tu saldo para la siguiente." },
+            { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. Si la campaña va por CPM, cada creador cobra según su media de views, sin negociar." },
+            { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos publicados, resultados y avance de cada campaña, en una pantalla y con tu equipo." },
             { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de la bolsa de cada campaña premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views a los 7 días (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)} de la bolsa). Todos compiten por destacar; lo que no se adjudique vuelve a tu saldo.` },
           ]}
         />
@@ -54,12 +54,10 @@ export default async function ArtistasPage() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="card">
             <table className="w-full text-sm">
-              <caption className="sr-only">Ejemplo de reparto de un ingreso de {formatEur(EXAMPLE_BUDGET)}</caption>
+              <caption className="sr-only">Ejemplo de campaña de {formatEur(EXAMPLE_BUDGET)}</caption>
               <tbody className="divide-y divide-border">
-                <tr><th scope="row" className="py-2 text-left font-normal">Ingreso</th><td className="py-2 text-right font-semibold">{formatEur(e.budgetEur)}</td></tr>
-                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Ritmya ({formatPct(commissions.artist_pct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
-                <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
-                {e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Bolsa de premios para el top 3 ({formatPct(commissions.prize_pool_pct)})</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
+                <tr><th scope="row" className="py-2 text-left font-normal">Presupuesto, todo incluido</th><td className="py-2 text-right font-semibold">{formatEur(e.budgetEur)}</td></tr>
+                {e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Premios para los 3 mejores vídeos</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
                 <tr>
                   <th scope="row" className="py-2 text-left font-normal">Estimación a {formatEur(EXAMPLE_PRICE)} por vídeo</th>
                   <td className="py-2 text-right font-semibold">
@@ -68,7 +66,7 @@ export default async function ArtistasPage() {
                 </tr>
               </tbody>
             </table>
-            <p className="help mt-3">Misma cuenta que la calculadora de precios. Las views dependen de los creadores que aceptes; el % de servicio es el general. Los premios se reparten al cerrar la campaña; lo que no se adjudique vuelve a tu saldo.</p>
+            <p className="help mt-3">Misma cuenta que la calculadora de precios. Las views dependen de los creadores que aceptes. Los premios se reparten al cerrar la campaña; lo que no se adjudique vuelve a tu saldo.</p>
           </div>
           <div className="card">
             <h3 className="font-semibold">Frente al clipping</h3>
@@ -79,7 +77,7 @@ export default async function ArtistasPage() {
         </div>
       </Section>
 
-      <CtaBand title="Lanza tu primera campaña" text="Cuéntanos tu lanzamiento y te damos acceso para crear tu campaña." primary={{ href: "/contacto", label: "Solicitar acceso" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
+      <CtaBand title="Lanza tu primera campaña" text="Crea tu cuenta de artista y envía tu campaña: la revisamos y la publicamos para los creadores." primary={{ href: "/registro?tipo=artista", label: "Crear cuenta de artista" }} secondary={{ href: "/contacto", label: "Soy un sello, quiero hablar" }} />
     </>
   );
 }

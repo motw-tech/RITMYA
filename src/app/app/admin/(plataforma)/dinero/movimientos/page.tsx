@@ -61,7 +61,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
             <select id="m-tipo" name="tipo" className="input" defaultValue={f.tipo ?? ""}>
               <option value="">Todos</option>
               <option value="video">Vídeo aprobado</option>
-              <option value="bonus">Premios y bonus</option>
+              <option value="bonus">Premios y bonus por vídeo</option>
               <option value="referral">Referido</option>
               <option value="adjustment">Ajuste</option>
             </select>

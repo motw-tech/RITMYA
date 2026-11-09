@@ -7,6 +7,10 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(39);
+-- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
+update public.config set value = value || '{"pay_on": "approval"}'::jsonb where key = 'campaigns';
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values

@@ -34,6 +34,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_entries: {
+        Row: {
+          amount_cents: number
+          category: string
+          concept: string
+          created_at: string
+          created_by: string | null
+          entity: string
+          entry_date: string
+          id: string
+          kind: string
+          note: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          amount_cents: number
+          category: string
+          concept: string
+          created_at?: string
+          created_by?: string | null
+          entity?: string
+          entry_date: string
+          id?: string
+          kind: string
+          note?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          category?: string
+          concept?: string
+          created_at?: string
+          created_by?: string | null
+          entity?: string
+          entry_date?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: []
+      }
       activity_log: {
         Row: {
           action: string
@@ -72,6 +120,39 @@ export type Database = {
           },
         ]
       }
+      apple_tokens: {
+        Row: {
+          access_token: string | null
+          id: string
+          refresh_token: string | null
+          revoke_attempts: number
+          revoke_error: string | null
+          revoke_pending_at: string | null
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          access_token?: string | null
+          id?: string
+          refresh_token?: string | null
+          revoke_attempts?: number
+          revoke_error?: string | null
+          revoke_pending_at?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          access_token?: string | null
+          id?: string
+          refresh_token?: string | null
+          revoke_attempts?: number
+          revoke_error?: string | null
+          revoke_pending_at?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       auth_rate_limits: {
         Row: {
           hits: number
@@ -108,6 +189,7 @@ export type Database = {
           decided_at: string | null
           decided_by: string | null
           id: string
+          markup_pct: number | null
           message: string | null
           platform: Database["public"]["Enums"]["platform"]
           proposed_cents: number | null
@@ -131,6 +213,7 @@ export type Database = {
           decided_at?: string | null
           decided_by?: string | null
           id?: string
+          markup_pct?: number | null
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
@@ -154,6 +237,7 @@ export type Database = {
           decided_at?: string | null
           decided_by?: string | null
           id?: string
+          markup_pct?: number | null
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
@@ -584,6 +668,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          content_type: string
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
@@ -614,8 +699,12 @@ export type Database = {
           prizes_note: string | null
           prizes_released_cents: number | null
           prizes_settled_at: string | null
+          review_mode: string
           review_note: string | null
           rules: string | null
+          selection_mode: string
+          service_fee_cents: number
+          service_fees: Json
           song_title: string | null
           sound_url: string | null
           start_date: string | null
@@ -624,6 +713,7 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          trend_by_ritmya: boolean
           updated_at: string
         }
         Insert: {
@@ -631,6 +721,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
@@ -661,8 +752,12 @@ export type Database = {
           prizes_note?: string | null
           prizes_released_cents?: number | null
           prizes_settled_at?: string | null
+          review_mode?: string
           review_note?: string | null
           rules?: string | null
+          selection_mode?: string
+          service_fee_cents?: number
+          service_fees?: Json
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
@@ -671,6 +766,7 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          trend_by_ritmya?: boolean
           updated_at?: string
         }
         Update: {
@@ -678,6 +774,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
@@ -708,8 +805,12 @@ export type Database = {
           prizes_note?: string | null
           prizes_released_cents?: number | null
           prizes_settled_at?: string | null
+          review_mode?: string
           review_note?: string | null
           rules?: string | null
+          selection_mode?: string
+          service_fee_cents?: number
+          service_fees?: Json
           song_title?: string | null
           sound_url?: string | null
           start_date?: string | null
@@ -718,6 +819,7 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          trend_by_ritmya?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -1104,6 +1206,7 @@ export type Database = {
           created_at: string
           display_name: string | null
           fiscal: Json | null
+          invited_via: string | null
           metrics_verified: boolean
           niches: string[]
           onboarding_step: number
@@ -1132,6 +1235,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1160,6 +1264,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1180,6 +1285,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "creators_invited_via_fkey"
+            columns: ["invited_via"]
+            isOneToOne: false
+            referencedRelation: "invite_links"
+            referencedColumns: ["code"]
+          },
           {
             foreignKeyName: "creators_referred_by_fkey"
             columns: ["referred_by"]
@@ -1596,6 +1708,27 @@ export type Database = {
           },
         ]
       }
+      invite_links: {
+        Row: {
+          active: boolean
+          code: string
+          created_at: string
+          label: string
+        }
+        Insert: {
+          active?: boolean
+          code: string
+          created_at?: string
+          label: string
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          created_at?: string
+          label?: string
+        }
+        Relationships: []
+      }
       money_approvals: {
         Row: {
           amount_cents: number
@@ -1806,6 +1939,7 @@ export type Database = {
           earning_id: string | null
           id: string
           kind: string
+          margin_cents: number | null
           org_id: string
           parent_id: string | null
           reason: string | null
@@ -1823,6 +1957,7 @@ export type Database = {
           earning_id?: string | null
           id?: string
           kind: string
+          margin_cents?: number | null
           org_id: string
           parent_id?: string | null
           reason?: string | null
@@ -1840,6 +1975,7 @@ export type Database = {
           earning_id?: string | null
           id?: string
           kind?: string
+          margin_cents?: number | null
           org_id?: string
           parent_id?: string | null
           reason?: string | null
@@ -1995,8 +2131,12 @@ export type Database = {
           fiscal_name: string | null
           id: string
           instagram_url: string | null
+          invited_via: string | null
           name: string
           paused_at: string | null
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           service_pct: number
           spotify_url: string | null
           status: string
@@ -2016,8 +2156,12 @@ export type Database = {
           fiscal_name?: string | null
           id?: string
           instagram_url?: string | null
+          invited_via?: string | null
           name: string
           paused_at?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -2037,8 +2181,12 @@ export type Database = {
           fiscal_name?: string | null
           id?: string
           instagram_url?: string | null
+          invited_via?: string | null
           name?: string
           paused_at?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_pct?: number
           spotify_url?: string | null
           status?: string
@@ -2054,6 +2202,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organizations_invited_via_fkey"
+            columns: ["invited_via"]
+            isOneToOne: false
+            referencedRelation: "invite_links"
+            referencedColumns: ["code"]
           },
         ]
       }
@@ -2284,12 +2439,14 @@ export type Database = {
           amount_cents: number
           batch_id: string | null
           creator_id: string
+          destination: string | null
           fee_cents: number
           fee_pct: number
           id: string
           invoice_number: string | null
           invoice_path: string | null
           invoice_received_at: string | null
+          method: string
           net_cents: number | null
           paid_at: string | null
           paid_by: string | null
@@ -2307,12 +2464,14 @@ export type Database = {
           amount_cents: number
           batch_id?: string | null
           creator_id: string
+          destination?: string | null
           fee_cents?: number
           fee_pct?: number
           id?: string
           invoice_number?: string | null
           invoice_path?: string | null
           invoice_received_at?: string | null
+          method?: string
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
@@ -2330,12 +2489,14 @@ export type Database = {
           amount_cents?: number
           batch_id?: string | null
           creator_id?: string
+          destination?: string | null
           fee_cents?: number
           fee_pct?: number
           id?: string
           invoice_number?: string | null
           invoice_path?: string | null
           invoice_received_at?: string | null
+          method?: string
           net_cents?: number | null
           paid_at?: string | null
           paid_by?: string | null
@@ -2441,6 +2602,45 @@ export type Database = {
         }
         Relationships: []
       }
+      reports: {
+        Row: {
+          created_at: string
+          details: string | null
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          reason: string
+          reporter_id: string | null
+          resolution: string | null
+          target_id: string
+          target_type: string
+        }
+        Insert: {
+          created_at?: string
+          details?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reason: string
+          reporter_id?: string | null
+          resolution?: string | null
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          created_at?: string
+          details?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          reason?: string
+          reporter_id?: string | null
+          resolution?: string | null
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: []
+      }
       scheduled_notices: {
         Row: {
           details: Json | null
@@ -2515,6 +2715,51 @@ export type Database = {
             columns: ["reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_blocks: {
+        Row: {
+          actor_id: string | null
+          blocked_by: string
+          created_at: string
+          creator_id: string
+          id: string
+          org_id: string
+          reason: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          blocked_by: string
+          created_at?: string
+          creator_id: string
+          id?: string
+          org_id: string
+          reason?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          blocked_by?: string
+          created_at?: string
+          creator_id?: string
+          id?: string
+          org_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_blocks_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "user_blocks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -2625,6 +2870,10 @@ export type Database = {
           p_sound: string
           p_status: string
         }
+        Returns: Json
+      }
+      admin_accounting_summary: {
+        Args: { p_from: string; p_to: string }
         Returns: Json
       }
       admin_bonus_unmeasured: {
@@ -2742,6 +2991,10 @@ export type Database = {
         }
         Returns: Json
       }
+      artist_price_cents: {
+        Args: { p_creator_cents: number; p_markup: number }
+        Returns: number
+      }
       assert_creator_active: { Args: { p_creator: string }; Returns: undefined }
       attach_payout_invoice: {
         Args: {
@@ -2840,6 +3093,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
       }
+      charge_campaign_service_fee: {
+        Args: { p_actor: string; p_campaign: string }
+        Returns: Json
+      }
       claim_cron_notices: {
         Args: { p_limit?: number }
         Returns: {
@@ -2909,6 +3166,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          content_type: string
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
@@ -2939,8 +3197,12 @@ export type Database = {
           prizes_note: string | null
           prizes_released_cents: number | null
           prizes_settled_at: string | null
+          review_mode: string
           review_note: string | null
           rules: string | null
+          selection_mode: string
+          service_fee_cents: number
+          service_fees: Json
           song_title: string | null
           sound_url: string | null
           start_date: string | null
@@ -2949,6 +3211,7 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          trend_by_ritmya: boolean
           updated_at: string
         }[]
         SetofOptions: {
@@ -2978,6 +3241,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      creator_markup_pct: { Args: never; Returns: number }
       creator_minimum_status: {
         Args: { p_creators: string[] }
         Returns: {
@@ -2992,6 +3256,10 @@ export type Database = {
         }[]
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_payout_quote: {
+        Args: { p_creator: string; p_wait_days: number }
+        Returns: Json
+      }
       creator_pending_counts: {
         Args: { p_creator: string }
         Returns: {
@@ -3019,6 +3287,20 @@ export type Database = {
           p_creator: string
           p_platform?: Database["public"]["Enums"]["platform"]
         }
+        Returns: number
+      }
+      creator_request_payout: {
+        Args: {
+          p_creator: string
+          p_early: boolean
+          p_early_pct: number
+          p_min_cents: number
+          p_wait_days: number
+        }
+        Returns: Json
+      }
+      creator_share_cents: {
+        Args: { p_artist_cents: number; p_markup: number }
         Returns: number
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }
@@ -3105,7 +3387,9 @@ export type Database = {
         }
         Returns: Json
       }
+      fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
+      fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
@@ -3195,6 +3479,10 @@ export type Database = {
         Returns: boolean
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
+      org_gross_cents: {
+        Args: { p_net: number; p_org: string }
+        Returns: number
+      }
       org_money_summary: { Args: { p_org: string }; Returns: Json }
       org_overdue_applications: {
         Args: { p_limit?: number; p_org: string }
@@ -3226,7 +3514,12 @@ export type Database = {
         }
         Returns: Json
       }
+      org_tx_is_service_fee: {
+        Args: { p_kind: string; p_reversal_of: string }
+        Returns: boolean
+      }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
+      payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
       pending_bonus_totals: { Args: never; Returns: Json }
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }
@@ -3336,6 +3629,10 @@ export type Database = {
         Args: { p_actor: string; p_reason: string; p_tx: string }
         Returns: Json
       }
+      scrub_personal_data: {
+        Args: { p_email: string; p_names?: string[]; p_user: string }
+        Returns: undefined
+      }
       set_campaign_pause: {
         Args: {
           p_actor: string
@@ -3399,6 +3696,18 @@ export type Database = {
           p_video_url: string
         }
         Returns: string
+      }
+      submit_video_link: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_external_id: string
+          p_handle?: string
+          p_platform: Database["public"]["Enums"]["platform"]
+          p_url: string
+          p_video_key?: string
+        }
+        Returns: Json
       }
       url_platform: {
         Args: { p_url: string }

@@ -43,7 +43,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
     <>
       <PageTitle
         title="Artistas, sellos y distribuidoras"
-        intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Ellos ven y aprueban las campañas que creas."
+        intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Desde su panel proponen campañas y eventos, que revisas y publicas tú."
         actions={canManage ? <Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link> : undefined}
       />
       <div className="mb-4 space-y-2">
@@ -65,21 +65,21 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3">Organización</th><th className="px-4 py-3">Tipo</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3 text-right">Saldo</th><th className="px-4 py-3 text-right">Equipo</th><th className="px-4 py-3 text-right">Campañas</th><th className="px-4 py-3">Contacto</th><th className="px-4 py-3">Alta</th></tr>
+              <tr><th className="px-4 py-2">Organización</th><th className="px-4 py-2">Tipo</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2 text-right">Saldo</th><th className="px-4 py-2 text-right">Equipo</th><th className="px-4 py-2 text-right">Campañas</th><th className="px-4 py-2">Contacto</th><th className="px-4 py-2">Alta</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {orgs.map((o) => {
                 const st = byOrg.get(o.id);
                 return (
                   <tr key={o.id} className="hover:bg-background/60">
-                    <td className="px-4 py-3"><Link href={`/app/admin/artistas/${o.id}`} className="font-medium text-brand hover:underline">{o.name}</Link></td>
-                    <td className="px-4 py-3">{orgTypeLabel(o.type)}</td>
-                    <td className="px-4 py-3"><span className={`badge ${o.status === "active" ? "bg-ok/15 text-ok" : "bg-border text-muted"}`}>{o.status === "active" ? "Activa" : "Pausada"}</span></td>
-                    <td className={`px-4 py-3 text-right font-medium ${Number(st?.balance_cents ?? 0) < 0 ? "text-danger" : ""}`}>{formatMoney(Number(st?.balance_cents ?? 0))}</td>
-                    <td className="px-4 py-3 text-right">{st?.members ?? 0}</td>
-                    <td className="px-4 py-3 text-right">{st?.campaigns ?? 0} <span className="text-xs text-muted">({st?.active_campaigns ?? 0} en marcha)</span></td>
-                    <td className="px-4 py-3 text-xs text-muted">{o.contact_email ?? "—"}</td>
-                    <td className="px-4 py-3 text-xs text-muted">{formatDateEs(o.created_at)}</td>
+                    <td className="px-4 py-2"><Link href={`/app/admin/artistas/${o.id}`} className="font-medium hover:underline">{o.name}</Link></td>
+                    <td className="px-4 py-2">{orgTypeLabel(o.type)}</td>
+                    <td className="px-4 py-2">{o.review_status !== "approved" ? <span className={`badge ${o.review_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{o.review_status === "rejected" ? "Rechazada" : "Por revisar"}</span> : <span className={`badge ${o.status === "active" ? "bg-ok/15 text-ok" : "bg-border text-muted"}`}>{o.status === "active" ? "Activa" : "Pausada"}</span>}</td>
+                    <td className={`px-4 py-2 text-right font-medium ${Number(st?.balance_cents ?? 0) < 0 ? "text-danger" : ""}`}>{formatMoney(Number(st?.balance_cents ?? 0))}</td>
+                    <td className="px-4 py-2 text-right">{st?.members ?? 0}</td>
+                    <td className="px-4 py-2 text-right">{st?.campaigns ?? 0} <span className="text-xs text-muted">({st?.active_campaigns ?? 0} en marcha)</span></td>
+                    <td className="px-4 py-2 text-xs text-muted">{o.contact_email ?? "—"}</td>
+                    <td className="px-4 py-2 text-xs text-muted">{formatDateEs(o.created_at)}</td>
                   </tr>
                 );
               })}

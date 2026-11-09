@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { applicationStatusOf } from "@/lib/economics";
 import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
@@ -76,7 +76,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatEur(app.agreed_cents)} por vídeo aprobado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatMoney(app.agreed_cents)} por vídeo publicado</p>
       </div>
     );
   // El motivo, si el artista o Ritmya lo escribieron, se enseña junto al estado (#149).
@@ -95,14 +95,15 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "countered" && !open)
     return (
       <div className="space-y-2 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
-        <p className="font-semibold text-brand">Contraoferta: {formatEur(app.counter_cents)} por vídeo</p>
-        <p className="text-subtle">Tú pediste {formatEur(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
+        <p className="font-semibold text-brand">Contraoferta: {formatMoney(app.counter_cents)} por vídeo</p>
+        <p className="text-subtle">Tú pediste {formatMoney(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
-            {pending ? "Aceptando…" : `Aceptar ${formatEur(app.counter_cents)}`}
+            {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
           </button>
-          <button type="button" className="btn-secondary text-xs" disabled={pending || !canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
+        {/* Solo contraoferta el artista (reunión del 07/11/2026): el creador la acepta o se retira de la campaña. */}
+        <p className="text-[11px] text-subtle">Si no te encaja, puedes retirarte de la campaña.</p>
         {!canApply && reason ? <p className="text-[11px] text-dim">{reason}</p> : null}
         <FormMessage msg={msg} className="text-xs" />
       </div>
@@ -110,8 +111,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "requested" && !open)
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatEur(app.proposed_cents)} ({platformLabel(app.platform)})</span>
-        {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
+        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
+        {canApply && (!cpm || platforms.length > 1) && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>{cpm ? "Cambiar de red" : "Cambiar"}</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );
@@ -145,11 +146,11 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <>
           <div className="flex items-baseline justify-between">
             <p className="font-semibold">Tu precio por vídeo</p>
-            <p className="font-display text-2xl font-extrabold text-brand">{cpmPrice.cents ? formatEur(cpmPrice.cents) : "—"}</p>
+            <p className="font-display text-2xl font-extrabold text-brand">{cpmPrice.cents ? formatMoney(cpmPrice.cents) : "—"}</p>
           </div>
           <p className="text-subtle">
             {cpmPrice.cents && cpmPrice.median
-              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatEur(cpmPrice.cents)} por vídeo aprobado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
+              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatMoney(cpmPrice.cents)} por vídeo publicado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
               : `Esta campaña paga por CPM y aún no tenemos medida tu media de views en ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
           </p>
         </>

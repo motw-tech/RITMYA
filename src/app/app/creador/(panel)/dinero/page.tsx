@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
-import { getCommissions, getPanelContent } from "@/lib/config";
-import { withdrawFee } from "@/lib/economics";
+import { getCommissions, getLegal, getPanelContent } from "@/lib/config";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyCreator } from "@/lib/creators";
-import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
+import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusText } from "@/lib/money";
 import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
 import { ibanFixable } from "@/lib/creator/fiscal";
+import { paysByPaypal } from "@/lib/creator/validation";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -19,28 +20,42 @@ export const metadata = { title: "Mi dinero" };
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
+  // Titular de Ritmya (Admin → Web → Legal): a su nombre van las facturas de autónomos y sociedades.
+  const holder = (await getLegal()).holder_name?.trim() ?? "";
   const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
-  const feePct = com.creator_withdraw_pct;
-  const quote = withdrawFee(summary.available_cents, feePct);
+  // Cobro a 30 días sin comisión o anticipado con comisión (reunión del 06/11/2026).
+  const waitDays = com.payout_wait_days;
+  const feePct = com.early_payout_pct;
+  const feeText = String(feePct).replace(".", ",");
+  const { data: q } = await createAdminClient().rpc("creator_payout_quote", { p_creator: s.userId, p_wait_days: waitDays });
+  const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; next_matures_at?: string | null };
+  const matured = Number(quoteRaw.matured_cents ?? 0);
+  const young = Number(quoteRaw.young_cents ?? 0);
+  const earlyFee = Math.round((young * feePct) / 100);
+  const earlyNet = matured + young - earlyFee;
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id;
+  // Particulares: cobran por PayPal, sin factura (decisiones del 07/11/2026).
+  const paypal = paysByPaypal(fiscal);
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
   const minCents = Math.round(panel.payout_min_eur * 100);
   // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
   const minText = formatMoney(minCents);
-  const canRequest = hasFiscal && !openPayout && summary.available_cents >= minCents;
+  const canRequest = hasFiscal && !openPayout && matured >= minCents;
+  const canEarly = hasFiscal && !openPayout && young > 0 && matured + young >= minCents;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
-  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
-  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : summary.available_cents < minCents ? `Mínimo ${minText} disponibles.` : undefined;
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
+  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
+  const nextDate = quoteRaw.next_matures_at ? formatDateEs(quoteRaw.next_matures_at.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo aprobado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días desde tu factura.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo publicado y verificado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días ${paypal ? "por PayPal" : "desde tu factura"}.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
-        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `Recibirás ${formatMoney(quote.net_cents)} tras el ${feePct} % de gestión` : `Mínimo ${minText} por cobro`} tone="ok" />
+        <Tile icon="check" label="Disponible para cobrar" value={formatMoney(summary.available_cents)} hint={summary.available_cents ? `${formatMoney(matured)} sin comisión ya · el resto, a los ${waitDays} días` : `Mínimo ${minText} por cobro`} tone="ok" />
         <Tile
           icon="clock"
           label="Pendiente"
@@ -50,7 +65,7 @@ export default async function CreatorMoney() {
               summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${flow.bonus_day} días` : "",
               summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
               summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
-              summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus en juego` : "",
+              summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus por vídeo en juego` : "",
               summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
             ].filter(Boolean).join(" · ") || "Pendiente de verificar y retenido"
           }
@@ -66,24 +81,33 @@ export default async function CreatorMoney() {
                 <SectionTitle icon="money">Pedir un cobro</SectionTitle>
                 <p className="text-sm text-subtle">{fill(panel.payout_note)}</p>
               </div>
-              <RequestPayoutButton disabled={!canRequest} reason={reason} />
+              <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(matured)}`} />
             </div>
-            <div className="mt-4 grid gap-2 rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm sm:grid-cols-3">
-              <div><p className="text-[11px] uppercase tracking-wide text-dim">Disponible</p><p className="font-semibold">{formatMoney(summary.available_cents)}</p></div>
-              <div><p className="text-[11px] uppercase tracking-wide text-dim">Gestión de cobro ({feePct} %)</p><p className="font-semibold text-white/75">−{formatMoney(quote.fee_cents)}</p></div>
-              <div><p className="text-[11px] uppercase tracking-wide text-dim">Recibes</p><p className="font-display text-lg font-extrabold text-ok">{formatMoney(quote.net_cents)}</p></div>
-              <p className="text-xs text-dim sm:col-span-3">El {feePct} % cubre la gestión del cobro, la factura y la transferencia. Es lo único que se descuenta: dentro de las campañas cobras exactamente el precio que acordaste.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
+                <p className="text-[11px] uppercase tracking-wide text-dim">Sin comisión</p>
+                <p className="font-display text-lg font-extrabold text-ok">{formatMoney(matured)}</p>
+                <p className="mt-1 text-xs text-subtle">El dinero que ya lleva {waitDays} días en tu saldo se cobra entero.{young ? ` Te quedan ${formatMoney(young)} por cumplir los ${waitDays} días${nextDate ? ` (el primero, el ${nextDate})` : ""}.` : ""}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm">
+                <p className="text-[11px] uppercase tracking-wide text-dim">Cobro anticipado</p>
+                <p className="font-display text-lg font-extrabold">{formatMoney(earlyNet)}</p>
+                <p className="mt-1 text-xs text-subtle">Todo ya: se descuenta un {feeText} % de gestión solo de lo que aún no tiene {waitDays} días ({earlyFee ? `−${formatMoney(earlyFee)}` : "0 €"}).</p>
+                <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={!canEarly && !openPayout && hasFiscal && young === 0 ? "No tienes nada pendiente de cumplir los días." : undefined} label="Cobrar ahora" /></div>
+              </div>
             </div>
             {openPayout && invoice && (
               <div className="mt-4 space-y-3">
-                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
-                  {openPayout.status === "requested"
+                <Notice tone={openPayout.status === "requested" && !paypal ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
+                  {paypal
+                    ? `Te lo enviamos por PayPal a ${openPayout.destination ?? fiscal?.paypal_email ?? "tu cuenta"}: normalmente te llega en 24–48 h (como máximo, 15 días) y te avisamos por email. No necesitas factura.`
+                    : openPayout.status === "requested"
                     ? fill(panel.invoice_note)
                     : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
-                <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />
+                {!paypal && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
                 {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
-                {openPayout.batch_id || openPayout.transfer_provider_ref ? (
+                {paypal ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
                   <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
                 ) : (
                   <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
@@ -130,7 +154,7 @@ export default async function CreatorMoney() {
                       <p className="font-medium">{formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-dim">({payoutBreakdown(p).text})</span> : null}</p>
                       <p className="text-xs text-subtle">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                     </div>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusText(p)}</span>
                   </li>
                 ))}
               </ul>
@@ -147,14 +171,21 @@ export default async function CreatorMoney() {
                 flow.pay_on === "publication"
                   ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
                   : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
-                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Se descuenta el ${feePct} % de gestión.` },
-                { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
-                { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" },
+                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Lo que lleva ${waitDays} días en tu saldo, entero; antes, se descuenta un ${feeText} % de esa parte.` },
+                ...(paypal
+                  ? [
+                      { n: "3", title: "Sin factura", text: "Como particular no tienes que enviarnos nada: con tus datos de cobro es suficiente." },
+                      { n: "4", title: "PayPal", text: "Normalmente te llega en 24–48 h a tu cuenta de PayPal (como máximo, 15 días).", tone: "ok" as const },
+                    ]
+                  : [
+                      { n: "3", title: "Sube tu factura", text: `Por el importe que recibes y a nombre de ${holder || "la empresa titular de Ritmya"}: junto al cobro te damos sus datos y una plantilla.` },
+                      { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" as const },
+                    ]),
               ]}
             />
-            <p className="mt-3 text-xs text-subtle">
+            {!paypal && <p className="mt-3 text-xs text-subtle">
               ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
-            </p>
+            </p>}
           </Panel>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
-import { adminEarningKindLabel, adminPayoutStatusLabel } from "@/lib/admin-labels";
+import { adminEarningKindLabel, adminPayoutStatusText } from "@/lib/admin-labels";
 import { ORG_TX_LABEL, orgTxLabel } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { earningStatusText } from "@/lib/money";
@@ -77,7 +77,7 @@ export async function GET(req: Request) {
     rows.push(["Id", "Creador", "Email", "Nombre fiscal", "NIF/CIF", "Estado", "Pedido", "Pagado", "Nº factura", "Bruto (€)", "% gestión", "Gestión Ritmya (€)", "Neto transferido (€)"]);
     for (const x of list) {
       const c = info.get(x.creator_id);
-      rows.push([x.id, c?.name, c?.email, c?.fiscal_name, c?.tax_id, adminPayoutStatusLabel[x.status], date(x.requested_at), date(x.paid_at), x.invoice_number, eur(x.amount_cents), String(x.fee_pct).replace(".", ","), eur(x.fee_cents), eur(x.net_cents ?? x.amount_cents - x.fee_cents)]);
+      rows.push([x.id, c?.name, c?.email, c?.fiscal_name, c?.tax_id, adminPayoutStatusText(x), date(x.requested_at), date(x.paid_at), x.invoice_number, eur(x.amount_cents), String(x.fee_pct).replace(".", ","), eur(x.fee_cents), eur(x.net_cents ?? x.amount_cents - x.fee_cents)]);
     }
     const paid = list.filter((x) => x.status === "paid" && !!x.paid_at && madridYmd(x.paid_at) >= desde && madridYmd(x.paid_at) <= hasta);
     rows.push([], ["TOTALES (cobros pagados)", "", "", "", "", `${paid.length} cobros`, "", "", "", eur(paid.reduce((a, x) => a + x.amount_cents, 0)), "", eur(paid.reduce((a, x) => a + x.fee_cents, 0)), eur(paid.reduce((a, x) => a + (x.net_cents ?? x.amount_cents - x.fee_cents), 0))]);
@@ -122,7 +122,7 @@ export async function GET(req: Request) {
     }
     rows.push([]);
     const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
-    for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
+    for (const k of ["deposit", "fee", "charge", "refund", "adjustment", "service_fee"] as OrgTxKind[]) {
       const xs = list.filter((x) => totalKind(x) === k);
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }

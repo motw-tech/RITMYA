@@ -1,13 +1,16 @@
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { cpmCents, videoCost } from "@/lib/campaign-metrics";
+import { cpmCents, videoCost as netCost } from "@/lib/campaign-metrics";
+import { toOrgGross } from "@/lib/economics";
 import type { CampaignVideo } from "@/lib/database.types";
 
 /**
  * Resultados de una campaña (#146): views totales de los vídeos publicados, CPM real (lo pagado por los vídeos con
  * views medidas / sus views × 1.000), por creador y mejores vídeos. Para el artista (oscuro) y el admin (claro).
  * `measureDays`: días que se siguen las views desde la publicación (bonus_day de los parámetros; 30 por defecto).
+ * `servicePct` (artista): lo pagado y el CPM en bruto, con el % de servicio de su organización dentro (reunión del 06/11/2026).
  */
-export function CampaignPerformance({ videos, names, light = false, measureDays = 30 }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number }) {
+export function CampaignPerformance({ videos, names, light = false, measureDays = 30, servicePct }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number; servicePct?: number }) {
+  const videoCost = (v: CampaignVideo) => toOrgGross(netCost(v), servicePct);
   const approved = videos.filter((v) => v.status === "approved");
   const measured = approved.filter((v) => v.views != null && v.publication_status !== "pending");
   const views = measured.reduce((a, v) => a + (v.views ?? 0), 0);

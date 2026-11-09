@@ -6,12 +6,14 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(19);
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('d1111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'd1-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora D1"}', now(), now()),
   ('d1222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'd1-baja@test.local', '{"provider":"google"}', '{"full_name":"Creador Baja"}', now(), now());
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora D1","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora D1","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = 'd1111111-1111-1111-1111-111111111111';
 insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at) values
   (gen_random_uuid(), 'd1222222-2222-2222-2222-222222222222', 'd1222222-2222-2222-2222-222222222222', 'email', '{"sub":"d1222222-2222-2222-2222-222222222222"}', now(), now(), now()),

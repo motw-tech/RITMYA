@@ -20,10 +20,31 @@ async function activeReferrer(code: string): Promise<{ user_id: string } | null>
   return profile && profile.status !== "suspended" ? { user_id: data.user_id } : null;
 }
 
-/** ¿Existe ese código de referido? (para no decir "vienes invitado" con un código inventado o de una cuenta de baja). */
+/** Enlace de invitación del equipo (invite_links): marca quién trajo a la cuenta, sin comisión de referido. */
+async function activeInviteLink(code: string): Promise<string | null> {
+  return (await inviteLinkRow(code))?.code ?? null;
+}
+
+async function inviteLinkRow(code: string): Promise<{ code: string; label: string } | null> {
+  const { data } = await createAdminClient().from("invite_links").select("code, label").eq("code", code.toLowerCase()).eq("active", true).maybeSingle();
+  return data ?? null;
+}
+
+/**
+ * De quién es un código de ?ref=: de un creador (referido con comisión, solo para creadores) o del equipo (enlace de
+ * invitación sin comisión, vale para creadores y para artistas). null si no existe o está de baja.
+ */
+export async function referralCodeInfo(code: string | null | undefined): Promise<{ kind: "creator" } | { kind: "team"; label: string } | null> {
+  if (!code || !REF_RE.test(code)) return null;
+  if (await activeReferrer(code)) return { kind: "creator" };
+  const link = await inviteLinkRow(code);
+  return link ? { kind: "team", label: link.label } : null;
+}
+
+/** ¿Existe ese código de referido o de invitación? (para no decir "vienes invitado" con un código inventado o de baja). */
 export async function referralCodeExists(code: string | null | undefined): Promise<boolean> {
   if (!code || !REF_RE.test(code)) return false;
-  return !!(await activeReferrer(code));
+  return !!(await activeReferrer(code)) || !!(await activeInviteLink(code));
 }
 
 /**
@@ -35,7 +56,8 @@ export async function applyReferral(userId: string, code: string | null | undefi
   if (!code || !REF_RE.test(code)) return false;
   const admin = createAdminClient();
   const referrer = await activeReferrer(code);
-  if (!referrer || referrer.user_id === userId) return false;
+  if (!referrer) return applyInviteLink(userId, code, source);
+  if (referrer.user_id === userId) return false;
   const [{ data: me }, { data: profile }, { count: earnings }, { count: applications }] = await Promise.all([
     admin.from("creators").select("referred_by").eq("user_id", userId).maybeSingle(),
     admin.from("profiles").select("created_at, role").eq("id", userId).maybeSingle(),
@@ -49,6 +71,37 @@ export async function applyReferral(userId: string, code: string | null | undefi
   const { error } = await admin.from("creators").update({ referred_by: referrer.user_id, referred_at: new Date().toISOString() }).eq("user_id", userId).is("referred_by", null);
   if (error) return false;
   await logActivity(userId, "referral.joined", "creator", referrer.user_id, { referred: userId, code, source });
+  return true;
+}
+
+/** Alta con un enlace de invitación del equipo: guarda creators.invited_via (sin comisión). Mismas reglas de alta nueva. */
+async function applyInviteLink(userId: string, code: string, source: "signup" | "oauth"): Promise<boolean> {
+  const link = await activeInviteLink(code);
+  if (!link) return false;
+  const admin = createAdminClient();
+  const [{ data: me }, { data: profile }] = await Promise.all([
+    admin.from("creators").select("invited_via, referred_by").eq("user_id", userId).maybeSingle(),
+    admin.from("profiles").select("created_at, role").eq("id", userId).maybeSingle(),
+  ]);
+  if (!me || me.invited_via || me.referred_by || !profile || profile.role !== "creator") return false;
+  if (Date.now() - new Date(profile.created_at).getTime() > MAX_ACCOUNT_AGE_MIN * 60_000) return false;
+  const { error } = await admin.from("creators").update({ invited_via: link }).eq("user_id", userId).is("invited_via", null);
+  if (error) return false;
+  await logActivity(userId, "referral.invite_link", "creator", userId, { code: link, source });
+  return true;
+}
+
+/** Alta de artista con un enlace del equipo: guarda organizations.invited_via de su organización recién creada. */
+export async function applyArtistInviteLink(userId: string, code: string | null | undefined): Promise<boolean> {
+  if (!code || !REF_RE.test(code)) return false;
+  const link = await activeInviteLink(code);
+  if (!link) return false;
+  const admin = createAdminClient();
+  const { data: m } = await admin.from("organization_members").select("org_id").eq("user_id", userId).eq("role", "owner").maybeSingle();
+  if (!m) return false;
+  const { error } = await admin.from("organizations").update({ invited_via: link }).eq("id", m.org_id).is("invited_via", null);
+  if (error) return false;
+  await logActivity(userId, "referral.invite_link", "organization", m.org_id, { code: link, source: "signup" });
   return true;
 }
 

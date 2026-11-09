@@ -1,11 +1,12 @@
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
-import { readCreatorMinimum, readMoneyConfig } from "@/lib/config";
+import { readCreatorMinimum, readMoneyConfig, readServicePrices } from "@/lib/config";
 import { readCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
 import { MinimumForm } from "./MinimumForm";
+import { ServicesForm } from "./ServicesForm";
 import { configVersion } from "@/lib/config-write";
 import { formatDateTimeEs } from "@/lib/dates";
 
@@ -14,7 +15,7 @@ export default async function AdminParams() {
   // Guardar exige «Cambiar parámetros» (config.edit): sin él se ven los valores con los controles desactivados.
   const canEdit = hasPermission(s.profile, "config.edit");
   // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
-  const [cfg, flow, flowVersion, minimum] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum()]);
+  const [cfg, flow, flowVersion, minimum, services] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum(), readServicePrices()]);
   if (!cfg.ok) {
     return (
       <>
@@ -50,6 +51,16 @@ export default async function AdminParams() {
             <p role="alert" className="text-sm text-danger">No se ha podido leer el flujo actual: recarga la página antes de cambiarlo.</p>
           ) : (
             <CampaignFlowForm initial={flow.flow} version={flowVersion} apify={!!process.env.APIFY_TOKEN} />
+          )}
+        </Card>
+        <Card title="Servicios de Ritmya (cuota fija por campaña)">
+          {services.ok ? (
+            <>
+              <ServicesForm initial={services.prices} version={services.updatedAt} />
+              {services.updatedAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(services.updatedAt)}.</p>}
+            </>
+          ) : (
+            <p role="alert" className="text-sm text-danger">No se han podido leer los precios actuales: recarga la página antes de cambiarlos. Detalle: {services.error}</p>
           )}
         </Card>
         <Card title="Mínimo para entrar (creadores)">

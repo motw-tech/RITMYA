@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, ibanError, ibanFixable, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
-import { fiscalSchema, nichesSchema } from "@/lib/creator/validation";
+import { fiscalSchema, nichesSchema, paysByPaypal } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -77,7 +77,7 @@ describe("datos fiscales (#233)", () => {
     expect(spanishTaxIdError("B12345674")).toBeNull();
   });
   it("el esquema no admite «OT» como país fiscal ni un NIF español erróneo", () => {
-    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332" };
+    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332", kind: "autonomo" as const };
     expect(fiscalSchema.safeParse(base).success).toBe(true);
     expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
@@ -135,6 +135,20 @@ describe("precio del creador: misma función en cliente y servidor (#32, #100, #
     expect(tt.confirmed).toBe(true);
     expect(tt.startCents).toBe(tt.maxCents); // el precio del perfil se acota al rango
   });
+  it("el sugerido manual de Ritmya manda en los límites y en el rango de propuesta (#430)", () => {
+    const camp = { suggested_min_cents: null, suggested_max_cents: null };
+    const p = creatorPricing([tiktok, insta], "ES", DEFAULT_PRICING, 20_000);
+    expect(p.manual).toBe(20_000);
+    expect(p.bounds).toEqual(priceBoundsEur(20_000, DEFAULT_PRICING));
+    expect(creatorPricing([tiktok, insta], "ES", DEFAULT_PRICING).manual).toBeNull();
+    const tt = proposalRangeFor([tiktok, insta], "ES", "tiktok", camp, null, DEFAULT_PRICING, 20_000);
+    expect(tt.suggestedCents).toBe(20_000);
+    expect(tt.confirmed).toBe(true);
+    expect(tt.minCents).toBeLessThanOrEqual(20_000);
+    expect(tt.maxCents).toBeGreaterThanOrEqual(20_000);
+    // Sin cuenta vinculada en esa red, el manual no basta: rango por defecto.
+    expect(proposalRangeFor([tiktok, insta], "ES", "instagram", camp, null, DEFAULT_PRICING, 20_000)).toMatchObject({ minCents: 1000, maxCents: 5000, confirmed: false });
+  });
   it("la medición usa el mínimo de vídeos configurado (#113)", () => {
     const now = new Date("2026-11-04T12:00:00Z");
     const videos = Array.from({ length: 5 }, (_, i) => ({ views: 1000 * (i + 1), publishedAt: new Date(now.getTime() - i * 86400000) }));
@@ -153,5 +167,24 @@ describe("ranking: cada regla, su cálculo (#124)", () => {
     const r = scoreRow({ ...base, warnings: 1, streaks: 0 });
     expect(r.points).toBe(3 * POINTS.approved_video + POINTS.on_time + 7 + POINTS.campaign_done + POINTS.warning);
     expect(r.strikes).toBe(1);
+  });
+});
+
+describe("cobro por PayPal de particulares (07/11/2026)", () => {
+  const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES" as const, iban: "" };
+  it("un particular necesita el email de PayPal y no el IBAN", () => {
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular", paypal_email: "laura@correo.com" }).success).toBe(true);
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular" }).success).toBe(false);
+  });
+  it("autónomos y sociedades siguen necesitando IBAN", () => {
+    expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", paypal_email: "laura@correo.com" }).success).toBe(false);
+    expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", iban: "ES9121000418450200051332" }).success).toBe(true);
+  });
+  it("solo paga por PayPal quien eligió «particular»", () => {
+    expect(paysByPaypal({ kind: "particular" })).toBe(true);
+    expect(paysByPaypal({ kind: "empresa" })).toBe(false);
+    // Sin tipo guardado cuenta como particular, igual que en SQL (fiscal_kind).
+    expect(paysByPaypal({})).toBe(true);
+    expect(paysByPaypal({ is_company: true })).toBe(false);
   });
 });

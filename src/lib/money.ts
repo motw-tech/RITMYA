@@ -94,7 +94,8 @@ export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "
     fee_cents: fee,
     net_cents: net,
     fee_pct: Number(p.fee_pct ?? 0),
-    text: fee ? `${formatMoney(p.amount_cents)} − ${Number(p.fee_pct ?? 0)} % de gestión (${formatMoney(fee)}) = ${formatMoney(net)}` : formatMoney(net),
+    // Sin el %: con el cobro anticipado solo se aplica a lo que aún no tenía los días de espera.
+    text: fee ? `${formatMoney(p.amount_cents)} − ${formatMoney(fee)} de gestión = ${formatMoney(net)}` : formatMoney(net),
   };
 }
 
@@ -171,3 +172,8 @@ export function earningStatusText(e: Pick<Earning, "status" | "payout_id">): str
   return earningStatusLabel[e.status];
 }
 export const payoutStatusLabel: Record<Payout["status"], string> = { requested: "Esperando tu factura", invoice_received: "Factura recibida · en proceso", paid: "Pagado", rejected: "Rechazado" };
+
+/** Estado del cobro para el creador: los de PayPal (particulares) no esperan factura. */
+export function payoutStatusText(p: { status: Payout["status"]; method?: string | null }): string {
+  return p.method === "paypal" && p.status === "requested" ? "Pedido · te lo enviamos por PayPal" : payoutStatusLabel[p.status];
+}

@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { BlocksCard } from "../../BlocksCard";
+import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
+import { saveCreatorFiscalAdmin } from "../actions";
+import { paysByPaypal } from "@/lib/creator/validation";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
@@ -10,7 +14,7 @@ import { must } from "@/lib/must";
 import { fetchAll } from "@/lib/paginate";
 import { getPricingVersion } from "@/lib/config";
 import { approvalChecklist } from "@/lib/creator-review";
-import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusLabel, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
+import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusText, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
@@ -26,6 +30,12 @@ import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 const fmtDate = (iso: string | null) => (iso ? formatDateEs(iso) : null);
 
 /** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
+/** Nombre del enlace de invitación del equipo (sin comisión) con el que se registró. */
+async function inviteLabel(code: string): Promise<string | null> {
+  const { data } = await createAdminClient().from("invite_links").select("label").eq("code", code).maybeSingle();
+  return data?.label ?? null;
+}
+
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("admin");
   // Cada control según el permiso que exige su acción: sin él se ven los datos, no botones que luego fallan.
@@ -69,7 +79,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
   const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name, fiscal").eq("user_id", creator.referred_by).maybeSingle() : null;
   const referrer: { user_id: string; display_name: string | null; fiscal: unknown } | null = referrerRes ? must(referrerRes, "padrino") : null;
-  const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; is_company?: boolean; vat_registered?: boolean } | null;
+  const fiscal = (creator.fiscal ?? null) as { fiscal_name?: string; tax_id?: string; address?: string; city?: string; postal_code?: string; country?: string; iban?: string; paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const email = userRes?.user?.email ?? "";
   const provider = userRes?.user?.app_metadata?.provider ?? "email";
   // Cuenta dada de baja (anonimizada): la misma marca que lee creator_deleted en la base de datos.
@@ -90,7 +100,14 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     <>
       <PageTitle
         title={creator.display_name || "(sin nombre)"}
-        intro={`${email} · entra con ${provider} · alta el ${fmtDate(creator.created_at)} · paso del asistente ${Math.min(creator.onboarding_step, 5)}/5`}
+        back={{ href: "/app/admin/creadores", label: "Creadores" }}
+        meta={[
+          { label: "Email", value: email },
+          { label: "Entra con", value: provider },
+          { label: "Alta", value: fmtDate(creator.created_at) },
+          ...(creator.invited_via ? [{ label: "Llegó por", value: `Enlace de ${(await inviteLabel(creator.invited_via)) ?? creator.invited_via}` }] : []),
+          { label: "Asistente", value: `paso ${Math.min(creator.onboarding_step, 5)}/5` },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="badge bg-border">{creator.review_status === "rejected" && !creator.rejected_final ? "Cambios pedidos" : reviewStatusLabel[creator.review_status]}</span>
@@ -99,7 +116,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {/* Enlace de acceso de un solo uso para este creador. */}
             {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
             {!deleted && canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
-            <Link href="/app/admin/creadores" className="btn-ghost">← Volver</Link>
           </div>
         }
       />
@@ -119,8 +135,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
+      <div className="mt-6 grid gap-5 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <Card title={canManage && !deleted ? "Ficha (editable)" : "Ficha"}>
             {deleted ? <p className="mb-3 text-sm text-muted">Cuenta dada de baja: su ficha queda en solo lectura.</p> : !canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
             <CreatorProfileForm
@@ -173,7 +189,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             </div>
             {canAdjust && (
               <>
-                <p className="label">Añadir bonus o ajuste</p>
+                <p className="label">Añadir premio o ajuste</p>
                 <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
                 {creator.referred_by && <p className="help">Tiene padrino: un bonus de campaña le genera sola la comisión de referido (los ajustes y los bonus sin campaña que asume Ritmya no), salvo que el padrino se haya dado de baja o tenga el mismo IBAN o NIF.</p>}
               </>
@@ -199,7 +215,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
-            {canPay && (deleted || profile.status === "suspended") && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && !!fiscal?.iban} deleted={deleted} />}
+            {canPay && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && (paysByPaypal(fiscal) ? !!fiscal?.paypal_email : !!fiscal?.iban)} paypal={paysByPaypal(fiscal)} deleted={deleted} accountState={deleted ? "deleted" : profile.status === "suspended" ? "suspended" : "active"} />}
             {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
             {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
@@ -209,7 +225,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                     <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="font-medium">pagar {formatMoney(payoutBreakdown(p).net_cents)}</span>
                       {p.fee_cents ? <span className="text-muted">({payoutBreakdown(p).text})</span> : null}
-                      <span className="badge bg-border">{adminPayoutStatusLabel[p.status]}</span>
+                      <span className="badge bg-border">{adminPayoutStatusText(p)}</span>
                       <span className="text-muted">{fmtDate(p.requested_at)}</span>
                       {p.invoice_path && <PrivateFileLink path={p.invoice_path} label="Ver factura" />}
                       <Link href={`/app/admin/dinero?creador=${id}${p.status === "paid" || p.status === "rejected" ? `&estado=${p.status}` : ""}`} className="ml-auto text-brand hover:underline">Gestionar →</Link>
@@ -220,17 +236,24 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : null}
           </Card>
 
-          <Card title="Datos de cobro (los rellena el creador)">
+          <Card title="Datos de cobro">
             {fiscal?.tax_id ? (
               <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "Razón social" : "Nombre"}</dt><dd>{fiscal.fiscal_name}</dd></div>
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{fiscal.tax_id}</dd></div>
                 <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{fiscal.address}, {fiscal.postal_code} {fiscal.city} ({fiscal.country})</dd></div>
-                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>
+                {paysByPaypal(fiscal) ? <div><dt className="text-xs text-muted">PayPal (particular)</dt><dd className="break-all">{fiscal.paypal_email || "—"}</dd></div> : <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>}
                 <div><dt className="text-xs text-muted">IVA</dt><dd>{fiscal.vat_registered ? "Sus facturas llevan IVA" : "Sin IVA"}</dd></div>
               </dl>
             ) : (
               <p className="text-sm text-muted">Todavía no los ha rellenado.</p>
+            )}
+            {canPay && !deleted && (
+              <details className="mt-3 rounded-lg border border-border p-3 [&[open]>summary]:mb-3">
+                <summary className="cursor-pointer text-xs font-medium">{fiscal?.tax_id ? "Cambiar en su nombre" : "Rellenar en su nombre"}</summary>
+                <FiscalForm initial={fiscal as never} hasPassword={false} openPayout={false} adminSave={saveCreatorFiscalAdmin.bind(null, id)} />
+                <p className="help mt-2">Le avisamos por email de que Ritmya ha cambiado sus datos. Un cobro ya pedido se paga al destino con el que se pidió.</p>
+              </details>
             )}
           </Card>
 
@@ -278,9 +301,11 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <p className="text-sm text-muted">Sin mediciones automáticas.</p>
             )}
           </Card>
+          <BlocksCard creatorId={id} canManage={canManage} />
+          <History creatorId={id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           <Card title="Revisión">
             {(() => {
               // Mínimo para entrar (TikTok): visible también sin permiso de gestión. Los ya aprobados no se tocan.
@@ -331,7 +356,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             <p className="text-sm text-muted">Estado: {accountStatusLabel[profile.status]}{profile.status === "suspended" && profile.suspended_reason ? ` (${profile.suspended_reason})` : ""}</p>
             {deleted ? <p className="mt-2 text-xs text-muted">Cuenta dada de baja: su acceso está cerrado y no se puede desbloquear.</p> : canDelete ? <CreatorAccountStatusForm creatorId={id} status={profile.status} /> : <p className="mt-2 text-xs text-muted">Solo puedes consultar: no tienes el permiso «Dar de baja creadores».</p>}
           </Card>
-          <History creatorId={id} />
         </div>
       </div>
     </>

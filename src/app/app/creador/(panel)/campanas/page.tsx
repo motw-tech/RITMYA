@@ -1,17 +1,20 @@
 import Link from "next/link";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { applicationStatusOf, creatorFacingBudget } from "@/lib/economics";
-import { formatEur } from "@/lib/pricing";
+import { applicationStatusOf, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
+import { formatMoney } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
+import { CONTENT_TYPE_INFO, CONTENT_TYPES, contentTypeInfo, type ContentType } from "@/lib/campaign-services";
+import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 
 export const metadata = { title: "Campañas" };
 
@@ -19,8 +22,11 @@ export const metadata = { title: "Campañas" };
  * Campañas: las suyas (propuesta viva o dentro), las abiertas que admiten creadores y, aparte, las pausadas o
  * terminadas en las que participa (#107). Una campaña llena, sin bolsa o terminada no sale como abierta (#120).
  */
-export default async function CreatorCampaigns() {
+export default async function CreatorCampaigns({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("creator");
+  // Filtro por tipo de campaña (?tipo=dance_trend…); cualquier otro valor = todas.
+  const { tipo } = await searchParams;
+  const typeFilter = (CONTENT_TYPES as readonly string[]).includes(tipo ?? "") ? (tipo as ContentType) : null;
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const review = bundle?.creator.review_status;
   const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
@@ -29,9 +35,16 @@ export default async function CreatorCampaigns() {
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
   ]);
-  const list = campaigns ?? [];
+  // Bloqueos (App Store 1.2): las campañas de organizaciones bloqueadas (por él o que le bloquearon) no salen, salvo
+  // en las que ya tiene propuesta.
+  const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
+  const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
+  const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
+  const list = typeFilter ? all.filter((c) => contentTypeInfo(c.content_type).key === typeFilter) : all;
   const avail = await availabilityOf(list);
-  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
+  const creatorApps = (apps ?? []).map(toCreatorView);
+  const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
   const running = (c: Campaign) => c.status === "approved" || c.status === "active";
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
   const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));
@@ -49,7 +62,7 @@ export default async function CreatorCampaigns() {
 
   return (
     <>
-      <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Tú propones tu precio por vídeo; el artista lo acepta o te hace una contraoferta." />
+      <Banner icon="campaigns" title="Nuestras" highlight="campañas" subtitle="Canciones que buscan creadores como tú. Propones tu precio por vídeo y el artista lo acepta o te hace una contraoferta; en las campañas con CPM el precio sale de tu media de views." />
       {review === "suspended" ? (
         <div className="mb-6"><Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice></div>
       ) : isRejectedFinal(bundle?.creator) ? (
@@ -57,6 +70,16 @@ export default async function CreatorCampaigns() {
       ) : review !== "approved" ? (
         <div className="mb-6"><Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice></div>
       ) : null}
+      {all.length > 0 && (
+        <nav aria-label="Filtrar por tipo de campaña" className="mb-6 flex flex-wrap gap-2 text-xs">
+          <Link href="/app/creador/campanas" aria-current={!typeFilter ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${!typeFilter ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>Todas</Link>
+          {CONTENT_TYPES.map((t) => (
+            <Link key={t} href={`/app/creador/campanas?tipo=${t}`} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold ${typeFilter === t ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>
+              <Icon name={CONTENT_TYPE_INFO[t].icon} size={14} /> {CONTENT_TYPE_INFO[t].label}
+            </Link>
+          ))}
+        </nav>
+      )}
       {mine.length > 0 && (
         <section className="mb-8" aria-labelledby="tus-campanas">
           <h2 id="tus-campanas" className="mb-3 text-sm font-bold uppercase tracking-wide">Tus campañas</h2>
@@ -68,7 +91,9 @@ export default async function CreatorCampaigns() {
         {open.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{open.map(card)}</div>
         ) : mine.length || past.length ? (
-          <p className="text-sm text-subtle">No hay más campañas abiertas ahora mismo.</p>
+          <p className="text-sm text-subtle">No hay más campañas abiertas{typeFilter ? ` de este tipo (${CONTENT_TYPE_INFO[typeFilter].label})` : ""} ahora mismo.</p>
+        ) : typeFilter && all.length ? (
+          <EmptyState icon="campaigns" title={`No hay campañas de ${CONTENT_TYPE_INFO[typeFilter].label.toLowerCase()}`} text="Prueba con otro tipo o mira todas las campañas abiertas." />
         ) : (
           <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las próximas con artistas y sellos. Vuelve a mirar pronto: las nuevas aparecen aquí en cuanto se abren." />
         )}
@@ -92,14 +117,15 @@ function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app:
           <div className="min-w-0">
             <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
             <p className="truncate text-xs text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
+            <div className="mt-1.5"><CampaignTypeBadge type={c.content_type} /></div>
           </div>
           {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
         </div>
-        <BudgetBar total={net} spent={spent} />
+        <BudgetBar total={net} spent={spent} prizes={prizeReservedCents(c)} percentOnly />
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}
-            <span>{app?.agreed_cents ? `Cobras ${formatEur(app.agreed_cents)} por vídeo` : state ?? "Tú propones tu precio"}</span>
+            <span>{app?.agreed_cents ? `Cobras ${formatMoney(app.agreed_cents)} por vídeo` : state ?? (c.cpm_eur != null ? "Precio por CPM (según tus views)" : "Tú propones tu precio")}</span>
           </span>
           <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
         </div>

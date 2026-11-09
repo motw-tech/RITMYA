@@ -11,6 +11,11 @@ export const adminPayoutStatusLabel: Record<PayoutStatus, string> = {
   rejected: "Rechazado",
 };
 
+/** Estado del cobro para el admin: los de PayPal (particulares, sin factura) están directamente por pagar. */
+export function adminPayoutStatusText(p: { status: PayoutStatus; method?: string | null }): string {
+  return p.method === "paypal" && p.status === "requested" ? "Pedido · por pagar por PayPal" : adminPayoutStatusLabel[p.status];
+}
+
 export const reviewStatusLabel: Record<ReviewStatus, string> = {
   incomplete: "Perfil incompleto",
   pending: "Pendiente de revisión",

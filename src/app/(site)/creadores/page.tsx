@@ -10,7 +10,7 @@ import { suggestedPriceEur } from "@/lib/site-economics";
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("creadores", {
     title: "Para creadores",
-    description: "Cobra por vídeo con artistas y sellos. Tú propones tu precio, sin exclusividad, y apruebas el vídeo con el artista antes de publicarlo.",
+    description: "Cobra por vídeo con artistas y sellos. Tú propones tu precio, publicas a tu manera y cobras por cada vídeo verificado, sin exclusividad.",
     path: "/creadores",
   });
 }
@@ -26,7 +26,7 @@ export default async function CreadoresPage() {
       <Hero
         eyebrow={meta.eyebrow || "Para creadores"}
         title={meta.title || "Cobra por vídeo. Tu precio, tu contenido."}
-        intro={meta.intro || "Artistas y sellos publican campañas con su canción. Tú envías tu propuesta a las que te encajan, grabas a tu manera y cobras un precio fijo cuando el vídeo se aprueba."}
+        intro={meta.intro || "Artistas y sellos publican campañas con su canción. Tú envías tu propuesta a las que te encajan, grabas a tu manera, lo publicas y cobras un precio fijo por cada vídeo verificado."}
       >
         <Link href="/registro" className="btn-primary">
           Crear mi perfil
@@ -39,11 +39,11 @@ export default async function CreadoresPage() {
       <Section eyebrow="Qué ganas" title="Lo que cambia respecto al clipping">
         <Features
           items={[
-            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por el vídeo aprobado." },
-            { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando se aprueba (o, si así está configurado, al verificar la publicación) y pides el cobro con tu factura. Al retirar se descuenta un ${formatPct(commissions.creator_withdraw_pct)} de gestión; lo ves antes de pedirlo.` },
+            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por cada vídeo que publicas siguiendo el brief." },
+            { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando verificamos que está publicado. Si eres particular, te pagamos por PayPal sin factura; si eres autónomo o empresa, por transferencia con tu factura. A los ${commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión, y lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
             { title: "Bolsa de premios", text: `En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views a los 7 días se reparten el ${formatPct(commissions.prize_pool_pct)} de la bolsa. Compites contigo mismo, no con cuentas más grandes; y si no ganas, cobras lo pactado igual.` },
-            { title: "Revisión antes de publicar", text: "Subes el vídeo para revisión antes de publicarlo. El artista lo aprueba o pide cambios, así tu cuenta no se llena de vídeos que luego se borran." },
+            { title: "Sin esperas", text: "Sin borradores ni revisiones previas: cuando te aceptan, publicas el vídeo en tu cuenta siguiendo el brief y pegas el enlace en tu panel." },
             { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales, tu nicho y tu portfolio antes de aceptar tu propuesta." },
           ]}
         />

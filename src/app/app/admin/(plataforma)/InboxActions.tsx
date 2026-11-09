@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/action-state";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { FormMsg } from "@/components/app/FormMsg";
 import { setReviewStatus } from "./creadores/actions";
-import { recheckHealth, retryEmail } from "./inbox-actions";
+import { recheckHealth, retryEmail, resolveReport } from "./inbox-actions";
 
 /**
  * Aprobar / pedir cambios / rechazar desde la bandeja, sin entrar en la ficha (#183): «Pedir cambios» exige nota y
@@ -62,5 +62,22 @@ export function RecheckHealthButton() {
     <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { await recheckHealth(); })}>
       {pending ? "Comprobando…" : "Volver a comprobar"}
     </button>
+  );
+}
+
+/** Cierra una denuncia con una nota opcional de lo que se ha hecho. */
+export function ResolveReportButton({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  const [note, setNote] = useState("");
+  const [msg, setMsg] = useState<ActionState>({});
+  if (msg.ok) return <FormMsg state={msg} okText="Cerrada." />;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <input className="input w-48 text-xs" maxLength={500} placeholder="Qué se ha hecho (opcional)" aria-label="Qué se ha hecho" value={note} onChange={(e) => setNote(e.target.value)} />
+      <button type="button" className="btn-secondary text-xs" disabled={pending} onClick={() => start(async () => setMsg(await resolveReport(id, note)))}>
+        {pending ? "Cerrando…" : "Cerrar denuncia"}
+      </button>
+      <FormMsg state={msg} />
+    </span>
   );
 }

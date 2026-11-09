@@ -16,6 +16,7 @@ export interface CreatorInput {
   content_language: string;
   audience_country: string;
   price_cents: number | null;
+  fiscal_kind: string;
 }
 
 const STEPS = ["Tú", "Cuentas", "Nicho", "Precio"];
@@ -28,7 +29,7 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
   const [audience, setAudience] = useState(creator.audience_country || "ES");
   // Lo ya guardado de cada paso vive aquí: al volver con «Atrás» el paso se abre con lo último guardado.
-  const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country });
+  const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind });
   const [niche, setNiche] = useState({ niches: creator.niches, lang: creator.content_language });
 
   const go = (n: number) => {

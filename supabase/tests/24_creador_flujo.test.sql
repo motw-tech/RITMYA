@@ -8,6 +8,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(31);
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -21,7 +23,7 @@ update public.profiles set role = 'admin' where id = 'd4666666-6666-6666-6666-66
 update public.creators set review_status = 'approved'
   where user_id in ('d4111111-1111-1111-1111-111111111111', 'd4222222-2222-2222-2222-222222222222', 'd4333333-3333-3333-3333-333333333333',
                     'd4444444-4444-4444-4444-444444444444', 'd4555555-5555-5555-5555-555555555555');
-update public.creators set fiscal = '{"fiscal_name":"Bloqueado","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
+update public.creators set fiscal = '{"fiscal_name":"Bloqueado","kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
   where user_id = 'd4555555-5555-5555-5555-555555555555';
 insert into public.organizations (id, name, service_pct) values
   ('d4000000-0000-4000-a000-0000000000a1', 'Sello en pausa', 0),
@@ -89,6 +91,8 @@ select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') -
 select is((public.creator_video_totals('d4444444-4444-4444-4444-444444444444') ->> 'paid')::int, 0, 'y «paid» los cobrados');
 
 -- ---------- Creador sin aprobar ----------
+-- f3 vence ahora (con el plazo vencido desde el principio lo caducaría la primera pasada, con el creador aún aprobado).
+update public.campaign_videos set publish_deadline_at = now() - interval '10 days' where id = 'd4000000-0000-4000-a000-0000000000f3';
 update public.creators set review_status = 'suspended' where user_id = 'd4222222-2222-2222-2222-222222222222';
 update public.campaign_videos set publish_deadline_at = now() - interval '10 days' where id = 'd4000000-0000-4000-a000-0000000000f3';
 select isnt((select unapproved_at from public.creators where user_id = 'd4222222-2222-2222-2222-222222222222'), null, 'suspender al creador guarda unapproved_at');
@@ -126,7 +130,7 @@ select public.add_earning('d4555555-5555-5555-5555-555555555555', 'bonus', 2000,
 select isnt((public.admin_request_payout('d4555555-5555-5555-5555-555555555555', 'd4666666-6666-6666-6666-666666666666', 10) ->> 'payout_id'), null,
   'el admin puede crear el cobro de una cuenta bloqueada');
 select throws_like($$ select public.admin_request_payout('d4333333-3333-3333-3333-333333333333', 'd4666666-6666-6666-6666-666666666666', 10) $$,
-  '%no está dada de baja%', 'pero no el de una cuenta activa');
+  '%datos de cobro%', 'y el de una cuenta activa, si tiene datos de cobro');
 
 
 -- ---------- Ranking ----------

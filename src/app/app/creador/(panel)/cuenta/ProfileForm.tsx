@@ -12,13 +12,13 @@ import { saveProfile } from "./actions";
  * Perfil de creador y precio por vídeo (#112, #115, #123). El sugerido y los límites salen de creatorPricing, la misma
  * función que usa el servidor al guardar; se guarda todo junto o nada.
  */
-export function ProfileForm({ initial, params, accounts, priceCents, reviewStatus }: { initial: { niches: string[]; content_language: string; audience_country: string }; params: PricingParams; accounts: PricedAccount[]; priceCents: number | null; reviewStatus: string }) {
+export function ProfileForm({ initial, params, accounts, priceCents, overrideCents = null, reviewStatus }: { initial: { niches: string[]; content_language: string; audience_country: string }; params: PricingParams; accounts: PricedAccount[]; priceCents: number | null; overrideCents?: number | null; reviewStatus: string }) {
   const id = useId();
   const [niches, setNiches] = useState<string[]>(knownNiches(initial.niches));
   const [lang, setLang] = useState(initial.content_language);
   const [audience, setAudience] = useState(initial.audience_country);
-  const pricing = creatorPricing(accounts, audience, params);
-  const ref = pricing.confirmed ?? pricing.estimated;
+  const pricing = creatorPricing(accounts, audience, params, overrideCents);
+  const ref = pricing.manual ? { cents: pricing.manual } : pricing.confirmed ?? pricing.estimated;
   const [price, setPrice] = useState<number>(priceCents ? priceCents / 100 : ref ? ref.cents / 100 : pricing.bounds.min);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
@@ -68,7 +68,9 @@ export function ProfileForm({ initial, params, accounts, priceCents, reviewStatu
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <label className="text-sm font-semibold" htmlFor={`${id}-price`}>Tu precio por vídeo</label>
           <p className="text-xs text-subtle">
-            {pricing.confirmed
+            {pricing.manual
+              ? `Sugerido ${formatEur(pricing.manual)} (fijado por Ritmya) · entre ${min} € y ${max} €`
+              : pricing.confirmed
               ? `Sugerido ${formatEur(pricing.confirmed.cents)} (${platformLabel(pricing.confirmed.platform)} vinculada) · entre ${min} € y ${max} €`
               : pricing.estimated
                 ? `Orientativo ${formatEur(pricing.estimated.cents)} hasta que vincules tu cuenta de ${platformLabel(pricing.estimated.platform)} · entre ${min} € y ${max} €`

@@ -20,7 +20,16 @@ export const nichesSchema = z
   .max(MAX_NICHES, `Como máximo ${MAX_NICHES} tipos de contenido.`)
   .transform((xs) => [...new Set(xs)]);
 
-export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema });
+/** ¿Necesita factura? (reunión del 07/11/2026): autónomos y sociedades facturan; los particulares, no. */
+export const FISCAL_KINDS = [
+  ["particular", "Particular", "Persona física sin alta de autónomo"],
+  ["autonomo", "Autónomo", "Dado de alta como autónomo: emites factura"],
+  ["empresa", "Sociedad", "Cobras a través de una empresa"],
+] as const;
+export type FiscalKind = (typeof FISCAL_KINDS)[number][0];
+export const fiscalKindSchema = z.enum(["particular", "autonomo", "empresa"], { error: "Dinos si eres particular, autónomo o sociedad." });
+// `adult`: confirmación activa de 18+ (quien entra con Google o Apple no pasa por la casilla del registro por email).
+export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema, adult: z.literal(true, { error: "Confirma que tienes 18 años o más." }) });
 export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema });
 export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
 /** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */
@@ -35,12 +44,20 @@ export const fiscalSchema = z
     postal_code: z.string().trim().min(3, "Escribe el código postal.").max(12, "Código postal demasiado largo."),
     country: z.enum(keys(FISCAL_COUNTRIES), { error: "Elige el país de la lista." }),
     iban: z.string().trim().transform(cleanIban),
+    // Particulares: cobran por PayPal (decisiones del 07/11/2026), sin IBAN ni factura.
+    paypal_email: z.string().trim().toLowerCase().max(254, "Email demasiado largo.").optional(),
+    kind: fiscalKindSchema.optional(),
     is_company: z.boolean().optional(),
     vat_registered: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
-    const iban = ibanError(v.iban);
-    if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
+    // Particular = PayPal siempre (no hay usuarios antiguos que migrar); la misma regla que payout_destination_ok en SQL.
+    if (fiscalKindOf(v) === "particular") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.paypal_email ?? "")) ctx.addIssue({ code: "custom", path: ["paypal_email"], message: "Escribe el email de tu cuenta de PayPal." });
+    } else {
+      const iban = ibanError(v.iban);
+      if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
+    }
     // En España solo vale NIF, NIE o CIF; el pasaporte, solo con otro país.
     if (v.country === "ES") {
       const tax = spanishTaxIdError(v.tax_id);
@@ -51,6 +68,13 @@ export const fiscalSchema = z
     }
   });
 export type FiscalInput = z.input<typeof fiscalSchema>;
+/** Tipo fiscal: el guardado o, en datos antiguos, deducido de empresa / IVA. */
+export function fiscalKindOf(f: { kind?: string | null; is_company?: boolean | null; vat_registered?: boolean | null } | null | undefined): FiscalKind {
+  if (f?.kind === "particular" || f?.kind === "autonomo" || f?.kind === "empresa") return f.kind;
+  return f?.is_company ? "empresa" : f?.vat_registered ? "autonomo" : "particular";
+}
+/** ¿Se le paga por PayPal? (particulares) */
+export const paysByPaypal = (f: Parameters<typeof fiscalKindOf>[0]) => fiscalKindOf(f) === "particular";
 export type FiscalData = z.output<typeof fiscalSchema>;
 
 /** Primer error de zod como { error, field }. */

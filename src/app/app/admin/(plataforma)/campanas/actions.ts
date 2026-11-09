@@ -18,6 +18,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { briefProblem, cpmField, hashtagsField, platformsField } from "@/lib/campaign-form";
+import { CONTENT_TYPES, servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
@@ -49,9 +50,14 @@ const fieldsSchema = z.object({
   // formulario de la organización (src/lib/campaign-form.ts).
   platforms: platformsField,
   hashtags: hashtagsField,
+  // Tipo de campaña y quién decide propuestas, vídeos y trend (reunión del 06/11/2026). Desde el admin no hay cuota.
+  content_type: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(CONTENT_TYPES, { error: "Tipo de campaña no válido." }).default("other")),
+  svc_select: z.unknown().optional(),
+  svc_trend: z.unknown().optional(),
+  svc_review: z.unknown().optional(),
   brief: z.string().trim().max(5000).optional(),
   rules: z.string().trim().max(3000).optional(),
-  delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(7),
+  delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(3),
   max_videos_per_creator: limitInt,
   budget_eur: budgetMoney,
   cpm_eur: cpmField(),
@@ -79,6 +85,8 @@ const clean = (d: z.infer<typeof fieldsSchema>) => ({
   material_url: d.material_url || null,
   platforms: d.platforms,
   hashtags: d.hashtags,
+  content_type: d.content_type,
+  ...servicesRow(servicesFromForm(d)),
   brief: d.brief || null,
   rules: d.rules || null,
   delivery_days: d.delivery_days,
@@ -243,7 +251,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
-  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents").eq("id", p.data.id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "Campaña no encontrada." };
   const from = c.status as CampaignStatus;
@@ -252,7 +260,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   // Publicarla (aprobarla en nombre de la organización o enviársela para aprobar) exige brief (#F12).
   if (to === "approved" || to === "pending_approval") {
     const noBrief = briefProblem(c.brief);
-    if (noBrief) return { error: `${noBrief} Complétalo en «Datos de la campaña».` };
+    if (noBrief) return { error: c.trend_by_ritmya ? "Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» antes de publicarla." : `${noBrief} Complétalo en «Datos de la campaña».` };
   }
   // Aprobarla en nombre de la organización: como al publicar una propuesta (approveCampaignReview), con la fecha de
   // fin ya pasada nadie podría apuntarse.
@@ -424,9 +432,11 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   const {
     id: _id, created_at: _ca, updated_at: _ua, org_note: _n, org_decided_at: _da, org_decided_by: _db,
     paused_by: _pb, paused_at: _pa, review_note: _rn, submitted_by: _sb, submitted_at: _sa, closed_reason: _cr,
+    // La cuota de servicios es de la campaña original (se cobra al publicarla): la copia no la hereda.
+    service_fee_cents: _sf, service_fees: _sfs,
     ...rest
   } = c;
-  void _id; void _ca; void _ua; void _n; void _da; void _db; void _pb; void _pa; void _rn; void _sb; void _sa; void _cr;
+  void _id; void _ca; void _ua; void _n; void _da; void _db; void _pb; void _pa; void _rn; void _sb; void _sa; void _cr; void _sf; void _sfs;
   // Fijar la bolsa exige «Mover dinero» (como al crear o editar): sin él, la copia sale sin bolsa.
   const keepBudget = c.budget_cents == null || hasPermission(s.profile, "money.adjust");
   const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
@@ -480,4 +490,58 @@ export async function strikeAdmin(_prev: ActionState, formData: FormData): Promi
   revalidatePath(`/app/admin/creadores/${d.creator_id}`);
   revalidatePath("/app/creador", "layout");
   return { ok: true, info: `Lleva ${r.count} aviso(s)/penalización(es).` };
+}
+
+
+/* ---------- En nombre de un creador (decisiones del 07/11/2026: desde admin se puede todo y se ve que fue Ritmya) ---------- */
+
+/** Busca un creador por email o por su @ en alguna red. */
+async function findCreator(who: string): Promise<{ id: string; name: string } | null> {
+  const admin = createAdminClient();
+  const q = who.trim().replace(/^@/, "").toLowerCase();
+  if (!q) return null;
+  if (q.includes("@")) {
+    const { findAccountByEmail } = await import("@/lib/admin-users");
+    const acc = await findAccountByEmail(q).catch(() => null);
+    if (acc?.role !== "creator") return null;
+    const { data } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.id).maybeSingle();
+    return data ? { id: data.user_id, name: data.display_name ?? q } : null;
+  }
+  const { data: acc } = await admin.from("creator_accounts").select("creator_id").ilike("handle", q).limit(1).maybeSingle();
+  if (!acc) return null;
+  const { data: c } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.creator_id).maybeSingle();
+  return c ? { id: c.user_id, name: c.display_name ?? q } : null;
+}
+
+/** Presenta la propuesta de un creador a una campaña en su nombre (el creador y el artista ven que la envió Ritmya). */
+export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio" });
+  const creator = await findCreator(p.data.who);
+  if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
+  const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
+  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message });
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: Math.round(p.data.price_eur * 100) });
+  revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
+  revalidatePath("/app/creador/campanas");
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, info: `Propuesta de ${creator.name} enviada. La verá como enviada por Ritmya.` };
+}
+
+/** Envía el enlace del vídeo publicado de un creador en su nombre (queda marcado «Enviado por Ritmya en tu nombre»). */
+export async function sendVideoLinkAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({ campaign_id: uuid(), creator_id: uuid(), url: z.string().trim().min(10).max(400) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { url: "Enlace" });
+  const { sendVideoLink } = await import("@/lib/video-link");
+  const r = await sendVideoLink(p.data.creator_id, p.data.campaign_id, p.data.url, { kind: "admin", actorId: s.userId });
+  if (!r.ok) return { error: r.error ?? "No se ha podido enviar." };
+  await audit(s.userId, "video.link_by_admin", "campaign", p.data.campaign_id, { creator_id: p.data.creator_id, video_id: r.videoId ?? null });
+  return { ok: true, info: "Enlace enviado en su nombre. Se comprueba la publicación en unos minutos." };
 }

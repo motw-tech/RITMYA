@@ -1,3 +1,4 @@
+import { EVENTS_ENABLED } from "@/lib/events";
 import { redirect } from "next/navigation";
 import { CreatorShell, type PanelNavGroup, type SideLink } from "@/components/app/creator/CreatorShell";
 import { statusText } from "@/components/app/creator/ui";
@@ -21,8 +22,8 @@ const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] =>
     items: [
       { href: "/app/creador/campanas", label: "Campañas", icon: "campaigns", badge: todo.campaigns ? String(todo.campaigns) : undefined },
       { href: "/app/creador/videos", label: "Mis vídeos", icon: "videos", badge: todo.videos ? String(todo.videos) : undefined },
-      // Eventos y conciertos (sin pago).
-      { href: "/app/creador/eventos", label: "Eventos", icon: "ticket" },
+      // Eventos y conciertos.
+      ...(EVENTS_ENABLED ? [{ href: "/app/creador/eventos", label: "Eventos", icon: "ticket" as const }] : []),
       { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
     ],
   },
@@ -31,7 +32,6 @@ const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] =>
     items: [
       { href: "/app/creador/dinero", label: "Mi dinero", icon: "money" },
       { href: "/app/creador/referidos", label: "Referidos", icon: "referrals" },
-      { href: "/app/creador/ranking", label: "Ranking", icon: "sparkles" },
     ],
   },
   {

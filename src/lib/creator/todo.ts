@@ -1,9 +1,11 @@
 import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { EVENTS_ENABLED } from "@/lib/events";
 import { reportError } from "@/lib/db";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { uploadState } from "@/lib/creator/rules";
+import { creatorShareCents } from "@/lib/economics";
 
 /**
  * Lo que le toca hacer al creador (#332), igual que «Te toca» del artista: contraofertas por responder, el primer
@@ -93,7 +95,7 @@ const firstVideoDue = cache(async (userId: string): Promise<{ id: string; campai
   return apps.filter((a) => open.has(a.campaign_id) && !withVideo.has(a.campaign_id));
 });
 
-export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first";
+export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first" | "event";
 
 export interface CreatorTodoItem {
   id: string;
@@ -102,7 +104,7 @@ export interface CreatorTodoItem {
   campaignName: string;
   /** Importe de la contraoferta (solo «counter»). */
   cents: number | null;
-  /** Plazo para publicar («publish» y «failed») o para subir el primer vídeo («first»). */
+  /** Plazo para publicar («publish» y «failed»), para subir el primer vídeo («first») o fecha del evento («event»). */
   deadline: string | null;
   /** Desde cuándo está pendiente. */
   since: string | null;
@@ -125,7 +127,7 @@ export async function creatorPendingCounts(userId: string): Promise<{ campaigns:
 export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
   const admin = createAdminClient();
   const [{ data: apps, error: e1 }, { data: vids, error: e2 }] = await Promise.all([
-    admin.from("campaign_applications").select("id, campaign_id, counter_cents, decided_at").eq("creator_id", userId).eq("status", "countered").order("decided_at").limit(50),
+    admin.from("campaign_applications").select("id, campaign_id, counter_cents, markup_pct, decided_at").eq("creator_id", userId).eq("status", "countered").order("decided_at").limit(50),
     admin
       .from("campaign_videos")
       .select("id, campaign_id, status, publication_status, publish_deadline_at, decided_at")
@@ -135,6 +137,13 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
       .limit(50),
   ]);
   if (e1) reportError("creatorTodo: contraofertas", e1, { userId });
+  // Eventos en los que le han aceptado y aún no se han celebrado (#438): campaignId/campaignName son el evento.
+  const { data: evApps, error: e3 } = await admin.from("event_applications").select("id, event_id, decided_at").eq("creator_id", userId).eq("status", "accepted").limit(50);
+  if (e3) reportError("creatorTodo: eventos", e3, { userId });
+  const evIds = EVENTS_ENABLED ? (evApps ?? []).map((a) => a.event_id) : [];
+  const { data: evs } = evIds.length
+    ? await admin.from("events").select("id, title, starts_at").in("id", evIds).in("status", ["published", "closed"]).gt("starts_at", new Date().toISOString())
+    : { data: [] as { id: string; title: string; starts_at: string }[] };
   if (e2) reportError("creatorTodo: vídeos", e2, { userId });
   const [first, approved] = await Promise.all([firstVideoDue(userId), isApproved(userId)]);
   const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id), ...first.map((a) => a.campaign_id)])];
@@ -154,10 +163,13 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
     ...first
       .map((a) => ({ id: a.id, kind: "first" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: null, deadline: a.deadline_at, since: a.decided_at }))
       .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
-    ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: a.counter_cents, deadline: null, since: a.decided_at })),
+    ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: creatorShareCents(a.counter_cents, a.markup_pct), deadline: null, since: a.decided_at })),
     ...(vids ?? [])
       .filter((v) => v.status === "changes_requested" && open.has(v.campaign_id))
       .map((v) => ({ id: v.id, kind: "changes" as const, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: null, since: v.decided_at })),
+    ...(evs ?? [])
+      .map((e) => ({ id: e.id, kind: "event" as const, campaignId: e.id, campaignName: e.title, cents: null, deadline: e.starts_at, since: (evApps ?? []).find((a) => a.event_id === e.id)?.decided_at ?? null }))
+      .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
   ];
   return items;
 }

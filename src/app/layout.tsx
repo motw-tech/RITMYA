@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { jakarta, outfit } from "./fonts";
 import { getTheme, themeCss } from "@/lib/config";
@@ -32,7 +33,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Tema editable (Admin → Diseño): solo afecta a la web pública y a las pantallas de acceso, no a los paneles. */}
         <style id="vz-theme" dangerouslySetInnerHTML={{ __html: themeCss(theme) }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        {/*
+          Vercel Web Analytics (activado en el proyecto de Vercel): visitas agregadas y anónimas, sin cookies. Es el
+          script oficial servido por Vercel en el mismo dominio (cumple la CSP); sigue solo los cambios de página.
+          Solo en los despliegues de Vercel: en local esa ruta no existe.
+        */}
+        {process.env.VERCEL && (
+          <>
+            <Script id="va-init" strategy="afterInteractive">{"window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};"}</Script>
+            <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />
+          </>
+        )}
+      </body>
     </html>
   );
 }

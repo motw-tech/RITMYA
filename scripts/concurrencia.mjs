@@ -42,11 +42,21 @@ const approvals = await Promise.all([
   db.rpc("approve_video", { p_video: videoId, p_actor: ADMIN, p_by: "admin", p_comment: null }),
 ]);
 check(approvals.filter((r) => !r.error).length === 1, "dos aprobaciones simultáneas: solo una pasa");
+
+// Se paga al verificar la publicación: el creador pega el enlace y la organización y el admin la dan por buena a la vez.
+const { error: e1 } = await db.rpc("submit_publication", { p_creator: CREATOR, p_video: videoId, p_url: `https://www.tiktok.com/@creadora.prueba/video/${Date.now()}`, p_platform: "tiktok", p_external_id: null });
+if (e1) throw e1;
+const verifications = await Promise.all([
+  db.rpc("verify_publication", { p_video: videoId, p_actor: ORG_MEMBER, p_by: "org", p_ok: true, p_checks: {}, p_note: null, p_published_at: null }),
+  db.rpc("verify_publication", { p_video: videoId, p_actor: ADMIN, p_by: "admin", p_ok: true, p_checks: {}, p_note: null, p_published_at: null }),
+]);
+check(verifications.filter((r) => !r.error).length === 1, "dos verificaciones simultáneas: solo una pasa");
 const { count: earnings } = await db.from("earnings").select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("kind", "video");
 const { count: charges } = await db.from("org_transactions").select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("kind", "charge");
 check(earnings === 1 && charges === 1, `un pago (${earnings}) y un cargo (${charges})`);
 
-// Dos peticiones de cobro simultáneas.
+// Dos peticiones de cobro simultáneas (con datos de cobro válidos aunque la base venga de antes de la semilla nueva).
+await db.from("creators").update({ fiscal: { kind: "autonomo", fiscal_name: "Creadora de prueba", tax_id: "00000000T", address: "Calle Falsa 123", city: "Madrid", postal_code: "28001", country: "ES", iban: "ES9121000418450200051332" } }).eq("user_id", CREATOR);
 const payouts = await Promise.all([1, 2].map(() => db.rpc("request_payout", { p_creator: CREATOR, p_fee_pct: 10, p_min_cents: 100 })));
 check(payouts.filter((r) => !r.error).length <= 1, "dos peticiones de cobro simultáneas: como mucho un cobro");
 const { count: open } = await db.from("payouts").select("id", { count: "exact", head: true }).eq("creator_id", CREATOR).in("status", ["requested", "invoice_received"]);

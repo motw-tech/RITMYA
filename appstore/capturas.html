@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=block" rel="stylesheet">
+<style>
+  :root{--cream:#fbf8f3;--night:#14213d;--coral:#ff5a36;--pink:#e8345a;--muted:#5b6475;--border:#ece6dc;--lime:#c7f464;--ok:#1f9d55}
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1290px;height:2796px;overflow:hidden;font-family:'Plus Jakarta Sans',sans-serif;color:var(--night)}
+  .page{position:absolute;inset:0;background:radial-gradient(120% 70% at 10% 0%,#ff7a4d 0%,#ff5a36 45%,#e8345a 100%)}
+  .page.dark{background:radial-gradient(120% 70% at 10% 0%,#24345c 0%,#14213d 55%,#0b1326 100%)}
+  .head{position:absolute;left:96px;right:96px;top:150px;color:#fff}
+  .head h1{font-family:'Outfit',sans-serif;font-weight:800;font-size:116px;line-height:1.02;margin:0;letter-spacing:-0.02em}
+  .head p{font-size:46px;line-height:1.3;margin:36px 0 0;opacity:.92;font-weight:500}
+  .phone{position:absolute;left:135px;top:820px;width:1020px;height:2120px;background:#0d0d10;border-radius:150px;padding:26px;box-shadow:0 60px 120px rgba(0,0,0,.35)}
+  .screen{width:100%;height:100%;background:var(--cream);border-radius:126px;overflow:hidden;position:relative}
+  .island{position:absolute;top:30px;left:50%;transform:translateX(-50%);width:300px;height:88px;background:#0d0d10;border-radius:50px;z-index:3}
+  .status{height:150px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 80px 18px;font-weight:700;font-size:36px}
+  .app{padding:20px 56px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:34px}
+  .logo{font-family:'Outfit',sans-serif;font-weight:800;font-size:58px;letter-spacing:-0.02em}
+  .logo b{color:var(--coral)}
+  .avatar{width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#ffb199,#ff5a36)}
+  h2{font-family:'Outfit',sans-serif;font-size:62px;margin:0 0 8px;letter-spacing:-0.01em}
+  .sub{color:var(--muted);font-size:32px;margin:0 0 34px}
+  .card{background:#fff;border:2px solid var(--border);border-radius:44px;padding:36px;margin-bottom:28px}
+  .row{display:flex;align-items:center;gap:28px}
+  .cover{width:150px;height:150px;border-radius:32px;flex:none}
+  .t{font-weight:800;font-size:40px}
+  .m{color:var(--muted);font-size:30px;margin-top:6px}
+  .chip{display:inline-block;padding:10px 22px;border-radius:999px;font-weight:700;font-size:27px}
+  .money{font-family:'Outfit',sans-serif;font-weight:800;font-size:46px}
+  .btn{display:block;text-align:center;background:var(--coral);color:#fff;font-weight:800;font-size:38px;border-radius:999px;padding:34px}
+  .btn.ghost{background:transparent;color:var(--night);border:3px solid var(--night)}
+  .input{border:3px solid var(--border);border-radius:30px;padding:30px 34px;font-size:36px;background:#fff}
+  .bar{height:30px;background:#f1ece4;border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--coral),var(--pink));border-radius:99px}
+  .tabs{position:absolute;bottom:0;left:0;right:0;height:200px;background:#fff;border-top:2px solid var(--border);display:flex;justify-content:space-around;padding-top:34px;color:var(--muted);font-size:26px;font-weight:700}
+  .tabs div{text-align:center}.tabs div.on{color:var(--coral)}
+  .tabs span{display:block;width:56px;height:56px;margin:0 auto 10px;border-radius:16px;background:currentColor;opacity:.85}
+  .big{font-family:'Outfit',sans-serif;font-weight:800;font-size:120px;letter-spacing:-0.02em;margin:8px 0}
+  .line{display:flex;justify-content:space-between;font-size:34px;padding:24px 0;border-top:2px solid var(--border)}
+  .rank{display:flex;align-items:center;gap:26px;padding:26px 0;border-top:2px solid var(--border);font-size:36px}
+  .pos{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:'Outfit',sans-serif;font-size:38px;background:#f1ece4}
+  .me{background:#fff4ef;border-radius:30px;padding-left:20px;padding-right:20px;border:3px solid var(--coral)}
+  .s{display:none}
+</style></head>
+<body>
+
+<!-- 1 · Campañas -->
+<section class="s" id="s1"><div class="page"></div>
+  <div class="head"><h1>Cobra por crear vídeos con música</h1><p>Artistas y sellos te pagan por usar su canción en TikTok e Instagram.</p></div>
+  <div class="phone"><div class="screen"><div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="app">
+      <div class="top"><div class="logo">ritmy<b>a</b></div><div class="avatar"></div></div>
+      <h2>Campañas abiertas</h2><p class="sub">Elige una canción y propón tu precio</p>
+      <div class="card"><div class="row"><div class="cover" style="background:linear-gradient(135deg,#7b5cff,#ff5a8a)"></div><div style="flex:1"><div class="t">Noches de verano</div><div class="m">Luna Vega · Baile</div><div style="margin-top:14px"><span class="chip" style="background:#eaf8d0;color:#3e6b00">Quedan 12 plazas</span></div></div></div></div>
+      <div class="card"><div class="row"><div class="cover" style="background:linear-gradient(135deg,#ffb347,#ff5a36)"></div><div style="flex:1"><div class="t">Fuego lento</div><div class="m">Dúo Marea · Lipsync</div><div style="margin-top:14px"><span class="chip" style="background:#fff0e8;color:#c7462a">Nueva</span></div></div></div></div>
+      <div class="card"><div class="row"><div class="cover" style="background:linear-gradient(135deg,#21d4fd,#2152ff)"></div><div style="flex:1"><div class="t">Otra vez tú</div><div class="m">Sara Alba · Trend</div><div style="margin-top:14px"><span class="chip" style="background:#eef1f6;color:#5b6475">Termina en 9 días</span></div></div></div></div>
+      <div class="card"><div class="row"><div class="cover" style="background:linear-gradient(135deg,#43e97b,#38a3a5)"></div><div style="flex:1"><div class="t">Kilómetros</div><div class="m">Nilo · Storytelling</div></div></div></div>
+    </div>
+    <div class="tabs"><div class="on"><span></span>Campañas</div><div><span></span>Mis vídeos</div><div><span></span>Dinero</div><div><span></span>Cuenta</div></div>
+  </div></div>
+</section>
+
+<!-- 2 · Propón tu precio -->
+<section class="s" id="s2"><div class="page dark"></div>
+  <div class="head"><h1>Tú pones el precio</h1><p>Propón cuánto quieres cobrar por vídeo. El artista acepta o te hace una contraoferta.</p></div>
+  <div class="phone"><div class="screen"><div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="app">
+      <div class="cover" style="width:100%;height:520px;border-radius:50px;background:linear-gradient(135deg,#7b5cff,#ff5a8a);margin-bottom:34px"></div>
+      <h2>Noches de verano</h2><p class="sub">Luna Vega · Coreografía con el estribillo</p>
+      <div class="card"><div class="m" style="margin:0 0 18px">Lo que piden</div><div style="font-size:34px;line-height:1.45">Baila el estribillo con el sound oficial y usa #NochesDeVerano. Vídeo de 15 a 30 segundos.</div></div>
+      <div class="card"><div class="m" style="margin:0 0 18px">Tu precio por vídeo</div><div class="input"><span class="money">120 €</span></div><div class="m" style="margin-top:18px">Sugerido para tu cuenta: 90–140 €</div></div>
+      <span class="btn">Proponer precio</span>
+    </div>
+  </div></div>
+</section>
+
+<!-- 3 · Enlace -->
+<section class="s" id="s3"><div class="page"></div>
+  <div class="head"><h1>Publica y pega el enlace</h1><p>Sin borradores ni esperas: subes el vídeo a tu cuenta, pegas el enlace y lo verificamos.</p></div>
+  <div class="phone"><div class="screen"><div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="app">
+      <h2>Enviar tu vídeo</h2><p class="sub">Noches de verano · precio acordado 120 €</p>
+      <div class="card">
+        <div class="m" style="margin:0 0 18px">Enlace del vídeo en TikTok</div>
+        <div class="input" style="color:#5b6475">tiktok.com/@laura.baila/video/74…</div>
+        <span class="btn" style="margin-top:30px">Enviar enlace</span>
+      </div>
+      <div class="card">
+        <div class="row"><div class="pos" style="background:#e6f6ec;color:#1f9d55">✓</div><div><div class="t">Publicado</div><div class="m">Con el sound y los hashtags</div></div></div>
+        <div class="row" style="margin-top:30px"><div class="pos" style="background:#e6f6ec;color:#1f9d55">✓</div><div><div class="t">Verificado</div><div class="m">Hoy, 18:42</div></div></div>
+        <div class="row" style="margin-top:30px"><div class="pos" style="background:#fff0e8;color:#ff5a36">€</div><div><div class="t">120 € en tu saldo</div><div class="m">Ya puedes verlo en Dinero</div></div></div>
+      </div>
+    </div>
+    <div class="tabs"><div><span></span>Campañas</div><div class="on"><span></span>Mis vídeos</div><div><span></span>Dinero</div><div><span></span>Cuenta</div></div>
+  </div></div>
+</section>
+
+<!-- 4 · Premios -->
+<section class="s" id="s4"><div class="page dark"></div>
+  <div class="head"><h1>Gana premios en cada campaña</h1><p>Los tres vídeos que más destacan sobre su media se llevan un extra de la bolsa.</p></div>
+  <div class="phone"><div class="screen"><div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="app">
+      <h2>Bolsa de premios</h2><p class="sub">Noches de verano · cierra en 9 días</p>
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><div class="t">Tu progreso</div><div class="money" style="color:var(--coral)">82 %</div></div>
+        <div class="bar" style="margin-top:22px"><i style="width:82%"></i></div>
+        <div class="m" style="margin-top:18px">Tu vídeo va 2,4 veces por encima de tu media</div>
+      </div>
+      <div class="card">
+        <div class="rank"  style="border-top:0"><div class="pos" style="background:#fff3c4">1</div><div style="flex:1">M*****</div><div class="money" style="font-size:36px">250 €</div></div>
+        <div class="rank me"><div class="pos" style="background:#ffe1d6">2</div><div style="flex:1;font-weight:800">Tú · Laura</div><div class="money" style="font-size:36px">150 €</div></div>
+        <div class="rank"><div class="pos">3</div><div style="flex:1">J****</div><div class="money" style="font-size:36px">100 €</div></div>
+        <div class="rank"><div class="pos">4</div><div style="flex:1">A******</div><div class="m" style="margin:0">—</div></div>
+        <div class="rank"><div class="pos">5</div><div style="flex:1">P***</div><div class="m" style="margin:0">—</div></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 5 · Dinero -->
+<section class="s" id="s5"><div class="page"></div>
+  <div class="head"><h1>Tu dinero, claro y sin sorpresas</h1><p>Cobro gratis a partir de 30 días. ¿Lo quieres antes? Ves el coste antes de pedirlo.</p></div>
+  <div class="phone"><div class="screen"><div class="island"></div>
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="app">
+      <h2>Dinero</h2><p class="sub">Tu saldo disponible</p>
+      <div class="card" style="background:var(--night);color:#fff;border:0">
+        <div style="opacity:.75;font-size:32px">Disponible</div>
+        <div class="big">640,00 €</div>
+        <div style="opacity:.75;font-size:30px">+ 240 € pendiente de verificar</div>
+      </div>
+      <div class="card">
+        <div class="line" style="border-top:0"><span>Sin coste (30 días o más)</span><b>520,00 €</b></div>
+        <div class="line"><span>Antes de 30 días · 7,5 %</span><b>120,00 €</b></div>
+        <div class="line"><span class="m" style="margin:0">Recibirías</span><b class="money" style="font-size:40px">631,00 €</b></div>
+      </div>
+      <span class="btn">Pedir cobro</span>
+      <div class="m" style="text-align:center;margin-top:24px">Transferencia a tu cuenta en un máximo de 15 días</div>
+    </div>
+    <div class="tabs"><div><span></span>Campañas</div><div><span></span>Mis vídeos</div><div class="on"><span></span>Dinero</div><div><span></span>Cuenta</div></div>
+  </div></div>
+</section>
+
+<script>
+  const n = (location.hash || "#1").slice(1);
+  document.getElementById("s" + n).style.display = "block";
+</script>
+</body></html>

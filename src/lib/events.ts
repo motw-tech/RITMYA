@@ -1,7 +1,7 @@
 /**
  * Eventos y conciertos (puras, sin servidor): límites de los campos, formulario, fechas en hora de Madrid, etiquetas y
- * reglas de estado. Un evento no tiene pago: el creador gana la experiencia (ir a una grabación, la entrada de un
- * concierto…). Las funciones SQL (event_apply, event_decide, event_withdraw, event_cancel, event_close en
+ * reglas de estado. Un evento se presenta como una campaña con sus requisitos (p. ej. «ser de Madrid» para grabar
+ * con el artista); no se habla de pago (decisión del cliente, 06/11/2026). Las funciones SQL (event_apply, event_decide, event_withdraw, event_cancel, event_close en
  * supabase/migrations/20261105190300_eventos.sql) son la fuente de verdad; esto sirve para enseñar u ocultar acciones
  * y validar antes de llamarlas, con los mismos criterios. Cada regla devuelve null si se puede, o el motivo si no.
  */
@@ -13,6 +13,12 @@ import type { EventApplicationStatus, EventKind, EventStatus } from "@/lib/datab
 type No = string | null;
 
 /** Mismos límites que los CHECK de la tabla events (y los maxLength del formulario). */
+/**
+ * Eventos visibles para organizaciones y creadores. Se lanzó sin ellos (reunión del 06/11/2026): EVENTS_ENABLED=true en
+ * el entorno los vuelve a abrir (menú, páginas y avisos). El admin los ve siempre para prepararlos.
+ */
+export const EVENTS_ENABLED = process.env.EVENTS_ENABLED === "true";
+
 export const EVENT_LIMITS = {
   title: 120,
   description: 5000,
@@ -24,7 +30,11 @@ export const EVENT_LIMITS = {
   message: 500,
   reason: 500,
   reviewNote: 1000,
+  /** Mensaje de la organización a sus creadores aceptados (#428). */
+  orgMessage: 1500,
 } as const;
+/** Mensajes de la organización a los aceptados por evento y día (#428): para avisos, no para spam. */
+export const MAX_EVENT_MESSAGES_PER_DAY = 5;
 /** Descripción mínima para enviar a revisión (como el brief de una campaña). */
 export const MIN_EVENT_DESCRIPTION = 20;
 /** Motivo mínimo al cancelar y nota mínima al devolver (los ven creadores u organización). */
@@ -53,8 +63,6 @@ export const EVENT_APPLICATION_STATUS: Record<EventApplicationStatus, { label: s
   withdrawn: { label: "Cancelada por el creador", tone: "bg-white/10 text-white/70" },
 };
 
-/** Texto que deja claro que no hay pago (ficha del creador, formulario de la organización y web). */
-export const NO_PAYMENT_TEXT = "Los eventos no se pagan: no cobras por ir, ganas la experiencia (la grabación, la entrada del concierto…).";
 
 /* ---------- Fechas en hora de Madrid ---------- */
 
@@ -206,6 +214,28 @@ export function canDecideEventApplication(app: EventApplicationStatus, e: EventL
   if (new Date(e.starts_at) <= now) return "El evento ya ha empezado.";
   if (accept && accepted >= e.spots) return `Ya no quedan plazas: el evento tiene ${e.spots} y están todas ocupadas.`;
   return null;
+}
+
+/** Quitar a un creador ya aceptado (#428): solo aceptados y antes de que empiece un evento publicado o cerrado. */
+export function canRemoveAcceptedFromEvent(app: EventApplicationStatus, e: Pick<EventLike, "status" | "starts_at">, now = new Date()): No {
+  if (app !== "accepted") return "Solo se puede quitar a un creador aceptado.";
+  if (e.status !== "published" && e.status !== "closed") return "El evento no está publicado.";
+  if (new Date(e.starts_at) <= now) return "El evento ya ha empezado.";
+  return null;
+}
+
+/** Escribir a los aceptados (#428): evento publicado o cerrado, con alguien aceptado y no más de un día después. */
+export function canMessageEventAccepted(e: Pick<EventLike, "status" | "starts_at">, accepted: number, now = new Date()): No {
+  if (e.status !== "published" && e.status !== "closed") return "El evento no está publicado.";
+  if (!accepted) return "Todavía no has aceptado a nadie.";
+  if (new Date(e.starts_at).getTime() + 24 * 3600 * 1000 <= now.getTime()) return "El evento ya se celebró.";
+  return null;
+}
+
+/** Para el creador, «Publicado» (término interno) es «Abierto»: se puede apuntar (#439). */
+export function creatorEventPhase(e: Pick<EventLike, "status" | "starts_at" | "apply_by">, now = new Date()): { label: string; tone: string } {
+  const p = eventPhase(e, now);
+  return e.status === "published" && p.label === EVENT_STATUS.published.label ? { ...p, label: "Abierto" } : p;
 }
 
 /** Etiqueta para un evento publicado según el momento: celebrado, inscripciones cerradas o el estado. */

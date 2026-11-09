@@ -8,24 +8,23 @@ import { prizeSplit } from "@/lib/prizes";
 import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const c = await getCommissions();
   return pageMetadata("precios", {
     title: "Precios",
-    description: `Gratis para creadores. Para artistas, un ${formatPct(c.artist_pct)} de servicio sobre lo que ingresan, sin cuotas. Condiciones a medida para sellos.`,
+    description: "Gratis para creadores. Los artistas pagan el presupuesto de su campaña, todo incluido y sin cuotas. Condiciones a medida para sellos.",
     path: "/precios",
   });
 }
 
 export default async function PreciosPage() {
   const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("precios")]);
-  const withdraw = formatPct(commissions.creator_withdraw_pct);
-  const service = formatPct(commissions.artist_pct);
+  const withdraw = formatPct(commissions.early_payout_pct);
+  // El % de servicio no se publica (reunión del 07/11/2026): el artista ve su presupuesto, con el servicio dentro.
   return (
     <>
       <Hero
         eyebrow={meta.eyebrow || "Precios"}
         title={meta.title || "Sin cuotas. Pagas por campaña."}
-        intro={meta.intro || `Registrarse es gratis para los creadores, que cobran el precio que acuerdan por vídeo. Los artistas pagan un ${service} de servicio sobre lo que ingresan; el resto es saldo para sus vídeos.`}
+        intro={meta.intro || "Registrarse es gratis. Los creadores cobran el precio que acuerdan por vídeo; los artistas pagan el presupuesto de su campaña, todo incluido, y solo se gasta en vídeos publicados."}
       />
 
       <Section>
@@ -33,17 +32,17 @@ export default async function PreciosPage() {
           <div className="card">
             <p className="eyebrow">Creadores</p>
             <p className="mt-2 text-3xl font-bold">Gratis para empezar</p>
-            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo aprobado. Al retirar tu dinero se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
+            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo publicado y verificado. A los {commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
             <Link href="/registro" className="btn-secondary mt-6 w-full">
               Crear mi perfil
             </Link>
           </div>
           <div className="card border-2 border-brand">
             <p className="eyebrow">Artistas y managers</p>
-            <p className="mt-2 text-3xl font-bold">{service} de servicio</p>
-            <p className="mt-2 text-sm text-muted">Sobre cada ingreso de saldo (porcentaje general; puede variar en acuerdos a medida). El resto queda en tu saldo y paga los vídeos que apruebes, al precio de cada creador. Lo que no uses sigue en tu saldo.</p>
-            <Link href="/contacto" className="btn-primary mt-6 w-full">
-              Lanzar una campaña
+            <p className="mt-2 text-3xl font-bold">Tu presupuesto, todo incluido</p>
+            <p className="mt-2 text-sm text-muted">Decides cuánto invertir y lo ingresas por transferencia. Cada vídeo publicado y verificado se paga con él, al precio de cada creador. Lo que no se gaste se queda en tu saldo para la siguiente campaña.</p>
+            <Link href="/registro?tipo=artista" className="btn-primary mt-6 w-full">
+              Crear cuenta de artista
             </Link>
           </div>
           <div className="card">
@@ -57,11 +56,11 @@ export default async function PreciosPage() {
         </div>
       </Section>
 
-      <Section eyebrow="Calculadora" title="¿Qué da de sí tu presupuesto?" intro="Mueve el presupuesto y el precio medio por vídeo: verás cuánto queda como saldo para vídeos y una estimación de vídeos y views.">
+      <Section eyebrow="Calculadora" title="¿Qué da de sí tu presupuesto?" intro="Mueve el presupuesto y el precio medio por vídeo: verás una estimación de vídeos y views.">
         <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} prizes={{ poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions) }} />
       </Section>
 
-      <CtaBand title="Cómo funciona una campaña, paso a paso" text="Propuestas de los creadores, revisión de cada vídeo antes de publicarse y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />
+      <CtaBand title="Cómo funciona una campaña, paso a paso" text="Propuestas de los creadores, vídeos publicados y verificados, y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />
     </>
   );
 }

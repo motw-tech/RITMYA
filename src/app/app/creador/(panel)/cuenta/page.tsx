@@ -74,6 +74,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
             params={params}
             accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
             priceCents={creator.price_cents}
+            overrideCents={creator.suggested_override_cents}
             reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
           />
         </Panel>

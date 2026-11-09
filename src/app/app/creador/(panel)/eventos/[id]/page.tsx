@@ -4,23 +4,26 @@ import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { acceptedByEvent } from "@/lib/event-flow";
-import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { acceptedByEvent, eventOrgMessages } from "@/lib/event-flow";
+import { formatDateTimeEs } from "@/lib/dates";
+import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import { JoinEvent, LeaveEvent } from "../EventJoin";
 
 export const metadata = { title: "Evento" };
 
 /** Ficha de un evento para el creador: qué es, cuándo y dónde, plazas libres, «Me apunto» y el estado de su solicitud. */
 export default async function CreatorEvent({ params }: { params: Promise<{ id: string }> }) {
+  requireEventsEnabled();
   const s = await requireRole("creator");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   // La RLS solo deja ver eventos publicados (o cerrados/cancelados en los que se apuntó) a creadores aprobados y activos.
   const [{ data: e }, { data: app }] = await Promise.all([
-    supabase.from("events").select("id, org_id, title, description, kind, city, venue, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
+    supabase.from("events").select("id, org_id, title, description, kind, city, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
     supabase.from("event_applications").select("*").eq("event_id", id).eq("creator_id", s.userId).maybeSingle(),
   ]);
   if (!e) notFound();
@@ -28,7 +31,11 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const accepted = taken.get(e.id) ?? 0;
   const now = new Date();
   const mine = app?.status ?? null;
-  const phase = eventPhase(e, now);
+  // La dirección exacta solo para los aceptados (#429): con su sesión no se puede leer, se pide con la clave de servicio.
+  const venue = mine === "accepted" ? (await createAdminClient().from("events").select("venue").eq("id", e.id).maybeSingle()).data?.venue ?? null : null;
+  // Mensajes de la organización a sus aceptados (#428): solo los ve quien está aceptado.
+  const messages = mine === "accepted" ? await eventOrgMessages(e.id) : [];
+  const phase = creatorEventPhase(e, now);
   const left = spotsLeft(e.spots, accepted);
   const applyNo = canApplyToEvent(e, accepted, mine, now);
   const leaveNo = canWithdrawFromEvent(mine, e.starts_at, now);
@@ -47,9 +54,8 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
             </div>
             <h1 className="font-display text-2xl font-extrabold">{e.title}</h1>
             <p className="text-sm"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)}</p>
-            <p className="text-sm text-subtle">{e.venue} · {e.city}</p>
+            <p className="text-sm text-subtle">{venue ? `${venue} · ${e.city}` : `${e.city} · la dirección exacta te la damos si te aceptan`}</p>
             <p className="text-xs text-subtle">Apuntarse hasta el {formatEventDate(e.apply_by)} · {e.status === "published" ? `${left} de ${e.spots} plazas libres` : `${e.spots} plazas`}</p>
-            <p className="rounded-lg bg-white/[.04] px-3 py-2 text-xs"><strong>Sin pago.</strong> {NO_PAYMENT_TEXT}</p>
           </div>
         </div>
       </Panel>
@@ -72,11 +78,19 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
               <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${EVENT_APPLICATION_STATUS[mine].tone}`}>{EVENT_APPLICATION_STATUS[mine].label}</span>
               <p className="text-sm text-subtle">
                 {mine === "pending" && "La organización todavía no ha respondido. Te avisamos por email."}
-                {mine === "accepted" && (e.status === "cancelled" ? "El evento se ha cancelado." : `¡Vas! ${formatEventDate(e.starts_at)} en ${e.venue} (${e.city}). Si al final no puedes ir, cancela tu plaza para que la aproveche otro creador.`)}
+                {mine === "accepted" && (e.status === "cancelled" ? "El evento se ha cancelado." : `¡Vas! ${formatEventDate(e.starts_at)} en ${venue ?? e.city}${venue ? ` (${e.city})` : ""}. Si al final no puedes ir, cancela tu plaza para que la aproveche otro creador.`)}
                 {mine === "rejected" && "Esta vez no ha salido. Sigue atento: hay eventos nuevos a menudo."}
               </p>
               {app?.message && <p className="text-xs text-subtle">Tu mensaje: «{app.message}»</p>}
               {!leaveNo && !s.viewingAs && <LeaveEvent eventId={e.id} accepted={mine === "accepted"} />}
+              {messages.length > 0 && (
+                <div className="border-t border-white/10 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-subtle">Mensajes de {org?.name ?? "la organización"}</p>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {messages.map((m, i) => <li key={i} className="rounded-lg bg-white/[.04] p-2.5"><span className="text-xs text-subtle">{formatDateTimeEs(m.at)}</span><p className="mt-0.5 whitespace-pre-wrap">{m.text}</p></li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           ) : s.viewingAs ? (
             <p className="text-sm text-subtle">Solo lectura (modo vista).</p>

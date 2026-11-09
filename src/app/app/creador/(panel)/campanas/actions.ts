@@ -41,7 +41,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
@@ -60,7 +60,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     if (!price) return fail(`Esta campaña paga por CPM: el precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
     cents = price;
   } else {
-    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params);
+    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
     if (cents < range.minCents || cents > range.maxCents) {
       return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
     }
@@ -68,7 +68,9 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   // Si respondía a una contraoferta, el aviso del panel ya lo crea el trigger applications_notify_org (#350).
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
-  const fromCounter = prev?.status === "countered";
+  // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
+  if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
+  const fromCounter = false;
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: p.data.message || null, p_platform: p.data.platform });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
@@ -76,11 +78,17 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // El aviso del panel sale siempre; la respuesta a una contraoferta no se limita (es una decisión que espera el artista).
   notifyLater("applyToCampaign", async () => {
     const email = fromCounter || (await allowed("proposalMail", `${c.id}:${s.userId}`));
-    const name = await creatorDisplayName(s.userId, s.profile.full_name);
+    // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel) y sin decir quién
+    // es el creador hasta que acepte la propuesta (reunión del 07/11/2026).
+    const [{ orgMoney }, { data: saved }] = await Promise.all([
+      import("@/lib/campaign-flow"),
+      admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
+    ]);
+    const orgFmt = await orgMoney(c.org_id);
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
+      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );

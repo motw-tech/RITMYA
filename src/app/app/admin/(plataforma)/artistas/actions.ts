@@ -559,3 +559,56 @@ export async function voidOrgInvoice(_prev: ActionState, formData: FormData): Pr
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: "Factura anulada. Si corresponde, emite una factura rectificativa con un número nuevo." };
 }
+
+/**
+ * Revisión de una cuenta de artista que se dio de alta sola (reunión del 07/11/2026): aceptada, ya puede enviar
+ * campañas; rechazada, sigue entrando pero no puede. Se avisa por email a su equipo.
+ */
+export async function reviewOrganization(input: { id: string; decision: "approved" | "rejected" }): Promise<{ ok: boolean; error?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
+  const p = z.object({ id: uuid(), decision: z.enum(["approved", "rejected"]) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Datos no válidos" };
+  const admin = createAdminClient();
+  const { data: org, error } = await admin
+    .from("organizations")
+    .update({ review_status: p.data.decision, reviewed_at: new Date().toISOString(), reviewed_by: s.userId })
+    .eq("id", p.data.id)
+    .select("id, name")
+    .maybeSingle();
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  if (!org) return { ok: false, error: "Organización no encontrada." };
+  await audit(s.userId, `org.review_${p.data.decision}`, "organization", org.id);
+  const ok = p.data.decision === "approved";
+  await notifyOrg(
+    org.id,
+    ok ? `Tu cuenta de ${org.name} está aceptada` : `No hemos podido aceptar la cuenta de ${org.name}`,
+    ok ? "Ya puedes crear campañas y enviarlas a revisión desde tu panel." : "Si crees que es un error, escríbenos desde Ayuda.",
+    "/app/artista",
+  );
+  revalidatePath("/app/admin/artistas");
+  revalidatePath(`/app/admin/artistas/${org.id}`);
+  return { ok: true };
+}
+
+/**
+ * Borra la cuenta personal de una persona de una organización desde el admin (decisiones del 07/11/2026: el admin lo
+ * puede todo). Igual que si la borrara ella (removeArtistAccount): la organización y su dinero se conservan.
+ */
+export async function deleteMemberAccountAdmin(userId: string, reason: string): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "org.delete");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(userId).success) return { ok: false, error: "Persona no válida." };
+  if (reason.trim().length < 3) return { ok: false, error: "Escribe el motivo." };
+  const admin = createAdminClient();
+  const { data: prof } = await admin.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (prof?.role !== "artist") return { ok: false, error: "Solo se borran desde aquí cuentas de artistas o sellos." };
+  const { removeArtistAccount } = await import("@/lib/account-deletion");
+  const r = await removeArtistAccount(userId, s.userId, `Baja hecha por Ritmya: ${reason.trim().slice(0, 300)}`);
+  if (!r.ok) return { ok: false, error: r.error ?? "No se ha podido borrar la cuenta." };
+  await audit(s.userId, "artist.delete_by_admin", "profile", userId, { reason: reason.trim().slice(0, 300), paused_orgs: r.pausedOrgs ?? [] });
+  revalidatePath("/app/admin/artistas", "layout");
+  return { ok: true, info: r.pausedOrgs?.length ? "Cuenta borrada. Era la única persona activa: la organización queda pausada." : "Cuenta borrada." };
+}

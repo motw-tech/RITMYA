@@ -6,12 +6,20 @@ import { getMyOrg, pendingInvitations } from "@/lib/orgs";
 import { must } from "@/lib/must";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 import { orgBalance } from "@/lib/campaign-flow";
 import { ageEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { inChunks } from "@/lib/paginate";
 import type { CampaignStatus } from "@/lib/database.types";
+
+/** Más de 24 h sin responder (reunión del 06/11/2026: el equipo del artista tiene 24 h para perfiles y vídeos). */
+const REPLY_HOURS = 24;
+function lateReply(since: string | null | undefined) {
+  if (!since || Date.now() - new Date(since).getTime() < REPLY_HOURS * 3600 * 1000) return null;
+  return <span className="ml-1 rounded-full bg-danger/15 px-1.5 py-0.5 text-[10px] font-semibold text-danger">más de {REPLY_HOURS} h</span>;
+}
 
 export default async function ArtistHome() {
   const s = await requireRole("artist");
@@ -36,6 +44,8 @@ export default async function ArtistHome() {
     );
   }
   const { org } = bundle;
+  // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
+  const money = (cents: number | null | undefined) => formatMoney(toOrgGross(cents, org.service_pct));
   // Solo lo necesario (#auditoría I6): PostgREST corta a 1000 filas, así que nada de «todas las campañas y todos sus
   // vídeos». Totales con count (head), listas de pendientes (más recientes primero) y «fuera de plazo» en SQL.
   const supabase = await createClient();
@@ -88,6 +98,7 @@ export default async function ArtistHome() {
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids)),
     inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids)),
   ]);
+  // Propuestas aún sin aceptar: sin el nombre del creador (reunión del 07/11/2026).
   const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
   for (const c of missingCampaigns) names.set(c.id, c.name);
   const campName = (id: string) => names.get(id) ?? "Campaña";
@@ -101,7 +112,7 @@ export default async function ArtistHome() {
         <Tile icon="bell" label="Te toca" value={todo} hint={todo ? "Pendientes de tu decisión" : "Nada pendiente"} tone={todo ? "warn" : undefined} />
         <Tile icon="campaigns" label="En marcha" value={runningQ.count ?? 0} hint={`${approvedQ.count ?? 0} aprobada${approvedQ.count === 1 ? "" : "s"} sin creadores aún · ${totalQ.count ?? 0} en total`} tone="brand" />
         <Tile icon="clock" label="Esperando al creador" value={waiting + overdue.length} hint={overdue.length ? `${overdue.length} fuera de plazo` : "Contraofertas y cambios pedidos"} tone={overdue.length ? "danger" : undefined} />
-        <Tile icon="money" label="Saldo" value={formatMoney(balance)} hint="Ingresos − servicio − vídeos ± ajustes" tone={balance < 0 ? "danger" : undefined} />
+        <Tile icon="money" label="Saldo" value={money(balance)} hint="Ingresos − vídeos ± ajustes" tone={balance < 0 ? "danger" : undefined} />
       </div>
       <Panel className="mt-6">
         <SectionTitle icon="bell" aside={todo ? `${todo} pendientes` : undefined}>Hoy te toca</SectionTitle>
@@ -110,28 +121,28 @@ export default async function ArtistHome() {
             {pending.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-warn/15 text-warn", "Campaña")}
-                <span className="min-w-0 flex-1"><strong>{c.name}</strong> espera tu aprobación</span>
+                <span className="min-w-[12rem] flex-1"><strong>{c.name}</strong> espera tu aprobación</span>
                 <Link href={`/app/artista/campanas/${c.id}`} className="btn-primary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-0 flex-1"><strong>{cname(p.creator_id)}</strong> pide {formatMoney(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>Un creador</strong> pide {money(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
             {toReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-ok/15 text-ok", "Vídeo")}
-                <span className="min-w-0 flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span></span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span>{lateReply(v.created_at)}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
             {pubReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Publicación")}
-                <span className="min-w-0 flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
+                <span className="min-w-[12rem] flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos&estado=publicacion`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
@@ -154,7 +165,7 @@ export default async function ArtistHome() {
             {counters.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Contraoferta")}
-                <span className="min-w-0 flex-1">Ofreciste {formatMoney(a.counter_cents)} a <strong>{cname(a.creator_id)}</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
+                <span className="min-w-0 flex-1">Ofreciste {money(a.counter_cents)} a <strong>un creador</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${a.campaign_id}?t=propuestas`} className="btn-ghost min-h-11 text-xs">Ver</Link>
               </li>
             ))}
