@@ -68,7 +68,9 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   // Si respondía a una contraoferta, el aviso del panel ya lo crea el trigger applications_notify_org (#350).
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
-  const fromCounter = prev?.status === "countered";
+  // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
+  if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
+  const fromCounter = false;
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: p.data.message || null, p_platform: p.data.platform });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;

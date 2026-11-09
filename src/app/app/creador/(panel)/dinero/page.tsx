@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
-import { getCommissions, getPanelContent } from "@/lib/config";
+import { getCommissions, getLegal, getPanelContent } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusText } from "@/lib/money";
@@ -20,6 +20,8 @@ export const metadata = { title: "Mi dinero" };
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
+  // Titular de Ritmya (Admin → Web → Legal): a su nombre van las facturas de autónomos y sociedades.
+  const holder = (await getLegal()).holder_name?.trim() ?? "";
   const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
   // Cobro a 30 días sin comisión o anticipado con comisión (reunión del 06/11/2026).
   const waitDays = com.payout_wait_days;
@@ -176,7 +178,7 @@ export default async function CreatorMoney() {
                       { n: "4", title: "PayPal", text: "Normalmente te llega en 24–48 h a tu cuenta de PayPal (como máximo, 15 días).", tone: "ok" as const },
                     ]
                   : [
-                      { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },
+                      { n: "3", title: "Sube tu factura", text: `Por el importe que recibes, a nombre de ${holder || "la empresa titular de Ritmya"}. Junto al cobro te damos los datos y una plantilla.` },
                       { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" as const },
                     ]),
               ]}

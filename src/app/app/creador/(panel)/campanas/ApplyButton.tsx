@@ -101,8 +101,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
             {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
           </button>
-          <button type="button" className="btn-secondary text-xs" disabled={pending || !canApply} onClick={() => openWith(app.counter_cents)}>Otra propuesta</button>
         </div>
+        {/* Solo contraoferta el artista (reunión del 07/11/2026): el creador la acepta o se retira de la campaña. */}
+        <p className="text-[11px] text-subtle">Si no te encaja, puedes retirarte de la campaña.</p>
         {!canApply && reason ? <p className="text-[11px] text-dim">{reason}</p> : null}
         <FormMessage msg={msg} className="text-xs" />
       </div>

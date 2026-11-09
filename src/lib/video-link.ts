@@ -26,7 +26,32 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
   if (link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
-  const { data, error } = await admin.rpc("submit_video_link", {
+  // Un vídeo suyo que «No cumple» y aún no se ha pagado sigue reservando su precio en la bolsa: el enlace nuevo lo
+  // sustituye (submit_publication sobre ese mismo vídeo) en vez de crear otro, para no reservar dos veces.
+  const { data: failed } = await admin
+    .from("campaign_videos")
+    .select("id")
+    .eq("campaign_id", campaignId)
+    .eq("creator_id", creatorId)
+    .eq("status", "approved")
+    .eq("publication_status", "failed")
+    .is("earning_id", null)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  const { data, error } = failed
+    ? await admin
+        .rpc("submit_publication", {
+          p_creator: creatorId,
+          p_video: failed.id,
+          p_url: link.url,
+          p_platform: link.platform,
+          p_external_id: link.key.split(":")[1] ?? null,
+          p_video_key: link.key,
+          p_handle: link.handle,
+        })
+        .then((r) => ({ data: r.error ? null : { video_id: failed.id }, error: r.error }))
+    : await admin.rpc("submit_video_link", {
     p_creator: creatorId,
     p_campaign: campaignId,
     p_url: link.url,

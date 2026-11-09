@@ -3389,6 +3389,7 @@ export type Database = {
       }
       fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
+      fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }

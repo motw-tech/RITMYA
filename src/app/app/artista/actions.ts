@@ -70,7 +70,8 @@ function campaignMoneyToNet<T extends CampaignMoney>(row: T, pct: number, curren
   const net = {
     ...row,
     budget_cents: orgInputToNet(row.budget_cents, current?.budget_cents, pct),
-    cpm_eur: orgCpmToNet(row.cpm_eur, current?.cpm_eur, pct),
+    // El CPM no lo elige el artista (reunión del 07/11/2026): lo fija Ritmya al revisar la campaña. Se conserva el guardado.
+    cpm_eur: current?.cpm_eur ?? null,
     suggested_min_cents: orgInputToNet(row.suggested_min_cents, current?.suggested_min_cents, pct),
     suggested_max_cents: orgInputToNet(row.suggested_max_cents, current?.suggested_max_cents, pct),
   };

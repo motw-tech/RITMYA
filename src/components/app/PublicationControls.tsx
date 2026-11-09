@@ -69,7 +69,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
       )}
       {mode === "reject" && (
         <div className="flex flex-wrap items-center gap-2">
-          <input className="input max-w-80" placeholder="Qué falla (lo verá el creador): cuenta, sound, hashtags…" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          <input className="input max-w-80" aria-label="Qué falla (lo verá el creador)" placeholder="Qué falla (lo verá el creador): cuenta, sound, hashtags…" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           <button className="btn-secondary text-xs text-danger" disabled={pending || note.trim().length < 3} onClick={() => decide(false)}>Enviar al creador</button>
           <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
         </div>

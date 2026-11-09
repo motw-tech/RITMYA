@@ -72,6 +72,8 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
     admin.from("reports").select("id", { count: "exact", head: true }).is("handled_at", null),
     admin.from("reports").select("id, reporter_id, target_type, target_id, reason, details, created_at").is("handled_at", null).order("created_at").limit(LIMIT),
   ]);
+  // Cuentas de artista que se han dado de alta solas y esperan a que Ritmya las acepte (reunión del 07/11/2026).
+  const pendingOrgsP = admin.from("organizations").select("id, name, created_at", { count: "exact" }).eq("review_status", "pending").order("created_at").limit(LIMIT);
   const samplesP = Promise.all([
     admin.from("creators").select("user_id, display_name").eq("review_status", "approved").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("creators").select("user_id, display_name").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -109,6 +111,9 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
       .limit(LIMIT),
   ])]);
   if (!counts) throw new DataError("contadores de la bandeja", "la función admin_counts ha fallado");
+  const pendingOrgsRes = await pendingOrgsP;
+  const pendingOrgs = must(pendingOrgsRes, "cuentas de artista por aceptar") ?? [];
+  const pendingOrgsTotal = pendingOrgsRes.count ?? pendingOrgs.length;
   const [health, pendingCreatorsRes, linksRes, statsRes, payoutsRes, appsRes, messagesRes, videosRes, overdueRes, pendingCampaignsRes, invoicesRes, emailsRes, approvalsRes, kpis, publicationsRes] = lists;
   const pendingCreators = must(pendingCreatorsRes, "creadores pendientes") ?? [];
   const links = must(linksRes, "cuentas por verificar") ?? [];
@@ -246,6 +251,17 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
             </ul>
           </Section>
         )}
+
+        <Section k="campanas" filter={tipo} title="Cuentas de artista por aceptar" total={pendingOrgsTotal} shown={pendingOrgs.length} href="/app/admin/artistas">
+          <ul className="divide-y divide-border">
+            {pendingOrgs.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="flex-1"><Link href={`/app/admin/artistas/${o.id}`} className="font-medium hover:underline">{o.name}</Link> <span className="text-xs text-muted">· se dio de alta {waitingFor(o.created_at)}</span></span>
+                <Link href={`/app/admin/artistas/${o.id}`} className="btn-secondary text-xs">Revisar</Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
 
         <Section k="creadores" filter={tipo} title="Creadores por aprobar" total={counts.pending_creators} shown={pendingCreators.length} href="/app/admin/creadores?estado=pending">
           <ul className="divide-y divide-border">

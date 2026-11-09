@@ -48,7 +48,8 @@ export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, fre
                 : { editable: true, balanceCents: toOrgGross(freeBalanceCents + creditCents, servicePct), balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Es lo que pagas por la campaña: una parte se reserva para la bolsa de premios del top 3 (se reparte al cerrar la campaña; lo no adjudicado vuelve a tu saldo) y el resto paga los vídeos aprobados. Ritmya la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
           }
           servicePct={servicePct}
-          cpm={canBudget ? { editable: true, pricing } : { editable: false, note: "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización." }}
+          // El CPM lo fija Ritmya al revisar la campaña (reunión del 07/11/2026), no el artista.
+          cpm={{ editable: false, note: "El CPM, si la campaña va por CPM, lo fija Ritmya al revisarla según tu proyecto. Si no, cada creador propone su precio y tú decides." }}
           errors={state.fieldErrors}
           // Servicios de Ritmya con cuota fija (reunión del 06/11/2026): se contratan al enviar la campaña y se cobran al
           // publicarla. Publicada ya no se cambian; los contrata el responsable (como la bolsa).
