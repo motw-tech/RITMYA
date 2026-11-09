@@ -1,4 +1,4 @@
-import { Banner, EmptyState, Notice, Panel, SectionTitle, StatusPill, StepCards, Tile } from "@/components/app/creator/ui";
+import { Banner, EmptyState, Notice, Panel, SectionTitle, StatusPill, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getCommissions } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
@@ -77,18 +77,6 @@ export default async function CreatorReferrals() {
         </div>
 
         <div className="space-y-6">
-          <Panel>
-            <SectionTitle icon="help">Cómo funciona</SectionTitle>
-            <StepCards
-              cols={2}
-              steps={[
-                { n: "1", title: "Comparte tu enlace", text: "Un creador se registra con él y lo aprobamos." },
-                { n: "2", title: "Su primer mes", text: `Cobras el ${pct(commissions.referral_first_pct)} de lo que gane durante ${months(commissions.referral_first_months, "su primer mes", "sus primeros")} desde que se registra.` },
-                { n: "3", title: "Después", text: `Cobras el ${pct(commissions.referral_lifetime_pct)} de lo que gane durante ${months(commissions.referral_followup_months, "el mes siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}. Ahí termina.` },
-                { n: "4", title: "Un solo nivel", text: "Si tu invitado invita a otros, eso ya no te genera nada a ti.", tone: "ok" },
-              ]}
-            />
-          </Panel>
           <Notice tone="info" title="Nunca sale del bolsillo de tu invitado">Tu comisión la paga Ritmya de su margen. Tu invitado cobra exactamente lo mismo que si hubiera entrado solo.</Notice>
         </div>
       </div>

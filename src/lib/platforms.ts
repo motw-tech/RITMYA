@@ -20,7 +20,7 @@ export interface PlatformInfo {
   bioPath: string;
   /** Ejemplo de enlace de vídeo publicado. */
   videoExample: string;
-  /** Se puede vincular y participar en campañas. */
+  /** Se puede vincular y participar en campañas. Por ahora solo TikTok (reunión del 09/11/2026). */
   enabled: boolean;
   /** Se pueden leer sus views públicas para el precio sugerido. */
   measurable: boolean;
@@ -28,8 +28,8 @@ export interface PlatformInfo {
 
 export const PLATFORMS: PlatformInfo[] = [
   { value: "tiktok", label: "TikTok", icon: "tiktok", color: "#ffffff", placeholder: "@usuario o enlace a tu perfil", bioPath: "Perfil → Editar perfil → Biografía", videoExample: "https://www.tiktok.com/@tuusuario/video/…", enabled: true, measurable: true },
-  { value: "instagram", label: "Instagram", icon: "instagram", color: "#e1306c", placeholder: "@usuario o enlace a tu perfil", bioPath: "Perfil → Editar perfil → Biografía", videoExample: "https://www.instagram.com/reel/…", enabled: true, measurable: true },
-  { value: "youtube", label: "YouTube", icon: "youtube", color: "#ff0000", placeholder: "@canal o enlace a tu canal", bioPath: "Tu canal → Personalizar canal → Descripción", videoExample: "https://www.youtube.com/shorts/…", enabled: true, measurable: true },
+  { value: "instagram", label: "Instagram", icon: "instagram", color: "#e1306c", placeholder: "@usuario o enlace a tu perfil", bioPath: "Perfil → Editar perfil → Biografía", videoExample: "https://www.instagram.com/reel/…", enabled: false, measurable: true },
+  { value: "youtube", label: "YouTube", icon: "youtube", color: "#ff0000", placeholder: "@canal o enlace a tu canal", bioPath: "Tu canal → Personalizar canal → Descripción", videoExample: "https://www.youtube.com/shorts/…", enabled: false, measurable: true },
 ];
 
 export const ENABLED_PLATFORMS = PLATFORMS.filter((p) => p.enabled);

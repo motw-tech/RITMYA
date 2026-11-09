@@ -11,9 +11,6 @@ import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
 
-/** «5 €» o «4,50 €» por cada 1.000 views. */
-const formatCpm = (eur: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: eur % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(eur);
-
 export interface ProposalRange {
   minCents: number;
   maxCents: number;
@@ -150,8 +147,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </div>
           <p className="text-subtle">
             {cpmPrice.cents && cpmPrice.median
-              ? `Esta campaña paga ${formatCpm(cpm.cpmEur)} por cada 1.000 views: con tu media de ${formatNumber(cpmPrice.median)} views en ${platformLabel(platform)} cobras ${formatMoney(cpmPrice.cents)} por vídeo publicado (con el redondeo y los mínimos y máximos de la plataforma). El precio no se negocia: el artista acepta o rechaza.`
-              : `Esta campaña paga por CPM y aún no tenemos medida tu media de views en ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
+              ? `Con tus views medias en ${platformLabel(platform)} (${formatNumber(cpmPrice.median)}) cobras ${formatMoney(cpmPrice.cents)} por el vídeo.`
+              : `Aún no tenemos tus views de ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
           </p>
         </>
       ) : (

@@ -19,7 +19,7 @@ export interface CreatorInput {
   fiscal_kind: string;
 }
 
-const STEPS = ["Tú", "Cuentas", "Nicho", "Precio"];
+const STEPS = ["Tú", "TikTok", "Nicho", "Lo que cobras"];
 
 /** Asistente de alta en 4 pasos (#238): cada paso es su propio componente. */
 export function Wizard({ initialStep, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {

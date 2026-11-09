@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, creatorPriceBounds, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents } from "@/lib/pricing";
+import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, audienceFactor, creatorPriceBounds, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -57,5 +57,30 @@ describe("textos del panel (#106)", () => {
   it("detecta porcentajes distintos del configurado", () => {
     expect(mismatchedPercents("un 10 % de gestión", 12)).toEqual(["10"]);
     expect(mismatchedPercents("un 12 % de gestión", 12)).toEqual([]);
+  });
+});
+
+describe("precio con 6 meses de vídeos y audiencia España / resto (reunión del 09/11/2026)", () => {
+  const now = new Date("2026-11-09T12:00:00Z");
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  it("la mediana usa los vídeos de los últimos 6 meses", () => {
+    const videos = [
+      ...Array.from({ length: 8 }, (_, i) => ({ views: 10_000, publishedAt: daysAgo(20 + i * 15) })), // hasta 125 días
+      { views: 900_000, publishedAt: daysAgo(400) }, // fuera de la ventana
+    ];
+    const s = summarizeVideos(videos, DEFAULT_PRICING, now);
+    expect(PRICE_WINDOW_DAYS).toBe(180);
+    expect(s.videos30d).toBe(8);
+    expect(s.medianViews).toBe(10_000);
+    expect(s.verified).toBe(true);
+  });
+  it("España × 1 y cualquier otro país × 0,5", () => {
+    expect(audienceFactor("ES")).toBe(1);
+    expect(audienceFactor("US")).toBe(0.5);
+    expect(audienceFactor("MX")).toBe(0.5);
+    // 80.000 views a 1 € de CPM: 80 €, y el creador se mueve entre 40 y 160 €.
+    const cents = suggestedPriceCents(80_000, true, DEFAULT_PRICING, audienceFactor("ES"))!;
+    expect(cents).toBe(8_000);
+    expect(creatorPriceBounds(cents)).toEqual({ minCents: 4_000, maxCents: 16_000 });
   });
 });

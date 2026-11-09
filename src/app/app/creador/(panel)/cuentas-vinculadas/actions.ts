@@ -8,7 +8,7 @@ import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email
 import { logActivity } from "@/lib/db";
 import { fetchBio, normalizeHandle, profileUrl, scrapingEnabled } from "@/lib/scraping/apify";
 import { platformLabel, platformSchema } from "@/lib/platforms";
-import { recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
+import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
 import type { TablesInsert } from "@/lib/database.types";
 import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
@@ -26,6 +26,39 @@ const refresh = () => {
   revalidatePath("/app/creador/cuentas-vinculadas");
   revalidatePath("/app/creador", "layout");
 };
+
+/**
+ * Conecta o actualiza la cuenta (reunión del 09/11/2026): sin código en la bio. Apify lee el perfil y la cuenta queda
+ * vinculada con sus cifras. Cambiar de usuario no se puede mientras la cuenta esté en uso en una campaña (#328).
+ */
+export async function connectAccount(input: { platform: string; handle: string }): Promise<ActionResult<{ message: string }>> {
+  const s = await requireRole("creator");
+  const p = z.object({ platform: platformSchema, handle: z.string().trim().min(1, "Escribe tu usuario.").max(200) }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Escribe tu usuario.");
+  const blocked = await creatorCannot(s.userId, "link");
+  if (blocked) return fail(blocked);
+  if (!scrapingEnabled()) return fail("Ahora mismo no podemos leer perfiles. Inténtalo más tarde o escríbenos desde Ayuda.");
+  let handle: string;
+  try {
+    handle = normalizeHandle(p.data.platform, p.data.handle);
+  } catch (e) {
+    return fail(scrapeErrorMessage(e));
+  }
+  const { data: existing } = await createAdminClient().from("creator_accounts").select("handle, link_status").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
+  if (existing && existing.link_status !== "unlinked" && existing.handle.toLowerCase() !== handle.toLowerCase()) {
+    const busy = await accountInUse(s.userId, p.data.platform);
+    if (busy) return fail(busy);
+  }
+  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
+  try {
+    const { account, summary } = await measureAndStoreAccount(s.userId, p.data.platform, handle);
+    await logActivity(s.userId, "account.linked", "creator_account", account.id, { platform: p.data.platform, handle: account.handle, auto: true });
+    refresh();
+    return ok({ message: summary.verified ? `Listo: @${account.handle} conectada con sus cifras de los últimos 6 meses.` : `@${account.handle} conectada. Tiene pocos vídeos públicos: lo revisamos al aprobar tu perfil.` });
+  } catch (e) {
+    return fail(scrapeErrorMessage(e));
+  }
+}
 
 /**
  * Empieza (o reintenta) la vinculación: genera el código para la bio. No toca una cuenta ya vinculada (#110): para

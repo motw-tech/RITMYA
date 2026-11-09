@@ -12,8 +12,8 @@ export class AccountError extends Error {}
 
 /**
  * Comprueba que el usuario no está ya vinculado a otro creador (sin distinguir mayúsculas, #32 #33) y guarda la
- * cuenta del creador en esa red. Si cambia el usuario, la vinculación, el código y las cifras del anterior se
- * reinician: el nuevo usuario no hereda nada (#110). Una cuenta desvinculada que se vuelve a añadir queda pendiente.
+ * cuenta del creador en esa red, vinculada (sin código en la bio desde el 09/11/2026). Si cambia el usuario, la
+ * vinculación y las cifras del anterior se reinician: el nuevo usuario no hereda nada (#110).
  */
 async function saveAccount(creatorId: string, platform: Platform, handle: string, fields: Partial<TablesInsert<"creator_accounts">>): Promise<CreatorAccount> {
   const admin = createAdminClient();
@@ -31,8 +31,9 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
   const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
   const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
-  if (!existing || !sameHandle) Object.assign(patch, { link_status: "pending", link_code: null, link_note: null, link_requested_at: null, linked_at: null });
-  else if (existing.link_status === "unlinked") Object.assign(patch, { link_status: "pending", link_code: null, link_note: null });
+  // Sin código en la bio (reunión del 09/11/2026): la cuenta que el creador escribe queda vinculada; las cifras las
+  // lee Apify. Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior).
+  if (!existing || !sameHandle || existing.link_status !== "linked") Object.assign(patch, { link_status: "linked", link_code: null, link_note: null, link_requested_at: null, linked_at: new Date().toISOString() });
   const { data: account, error } = await admin.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" }).select().single();
   if (error || !account) {
     reportError("saveAccount", error, { creatorId, platform });

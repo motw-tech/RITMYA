@@ -5,6 +5,7 @@ import { getMyOrg, ORG_NOTICES_LIMIT } from "@/lib/orgs";
 import { formatDateTimeEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
+import { MarkRead } from "./MarkRead";
 
 /** Avisos del equipo en el panel (#246): lo mismo que llega por email y lo que hace Ritmya o el resto del equipo. */
 export default async function ArtistNotifications() {
@@ -24,16 +25,13 @@ export default async function ArtistNotifications() {
   const reads = items?.length ? must(await admin.from("org_notification_reads").select("notification_id").eq("user_id", s.userId).in("notification_id", items.map((n) => n.id)), "avisos leídos") : [];
   const seen = new Set((reads ?? []).map((r) => r.notification_id));
   const unread = (items ?? []).filter((n) => !seen.has(n.id)).length;
-  // Al abrir Avisos, los mostrados quedan leídos (siguen marcados como «Nuevo» en esta visita y el contador del menú
-  // baja en la siguiente), así que no hace falta «Marcar todo como leído». En modo vista no se escribe nada en nombre
-  // de la persona.
-  if (unread && !s.viewingAs) {
-    const fresh = (items ?? []).filter((n) => !seen.has(n.id)).map((n) => ({ notification_id: n.id, user_id: s.userId }));
-    await admin.from("org_notification_reads").upsert(fresh, { onConflict: "notification_id,user_id", ignoreDuplicates: true });
-  }
+  // Al abrir Avisos, los mostrados quedan leídos (MarkRead: siguen marcados como «Nuevo» en esta visita y el contador
+  // del menú baja en el acto), así que no hace falta «Marcar todo como leído».
+  const fresh = (items ?? []).filter((n) => !seen.has(n.id)).map((n) => n.id);
   return (
     <>
       <Banner icon="bell" title="Avisos" highlight={unread ? `${unread} sin leer` : undefined} subtitle={`Lo que ha pasado en ${bundle.org.name}: propuestas, vídeos, cargos, decisiones de tu equipo y de Ritmya.`} />
+      {!s.viewingAs && fresh.length > 0 && <MarkRead ids={fresh} />}
       <Panel>
         {items?.length ? (
           <ul className="divide-y divide-white/10 text-sm">

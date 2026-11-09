@@ -3,11 +3,11 @@ import { redirect } from "next/navigation";
 import { Icon } from "@/components/app/icons";
 import { Banner, LinkRow, Notice, Panel, SectionTitle, StatusPill, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
-import { getPanelContent } from "@/lib/config";
+import { getPanelContent, getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { getMoneySummary, getVideoTotals } from "@/lib/money";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
-import { platformLabel, platformList, PLATFORM_VALUES } from "@/lib/platforms";
+import { creatorPricing, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
 import { ageEs, formatDateTimeEs } from "@/lib/dates";
@@ -19,14 +19,14 @@ export const metadata = { title: "Inicio" };
 export default async function CreatorHome() {
   const s = await requireRole("creator");
   const supabase = await createClient();
-  const [bundle, panel, todo, money, totals, { data: uploads }, { data: strikes }] = await Promise.all([
+  const [bundle, panel, todo, money, totals, { data: strikes }, params] = await Promise.all([
     getMyCreator(s.userId),
     getPanelContent(),
     creatorTodo(s.userId),
     getMoneySummary(s.userId),
     getVideoTotals(s.userId),
-    supabase.from("stats_uploads").select("status").eq("creator_id", s.userId),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
+    getPricingParams(),
   ]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
@@ -40,14 +40,10 @@ export default async function CreatorHome() {
   // Avisos que cuentan para los 3 (misma ventana de 90 días que issue_strike, D1-5).
   const recent = recentStrikes(strikes ?? []);
 
-  // Cuentas: vinculada en alguna red del producto; o la última pendiente/rechazada para el texto (#114, #234).
-  const linked = accounts.filter((a) => a.link_status === "linked");
-  const rejected = accounts.find((a) => a.link_status === "rejected");
-  const pendingAcc = accounts.find((a) => a.link_status === "pending" && a.link_code);
-  // Estadísticas: solo cuentan las pendientes o revisadas; si todas se rechazaron, hay que repetir (#234).
-  const validStats = (uploads ?? []).filter((u) => u.status !== "rejected");
-  const rejectedStats = (uploads ?? []).length > 0 && validStats.length === 0;
+  // Rango de lo que puede cobrar por vídeo (×0,5 y ×2 del precio de referencia), el mismo del asistente.
+  const range = creatorPricing(accounts, creator.audience_country, params, creator.suggested_override_cents ?? null).bounds;
 
+  // Para empezar (reunión del 09/11/2026): sin vinculación ni estadísticas; los datos de cobro solo hacen falta para cobrar.
   const checklist = [
     {
       done: creator.review_status === "approved",
@@ -55,19 +51,7 @@ export default async function CreatorHome() {
       text: suspended ? "Perfil suspendido: no puedes participar en campañas." : rejectedFinal ? "No hemos podido aprobar tu perfil." : creator.review_status === "pending" ? "Lo revisamos en menos de 24 h." : changesRequested ? creator.review_note || "Hay cambios pendientes." : "Ya puedes proponer tu precio en las campañas.",
       href: suspended || rejectedFinal ? "/app/creador/ayuda" : "/app/creador/cuenta",
     },
-    {
-      done: linked.length > 0,
-      label: "Cuenta vinculada",
-      text: linked.length ? linked.map((a) => `${platformLabel(a.platform)} @${a.handle}`).join(" · ") : rejected ? `Vinculación de ${platformLabel(rejected.platform)} rechazada${rejected.link_note ? `: ${rejected.link_note}` : ""}. Vuelve a intentarlo.` : pendingAcc ? `Pon el código en tu bio de ${platformLabel(pendingAcc.platform)} y pulsa Verificar.` : `Vincula tu cuenta de ${platformList(PLATFORM_VALUES)}.`,
-      href: "/app/creador/cuentas-vinculadas",
-    },
-    {
-      done: validStats.length > 0,
-      label: "Estadísticas subidas",
-      text: validStats.some((u) => u.status === "reviewed") ? "Revisadas. Gracias." : validStats.length ? "Gracias. Las revisamos para ajustar tu precio." : rejectedStats ? "Tu grabación no era válida: vuelve a grabarla siguiendo los pasos." : "Sube un vídeo de tus últimos 30 días.",
-      href: "/app/creador/estadisticas",
-    },
-    { done: !!fiscal?.tax_id, label: "Datos para cobrar", text: fiscal?.tax_id ? "Listo para pedir cobros." : "Necesarios para pagarte.", href: "/app/creador/dinero" },
+    { done: !!fiscal?.tax_id, label: "Datos para cobrar", text: fiscal?.tax_id ? "Listo para pedir cobros." : "Solo hacen falta cuando quieras cobrar.", href: "/app/creador/dinero" },
   ];
   const doneCount = checklist.filter((c) => c.done).length;
   const pill = (cls: string, text: string) => <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{text}</span>;
@@ -105,7 +89,7 @@ export default async function CreatorHome() {
       )}
       {creator.review_status === "pending" && (
         <div className="mb-6">
-          <Notice tone="warn" title="Tu perfil está en revisión">Comprobamos que tu cuenta es real y que sales en tus vídeos. Mientras tanto, completa los pasos de abajo para ir más rápido.</Notice>
+          <Notice tone="warn" title="Tu perfil está en revisión">Comprobamos que tu cuenta es real y que sales en tus vídeos. Te avisamos en menos de 24 h.</Notice>
         </div>
       )}
       {recent.length > 0 && (
@@ -136,15 +120,15 @@ export default async function CreatorHome() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="money" label="Precio por vídeo" value={formatEur(creator.price_cents)} hint={creator.suggested_price_cents ? `Punto de partida de tus propuestas · sugerido ${formatEur(creator.suggested_price_cents)}` : "Punto de partida de tus propuestas"} tone="brand" />
-        <Tile icon="stats" label="Mediana de views (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}${main.verified ? "" : " · cifras declaradas"}` : "Vincula una cuenta"} />
+        <Tile icon="money" label="Precio por vídeo" value={`${formatEur(range.min * 100)} – ${formatEur(range.max * 100)}`} hint="Según tus views y la popularidad del artista" tone="brand" />
+        <Tile icon="stats" label="Views medias (6 meses)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados · ${totals.paid} vídeo${totals.paid === 1 ? "" : "s"} abonado${totals.paid === 1 ? "" : "s"} a tu saldo`} />
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
-          <SectionTitle icon="check" aside={`${doneCount}/${checklist.length} completados`}>Para empezar a ganar</SectionTitle>
+          <SectionTitle icon="check" aside={`${doneCount}/${checklist.length} completados`}>Para empezar a ganar dinero</SectionTitle>
           <ul className="divide-y divide-white/10">
             {checklist.map((c) => (
               <li key={c.label}>
@@ -166,7 +150,7 @@ export default async function CreatorHome() {
         <div className="space-y-3">
           <LinkRow href="/app/creador/campanas" icon="campaigns" title="Campañas" text="Las campañas abiertas ahora mismo: propón tu precio." />
           <LinkRow href="/app/creador/dinero" icon="money" title="Mi dinero" text="Saldo, cobros y facturas." />
-          <LinkRow href="/app/creador/referidos" icon="referrals" title="Invita a otros creadores" text={`Gana un % de sus campañas. Para siempre.`} />
+          <LinkRow href="/app/creador/referidos" icon="referrals" title="Invita a otros creadores" text="Gana un % de lo que cobren." />
           {panel.community_url && (
             <a href={panel.community_url} target="_blank" rel="noreferrer noopener" className="group flex items-center gap-3 rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 transition hover:bg-brand/15">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white"><Icon name="whatsapp" size={18} /></span>

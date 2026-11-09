@@ -235,9 +235,9 @@ async function campaignServicesRow(choice: ServiceChoice, grossBudgetEur: number
   const row = servicesRow(choice);
   if (current) {
     const was = campaignServices(current);
-    const same = was.select === choice.select && was.trend === choice.trend && was.review === choice.review;
+    const same = was.select === choice.select && was.trend === choice.trend && was.review === choice.review && !!was.all === !!choice.all;
     // La cuota de «elegir creadores» depende de la bolsa: solo se conserva si la bolsa tampoco cambia.
-    if (same && (!choice.select || currentBudgetNet === current.budget_cents)) return { ...row, service_fee_cents: current.service_fee_cents, service_fees: current.service_fees };
+    if (same && (!choice.select || choice.all || currentBudgetNet === current.budget_cents)) return { ...row, service_fee_cents: current.service_fee_cents, service_fees: current.service_fees };
   }
   const fees = serviceFeesCents(await getServicePrices(), choice, grossBudgetEur != null ? Math.round(grossBudgetEur * 100) : null);
   const { total, ...detail } = fees;

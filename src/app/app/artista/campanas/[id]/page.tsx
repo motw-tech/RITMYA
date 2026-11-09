@@ -156,8 +156,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
-  const approvedCount = lite.filter((v) => v.status === "approved").length;
-  const overspent = c.budget_cents != null && budget.spent_cents > c.budget_cents;
+  // Rendimiento de la campaña: views de los vídeos aprobados (la última medida) y cuántos están publicados.
+  const totalViews = approvedFull.reduce((n, v) => n + (Number(v.views) || 0), 0);
+  const publishedCount = approvedFull.filter((v) => v.publication_status === "verified").length;
   // Agotada con lo gastado más lo comprometido (vídeos aprobados que se pagan al publicarse y bonus reservados).
   const exhausted = c.budget_cents != null && budgetUsedCents(budget) >= c.budget_cents;
   const poolLeft = bonusPoolLeft(budget);
@@ -292,12 +293,21 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
             <p className="mt-1 text-sm text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Tile icon="money" label="Bolsa para creadores" value={c.budget_cents != null ? money(c.budget_cents) : "Sin tope"} hint={c.budget_cents != null ? (budget.prize_pool_cents ? `${money(c.budget_cents - budget.prize_pool_cents)} para vídeos y ${money(budget.prize_pool_cents)} para premios` : "Para los vídeos aprobados") : "Sin bolsa: el límite es tu saldo"} tone="brand" />
-            <Tile icon="check" label="Gastado" value={money(budget.spent_cents)} hint={`${approvedCount} vídeo${approvedCount === 1 ? "" : "s"} aprobado${approvedCount === 1 ? "" : "s"}${overspent ? ` · ${money(budget.spent_cents - (c.budget_cents ?? 0))} por encima de la bolsa` : ""}`} tone={overspent ? "danger" : undefined} />
-            <Tile icon="clock" label="Pendiente de aprobar" value={money(budget.pending_cents)} hint={`${budget.pending_videos} vídeo${budget.pending_videos !== 1 ? "s" : ""} en revisión`} />
-            <Tile icon="sparkles" label="Libre" value={free != null ? money(free) : "—"} hint={upcomingPrizes || budget.bonus_reserved_cents || budget.unpaid_cents || budget.prize_reserved_cents ? `Bolsa − gastado − pendiente − ${[upcomingPrizes ? `${money(upcomingPrizes)} para premios (se reservan al publicarla)` : "", budget.prize_reserved_cents ? `${money(budget.prize_reserved_cents)} reservados para premios` : "", budget.bonus_reserved_cents ? `${money(budget.bonus_reserved_cents)} reservados para bonus` : "", budget.unpaid_cents ? `${money(budget.unpaid_cents)} de vídeos por publicar` : ""].filter(Boolean).join(" − ")}` : "Bolsa − gastado − pendiente"} tone={free != null && free < 0 ? "danger" : "ok"} />
+          {/* Reunión del 09/11/2026: primero el rendimiento (views, vídeos, creadores); el dinero, después. */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Tile icon="stats" label="Views" value={formatNumber(totalViews)} hint={`${publishedCount} vídeo${publishedCount === 1 ? "" : "s"} publicado${publishedCount === 1 ? "" : "s"}`} tone="brand" />
+            <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"} />
+            <Tile icon="money" label="Presupuesto" value={c.budget_cents != null ? money(c.budget_cents) : "Sin tope"} hint={`Gastado ${money(budget.spent_cents)}${free != null ? ` · libre ${money(free)}` : ""}${budget.pending_cents ? ` · ${money(budget.pending_cents)} por aprobar` : ""}`} />
           </div>
+          <details className="rounded-xl border border-white/10 px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
+            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-white/75">
+              <li>{ritmyaPicks ? "Ritmya elige a los creadores entre los que proponen su precio." : "Los creadores proponen su precio por vídeo: lo aceptas, haces una contraoferta o lo rechazas."}</li>
+              <li>{`Cada creador aceptado publica un vídeo en TikTok con tu sound${c.delivery_days ? ` en ${c.delivery_days} día${c.delivery_days === 1 ? "" : "s"}` : ""} y pega el enlace.`}</li>
+              <li>{ritmyaReviews ? "Ritmya comprueba cada vídeo; si está bien, su precio se descuenta del presupuesto." : "Compruebas cada vídeo («Publicación correcta» o «No cumple»): al darlo por bueno, su precio se descuenta del presupuesto."}</li>
+              <li>Al terminar la campaña, los 3 vídeos con mejor rendimiento reciben un premio; lo que no se reparte vuelve a tu saldo.</li>
+            </ol>
+          </details>
           {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
           {c.status === "pending_review" ? (
