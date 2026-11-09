@@ -235,10 +235,14 @@ export interface Commissions {
   prize_first_pct: number;
   prize_second_pct: number;
   prize_third_pct: number;
-  /** Referidos: % de la primera campaña del invitado para quien le invitó. */
+  /** Referidos: % de lo que gana el invitado durante su primer mes (referral_first_months) para quien le invitó. */
   referral_first_pct: number;
-  /** Referidos: % de por vida de las campañas del invitado (un solo nivel). */
+  /** Referidos: % durante los meses siguientes (referral_followup_months); después, nada. El nombre se conserva. */
   referral_lifetime_pct: number;
+  /** Referidos: meses desde el alta del invitado con referral_first_pct (reunión del 07/11/2026: 1). */
+  referral_first_months: number;
+  /** Referidos: meses siguientes con referral_lifetime_pct (reunión del 07/11/2026: 3). */
+  referral_followup_months: number;
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
@@ -253,6 +257,8 @@ const DEFAULT_COMMISSIONS: Commissions = {
   prize_third_pct: 1,
   referral_first_pct: 5,
   referral_lifetime_pct: 2.5,
+  referral_first_months: 1,
+  referral_followup_months: 3,
 };
 
 export async function getPricingParams(): Promise<PricingParams> {

@@ -1206,6 +1206,7 @@ export type Database = {
           created_at: string
           display_name: string | null
           fiscal: Json | null
+          invited_via: string | null
           metrics_verified: boolean
           niches: string[]
           onboarding_step: number
@@ -1234,6 +1235,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1262,6 +1264,7 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1282,6 +1285,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "creators_invited_via_fkey"
+            columns: ["invited_via"]
+            isOneToOne: false
+            referencedRelation: "invite_links"
+            referencedColumns: ["code"]
+          },
           {
             foreignKeyName: "creators_referred_by_fkey"
             columns: ["referred_by"]
@@ -1698,6 +1708,27 @@ export type Database = {
           },
         ]
       }
+      invite_links: {
+        Row: {
+          active: boolean
+          code: string
+          created_at: string
+          label: string
+        }
+        Insert: {
+          active?: boolean
+          code: string
+          created_at?: string
+          label: string
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          created_at?: string
+          label?: string
+        }
+        Relationships: []
+      }
       money_approvals: {
         Row: {
           amount_cents: number
@@ -2100,6 +2131,7 @@ export type Database = {
           fiscal_name: string | null
           id: string
           instagram_url: string | null
+          invited_via: string | null
           name: string
           paused_at: string | null
           review_status: string
@@ -2124,6 +2156,7 @@ export type Database = {
           fiscal_name?: string | null
           id?: string
           instagram_url?: string | null
+          invited_via?: string | null
           name: string
           paused_at?: string | null
           review_status?: string
@@ -2148,6 +2181,7 @@ export type Database = {
           fiscal_name?: string | null
           id?: string
           instagram_url?: string | null
+          invited_via?: string | null
           name?: string
           paused_at?: string | null
           review_status?: string
@@ -2168,6 +2202,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organizations_invited_via_fkey"
+            columns: ["invited_via"]
+            isOneToOne: false
+            referencedRelation: "invite_links"
+            referencedColumns: ["code"]
           },
         ]
       }

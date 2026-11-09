@@ -28,6 +28,12 @@ const AVISOS = {
 } as const;
 const sp = z.object({ pagina: z.string().optional(), aviso: z.enum(Object.keys(AVISOS) as [keyof typeof AVISOS]).optional().catch(undefined) });
 
+/** Nombre del enlace de invitación del equipo (sin comisión) con el que se dio de alta. */
+async function inviteLabel(code: string): Promise<string | null> {
+  const { data } = await createAdminClient().from("invite_links").select("label").eq("code", code).maybeSingle();
+  return data?.label ?? null;
+}
+
 export default async function AdminOrganizationDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
   // Cada control según el permiso que exige su acción: sin él se ven los datos, no botones que luego fallan.
@@ -82,6 +88,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           { label: "Campañas", value: campaigns.length },
           { label: "Equipo", value: members.filter((m) => m.status === "active").length },
           { label: "Alta", value: formatDateEs(org.created_at) },
+          ...(org.invited_via ? [{ label: "Llegó por", value: `Enlace de ${(await inviteLabel(org.invited_via)) ?? org.invited_via}` }] : []),
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">

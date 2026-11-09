@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Tarjetas ilustrativas del móvil cuando aún no hay vídeos: sin cifras inventadas y marcadas como ejemplo. */
 const EXAMPLE_FEED: FeedItem[] = [
   { handle: "@tu_creadora", caption: "Así se verá tu canción en cuentas reales", sound: "Tu single · sonido original" },
-  { handle: "@tu_creador", caption: "Cada vídeo, aprobado por ti antes de publicarse", sound: "Tu single · sonido original" },
+  { handle: "@tu_creador", caption: "Solo pagas los vídeos publicados que cumplen tu brief", sound: "Tu single · sonido original" },
   { handle: "@creadores_con_cara", caption: "Humor, baile, lifestyle… con tu sound", sound: "Tu single · sonido original" },
 ];
 

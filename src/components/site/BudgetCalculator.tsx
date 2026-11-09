@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
+import { formatDecimal, formatEur, formatInt } from "@/lib/format";
 import { estimateCampaign, type PrizeReserve } from "@/lib/site-economics";
 
 /**
- * Calculadora de /precios con el modelo actual: el artista ingresa saldo, Ritmya descuenta su % de servicio
- * (el de Parámetros, por defecto; cada organización puede tener el suyo) y el resto paga vídeos al precio de cada creador.
+ * Calculadora de /precios: la estimación descuenta el % de servicio general (Parámetros) y la bolsa de premios, pero
+ * no los muestra: el artista ve su presupuesto, con el servicio dentro (reunión del 07/11/2026).
  * Accesibilidad (#363): la tabla no es una región viva; el lector de pantalla oye solo una frase de resumen, un
  * momento después de dejar de mover el deslizador.
  */
@@ -52,9 +52,8 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
         <table className="w-full text-sm">
           <caption className="sr-only">Estimación de la campaña</caption>
           <tbody className="divide-y divide-border">
-            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Servicio Ritmya ({formatPct(servicePct)})</th><td className="py-2 text-right">{formatEur(e.feeEur)}</td></tr>
-            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Saldo para vídeos</th><td className="py-2 text-right">{formatEur(e.balanceEur)}</td></tr>
-            {prizes && e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Bolsa de premios para el top 3 ({formatPct(prizes.poolPct)})</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
+            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Presupuesto, todo incluido</th><td className="py-2 text-right">{formatEur(budget)}</td></tr>
+            {prizes && e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Premios para los 3 mejores vídeos</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
             <tr><th scope="row" className="py-2 text-left font-semibold">Vídeos estimados</th><td className="py-2 text-right font-semibold">{formatInt(e.videos)}</td></tr>
             <tr><th scope="row" className="py-2 text-left font-semibold">Views estimadas</th><td className="py-2 text-right font-semibold">{formatInt(e.views)}</td></tr>
             <tr><th scope="row" className="py-2 text-left font-semibold">CPM previsto</th><td className="py-2 text-right font-semibold">{e.videos > 0 ? `${formatDecimal(e.cpmEur, 1)} €` : "—"}</td></tr>
@@ -63,7 +62,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
         {e.videos === 0 ? (
           <p className="mt-3 text-sm text-danger" role="status">Con este presupuesto no llega para un vídeo a ese precio. Sube el presupuesto o baja el precio medio.</p>
         ) : (
-          <p className="help mt-3">Estimación orientativa: las views reales dependen de cada creador y cada vídeo. El % de servicio es el general; las condiciones de tu cuenta pueden ser otras.{prizes && e.prizeReservedEur > 0 ? ` La bolsa de premios se reparte al cerrar la campaña entre los 3 creadores con mejor resultado frente a su media de views (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
+          <p className="help mt-3">Estimación orientativa: las views reales dependen de cada creador y cada vídeo.{prizes && e.prizeReservedEur > 0 ? ` Los premios se reparten al cerrar la campaña entre los 3 creadores con mejor resultado frente a su media de views (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
         )}
       </div>
     </div>

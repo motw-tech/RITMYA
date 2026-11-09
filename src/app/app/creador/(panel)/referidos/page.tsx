@@ -14,6 +14,9 @@ const pct = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 
 
 export const metadata = { title: "Referidos" };
 
+/** «su primer mes» con 1; «sus primeros 2 meses» con más. */
+const months = (n: number, one: string, prefix: string) => (n === 1 ? one : `${prefix} ${n} meses`);
+
 export default async function CreatorReferrals() {
   const s = await requireRole("creator");
   // Totales agregados en SQL, sin el tope de 500 movimientos (#auditoría I10).
@@ -36,12 +39,12 @@ export default async function CreatorReferrals() {
 
   return (
     <>
-      <Banner icon="referrals" title="Invita y" highlight="gana" subtitle={`Trae a otros creadores: ${pct(commissions.referral_first_pct)} de su primera campaña y ${pct(commissions.referral_lifetime_pct)} de todas las siguientes, para siempre.`} />
+      <Banner icon="referrals" title="Invita y" highlight="gana" subtitle={`Trae a otros creadores: ${pct(commissions.referral_first_pct)} de lo que ganen ${months(commissions.referral_first_months, "su primer mes", "sus primeros")} y ${pct(commissions.referral_lifetime_pct)} durante ${months(commissions.referral_followup_months, "el mes siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}.`} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="referrals" label="Creadores invitados" value={active.length} hint={`${active.filter((r) => r.review_status === "approved").length} aprobados`} />
         <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Ritmya, no tu invitado" tone="ok" />
-        <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint="Primera campaña + de por vida" tone="brand" />
+        <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint={`${months(commissions.referral_first_months, "1.er mes", "Primeros")} + ${months(commissions.referral_followup_months, "el siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}`} tone="brand" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -80,8 +83,8 @@ export default async function CreatorReferrals() {
               cols={2}
               steps={[
                 { n: "1", title: "Comparte tu enlace", text: "Un creador se registra con él y lo aprobamos." },
-                { n: "2", title: "Hace su primera campaña", text: `Cobras el ${pct(commissions.referral_first_pct)} de lo que gane en ella.` },
-                { n: "3", title: "Sigue haciendo campañas", text: `Cobras el ${pct(commissions.referral_lifetime_pct)} de todas las demás, de por vida.` },
+                { n: "2", title: "Su primer mes", text: `Cobras el ${pct(commissions.referral_first_pct)} de lo que gane durante ${months(commissions.referral_first_months, "su primer mes", "sus primeros")} desde que se registra.` },
+                { n: "3", title: "Después", text: `Cobras el ${pct(commissions.referral_lifetime_pct)} de lo que gane durante ${months(commissions.referral_followup_months, "el mes siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}. Ahí termina.` },
                 { n: "4", title: "Un solo nivel", text: "Si tu invitado invita a otros, eso ya no te genera nada a ti.", tone: "ok" },
               ]}
             />

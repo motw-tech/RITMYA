@@ -14,9 +14,11 @@ import type { AuthContent } from "@/lib/auth-providers";
  * siempre una cuenta de creador. Campos controlados y envío sin reset: si el servidor devuelve un error,
  * nombre, email y casilla se conservan.
  */
-export function RegisterForm({ auth, refCode, initialKind = "creator" }: { auth: AuthContent; refCode?: string; initialKind?: "creator" | "artist" }) {
+/** invitedBy: nombre del enlace del equipo (sin comisión): deja elegir creador o artista. Sin él, refCode es de un creador. */
+export function RegisterForm({ auth, refCode, invitedBy, initialKind = "creator" }: { auth: AuthContent; refCode?: string; invitedBy?: string; initialKind?: "creator" | "artist" }) {
+  const creatorRef = !!refCode && !invitedBy;
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
-  const [kind, setKind] = useState<"creator" | "artist">(refCode ? "creator" : (state.values?.kind as "creator" | "artist" | undefined) ?? initialKind);
+  const [kind, setKind] = useState<"creator" | "artist">(creatorRef ? "creator" : (state.values?.kind as "creator" | "artist" | undefined) ?? initialKind);
   const [orgName, setOrgName] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -29,10 +31,10 @@ export function RegisterForm({ auth, refCode, initialKind = "creator" }: { auth:
       <div className="text-center">
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{auth.signup_title}</h1>
         <p className="mt-1 text-sm text-white/70">{auth.signup_subtitle}</p>
-        {refCode && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 Vienes invitado por otro creador</p>}
+        {refCode && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 {invitedBy ? `Te invita ${invitedBy}` : "Vienes invitado por otro creador"}</p>}
       </div>
 
-      {!refCode && (
+      {!creatorRef && (
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 text-sm" role="radiogroup" aria-label="Tipo de cuenta">
           {([["creator", "Soy creador"], ["artist", "Soy artista o sello"]] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-white" : "text-white/70 hover:text-white"}`}>{l}</button>

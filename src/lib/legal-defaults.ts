@@ -41,7 +41,7 @@ El acceso a la web es gratuito y supone aceptar este aviso legal. Los contenidos
 ### Quién trata tus datos por nuestra cuenta
 No vendemos ni cedemos tus datos. Los tratan, como encargados y con contrato, estos proveedores:
 - **Supabase Inc.** (EE. UU.): base de datos, inicio de sesión y almacenamiento de archivos.
-- **Vercel Inc.** (EE. UU.): alojamiento de la web.
+- **Vercel Inc.** (EE. UU.): alojamiento de la web y medición anónima de visitas (Vercel Web Analytics: páginas vistas, país y tipo de dispositivo, sin cookies ni identificarte).
 - **Resend** (Plus Five Five, Inc., EE. UU.): envío de emails.
 - **PayPal (Europe) S.à r.l. et Cie, S.C.A.** (Luxemburgo, UE): pago de los cobros a creadores particulares (nombre, email de PayPal e importe).
 - **Apify Technologies s.r.o.** (República Checa, UE): lectura de métricas públicas de redes sociales.
@@ -69,7 +69,7 @@ Si denuncias una campaña o un usuario, guardamos la denuncia, quién la hace y 
 ### Tus derechos
 Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad de tus datos, y retirar tu consentimiento, escribiendo a {email}. Si crees que no hemos atendido bien tu solicitud, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).`,
 
-  cookies: `Solo usamos cookies y almacenamiento técnicos, imprescindibles para que la web funcione. No usamos cookies de analítica ni de publicidad, por eso no te pedimos consentimiento.
+  cookies: `Solo usamos cookies y almacenamiento técnicos, imprescindibles para que la web funcione. No usamos cookies de analítica ni de publicidad, por eso no te pedimos consentimiento. Para contar visitas usamos Vercel Web Analytics, que no usa cookies ni guarda nada en tu navegador y no te identifica.
 
 - **sb-…** (Supabase, propia): mantiene tu sesión iniciada. Se borra al cerrar sesión o al caducar.
 - **vz_recovery** (propia): permite crear una contraseña nueva después de abrir el enlace de recuperación. Caduca a los 30 minutos y se borra al usarla.
@@ -90,7 +90,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Cada campaña dura un mes desde que se publica.
 - Para cobrar añades tus datos fiscales (solo hacen falta para cobrar). Si eres particular te pagamos por PayPal, sin factura; si eres autónomo o empresa, por transferencia a tu IBAN y con tu factura. Puedes pedir el cobro cuando tu saldo disponible llega al mínimo que ves en tu panel (actualmente, {cobro_minimo}). Lo que lleva {plazo_cobro} días en tu saldo se cobra entero; si lo pides antes, se descuenta un {comision_retirada} % de gestión solo de lo que aún no los ha cumplido, y lo ves antes de confirmarlo.
 - Bolsa de premios: en cada campaña, el {bonus_bolsa} % de la bolsa se reserva para premiar a los 3 creadores con mejor resultado en relación con su media habitual. El 1.º recibe el {premio_1} %, el 2.º el {premio_2} % y el 3.º el {premio_3} % de la bolsa. Solo cuentan los vídeos verificados. Se reparte al cerrar la campaña y se suma a tu saldo. Las cuentas suspendidas o dadas de baja no reciben premio.
-- Si invitas a otros creadores, puedes recibir un {referidos_primera} % de su primera campaña y un {referidos_vida} % de las siguientes, según el programa de referidos vigente.
+- Si invitas a otros creadores, puedes recibir un {referidos_primera} % de lo que ganen durante su primer mes desde que se registran y un {referidos_vida} % durante los 3 meses siguientes; después, nada. Lo paga Ritmya, no tu invitado.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Te pagamos el saldo que tengas; los vídeos sin verificar y los premios aún no repartidos ya no se pagan.
 - No hay exclusividad: puedes trabajar con quien quieras.
 - No se permite contenido ilegal, ofensivo, discriminatorio, violento, sexual explícito o que infrinja derechos de terceros, ni inflar métricas con bots o compras de seguidores o views. Puedes denunciar una campaña o un usuario con el botón «Denunciar»; lo revisamos y podemos suspender cuentas o retirar campañas.

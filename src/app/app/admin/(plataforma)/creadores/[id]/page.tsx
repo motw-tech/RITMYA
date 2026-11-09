@@ -30,6 +30,12 @@ import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 const fmtDate = (iso: string | null) => (iso ? formatDateEs(iso) : null);
 
 /** Ficha del creador. Si falla una lectura, la página de error del admin lo dice (sin enseñar trazas internas) (#171, #269). */
+/** Nombre del enlace de invitación del equipo (sin comisión) con el que se registró. */
+async function inviteLabel(code: string): Promise<string | null> {
+  const { data } = await createAdminClient().from("invite_links").select("label").eq("code", code).maybeSingle();
+  return data?.label ?? null;
+}
+
 export default async function AdminCreatorDetail({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireRole("admin");
   // Cada control según el permiso que exige su acción: sin él se ven los datos, no botones que luego fallan.
@@ -99,6 +105,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           { label: "Email", value: email },
           { label: "Entra con", value: provider },
           { label: "Alta", value: fmtDate(creator.created_at) },
+          ...(creator.invited_via ? [{ label: "Llegó por", value: `Enlace de ${(await inviteLabel(creator.invited_via)) ?? creator.invited_via}` }] : []),
           { label: "Asistente", value: `paso ${Math.min(creator.onboarding_step, 5)}/5` },
         ]}
         actions={

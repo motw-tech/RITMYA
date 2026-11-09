@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthUser, getSession, homeFor } from "@/lib/auth";
 import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
-import { applyReferral } from "@/lib/referrals";
+import { applyArtistInviteLink, applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
@@ -57,7 +57,8 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   }
   const d = parsed.data;
   if (!d.consent) return { error: "Tienes que aceptar los términos y la política de privacidad y confirmar que tienes 18 años o más.", values };
-  const artist = d.kind === "artist" && !d.ref;
+  // Con el código de un creador el formulario solo deja darse de alta como creador; con un enlace del equipo, las dos.
+  const artist = d.kind === "artist";
   if (artist && (d.org_name ?? "").length < 2) return { error: "Escribe el nombre del artista o del sello.", values };
   if (!(await hitLimit(ipKey("signup", await clientIp()), LIMITS.signupIp))) return { error: RATE_LIMITED, values };
 
@@ -80,8 +81,10 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     const version = await getTermsVersion();
     await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);
     await logActivity(data.user.id, "auth.terms_accepted", "profile", data.user.id, { version, source: "signup" });
-    if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
-    if (artist) await createPendingArtist(data.user.id, d.email, d.full_name, d.org_name ?? d.full_name);
+    if (artist) {
+      await createPendingArtist(data.user.id, d.email, d.full_name, d.org_name ?? d.full_name);
+      if (d.ref) await applyArtistInviteLink(data.user.id, d.ref);
+    } else if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 
   // Si la confirmación por email está desactivada en Supabase, ya hay sesión.
