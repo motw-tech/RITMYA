@@ -75,7 +75,8 @@ async function orgServicePct(orgId: string): Promise<number> {
 }
 
 /** Formato de importes (guardados en neto) para la organización: en bruto, con su % de servicio dentro. */
-async function orgMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
+/** Importes como los ve la organización: en bruto, con su % de servicio dentro. */
+export async function orgMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
   const pct = await orgServicePct(orgId);
   return (cents) => formatMoney(toOrgGross(cents, pct));
 }

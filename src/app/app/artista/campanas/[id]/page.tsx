@@ -18,7 +18,7 @@ import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
-import { formatMoney, formatNumber } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
@@ -137,9 +137,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const earningIds = [...new Set(txs.filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string))];
   // Por lotes de 200 ids (#auditoría I8).
   const [creators, accounts, earningRows] = await Promise.all([
-    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches").in("user_id", x)),
+    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
-    inChunks(ids, (x) => admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d").in("creator_id", x)),
+    inChunks(ids, (x) => admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d, followers").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
@@ -218,6 +218,30 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       <img src={x.avatar_url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
     ) : (
       <span aria-hidden="true" style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(x?.display_name ?? "C")[0]}</span>
+    );
+  };
+  /*
+    Propuestas sin aceptar (reunión del 07/11/2026): el artista ve las cifras del creador (views medias, seguidores,
+    país de su audiencia, nichos) pero no quién es (nombre, @, foto ni enlace), para que no lo contacte por fuera.
+    No se manda al navegador: el nombre va enmascarado aquí y la foto ni se pide.
+  */
+  const maskedName = (uid: string) => {
+    const n = (cr(uid)?.display_name ?? "Creador").trim();
+    return `${n.slice(0, 1).toUpperCase()}${"•".repeat(Math.max(4, Math.min(9, n.length - 1)))}`;
+  };
+  const MaskedAvatar = () => (
+    <span aria-hidden="true" style={{ width: 36, height: 36 }} className="shrink-0 rounded-full bg-gradient-to-br from-brand/40 to-white/20 blur-[2px]" />
+  );
+  const statsLine = (uid: string) => {
+    const m = main(uid) as (CreatorAccount & { followers?: number | null }) | null;
+    const x = cr(uid);
+    const country = x?.audience_country ? (AUDIENCE_COUNTRIES.find(([k]) => k === x.audience_country)?.[1] ?? x.audience_country) : null;
+    return (
+      <p className="truncate text-xs text-white/60">
+        {m ? `${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}` : "sin cuenta"}
+        {country ? ` · audiencia en ${country}` : ""}
+        {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
+      </p>
     );
   };
   const creatorLine = (uid: string) => {
@@ -327,6 +351,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                     {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Ritmya la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
                   </div>
                 ) : (
+                  <>
+                  <p className="mb-1 text-xs text-white/60">Ves las cifras de cada creador; su nombre, su @ y su perfil, al aceptar su propuesta.</p>
                   <ul className="divide-y divide-white/10">
                     {[...pendingProps, ...countered].map((a) => {
                       const isCounter = a.status === "countered";
@@ -338,10 +364,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       return (
                         <li key={a.id} className="py-4">
                           <div className="flex flex-wrap items-center gap-3">
-                            <Avatar uid={a.creator_id} />
+                            <MaskedAvatar />
                             <div className="min-w-0 flex-1">
-                              <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"} {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
-                              {creatorLine(a.creator_id)}
+                              <p className="font-semibold"><span className="select-none tracking-wider" title="Verás quién es al aceptar su propuesta">{maskedName(a.creator_id)}</span> {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
+                              {statsLine(a.creator_id)}
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
@@ -360,6 +386,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       );
                     })}
                   </ul>
+                  </>
                 )}
                 {closedApps.length > 0 && (
                   <details className="mt-4 text-xs text-white/60">

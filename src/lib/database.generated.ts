@@ -3478,6 +3478,10 @@ export type Database = {
         Returns: boolean
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
+      org_gross_cents: {
+        Args: { p_net: number; p_org: string }
+        Returns: number
+      }
       org_money_summary: { Args: { p_org: string }; Returns: Json }
       org_overdue_applications: {
         Args: { p_limit?: number; p_org: string }

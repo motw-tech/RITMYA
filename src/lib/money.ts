@@ -172,3 +172,8 @@ export function earningStatusText(e: Pick<Earning, "status" | "payout_id">): str
   return earningStatusLabel[e.status];
 }
 export const payoutStatusLabel: Record<Payout["status"], string> = { requested: "Esperando tu factura", invoice_received: "Factura recibida · en proceso", paid: "Pagado", rejected: "Rechazado" };
+
+/** Estado del cobro para el creador: los de PayPal (particulares) no esperan factura. */
+export function payoutStatusText(p: { status: Payout["status"]; method?: string | null }): string {
+  return p.method === "paypal" && p.status === "requested" ? "Pedido · te lo enviamos por PayPal" : payoutStatusLabel[p.status];
+}

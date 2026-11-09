@@ -76,11 +76,17 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // El aviso del panel sale siempre; la respuesta a una contraoferta no se limita (es una decisión que espera el artista).
   notifyLater("applyToCampaign", async () => {
     const email = fromCounter || (await allowed("proposalMail", `${c.id}:${s.userId}`));
-    const name = await creatorDisplayName(s.userId, s.profile.full_name);
+    // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel) y sin decir quién
+    // es el creador hasta que acepte la propuesta (reunión del 07/11/2026).
+    const [{ orgMoney }, { data: saved }] = await Promise.all([
+      import("@/lib/campaign-flow"),
+      admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
+    ]);
+    const orgFmt = await orgMoney(c.org_id);
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${name} ${fromCounter ? "ha respondido a tu contraoferta con otro precio:" : updated ? "ha cambiado su propuesta a" : "propone"} ${formatMoney(cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
+      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );

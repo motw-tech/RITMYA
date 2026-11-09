@@ -59,7 +59,8 @@ begin
   insert into public.earnings (creator_id, kind, amount_cents, campaign_name, campaign_id, video_id, description, status, available_at,
                                source_creator_id, source_earning_id, created_by)
   values (v_sponsor, 'referral', v_cents, e.campaign_name, e.campaign_id, e.video_id,
-          format('%s %% de %s (%s)', trim(to_char(v_pct, 'FM990.0#')), coalesce(v_name, 'tu invitado'),
+          -- «5 %» o «2,5 %» (el formato anterior, FM990.0#, dejaba «5.0#» en el concepto).
+          format('%s %% de %s (%s)', replace(rtrim(rtrim(to_char(v_pct, 'FM990.00'), '0'), '.'), '.', ','), coalesce(v_name, 'tu invitado'),
                  case when v_first then 'primer mes' else 'meses siguientes' end),
           e.status, e.available_at, e.creator_id, e.id, p_actor)
   on conflict (source_earning_id) where kind = 'referral' do nothing
@@ -105,3 +106,8 @@ on conflict (code) do nothing;
 
 alter table public.organizations add column if not exists invited_via text references public.invite_links (code) on update cascade on delete set null;
 comment on column public.organizations.invited_via is 'Enlace de invitación del equipo con el que se dio de alta la cuenta de artista (sin comisión).';
+
+-- Conceptos de comisiones ya creadas con el formato roto («5.0# %», «2.5# %»).
+update public.earnings
+set description = regexp_replace(regexp_replace(description, '^([0-9]+)\.0# %', '\1 %'), '^([0-9]+)\.([0-9])# %', '\1,\2 %')
+where kind = 'referral' and description ~ '^[0-9]+\.[0-9]# %';

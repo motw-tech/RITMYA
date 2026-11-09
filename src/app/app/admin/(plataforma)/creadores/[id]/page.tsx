@@ -14,7 +14,7 @@ import { must } from "@/lib/must";
 import { fetchAll } from "@/lib/paginate";
 import { getPricingVersion } from "@/lib/config";
 import { approvalChecklist } from "@/lib/creator-review";
-import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusLabel, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
+import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusText, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
@@ -225,7 +225,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                     <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5">
                       <span className="font-medium">pagar {formatMoney(payoutBreakdown(p).net_cents)}</span>
                       {p.fee_cents ? <span className="text-muted">({payoutBreakdown(p).text})</span> : null}
-                      <span className="badge bg-border">{adminPayoutStatusLabel[p.status]}</span>
+                      <span className="badge bg-border">{adminPayoutStatusText(p)}</span>
                       <span className="text-muted">{fmtDate(p.requested_at)}</span>
                       {p.invoice_path && <PrivateFileLink path={p.invoice_path} label="Ver factura" />}
                       <Link href={`/app/admin/dinero?creador=${id}${p.status === "paid" || p.status === "rejected" ? `&estado=${p.status}` : ""}`} className="ml-auto text-brand hover:underline">Gestionar →</Link>

@@ -133,7 +133,7 @@ update public.earnings set created_at = now() - interval '1 day' where id = (sel
 insert into refs select 3, public.add_earning('e5222222-2222-2222-2222-222222222222', 'bonus', 10000, 'available', 'e5eeeeee-cccc-cccc-cccc-cccccccccc01', null, 'B3', 'viralizamos', null);
 insert into refs select 4, public.add_earning('e5222222-2222-2222-2222-222222222222', 'bonus', 1000, 'available', null, null, 'Premio ranking', 'viralizamos', null);
 select is((select r -> 'referral' ->> 'first' from refs where n = 1), 'true', 'E6 el primer bonus de campaña es «primera campaña»');
-select is((select r -> 'referral' ->> 'first' from refs where n = 2), 'false', 'E6 otra campaña después es «de por vida»');
+select is((select r -> 'referral' ->> 'first' from refs where n = 2), 'true', 'E6 otra campaña en su primer mes sigue en el primer tramo');
 select is((select r -> 'referral' ->> 'first' from refs where n = 3), 'true', 'E6 un movimiento posterior de la primera campaña sigue siendo «primera campaña»');
 select is((select r ->> 'referral' from refs where n = 4), null, 'E7 un bonus sin campaña pagado por Ritmya no genera referido');
 

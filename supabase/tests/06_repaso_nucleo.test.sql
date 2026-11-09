@@ -140,7 +140,7 @@ create temp table refs as
   select 1 as n, (public.add_earning('f5555555-5555-5555-5555-555555555555', 'bonus', 10000, 'available', 'ffffffff-cccc-cccc-cccc-cccccccccc01', null, 'B1', 'viralizamos', null) -> 'referral') as r;
 insert into refs select 2, public.add_earning('f5555555-5555-5555-5555-555555555555', 'bonus', 10000, 'pending', 'ffffffff-cccc-cccc-cccc-cccccccccc02', null, 'B2', 'viralizamos', null) -> 'referral';
 select is((select (r ->> 'cents')::int || ':' || (r ->> 'first') from refs where n = 1), '500:true', '#314 referido: 5 % en la primera campaña');
-select is((select (r ->> 'cents')::int || ':' || (r ->> 'first') from refs where n = 2), '250:false', '#314 referido: 2,5 % de por vida en otra campaña');
+select is((select (r ->> 'cents')::int || ':' || (r ->> 'first') from refs where n = 2), '500:true', '#314 referido: otra campaña en su primer mes, también al 5 % (reunión del 07/11)');
 select is((select status from public.earnings where id = (select (r ->> 'earning_id')::uuid from refs where n = 2)), 'pending', '#314 el referido hereda el estado del origen');
 select ok(public.create_referral_commission((select source_earning_id from public.earnings where id = (select (r ->> 'earning_id')::uuid from refs where n = 1)), null) is null,
   '#314 no se duplica la comisión');

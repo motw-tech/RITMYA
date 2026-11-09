@@ -4,7 +4,7 @@ import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getCommissions, getPanelContent } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyCreator } from "@/lib/creators";
-import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusLabel } from "@/lib/money";
+import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusText } from "@/lib/money";
 import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
@@ -96,9 +96,9 @@ export default async function CreatorMoney() {
             </div>
             {openPayout && invoice && (
               <div className="mt-4 space-y-3">
-                <Notice tone={openPayout.status === "requested" ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusLabel[openPayout.status]}`}>
+                <Notice tone={openPayout.status === "requested" && !paypal ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
                   {paypal
-                    ? `Te lo enviamos por PayPal a ${fiscal?.paypal_email ?? "tu cuenta"} en un máximo de 15 días y te avisamos por email. No necesitas factura.`
+                    ? `Te lo enviamos por PayPal a ${openPayout.destination ?? fiscal?.paypal_email ?? "tu cuenta"}: normalmente te llega en 24–48 h (como máximo, 15 días) y te avisamos por email. No necesitas factura.`
                     : openPayout.status === "requested"
                     ? fill(panel.invoice_note)
                     : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
@@ -152,7 +152,7 @@ export default async function CreatorMoney() {
                       <p className="font-medium">{formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-dim">({payoutBreakdown(p).text})</span> : null}</p>
                       <p className="text-xs text-subtle">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                     </div>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusLabel[p.status]}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{payoutStatusText(p)}</span>
                   </li>
                 ))}
               </ul>
@@ -173,7 +173,7 @@ export default async function CreatorMoney() {
                 ...(paypal
                   ? [
                       { n: "3", title: "Sin factura", text: "Como particular no tienes que enviarnos nada: con tus datos de cobro es suficiente." },
-                      { n: "4", title: "PayPal", text: "Te lo enviamos a tu cuenta de PayPal en un máximo de 15 días.", tone: "ok" as const },
+                      { n: "4", title: "PayPal", text: "Normalmente te llega en 24–48 h a tu cuenta de PayPal (como máximo, 15 días).", tone: "ok" as const },
                     ]
                   : [
                       { n: "3", title: "Sube tu factura", text: "Por el importe que recibes, a nombre de Ritmya. Junto al cobro te damos los datos y una plantilla." },

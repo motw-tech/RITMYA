@@ -13,7 +13,7 @@ import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { paysByPaypal } from "@/lib/creator/validation";
-import { adminPayoutStatusLabel, waitingFor } from "@/lib/admin-labels";
+import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
 import { z } from "@/lib/validation";
@@ -126,7 +126,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                   <div className="min-w-0 text-sm">
                     <p className="font-semibold">
                       <Link href={`/app/admin/creadores/${p.creator_id}`} className="hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}
-                      <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusLabel[p.status]}</span>
+                      <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
                       {p.method === "paypal" ? <><strong className="text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)} · </> : null}
@@ -135,7 +135,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
-                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : " · sin factura todavía"}
+                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" ? null : " · sin factura todavía"}
                       {" · "}<Link href={`/app/admin/actividad?tipo=payout&objeto=${p.id}`} className="hover:underline">historial</Link>
                     </p>
                     {p.admin_note && <p className="mt-1 whitespace-pre-line text-xs text-muted">Notas: {p.admin_note}</p>}

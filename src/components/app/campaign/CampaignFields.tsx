@@ -146,7 +146,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </fieldset>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="hashtags">Hashtags obligatorios</label>
-        <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#viralizamos #nombredelacancion" maxLength={700} />
+        <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
         <Err errors={errors} name="hashtags" />
         <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.</p>
       </div>
