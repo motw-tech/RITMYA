@@ -18,7 +18,7 @@ export default async function AdminTeamPage() {
     <>
       <PageTitle title="Admins y permisos" intro="Qué puede hacer cada persona del equipo. Un admin sin un permiso ve las pantallas, pero no puede ejecutar esas acciones. Las altas por ADMIN_EMAILS entran con solo lectura si ya hay admins; para quitar a alguien, «Revocar admin»." />
       {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar admins».</p>}
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           {admins.map((a) => (
             <Card key={a.id} title={`${a.full_name || emails.get(a.id) || "Admin"}${a.id === s.userId ? " (tú)" : ""}`}>

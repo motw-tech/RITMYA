@@ -97,7 +97,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
           <button className="btn-ghost text-xs" onClick={() => setMode("idle")}>Cancelar</button>
         </div>
       )}
-      {msg && <p className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</p>}
     </div>
   );
 }

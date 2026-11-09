@@ -68,7 +68,7 @@ export async function Remesas({ canPay }: { canPay: boolean }) {
             {batches.map((b) => {
               const st = b.status === "generated" && b.sent_at ? "sent" : b.status;
               return (
-              <li key={b.id} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
+              <li key={b.id} className="grid grid-cols-1 gap-2 py-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                 <div>
                   <span className="font-semibold">{b.reference}</span> · {b.payouts_count} cobro(s) · {formatMoney(Number(b.total_cents))} · ejecución {formatDateEs(b.execution_date)}
                   <span className={`badge ml-2 ${BATCH_STATUS[st]?.tone ?? ""}`}>{BATCH_STATUS[st]?.label ?? b.status}</span>

@@ -51,7 +51,7 @@ export function InvoiceUpload({ payoutId, userId, replacing }: { payoutId: strin
     );
   }
   return (
-    <div className="grid gap-2 rounded-xl border border-brand/30 bg-brand/5 p-3 sm:grid-cols-[1fr_160px_auto]">
+    <div className="grid grid-cols-1 gap-2 rounded-xl border border-brand/30 bg-brand/5 p-3 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
       <FileField label="Elegir la factura" placeholder={replacing ? "Elegir la nueva factura (PDF o imagen)" : "Elegir factura (PDF o imagen)"} accept="application/pdf,image/jpeg,image/png" file={file} onFile={setFile} icon="invoice" />
       <div>
         <label htmlFor={`${id}-num`} className="sr-only">Número de factura</label>

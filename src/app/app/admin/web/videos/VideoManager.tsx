@@ -61,7 +61,7 @@ export function VideoManager({
         </div>
       )}
       {rows.map((row, i) => (
-        <fieldset key={i} className="card grid gap-4 md:grid-cols-[160px_1fr]">
+        <fieldset key={i} className="card grid grid-cols-1 gap-4 md:grid-cols-[160px_minmax(0,1fr)]">
           <legend className="sr-only">Vídeo {i + 1}</legend>
           <div className="space-y-3">
             <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-foreground">

@@ -77,7 +77,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
       {e.status === "cancelled" && <div className="mb-4"><Notice tone="danger" title="Evento cancelado">{e.cancel_reason ?? "Sin motivo."}</Notice></div>}
 
       <Panel className="mb-6">
-        <div className="grid gap-5 md:grid-cols-[280px_1fr]">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-[280px_minmax(0,1fr)]">
           <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" sizes="(min-width: 768px) 280px, 100vw" />
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +100,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
         <Tile label="Por responder" value={pending.length} icon="bell" tone={pending.length ? "warn" : undefined} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="bell" aside={pending.length ? `${pending.length} pendiente${pending.length > 1 ? "s" : ""}` : undefined}>Solicitudes por responder</SectionTitle>

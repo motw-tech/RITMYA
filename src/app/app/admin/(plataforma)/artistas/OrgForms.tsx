@@ -183,7 +183,7 @@ export function InviteMemberForm({ orgId, hasOwner = true }: { orgId: string; ha
   return (
     <div className="space-y-3">
       {!hasOwner && <p role="status" className="rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-xs text-warn">Esta organización no tiene ningún responsable activo: la próxima persona que invites entra como Responsable (puedes cambiarlo).</p>}
-      <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-[1fr_1fr_130px_auto]">
+      <form onSubmit={keepOnSubmit(action)} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_130px_auto]">
         <input type="hidden" name="org_id" value={orgId} />
         <label className="sr-only" htmlFor={`${uid}-name`}>Nombre y apellidos</label>
         <input id={`${uid}-name`} className="input" name="full_name" placeholder="Nombre y apellidos" required {...fieldA11y(state, "full_name")} />

@@ -67,7 +67,8 @@ export function themeContrastChecks(t: ThemeContent) {
     { label: "Texto sobre las tarjetas", ratio: contrast(t.foreground, t.surface), min: 4.5 },
     { label: "Texto secundario sobre el fondo", ratio: contrast(t.muted, t.background), min: 4.5 },
     { label: "Texto blanco sobre el color oscuro (banda final, móvil)", ratio: contrast("#ffffff", t.foreground), min: 4.5 },
-    { label: "Color principal sobre el fondo (titulares grandes, se ajusta solo)", ratio: contrast(t.brand, t.background), min: 3 },
+    // Los titulares usan el color principal ya ajustado (brand_display): se mide ese, el que de verdad se pinta.
+    { label: "Color principal sobre el fondo (titulares grandes)", ratio: contrast(derivedBrand(t).brand_display, t.background), min: 3 },
   ];
 }
 

@@ -38,7 +38,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
       <Link href="/app/creador/eventos" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-subtle hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todos los eventos</Link>
       {e.status === "cancelled" && <div className="mb-4"><Notice tone="danger" title="Evento cancelado">{e.cancel_reason ?? "La organización ha cancelado el evento."}</Notice></div>}
       <Panel className="mb-6">
-        <div className="grid gap-5 md:grid-cols-[320px_1fr]">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-[320px_minmax(0,1fr)]">
           <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" sizes="(min-width: 768px) 320px, 100vw" />
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -54,7 +54,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
         </div>
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Panel>
           <SectionTitle icon="help">Qué es</SectionTitle>
           <p className="whitespace-pre-wrap text-sm">{e.description || "Sin descripción."}</p>

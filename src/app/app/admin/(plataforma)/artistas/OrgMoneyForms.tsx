@@ -36,7 +36,7 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
   const wrongSign = (kind === "deposit" && cents < 0) || (kind === "refund" && cents > 0);
   const what = kind === "deposit" ? "un ingreso" : kind === "refund" ? "una devolución" : "un ajuste";
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-[150px_110px_1fr_auto]">
+    <form action={action} className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_110px_minmax(0,1fr)_auto]">
       <input type="hidden" name="org_id" value={orgId} />
       <label className="sr-only" htmlFor={`${uid}-kind`}>Tipo de movimiento</label>
       <select id={`${uid}-kind`} name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>

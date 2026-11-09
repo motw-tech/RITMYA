@@ -140,7 +140,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.minmax(0,2fr))_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="check" aside={`${doneCount}/${checklist.length} completados`}>Para empezar a ganar</SectionTitle>
           <ul className="divide-y divide-white/10">

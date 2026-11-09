@@ -28,7 +28,7 @@ export function ArtistHelpForm({ initial, defaults, version: initialVersion }: {
         <textarea id="ah-intro" className="input min-h-16" maxLength={600} value={intro} onChange={(e) => setIntro(e.target.value)} />
       </div>
       {faq.map((f, i) => (
-        <fieldset key={i} className="card grid gap-2 sm:grid-cols-[160px_1fr_auto]">
+        <fieldset key={i} className="card grid grid-cols-1 gap-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
           <legend className="sr-only">Pregunta {i + 1}</legend>
           <div>
             <label className="label" htmlFor={`ah-c-${i}`}>Categoría</label>

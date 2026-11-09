@@ -44,7 +44,7 @@ export default async function CreatorReferrals() {
         <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint="Primera campaña + de por vida" tone="brand" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="link">Tu enlace de invitación</SectionTitle>

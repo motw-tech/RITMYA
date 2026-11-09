@@ -193,7 +193,7 @@ export default async function AdminInbox() {
               {pendingCreators.map((c) => {
                 const main = primaryAccount(accByCreator.get(c.user_id) ?? []);
                 return (
-                  <li key={c.user_id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
+                  <li key={c.user_id} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
                     <div className="min-w-0 text-sm">
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-semibold text-brand hover:underline">{c.display_name || "(sin nombre)"}</Link>
                       <span className="text-xs text-muted"> · {waitingFor(c.updated_at)}</span>

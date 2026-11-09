@@ -120,7 +120,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen, canPay = true 
           {pending ? "Generando…" : `Generar remesa SEPA (${chosen.length} · ${eur(total)})`}
         </button>
       </div>}
-      {msg && <p className={`text-xs ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );
 }
@@ -165,7 +165,7 @@ export function RemesaActions({ id, status, sent = false }: { id: string; status
           <button className="btn-ghost text-xs" onClick={() => setConfirming(null)}>No</button>
         </>
       )}
-      {msg && <span className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>}
+      {msg && <span role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>}
     </div>
   );
 }

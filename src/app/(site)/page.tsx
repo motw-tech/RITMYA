@@ -58,7 +58,7 @@ export default async function HomePage() {
       <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
         <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
-          <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
+          <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
             <div>
               {pill.length > 0 ? (
                 <p className="inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">

@@ -161,7 +161,7 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
   if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
   return (
     <form
-      className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+      className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {

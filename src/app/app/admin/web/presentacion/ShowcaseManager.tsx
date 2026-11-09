@@ -30,7 +30,7 @@ export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { init
         <p className="help mb-3">Artistas, creadores, sellos o marcas reales con los que trabajas. Sin tarjetas, la sección no aparece en la web (abajo ves cómo quedaría).</p>
         <div className="space-y-3">
           {c.cards.map((row, i) => (
-            <fieldset key={i} className="card grid gap-4 p-4 md:grid-cols-[200px_1fr]">
+            <fieldset key={i} className="card grid grid-cols-1 gap-4 p-4 md:grid-cols-[200px_minmax(0,1fr)]">
               <legend className="sr-only">Tarjeta {i + 1}</legend>
               <div className="space-y-3">
                 <MediaPicker label="Imagen" folder="showcase" value={row.image} previewClass="aspect-[360/260] w-full rounded-xl object-cover" onChange={(url) => card(i, { image: url })} onError={err} onBusy={track} help="Horizontal, aprox. 720×520 px." />

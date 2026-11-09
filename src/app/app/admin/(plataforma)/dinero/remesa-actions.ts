@@ -65,7 +65,7 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   if (outside.length) return { ok: false, error: `IBAN fuera de la zona SEPA en: ${outside.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Solo pagamos a cuentas SEPA: pídeles una cuenta de la zona SEPA en Mi dinero.` };
 
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-  const reference = `VZ${stamp}`;
+  const reference = `RY${stamp}`;
   let xml: string;
   try {
     xml = buildPain001({
@@ -76,7 +76,7 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
       transfers: payouts.map((x) => {
         const f = fiscal(x.creator_id);
         return {
-          endToEndId: `VZ-${x.id.replace(/-/g, "").slice(0, 24)}`,
+          endToEndId: `RY-${x.id.replace(/-/g, "").slice(0, 24)}`,
           amountCents: x.net_cents ?? x.amount_cents,
           creditorName: f.fiscal_name || creators.find((c) => c.user_id === x.creator_id)?.display_name || "Creador",
           creditorIban: normalizeIban(f.iban ?? ""),

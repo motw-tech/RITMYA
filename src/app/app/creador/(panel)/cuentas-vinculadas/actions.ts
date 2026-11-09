@@ -19,7 +19,7 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
  */
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const makeCode = () => "VZ-" + Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+const makeCode = () => "RY-" + Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 const TAKEN = "Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.";
 
 const refresh = () => {
