@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PROVIDER_LABEL, providerIcon, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
 import { safeNext } from "@/lib/safe-next";
@@ -11,10 +11,16 @@ import { ProviderIcon } from "./ProviderIcon";
  * el destino (`next`, validado) y el código de referido. Los proveedores activos y sus logos se eligen en
  * Admin → Registro y acceso; cada uno debe estar habilitado también en Supabase.
  */
+const noSubscribe = () => () => {};
+
 export function SocialButtons({ auth, next = "/app", refCode, legalNote = false }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (auth.providers.length === 0) return null;
+  // En la app de iOS (Capacitor, user agent «RitmyaApp») solo Apple: Google, Facebook y el resto bloquean el inicio
+  // de sesión dentro de una app. En el servidor es false y en el navegador se lee al hidratar (sin desajustes).
+  const inApp = useSyncExternalStore(noSubscribe, () => /RitmyaApp/.test(navigator.userAgent), () => false);
+  const providers = inApp ? auth.providers.filter((p) => p === "apple") : auth.providers;
+  if (providers.length === 0) return null;
 
   const go = async (provider: OAuthProvider) => {
     setBusy(provider);
@@ -37,7 +43,7 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
   return (
     <div className="space-y-3">
       <div className="grid gap-2">
-        {auth.providers.map((p) => (
+        {providers.map((p) => (
           <button key={p} type="button" onClick={() => go(p)} disabled={busy !== null} className="vz-auth-btn">
             <ProviderIcon provider={p} src={providerIcon(auth, p)} />
             {busy === p ? "Conectando…" : `Continuar con ${PROVIDER_LABEL[p]}`}
