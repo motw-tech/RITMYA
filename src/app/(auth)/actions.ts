@@ -1,6 +1,5 @@
 "use server";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
 import { draftMode } from "next/headers";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";

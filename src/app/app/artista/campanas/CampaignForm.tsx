@@ -19,7 +19,7 @@ import type { ServicePrices } from "@/lib/campaign-services";
  * Importes en bruto (reunión del 06/11/2026): bolsa, CPM, orientación y saldo se enseñan y se escriben con el % de
  * servicio de la organización (`servicePct`) dentro; la acción los pasa a neto antes de guardarlos.
  */
-export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, pricing, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; servicePct: number; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
+export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; servicePct: number; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
   const { readOnly } = usePanel();
   // La campaña como la ve el artista: los importes con el servicio dentro.
   const campaign = stored && { ...stored, budget_cents: toOrgGross(stored.budget_cents, servicePct), cpm_eur: toOrgGrossCpm(stored.cpm_eur, servicePct), suggested_min_cents: toOrgGross(stored.suggested_min_cents, servicePct), suggested_max_cents: toOrgGross(stored.suggested_max_cents, servicePct) };

@@ -178,7 +178,7 @@ export default async function CreatorMoney() {
                       { n: "4", title: "PayPal", text: "Normalmente te llega en 24–48 h a tu cuenta de PayPal (como máximo, 15 días).", tone: "ok" as const },
                     ]
                   : [
-                      { n: "3", title: "Sube tu factura", text: `Por el importe que recibes, a nombre de ${holder || "la empresa titular de Ritmya"}. Junto al cobro te damos los datos y una plantilla.` },
+                      { n: "3", title: "Sube tu factura", text: `Por el importe que recibes y a nombre de ${holder || "la empresa titular de Ritmya"}: junto al cobro te damos sus datos y una plantilla.` },
                       { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" as const },
                     ]),
               ]}
