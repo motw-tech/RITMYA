@@ -1,15 +1,18 @@
--- Titular de Ritmya en el aviso legal, la privacidad y los términos: Majotek Global Solutions S.L. (09/11/2026).
--- Ritmya aún no tiene sociedad propia; la presta Majotek. Solo se rellenan los campos vacíos, así que no pisa lo que
--- se haya escrito a mano en Admin → Web → Legal. Cambia la parte con la que se contrata, así que lo publicado estrena
+-- Titular de Ritmya en el aviso legal, la privacidad, los términos y los datos de facturación: Algarete Producciones
+-- S.L. (09/11/2026). Se rellenan los campos vacíos (o con los datos provisionales de Majotek que se usaron antes), así
+-- que no pisa otra cosa que se haya escrito a mano en Admin → Web → Legal. Cambia la parte con la que se contrata, así que lo publicado estrena
 -- versión (fecha y version) y todos vuelven a aceptar los términos al entrar.
 
 do $$
 declare
   v_holder constant jsonb := jsonb_build_object(
-    'holder_name', 'Majotek Global Solutions S.L.',
-    'holder_nif', 'B22623276',
-    'holder_address', 'Av. del Golf, Urb. Las Mimosas del Golf, 15, 29738 Rincón de la Victoria (Málaga), España',
-    'holder_email', 'hola@ritmya.com');
+    'holder_name', 'Algarete Producciones S.L.',
+    'holder_nif', 'B44690378',
+    'holder_address', 'C/ Julián Besteiro, 16, 18640 Padul (Granada), España',
+    'holder_email', 'contabilidad@algarete.gold');
+  -- Datos provisionales anteriores (Majotek): si siguen puestos, se sustituyen.
+  v_previous constant text[] := array['Majotek Global Solutions S.L.', 'B22623276',
+    'Av. del Golf, Urb. Las Mimosas del Golf, 15, 29738 Rincón de la Victoria (Málaga), España', 'hola@ritmya.com'];
   v_stamp constant text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_day constant text := to_char(now() at time zone 'utc', 'YYYY-MM-DD');
   v_key text;
@@ -29,7 +32,7 @@ begin
     end if;
     v_new := v_old;
     for v_field in select jsonb_object_keys(v_holder) loop
-      if coalesce(trim(v_old ->> v_field), '') = '' then
+      if coalesce(trim(v_old ->> v_field), '') = '' or trim(v_old ->> v_field) = any (v_previous) then
         v_new := v_new || jsonb_build_object(v_field, v_holder ->> v_field);
       end if;
     end loop;
