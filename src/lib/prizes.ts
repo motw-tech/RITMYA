@@ -4,8 +4,8 @@
  * están los mismos cálculos para enseñarlos y los textos.
  *
  *  · De la bolsa de cada campaña, prize_pool_pct % (5; reunión del 07/11/2026) queda reservado para premios; el resto paga los vídeos.
- *  · Al cerrar la campaña se premia al top 3 de creadores según las views a 7 días de su mejor vídeo en proporción a su
- *    media (views / media fijada al aceptarle): 1.º, 2.º y 3.º se llevan prize_first/second/third_pct % de la bolsa.
+ *  · Al cerrar la campaña se premia al top 3 de creadores según las views al cerrarla de su mejor vídeo en proporción a
+ *    su media (views / media fijada al aceptarle; 20261109100000_premios_al_cierre.sql): 1.º, 2.º y 3.º se llevan prize_first/second/third_pct % de la bolsa.
  *  · Desempate: publicó antes. Lo no adjudicado vuelve a la organización.
  */
 
@@ -100,20 +100,14 @@ export function ratioText(ratio: number): string {
 
 /** Por qué todavía no se han repartido los premios (campaign_prizes_wait). */
 export const PRIZE_WAIT_TEXT: Record<string, string> = {
-  open: "Se reparten al cerrar la campaña, con las views a 7 días de cada vídeo.",
+  open: "Se reparten al cerrar la campaña, con las views de cada vídeo en ese momento.",
   videos_in_review: "Campaña terminada: quedan vídeos en revisión. Los premios se reparten cuando se decidan.",
   awaiting_publication: "Campaña terminada: quedan vídeos aprobados por publicar. Los premios se reparten cuando se publiquen o venza su plazo.",
-  awaiting_measure: "Campaña terminada: esperamos a que los últimos vídeos cumplan 7 días publicados para medirlos y repartir los premios.",
+  awaiting_measure: "Campaña terminada: medimos las views de los vídeos y repartimos los premios en uno o dos días.",
 };
 
-/** Días que faltan para la medida de 7 días de un vídeo (0 si ya toca). */
-export function daysToMeasure(publishedAt: string | null | undefined, now = Date.now()): number | null {
-  if (!publishedAt) return null;
-  return Math.max(0, Math.ceil((new Date(publishedAt).getTime() + 7 * 86_400_000 - now) / 86_400_000));
-}
-
-/** ¿Vídeo sin su medida de 7 días cuando ya debería tenerla? (misma regla que admin_prize_unmeasured: día 7 + 1). */
-export function prizeUnmeasured(v: { measured: boolean; published_at: string | null }, now = Date.now()): boolean {
-  if (v.measured || !v.published_at) return false;
-  return now >= new Date(v.published_at).getTime() + 8 * 86_400_000;
+/** ¿Vídeo sin medir después del cierre cuando ya debería estarlo? (misma regla que admin_prize_unmeasured: cierre + 1 día). */
+export function prizeUnmeasured(v: { measured: boolean }, finishedAt: string | null | undefined, now = Date.now()): boolean {
+  if (v.measured || !finishedAt) return false;
+  return now >= new Date(finishedAt).getTime() + 86_400_000;
 }

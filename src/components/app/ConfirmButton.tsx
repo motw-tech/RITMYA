@@ -59,7 +59,8 @@ export function ConfirmButton({
     : "inline-flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-warn/5 px-2 py-1.5 text-xs";
   const group = (
     <span role="group" aria-label="Confirmación" className={panel} onKeyDown={(e) => { if (e.key === "Escape") setArmed(false); }}>
-      <span className="min-w-0 flex-1">{effect}</span>
+      {/* Con poco sitio el texto ocupa toda la línea y los botones bajan debajo (no se estrecha en columna). */}
+      <span className="min-w-[10rem] flex-1">{effect}</span>
       <button
         ref={confirmRef}
         type={onConfirm ? "button" : "submit"}
@@ -84,7 +85,7 @@ export function ConfirmButton({
   );
   if (!popover) return group;
   return (
-    <span className="relative inline-block">
+    <span className={`relative inline-block ${/\bw-full\b/.test(className) ? "w-full" : ""}`}>
       <button type="button" className={`${className} ${danger ? "text-danger" : ""}`} aria-expanded="true" onClick={() => setArmed(false)}>
         {label}
       </button>

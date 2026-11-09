@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
+import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { orgCpmToNet, toOrgGross } from "@/lib/economics";
 import { campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
@@ -108,8 +109,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="sound_url" />
       </div>
       <div>
-        <label className="label" htmlFor="cover_url">Portada (URL de imagen o GIF)</label>
-        <input className="input" id="cover_url" name="cover_url" defaultValue={v?.cover_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://…" inputMode="url" />
+        <CoverUpload defaultValue={v?.cover_url} />
         <Err errors={errors} name="cover_url" />
       </div>
       <div>

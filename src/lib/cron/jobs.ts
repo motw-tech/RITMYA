@@ -251,7 +251,7 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
     return { ...out, errors };
   },
   /**
-   * Diario, después de medir: reparte la bolsa de premios de las campañas cerradas (top 3 por views a 7 días frente a
+   * Diario, después de medir: reparte la bolsa de premios de las campañas cerradas (top 3 por views al cerrar frente a
    * la media de cada creador) y termina los bonus por vídeo que siguen en juego de campañas anteriores.
    */
   bonus: async () => {

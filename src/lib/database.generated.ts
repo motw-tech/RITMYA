@@ -677,6 +677,7 @@ export type Database = {
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          finished_at: string | null
           hashtags: string[]
           id: string
           material_url: string | null
@@ -730,6 +731,7 @@ export type Database = {
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          finished_at?: string | null
           hashtags?: string[]
           id?: string
           material_url?: string | null
@@ -783,6 +785,7 @@ export type Database = {
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          finished_at?: string | null
           hashtags?: string[]
           id?: string
           material_url?: string | null
@@ -3175,6 +3178,7 @@ export type Database = {
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          finished_at: string | null
           hashtags: string[]
           id: string
           material_url: string | null

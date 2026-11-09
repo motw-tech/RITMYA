@@ -174,6 +174,8 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
         placeholder="Busca por nombre, email o @usuario…"
         onChange={(e) => search(e.target.value)}
         onFocus={() => { if (!hits.length) search(q); else setOpen(true); }}
+        // Al salir del campo (clic fuera, Tab) se cierra la lista; elegir una opción no lo dispara (onMouseDown).
+        onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, hits.length - 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
@@ -184,7 +186,7 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
       />
       <input type="hidden" name={name} value={picked?.id ?? ""} />
       {open && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-surface text-xs shadow-lg">
+        <ul id={listId} role="listbox" onMouseDown={(e) => e.preventDefault()} className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-surface text-xs shadow-lg">
           {pending && <li className="px-3 py-2 text-muted">Buscando…</li>}
           {!pending && !hits.length && <li className="px-3 py-2 text-muted">{err ?? "Sin resultados"}</li>}
           {hits.map((h, i) => (
@@ -233,8 +235,8 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
   const id = (n: string) => `${uid}-${n}`;
   const cents = Math.round((Number(amount.replace(",", ".")) || 0) * 100);
   return (
-    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-6">
-      {creatorId ? <input type="hidden" name="creator_id" value={creatorId} /> : <div className="sm:col-span-6"><CreatorCombobox invalid={!!state.fieldErrors?.creator_id} /><FieldError state={state} name="creator_id" /></div>}
+    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+      {creatorId ? <input type="hidden" name="creator_id" value={creatorId} /> : <div className="sm:col-span-2 lg:col-span-6"><CreatorCombobox invalid={!!state.fieldErrors?.creator_id} /><FieldError state={state} name="creator_id" /></div>}
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>
         <select id={id("kind")} name="kind" className="input text-xs" value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -246,7 +248,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
         <label className="label" htmlFor={id("amount")}>Importe (€)</label>
         <input id={id("amount")} name="amount_eur" type="number" step="0.01" min="-10000" max="10000" className="input text-xs" placeholder="€" required value={amount} onChange={(e) => setAmount(e.target.value)} {...fieldA11y(state, "amount_eur")} />
       </div>
-      <div className="sm:col-span-2">
+      <div className="lg:col-span-2">
         <label className="label" htmlFor={id("campaign")}>Campaña</label>
         <select id={id("campaign")} name="campaign_id" className="input text-xs" value={campaign} onChange={(e) => setCampaign(e.target.value)}>
           <option value="">Sin campaña</option>
@@ -260,10 +262,12 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           <option value="pending">Pendiente</option>
         </select>
       </div>
-      <div className="self-end">
+      {/* En tablet (2 columnas) el botón va al final, debajo del motivo; en pantalla ancha, al final de la primera fila. */}
+      <div className="order-last self-end sm:col-span-2 lg:order-none lg:col-span-1">
         <ConfirmButton
           label="Añadir"
           className="btn-primary w-full text-xs"
+          popover
           pending={pending}
           disabled={!cents}
           confirmLabel="Sí, añadir"
@@ -271,7 +275,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
         />
       </div>
       {kind === "bonus" && campaign && (
-        <div className="sm:col-span-6">
+        <div className="sm:col-span-2 lg:col-span-6">
           <label className="label" htmlFor={id("bearer")}>¿Quién paga el bonus?</label>
           <select id={id("bearer")} name="cost_bearer" className="input text-xs" required defaultValue="">
             <option value="" disabled>Elige…</option>
@@ -284,18 +288,18 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
         <label className="label" htmlFor={id("sound")}>Sound</label>
         <input id={id("sound")} name="sound" className="input text-xs" maxLength={120} />
       </div>
-      <div className="sm:col-span-5">
+      <div className="lg:col-span-5">
         <label className="label" htmlFor={id("description")}>Motivo {kind === "adjustment" ? "(obligatorio)" : "(opcional)"}</label>
         <input id={id("description")} name="description" className="input text-xs" placeholder="Lo ve el creador en sus movimientos" maxLength={300} {...fieldA11y(state, "description")} />
         <FieldError state={state} name="description" />
       </div>
       {state.confirm && (
-        <div className="flex flex-wrap items-center gap-2 text-xs sm:col-span-6">
+        <div className="order-last flex flex-wrap items-center gap-2 text-xs sm:col-span-2 lg:order-none lg:col-span-6">
           <span className="text-warn">{state.confirm}</span>
           <button className="btn-primary text-xs" name="confirmed" value="1" disabled={pending}>Sí, guardar</button>
         </div>
       )}
-      <FormMsg state={state} className="sm:col-span-6" />
+      <FormMsg state={state} className="order-last sm:col-span-2 lg:order-none lg:col-span-6" />
     </form>
   );
 }

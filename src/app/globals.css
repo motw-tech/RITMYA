@@ -262,6 +262,11 @@ h3,
 
 /* ---------- Pantalla de acceso (fondo oscuro con tarjetas flotantes) ---------- */
 .vz-auth { background: #0c0c0e; color: #fff; }
+
+/* Paneles oscuros y pantallas de acceso: el fondo de la página (lo que asoma en el rebote de iOS al pasarse de
+   scroll, al abrir el teclado o en la app de Capacitor) es oscuro como el panel, no el crema de la web pública. */
+html:has(body .vz-dark), html:has(body .vz-dark) body,
+html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; color-scheme: dark; }
 .vz-auth-dots { background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 26px 26px; }
 .vz-auth-glow { background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 28%, transparent) 0%, transparent 60%); }
 @keyframes vz-float-a { 0%,100% { transform: translate3d(0,0,0) rotate(var(--rot,0deg)); } 50% { transform: translate3d(0,-18px,0) rotate(calc(var(--rot,0deg) + 1.5deg)); } }

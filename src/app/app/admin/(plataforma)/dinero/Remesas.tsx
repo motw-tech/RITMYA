@@ -25,6 +25,13 @@ const lastFour = (v: string) => (v ? `···${v.replace(/\s+/g, "").slice(-4)}` 
  */
 export async function Remesas({ canPay }: { canPay: boolean }) {
   const admin = createAdminClient();
+  // Sin cuenta pagadora (SEPA_DEBTOR_*) no hay remesas: los cobros se pagan a mano uno a uno y el bloque no se enseña,
+  // salvo que quede alguna remesa generada sin confirmar o anular.
+  if (!sepaDebtorFromEnv()) {
+    const { count, error } = await admin.from("payout_batches").select("id", { count: "exact", head: true }).eq("status", "generated");
+    if (error) throw new Error(error.message);
+    if (!count) return null;
+  }
   // Libres = con factura recibida y fuera de cualquier remesa (una remesa anulada los libera). Los que tienen una
   // transferencia de Adyen se muestran, pero no se pueden remesar (#294).
   // Los que tienen un pago pendiente de aprobación tampoco (E1): se muestran sin poder elegirlos.
@@ -58,7 +65,6 @@ export async function Remesas({ canPay }: { canPay: boolean }) {
       <p className="mb-3 text-xs text-muted">
         Cobros con la factura recibida, listos para pagar. Genera el fichero SEPA (pain.001), súbelo a la banca online de {debtor ? `la cuenta ${formatIban(debtor.iban)}` : "Ritmya"} y, cuando el banco lo ejecute, confirma la remesa: los cobros pasan a pagados con la referencia de la remesa y avisamos a cada creador.
       </p>
-      {!debtor && <p className="mb-3 rounded-lg bg-warn/15 px-3 py-2 text-xs text-warn">Para generar remesas configura SEPA_DEBTOR_NAME y SEPA_DEBTOR_IBAN (y opcionalmente SEPA_DEBTOR_BIC y SEPA_INITIATING_PARTY_ID).</p>}
       {!canPay && <p className="mb-3 text-xs text-muted">Solo puedes consultar: generar, enviar, confirmar o anular remesas y pagar con Adyen exige el permiso «Pagar cobros». IBAN y NIF se muestran enmascarados.</p>}
       {rows.length ? <RemesaForm rows={rows} defaultDate={today} sepaReady={!!debtor} adyen={!!adyenPayoutsConfig()} canPay={canPay} /> : <p className="text-sm text-muted">No hay cobros con factura recibida pendientes de pagar.</p>}
       {batches?.length ? (
