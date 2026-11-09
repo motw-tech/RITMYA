@@ -19,13 +19,24 @@ export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label
         type="button"
         className="text-brand hover:underline disabled:opacity-50"
         disabled={pending}
-        onClick={() =>
+        onClick={() => {
+          // La pestaña se abre en el mismo clic (Safari bloquea las que se abren después de esperar al servidor) y se
+          // le pone la URL firmada cuando llega; después se corta el opener (antes, Chromium ya no deja navegarla).
+          setErr(null);
+          const win = window.open("", "_blank");
           start(async () => {
             const url = await signedPrivateUrl(path);
-            if (url) window.open(url, "_blank", "noopener");
-            else setErr("No se pudo abrir");
-          })
-        }
+            if (url && win) {
+              win.location.href = url;
+              win.opener = null;
+            }
+            else if (url) window.location.href = url;
+            else {
+              win?.close();
+              setErr("No se pudo abrir");
+            }
+          });
+        }}
       >
         {pending ? "Abriendo…" : label}
       </button>

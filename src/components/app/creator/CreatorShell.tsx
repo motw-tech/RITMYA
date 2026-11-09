@@ -176,7 +176,7 @@ export function CreatorShell({
   );
 
   return (
-    <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_1fr]">
+    <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_minmax(0,1fr)]">
       {viewingAs && (
         <div className="sticky top-0 z-[60] flex h-10 items-center justify-center gap-x-3 overflow-hidden bg-brand px-4 text-center text-xs font-semibold text-white md:col-span-2">
           <Icon name="user" size={14} /> <span className="truncate">Modo vista: estás viendo el panel como <strong>{user.name}</strong> (solo lectura).</span>

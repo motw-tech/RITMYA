@@ -145,7 +145,7 @@ function ContactBox({ supportEmail, whatsapp }: { supportEmail: string; whatsapp
         </div>
       </div>
       <form
-        className="mt-4 grid gap-3 sm:grid-cols-[220px_1fr]"
+        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[220px_minmax(0,1fr)]"
         onSubmit={(e) => {
           e.preventDefault();
           start(async () => {

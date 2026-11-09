@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(53);
+select plan(54);
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -142,6 +142,9 @@ select throws_like($$ select public.set_payout_status((select id from public.pay
   '%estado final%', '#11 un cobro pagado no se reabre');
 
 -- ---------- Anulaciones (#55, #160) ----------
+select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') $$,
+  '%No se puede anular%', 'no se anula un ingreso si deja el saldo por debajo del crédito permitido');
+update public.organizations set credit_limit_cents = 1000000 where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 select is((public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') ->> 'delta_cents')::int,
   -24000, 'anular un ingreso revierte también su comisión');
 select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), null, 'otra vez') $$,

@@ -125,7 +125,7 @@ select ok((select bool_and(e.kind = 'bonus' and e.status = 'available' and e.cos
              from public.campaign_prizes p join public.earnings e on e.id = p.earning_id
             where p.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a'),
   'cada premio es un movimiento disponible a cargo de la organización');
-select is((select coalesce(-sum(amount_cents), 0)::int from public.org_transactions t join public.earnings e on e.id = t.earning_id
+select is((select coalesce(-sum(t.amount_cents), 0)::int from public.org_transactions t join public.earnings e on e.id = t.earning_id
             where t.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a' and e.kind = 'bonus' and t.budget_used_cents = -t.amount_cents), 16000,
   'los premios se cargan a la organización desde la bolsa');
 select is(public.campaign_committed('f3cccccc-cccc-cccc-cccc-cccccccccc0a'), 0::bigint, 'repartida, la reserva ya no cuenta');

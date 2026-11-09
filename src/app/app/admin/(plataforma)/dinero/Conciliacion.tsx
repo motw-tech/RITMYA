@@ -138,7 +138,7 @@ export async function Conciliacion({ canAdjust }: { canAdjust: boolean }) {
         {total ? (
           <ul className="divide-y divide-border text-sm">
             {issues.map((i, n) => (
-              <li key={`${i.type}-${n}`} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
+              <li key={`${i.type}-${n}`} className="grid grid-cols-1 gap-2 py-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                 <div className="min-w-0">
                   <p className="font-semibold">{TYPE[i.type] ?? i.type}</p>
                   <p className="text-xs text-muted">

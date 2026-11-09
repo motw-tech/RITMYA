@@ -7,7 +7,7 @@ import { deliverableEmail } from "@/lib/notify-text";
 
 /**
  * Envío de correos transaccionales con Resend (API REST, sin SDK).
- * Variables: RESEND_API_KEY (obligatoria para enviar) y EMAIL_FROM ("Ritmya <hola@viralizamos.es>").
+ * Variables: RESEND_API_KEY (obligatoria para enviar) y EMAIL_FROM ("Ritmya <hola@ritmya.com>").
  * Sin clave no falla nada: se registra y se devuelve { skipped: true }.
  * Cada envío queda en `email_log` con su resultado (#172); los fallidos guardan una copia para reintentarlos.
  * La llamada a Resend tiene un timeout de 10 s: una acción del admin nunca se queda colgada esperando.
@@ -225,7 +225,7 @@ function layout(opts: { title: string; paragraphs: string[]; cta?: Cta; footer?:
     : "";
   return `<!doctype html><html lang="es"><body style="margin:0;background:#fbf8f3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
   <div style="max-width:560px;margin:0 auto;padding:32px 20px">
-    <p style="margin:0 0 22px;font-size:22px;font-weight:800;color:#14213d;letter-spacing:-.02em">viralizamos<span style="color:${brand}">s</span></p>
+    <p style="margin:0 0 22px;font-size:22px;font-weight:800;color:#14213d;letter-spacing:-.02em">ritmy<span style="color:${brand}">a</span></p>
     <div style="background:#fff;border:1px solid #e6e1d8;border-radius:14px;padding:26px 24px">
       <h1 style="margin:0 0 14px;font-size:22px;line-height:1.2;color:#14213d">${esc(opts.title)}</h1>
       ${body}${cta}

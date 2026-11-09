@@ -44,7 +44,7 @@ export async function IncidenciasPago({ canResolve = true }: { canResolve?: bool
       <p className="mb-3 text-xs text-muted">Pagos que el banco ha cobrado pero no se han podido abonar, devoluciones y contracargos. El saldo de la organización no se cambia solo: revisa cada una, haz el ajuste o la devolución que toque y márcala como resuelta.</p>
       <ul className="divide-y divide-border text-sm">
         {rows.map((r) => (
-          <li key={r.id} className="grid gap-2 py-2 md:grid-cols-[1fr_auto] md:items-center">
+          <li key={r.id} className="grid grid-cols-1 gap-2 py-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
             <div className="min-w-0">
               <p className="font-semibold">
                 {KIND[r.kind] ?? r.kind}

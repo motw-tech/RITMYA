@@ -82,7 +82,7 @@ select throws_like($$ select public.resolve_referral_orphan('a2600000-0000-4000-
 create temp table base as select public.admin_counts() as c;
 insert into public.payment_incidents (provider, kind, order_ref, org_id, amount_cents) values ('redsys', 'chargeback', 'PED-1', 'a2600000-0000-4000-a000-0000000000aa', 5000);
 select is((public.admin_counts() ->> 'payment_incidents')::int, (select (c ->> 'payment_incidents')::int from base) + 1, 'una incidencia sin resolver cuenta en la bandeja');
-update public.payment_incidents set resolved_at = now() where order_ref = 'PED-1';
+update public.payment_incidents set resolved_at = now(), resolved_by = 'a2644444-4444-4444-4444-444444444444' where order_ref = 'PED-1';
 select is((public.admin_counts() ->> 'payment_incidents')::int, (select (c ->> 'payment_incidents')::int from base), 'y deja de contar al resolverla');
 
 -- ---------- 5. Listas de «ver todos»: mismas reglas que los contadores ----------

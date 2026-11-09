@@ -19,7 +19,7 @@ export interface InvoiceData {
 }
 
 /** Referencia corta y estable del cobro (para el concepto y el nombre del archivo). */
-export const payoutRef = (id: string) => `VZ-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+export const payoutRef = (id: string) => `RY-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 
 export async function invoiceData(p: Pick<Payout, "id" | "amount_cents" | "net_cents" | "status" | "updated_at" | "invoice_received_at">): Promise<InvoiceData> {
   const legal = await getLegal();

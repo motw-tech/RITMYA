@@ -128,7 +128,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
               const b = payoutBreakdown(p);
               const who = names.get(p.creator_id) ?? p.creator_id.slice(0, 8);
               return (
-                <div key={p.id} className="grid gap-3 py-3 md:grid-cols-[1fr_auto]">
+                <div key={p.id} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0 text-sm">
                     <p className="font-semibold">
                       <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}

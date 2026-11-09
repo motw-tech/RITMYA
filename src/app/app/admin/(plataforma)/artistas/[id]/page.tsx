@@ -81,7 +81,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         }
       />
       {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{AVISOS[f.aviso]}</p>}
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>

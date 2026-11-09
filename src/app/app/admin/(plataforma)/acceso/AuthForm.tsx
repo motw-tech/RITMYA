@@ -148,7 +148,7 @@ export function AuthForm({ initial, version: initialVersion, callbackUrl, enable
           <li>Pega Client ID y Client Secret en Supabase y activa el proveedor.</li>
           <li>
             Supabase → <strong>Authentication → URL Configuration</strong>: Site URL = la web, y en “Redirect URLs”:
-            <code className="ml-1 rounded bg-foreground/5 px-1">{callbackUrl}</code>
+            <code className="ml-1 break-all rounded bg-foreground/5 px-1">{callbackUrl}</code>
           </li>
         </ol>
         <p className="text-muted">

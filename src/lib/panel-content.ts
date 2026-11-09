@@ -47,7 +47,7 @@ export const DEFAULT_PANEL: PanelContent = {
   extra_label: "",
   extra_url: "",
   extra_kicker: "Aprende",
-  support_email: "hola@viralizamos.es",
+  support_email: "hola@ritmya.com",
   support_whatsapp: "",
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",

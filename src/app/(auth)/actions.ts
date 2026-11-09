@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { draftMode } from "next/headers";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
@@ -211,7 +212,7 @@ export async function setNewPassword(_prev: AuthState, formData: FormData): Prom
   await clearRecovery();
   await supabase.auth.signOut({ scope: "others" });
   await logActivity(user.id, "auth.password_reset", "profile", user.id);
-  if (user.email) await sendEmail(simpleMail(user.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Ritmya y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
+  if (user.email) await sendEmail(simpleMail(user.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Ritmya y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@ritmya.com.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
   redirect("/app");
 }
 
@@ -227,6 +228,9 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version, source: "app" });
+  // Vacía la caché del router del navegador (staleTimes en next.config.ts): justo después de entrar, el panel quedó
+  // guardado como «redirige a /app/terminos» y, sin esto, aceptar devolvía a esta misma pantalla durante 30 s.
+  revalidatePath("/app", "layout");
   redirect(safeNext(formData.get("next")));
 }
 

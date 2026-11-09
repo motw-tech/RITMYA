@@ -326,3 +326,15 @@ h3,
 .vz-dark details > summary { list-style: none; cursor: pointer; }
 .vz-dark details > summary::-webkit-details-marker { display: none; }
 .vz-dark details[open] .vz-acc-icon { transform: rotate(180deg); }
+
+/*
+ * Contenedores con scroll horizontal (tablas, menú del panel en móvil, filtros): son el bloque contenedor de lo que
+ * llevan dentro con position:absolute (los textos .sr-only). Sin esto, esos textos escapaban del recorte y ensanchaban
+ * la página en el móvil (hasta 578 px de scroll lateral en Admin → Creadores). En la capa base: cualquier utilidad
+ * de posición (sticky, fixed…) sigue mandando.
+ */
+@layer base {
+  :where(.overflow-x-auto, .overflow-auto, .overflow-x-scroll) {
+    position: relative;
+  }
+}

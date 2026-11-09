@@ -17,7 +17,7 @@ export interface PwResult {
 }
 
 const VIEW_ONLY = "Estás en modo vista (solo lectura).";
-const SUSPENDED = "Tu cuenta está suspendida. Escríbenos a hola@viralizamos.es si crees que es un error.";
+const SUSPENDED = "Tu cuenta está suspendida. Escríbenos a hola@ritmya.com si crees que es un error.";
 
 /**
  * Sesión para cambiar la contraseña o el email: nunca en modo vista ni con la cuenta suspendida (una cuenta
@@ -63,7 +63,7 @@ export async function changePasswordSecure(input: { current?: string; next: stri
   const { error: e2 } = await supabase.auth.signInWithPassword({ email, password: p.data.next });
   if (e2) console.warn("[auth] no se pudo reabrir la sesión tras cambiar la contraseña", e2.code);
   await logActivity(s.userId, "auth.password_changed", "profile", s.userId);
-  await sendEmail(simpleMail(s.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Ritmya y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@viralizamos.es.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
+  await sendEmail(simpleMail(s.email, "Tu contraseña ha cambiado", "Hola, acabamos de cambiar la contraseña de tu cuenta de Ritmya y hemos cerrado la sesión en tus otros dispositivos. Si no has sido tú, recupera tu contraseña ahora y escríbenos a hola@ritmya.com.", { label: "Recuperar contraseña", href: `${siteUrl()}/recuperar` }));
   return { ok: true };
 }
 
@@ -90,7 +90,7 @@ export async function requestEmailChange(input: { email: string; password?: stri
   const back = `${homeFor(s.profile.role)}/cuenta?email=confirmado`;
   const { error } = await supabase.auth.updateUser({ email: p.data.email }, { emailRedirectTo: `${siteUrl()}/auth/callback?next=${encodeURIComponent(back)}` });
   if (error) {
-    if (error.code === "email_exists" || error.code === "user_already_exists" || error.code === "email_address_invalid") return { ok: false, error: "No se ha podido cambiar el email. Si ya lo usas en otra cuenta, escríbenos a hola@viralizamos.es." };
+    if (error.code === "email_exists" || error.code === "user_already_exists" || error.code === "email_address_invalid") return { ok: false, error: "No se ha podido cambiar el email. Si ya lo usas en otra cuenta, escríbenos a hola@ritmya.com." };
     return { ok: false, error: authErrorEs(error) };
   }
   await logActivity(s.userId, "auth.email_change_requested", "profile", s.userId, { from: s.email, to: p.data.email });

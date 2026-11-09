@@ -94,7 +94,10 @@ export function verifyAdyenItem(i: AdyenNotificationItem, hexKey: string): boole
 
 /** Comprueba la Basic Auth del webhook si está configurada. */
 export function adyenBasicAuthOk(cfg: AdyenConfig, authorization: string | null): boolean {
-  if (!cfg.webhookUser || !cfg.webhookPassword) return true;
+  // Sin Basic Auth configurada se confía solo en el HMAC de cada elemento. Con solo una de las dos variables es un error
+  // de configuración: se rechaza (y lo avisa la comprobación del sistema) en vez de aceptar sin comprobar nada.
+  if (!cfg.webhookUser && !cfg.webhookPassword) return true;
+  if (!cfg.webhookUser || !cfg.webhookPassword) return false;
   const expected = Buffer.from(`Basic ${Buffer.from(`${cfg.webhookUser}:${cfg.webhookPassword}`).toString("base64")}`);
   const got = Buffer.from(authorization ?? "");
   return got.length === expected.length && timingSafeEqual(got, expected);

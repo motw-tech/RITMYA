@@ -248,19 +248,19 @@ otp_expiry = 3600
 # Plantillas con enlace propio (token_hash): funcionan en cualquier navegador y el enlace solo se gasta al
 # pulsar "Entrar" en /auth/confirmar. En producción hay que pegar las mismas en Authentication → Email Templates.
 [auth.email.template.confirmation]
-subject = "Confirma tu cuenta de Viralizamos"
+subject = "Confirma tu cuenta de Ritmya"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.magic_link]
-subject = "Tu enlace para entrar en Viralizamos"
+subject = "Tu enlace para entrar en Ritmya"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.recovery]
-subject = "Crea una contraseña nueva en Viralizamos"
+subject = "Crea una contraseña nueva en Ritmya"
 content_path = "./supabase/templates/recovery.html"
 
 [auth.email.template.email_change]
-subject = "Confirma tu nuevo email en Viralizamos"
+subject = "Confirma tu nuevo email en Ritmya"
 content_path = "./supabase/templates/email_change.html"
 
 # Uncomment to customize notification email template

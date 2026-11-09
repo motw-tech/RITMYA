@@ -17,7 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: name,
     openGraph: { type: "website", locale: "es_ES", siteName: name },
     twitter: { card: "summary_large_image" },
-    icons: { ...(fav ? { icon: fav, shortcut: fav } : {}), apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
+    // Sin favicon subido: el icono de la marca en SVG (nítido a cualquier tamaño); src/app/favicon.ico queda de respaldo.
+    icons: { ...(fav ? { icon: fav, shortcut: fav } : { icon: [{ url: "/icon.svg", type: "image/svg+xml" }] }), apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
   };
 }
 

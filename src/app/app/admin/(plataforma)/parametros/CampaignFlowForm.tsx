@@ -65,7 +65,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
         >
           {pending ? "Guardando…" : "Guardar flujo de vídeos"}
         </button>
-        {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+        {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
       </div>
     </div>
   );

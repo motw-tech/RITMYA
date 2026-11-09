@@ -174,7 +174,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
   const id = (n: string) => `acc-${account.id}-${n}`;
   return (
     <div className="space-y-2 py-3">
-      <form onSubmit={keepOnSubmit(uAction)} className="grid items-end gap-2 sm:grid-cols-[110px_1fr_1fr_1fr_auto]">
+      <form onSubmit={keepOnSubmit(uAction)} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
         <input type="hidden" name="id" value={creatorId} />
         <input type="hidden" name="account_id" value={account.id} />
         <fieldset disabled={readOnly} className="contents">

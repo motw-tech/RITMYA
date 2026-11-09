@@ -65,7 +65,7 @@ export default async function LegalPage() {
             <h2 id={s.id}>{s.title}</h2>
             {s.id === "aviso" && holderMissing && <p role="note" className="font-semibold text-foreground">Datos del titular pendientes de completar.</p>}
             {s.id === "aviso" && holder.length > 0 && (
-              <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+              <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
                 {holder.map(([k, v]) => (
                   <div key={k} className="contents">
                     <dt className="font-semibold text-foreground">{k}</dt>

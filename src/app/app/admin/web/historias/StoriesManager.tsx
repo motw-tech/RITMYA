@@ -40,7 +40,7 @@ export function StoriesManager({ initial, hasDraft, version, navLinks }: { initi
         </p>
         <div className="space-y-3">
           {c.cards.map((k, i) => (
-            <fieldset key={i} className="card grid gap-4 p-4 md:grid-cols-[170px_1fr]">
+            <fieldset key={i} className="card grid grid-cols-1 gap-4 p-4 md:grid-cols-[170px_minmax(0,1fr)]">
               <legend className="sr-only">Tarjeta {i + 1}</legend>
               <MediaPicker label={k.kind === "result" ? "Portada" : "Foto"} folder="stories" value={k.image} previewClass="aspect-[1/1.42] w-full rounded-xl object-cover" onChange={(url) => card(i, { image: url })} onError={err} onBusy={track} help="Vertical, aprox. 720×1020 px." />
               <div className="grid gap-3 sm:grid-cols-2">

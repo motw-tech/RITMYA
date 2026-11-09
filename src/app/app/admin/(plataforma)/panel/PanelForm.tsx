@@ -141,7 +141,7 @@ export function PanelForm({ initial, defaults, version: initialVersion }: { init
         <p className="mb-3 text-xs text-muted">La categoría agrupa las preguntas en pestañas (Cobros, Campañas, Aprobación…).</p>
         <div className="space-y-3">
           {faq.items.map((f, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_1fr]">
+            <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_minmax(0,1fr)]">
               <input className="input" aria-label={`Categoría de la pregunta ${i + 1}`} value={f.category} onChange={(e) => faq.update(i, { category: e.target.value })} placeholder="Categoría" />
               <input className="input" aria-label={`Pregunta ${i + 1}`} value={f.q} onChange={(e) => faq.update(i, { q: e.target.value })} placeholder="Pregunta" />
               <textarea className="input min-h-16 sm:col-span-2" aria-label={`Respuesta ${i + 1}`} value={f.a} onChange={(e) => faq.update(i, { a: e.target.value })} placeholder="Respuesta" />
@@ -161,7 +161,7 @@ export function PanelForm({ initial, defaults, version: initialVersion }: { init
         <p className="mb-3 text-xs text-muted">Se agrupan por sección. Si pones un enlace, abre esa página; si no, muestra el texto en el propio panel.</p>
         <div className="space-y-3">
           {guides.items.map((g, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_1fr_1fr]">
+            <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border border-border p-3 sm:grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)]">
               <input className="input" aria-label={`Sección de la guía ${i + 1}`} value={g.section} onChange={(e) => guides.update(i, { section: e.target.value })} placeholder="Sección" />
               <input className="input" aria-label={`Título de la guía ${i + 1}`} value={g.title} onChange={(e) => guides.update(i, { title: e.target.value })} placeholder="Título" />
               <input className="input" type="url" aria-label={`Enlace de la guía ${i + 1} (opcional)`} value={g.href ?? ""} onChange={(e) => guides.update(i, { href: e.target.value })} placeholder="Enlace (opcional)" />

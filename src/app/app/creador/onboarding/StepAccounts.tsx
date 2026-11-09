@@ -67,7 +67,7 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
       <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
 
       <div className="rounded-lg border border-dashed border-white/20 p-4">
-        <div className="grid gap-3 sm:grid-cols-[140px_1fr]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
           <div>
             <label htmlFor={`${id}-platform`} className="sr-only">Red social</label>
             <select id={`${id}-platform`} className="vz-auth-input" value={platform} onChange={(e) => setPlatform(e.target.value as ProductPlatform)}>

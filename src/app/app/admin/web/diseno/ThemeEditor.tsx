@@ -43,7 +43,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
     : undefined;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-6">
         <fieldset className="card">
           <legend className="font-semibold">Colores</legend>

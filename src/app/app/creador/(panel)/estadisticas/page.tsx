@@ -52,7 +52,7 @@ export default async function CreatorStats() {
         <Tile icon="sparkles" label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios (y bonus de campañas anteriores)" tone="ok" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="upload">Sube tus estadísticas de los últimos 30 días</SectionTitle>
           <p className="mb-4 text-sm text-subtle">{panel.stats_instructions}</p>
@@ -84,7 +84,7 @@ export default async function CreatorStats() {
                 </div>
               )}
               {audience.ages && <Bars title="Edad" data={audience.ages} color="bg-brand" />}
-              {audience.countries && <Bars title="Países" data={audience.countries} color="bg-ok" />}
+              {audience.countries && <Bars title="Países" data={audience.countries} color="bg-ok" sorted />}
             </div>
           ) : (
             <EmptyState icon="stats" title="Aún no tenemos tu audiencia" text="Cuando revisemos tu grabación, aquí verás sexo, edad y países de quien te ve, y ajustaremos tu precio si hace falta." />
@@ -151,12 +151,14 @@ export default async function CreatorStats() {
   );
 }
 
-function Bars({ title, data, color }: { title: string; data: Record<string, number>; color: string }) {
+/** `sorted`: de mayor a menor (países); sin él, en el orden guardado (franjas de edad). */
+function Bars({ title, data, color, sorted = false }: { title: string; data: Record<string, number>; color: string; sorted?: boolean }) {
+  const rows = sorted ? Object.entries(data).sort((a, b) => b[1] - a[1]) : Object.entries(data);
   return (
     <div>
       <p className="mb-1 text-xs uppercase tracking-wide text-dim">{title}</p>
       <ul className="space-y-1">
-        {Object.entries(data).map(([k, v]) => (
+        {rows.map(([k, v]) => (
           <li key={k} className="flex items-center gap-2 text-xs"><span className="w-12 text-subtle">{k}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-white/10" aria-hidden><span className={`block h-full ${color}`} style={{ width: `${v}%` }} /></span><span className="w-10 text-right">{v} %</span></li>
         ))}
       </ul>

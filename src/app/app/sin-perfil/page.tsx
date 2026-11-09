@@ -16,7 +16,7 @@ export default async function SinPerfilPage() {
     <div className="mx-auto max-w-md px-4 py-20">
       <div className="card">
         <h1 className="text-2xl font-bold">No hemos podido cargar tu cuenta</h1>
-        <p className="mt-2 text-sm text-muted">Ha habido un problema al leer tus datos. Vuelve a intentarlo en unos minutos; si sigue pasando, escríbenos a hola@viralizamos.es indicando tu email ({user.email}).</p>
+        <p className="mt-2 text-sm text-muted">Ha habido un problema al leer tus datos. Vuelve a intentarlo en unos minutos; si sigue pasando, escríbenos a hola@ritmya.com indicando tu email ({user.email}).</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/app" className="btn-primary" prefetch={false}>
             Reintentar

@@ -49,7 +49,7 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
         </form>
         {!open && !viewing && <button type="button" className="btn-ghost text-xs text-danger" disabled={openPayout} aria-describedby={openPayout ? `${id}-payout` : undefined} onClick={() => setOpen(true)}>Borrar mi cuenta</button>}
       </div>
-      {openPayout && !viewing && <p id={`${id}-payout`} className="text-xs text-subtle">Tienes un cobro en curso: no puedes borrar la cuenta hasta que te lo paguemos. Si lo necesitas antes, escríbenos a hola@viralizamos.es.</p>}
+      {openPayout && !viewing && <p id={`${id}-payout`} className="text-xs text-subtle">Tienes un cobro en curso: no puedes borrar la cuenta hasta que te lo paguemos. Si lo necesitas antes, escríbenos a hola@ritmya.com.</p>}
       {!viewing && <SignOutEverywhere />}
       {open && (
         <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm" role="group" aria-labelledby={`${id}-title`}>
@@ -67,7 +67,7 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
                 Tienes <strong>{balance.label}</strong> sin cobrar ({balance.available} disponibles y {balance.pending} pendientes). Lo mejor es pedir el cobro en <a href="/app/creador/dinero" className="underline">Mi dinero</a> antes de borrar la cuenta; si no llegas al mínimo o parte está pendiente, puedes esperar o escribirnos.
               </p>
               <p>
-                Si la borras igualmente, ese saldo no se pierde: conservamos tus datos de cobro (IBAN) y el registro de lo que te debemos, pero ya no podrás entrar a pedirlo. Para cobrarlo tendrás que escribirnos a hola@viralizamos.es.
+                Si la borras igualmente, ese saldo no se pierde: conservamos tus datos de cobro (IBAN) y el registro de lo que te debemos, pero ya no podrás entrar a pedirlo. Para cobrarlo tendrás que escribirnos a hola@ritmya.com.
               </p>
             </div>
           )}

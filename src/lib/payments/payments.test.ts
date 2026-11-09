@@ -64,6 +64,16 @@ describe("Redsys · checkout y notificación", () => {
     const pay = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0000", Ds_TransactionType: "0" }))!;
     expect(redsysEvent(pay)).toBeNull();
   });
+  it("un «%» suelto en un campo no invalida la notificación", () => {
+    const n = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0000", Ds_MerchantCode: "999008881", Ds_ProductDescription: "Recarga 100% saldo" }));
+    expect(n).toMatchObject({ orderRef: "2611ABCD1234", ok: true });
+  });
+  it("dos devoluciones del mismo pedido son incidencias distintas; la misma notificación repetida, no", () => {
+    const ev = (amount: string, hour: string) =>
+      redsysEvent(parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: amount, Ds_Response: "0900", Ds_TransactionType: "3", Ds_Date: "08/11/2026", Ds_Hour: hour }))!)!;
+    expect(ev("5000", "10:00").providerRef).not.toBe(ev("7000", "11:30").providerRef);
+    expect(ev("5000", "10:00").providerRef).toBe(ev("5000", "10:00").providerRef);
+  });
   it("firma manipulada o de otro comercio: se descarta", () => {
     expect(parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "1", Ds_Response: "0000" }, true))).toBeNull();
     expect(parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "1", Ds_Response: "0000", Ds_MerchantCode: "111111111" }))).toBeNull();

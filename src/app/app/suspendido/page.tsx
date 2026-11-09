@@ -22,8 +22,8 @@ export default async function SuspendidoPage() {
     <div className="mx-auto max-w-md px-4 py-20">
       <div className="card">
         <h1 className="text-2xl font-bold">Cuenta suspendida</h1>
-        <p className="mt-2 text-sm text-muted">{reason || "Tu cuenta está suspendida. Escríbenos a hola@viralizamos.es si crees que es un error."}</p>
-        {reason && <p className="mt-3 text-sm text-muted">Si crees que es un error, escríbenos a hola@viralizamos.es.</p>}
+        <p className="mt-2 text-sm text-muted">{reason || "Tu cuenta está suspendida. Escríbenos a hola@ritmya.com si crees que es un error."}</p>
+        {reason && <p className="mt-3 text-sm text-muted">Si crees que es un error, escríbenos a hola@ritmya.com.</p>}
         <p className="mt-6 text-xs text-muted">Hemos cerrado tu sesión en este dispositivo.</p>
       </div>
     </div>

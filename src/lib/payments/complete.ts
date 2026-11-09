@@ -11,7 +11,7 @@ import { PROVIDER_LABEL, type PaymentEvent, type PaymentNotification, type Provi
 
 /** Errores de negocio de complete_payment_order (hint de la excepción) que hay que revisar a mano (#309). */
 const BUSINESS_ERRORS = ["amount_mismatch", "not_found", "bad_provider"] as const;
-type IncidentKind = (typeof BUSINESS_ERRORS)[number] | PaymentEvent["kind"];
+type IncidentKind = (typeof BUSINESS_ERRORS)[number] | PaymentEvent["kind"] | "other";
 
 const INCIDENT_LABEL: Record<IncidentKind, string> = {
   amount_mismatch: "Pago con un importe distinto del pedido",
@@ -21,6 +21,7 @@ const INCIDENT_LABEL: Record<IncidentKind, string> = {
   chargeback: "Contracargo",
   cancellation: "Cancelación",
   favorable: "Aviso a favor (devolución fallida o contracargo revertido)",
+  other: "Pago que no se ha podido aplicar (error no previsto)",
 };
 
 /**
@@ -43,8 +44,9 @@ export async function completePayment(provider: ProviderId, n: PaymentNotificati
   if (error) {
     reportError(`pago ${provider}: complete_payment_order`, error, { order: n.orderRef });
     if (error.code !== "P0001") return { ok: false, retry: true };
-    const kind = BUSINESS_ERRORS.find((k) => k === error.hint) ?? null;
-    if (!kind) return { ok: false, retry: false };
+    // Un error de negocio no previsto (otra excepción de la función) tampoco se pierde: queda como incidencia «other»
+    // para revisarlo a mano, con el aviso al equipo, igual que los conocidos.
+    const kind: IncidentKind = BUSINESS_ERRORS.find((k) => k === error.hint) ?? "other";
     const r = await recordIncident(provider, {
       kind,
       orderRef: n.orderRef,

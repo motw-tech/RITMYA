@@ -11,7 +11,7 @@ export interface ShellSwitch {
 
 export function Shell({ nav, groups, title, email, switcher, children }: { nav?: NavItem[]; groups?: NavGroup[]; title: string; email: string; switcher?: ShellSwitch[]; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[240px_minmax(0,1fr)]">
       <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-foreground focus:px-3 focus:py-2 focus:text-sm focus:text-white">
         Saltar al contenido
       </a>

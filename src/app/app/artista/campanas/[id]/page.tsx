@@ -229,7 +229,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Ritmya">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
       {/* Cabecera */}
-      <div className="grid gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_1fr]">
+      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
         <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[380px]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -276,7 +276,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       </div>
 
       {/* Gestión */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
           <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 pt-2">
             {TABS.map((tb) => (

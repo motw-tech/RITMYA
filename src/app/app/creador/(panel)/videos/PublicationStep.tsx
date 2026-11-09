@@ -38,7 +38,7 @@ export function PublicationStep({ videoId, retry }: { videoId: string; retry?: b
       >
         {pending ? "Enviando…" : "Enviar enlace"}
       </button>
-      {msg && <p className={`w-full ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`w-full ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );
 }
