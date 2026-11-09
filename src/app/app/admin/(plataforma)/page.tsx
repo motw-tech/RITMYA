@@ -73,7 +73,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
     admin.from("reports").select("id, reporter_id, target_type, target_id, reason, details, created_at").is("handled_at", null).order("created_at").limit(LIMIT),
   ]);
   // Cuentas de artista que se han dado de alta solas y esperan a que Ritmya las acepte (reunión del 07/11/2026).
-  const pendingOrgsP = admin.from("organizations").select("id, name, created_at", { count: "exact" }).eq("review_status", "pending").order("created_at").limit(LIMIT);
+  const pendingOrgsP = admin.from("organizations").select("id, name, created_at", { count: "exact" }).eq("review_status", "pending").eq("status", "active").order("created_at").limit(LIMIT);
   const samplesP = Promise.all([
     admin.from("creators").select("user_id, display_name").eq("review_status", "approved").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("creators").select("user_id, display_name").order("created_at", { ascending: false }).limit(1).maybeSingle(),
