@@ -130,7 +130,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       {services && (
         <fieldset className="sm:col-span-2">
-          <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se cobran aparte de la bolsa)" : ""}</legend>
+          <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se cobran aparte del presupuesto)" : ""}</legend>
           <div className="grid gap-2 py-1">
             <label className="flex min-h-11 items-start gap-2 rounded-lg border border-brand/40 bg-brand/5 p-2 text-sm">
               {!services.editable && chosen.all && <input type="hidden" name="svc_all" value="on" />}
@@ -155,7 +155,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
             ))}
           </div>
           <Err errors={errors} name="services" />
-          {fees && fees.total > 0 && <p className="help font-semibold">Servicios: {formatMoney(fees.total)}. Se cobran a tu saldo, aparte de la bolsa, cuando Ritmya publica la campaña.</p>}
+          {fees && fees.total > 0 && <p className="help font-semibold">Servicios: {formatMoney(fees.total)}. Se cobran a tu saldo, aparte del presupuesto, cuando Ritmya publica la campaña.</p>}
           {services.note && <p className="help">{services.note}</p>}
         </fieldset>
       )}
