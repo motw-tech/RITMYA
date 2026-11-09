@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysToMeasure, prizeAmounts, prizePoolCents, prizeRatio, prizeSplit, prizeSplitAddsUp, prizeUnmeasured, ratioText, toStanding, videosBudgetCents } from "@/lib/prizes";
+import { prizeAmounts, prizePoolCents, prizeRatio, prizeSplit, prizeSplitAddsUp, prizeUnmeasured, ratioText, toStanding, videosBudgetCents } from "@/lib/prizes";
 import { cpmMedianFor, cpmPriceCents } from "@/lib/pricing";
 
 const P = { prize_pool_pct: 20, prize_first_pct: 10, prize_second_pct: 6, prize_third_pct: 4 };
@@ -28,17 +28,16 @@ describe("bolsa de premios", () => {
     expect(videosBudgetCents(100_000, null)).toBe(100_000);
   });
 
-  it("proporción, medida a 7 días y filas", () => {
+  it("proporción, medida tras el cierre y filas", () => {
     expect(prizeRatio(30_000, 10_000)).toBe(3);
     expect(prizeRatio(30_000, 0)).toBeNull();
     expect(ratioText(2.45)).toMatch(/^2,[45]×$/);
     const pub = "2026-11-01T10:00:00Z";
     const t = new Date(pub).getTime();
-    expect(daysToMeasure(pub, t)).toBe(7);
-    expect(daysToMeasure(pub, t + 8 * 86_400_000)).toBe(0);
-    expect(prizeUnmeasured({ measured: false, published_at: pub }, t + 7.5 * 86_400_000)).toBe(false);
-    expect(prizeUnmeasured({ measured: false, published_at: pub }, t + 8 * 86_400_000)).toBe(true);
-    expect(prizeUnmeasured({ measured: true, published_at: pub }, t + 30 * 86_400_000)).toBe(false);
+    expect(prizeUnmeasured({ measured: false }, null, t)).toBe(false);
+    expect(prizeUnmeasured({ measured: false }, pub, t + 0.5 * 86_400_000)).toBe(false);
+    expect(prizeUnmeasured({ measured: false }, pub, t + 86_400_000)).toBe(true);
+    expect(prizeUnmeasured({ measured: true }, pub, t + 30 * 86_400_000)).toBe(false);
     expect(toStanding({ rank: "1", creator_id: "c", name: null, video_id: "v", views: "100", median_views: 50, ratio: "2.0000", published_at: pub, measured: true, prize_cents: 1000 })).toMatchObject({ rank: 1, name: "Creador", ratio: 2, views: 100 });
   });
 });

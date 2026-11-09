@@ -6,7 +6,7 @@ import { formatPct } from "@/lib/format";
 import { formatDateEs } from "@/lib/dates";
 
 /**
- * Bolsa de premios de una campaña (top 3 por views a 7 días frente a la media de cada creador): importes, estado del
+ * Bolsa de premios de una campaña (top 3 por views al cerrar la campaña frente a la media de cada creador): importes, estado del
  * reparto y ranking (provisional mientras no se reparte; los premiados, después). La usan la ficha del creador (con
  * `meId`: su posición), la de la organización y la del admin (`light`, con los vídeos sin medir marcados).
  * `servicePct` (organización): sus importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
@@ -21,12 +21,12 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
   const mine = meId ? info.standings.find((s) => s.creator_id === meId) : undefined;
   const myPrize = meId ? info.winners.find((w) => w.creator_id === meId) : undefined;
   const shown = info.standings.slice(0, limit);
-  const unmeasured = audience === "admin" ? info.standings.filter((s) => prizeUnmeasured(s)) : [];
+  const unmeasured = audience === "admin" ? info.standings.filter((s) => prizeUnmeasured(s, info.finishedAt)) : [];
 
   return (
     <div className="space-y-3 text-sm">
       <p className={muted}>
-        {formatPct(info.poolPct)} de la bolsa para el top {info.split.length || 3}: el mejor vídeo de cada creador, por sus views a los 7 días de publicarlo frente a su media de views. A igualdad, gana quien publicó antes.
+        {formatPct(info.poolPct)} de la bolsa para el top {info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.
       </p>
       {places.length > 0 ? (
         <ul className="grid gap-2 sm:grid-cols-3">
@@ -61,7 +61,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
 
       {meId && !settled && (
         <p className={strong}>
-          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu media${mine.measured ? ", ya con la medida de 7 días" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : "Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña."}
+          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu media${mine.measured ? ", ya con las views del cierre" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : "Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña."}
         </p>
       )}
 
@@ -71,7 +71,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
             {info.winners.map((w) => (
               <li key={w.rank} className="flex items-center justify-between gap-3 py-2">
                 <span className={w.creator_id === meId ? "font-semibold text-brand" : ""}>{placeLabel(w.rank)} {w.name}</span>
-                <span className={`text-xs ${muted}`}>{formatNumber(w.views_7d)} views a 7 días · {ratioText(w.ratio)} su media</span>
+                <span className={`text-xs ${muted}`}>{formatNumber(w.views_7d)} views al cerrar · {ratioText(w.ratio)} su media</span>
                 <strong>{formatMoney(w.amount_cents)}</strong>
               </li>
             ))}
@@ -85,8 +85,8 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
               <li key={s.creator_id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2">
                 <span className={s.creator_id === meId ? "font-semibold text-brand" : ""}>{placeLabel(s.rank)} {s.name}{s.creator_id === meId ? " (tú)" : ""}</span>
                 <span className={`text-xs ${muted}`}>
-                  {formatNumber(s.views)} views{s.measured ? " a 7 días" : " ahora"} · {ratioText(s.ratio)} su media
-                  {audience === "admin" && prizeUnmeasured(s) ? <span className="ml-1 font-semibold text-danger">· sin medir</span> : null}
+                  {formatNumber(s.views)} views{s.measured ? " al cerrar" : " ahora"} · {ratioText(s.ratio)} su media
+                  {audience === "admin" && prizeUnmeasured(s, info.finishedAt) ? <span className="ml-1 font-semibold text-danger">· sin medir</span> : null}
                 </span>
                 {s.prize_cents > 0 ? <strong>{formatMoney(s.prize_cents)}</strong> : <span className={`text-xs ${muted}`}>—</span>}
               </li>
@@ -100,7 +100,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
 
       {unmeasured.length > 0 && (
         <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
-          {unmeasured.length} vídeo{unmeasured.length > 1 ? "s" : ""} con más de 7 días publicado{unmeasured.length > 1 ? "s" : ""} sin su medida de views: sin ella no puntúa{unmeasured.length > 1 ? "n" : ""}. Anota las views a mano en la publicación de cada vídeo antes del reparto.
+          {unmeasured.length} vídeo{unmeasured.length > 1 ? "s" : ""} sin medir después del cierre: si no, puntúa{unmeasured.length > 1 ? "n" : ""} con su última medida. Anota las views a mano en la publicación de cada vídeo antes del reparto.
         </p>
       )}
     </div>

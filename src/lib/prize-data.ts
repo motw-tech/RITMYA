@@ -21,6 +21,8 @@ export interface CampaignPrizeInfo {
   poolCents: number | null;
   amounts: number[];
   settledAt: string | null;
+  /** Cuándo terminó la campaña (null si sigue abierta). */
+  finishedAt: string | null;
   awardedCents: number | null;
   releasedCents: number | null;
   note: string | null;
@@ -55,12 +57,13 @@ export async function campaignPrizeInfo(c: CampaignPrizeCols): Promise<CampaignP
   const split = (c.prize_split ?? []).map(Number);
   const admin = createAdminClient();
   const settled = !!c.prizes_settled_at;
-  const [standingsRes, waitRes, winnersRes] = await Promise.all([
+  const [standingsRes, waitRes, winnersRes, finishedRes] = await Promise.all([
     settled ? Promise.resolve({ data: [], error: null }) : admin.rpc("campaign_prize_standings", { p_campaign: c.id, p_final: false }),
     settled ? Promise.resolve({ data: null, error: null }) : admin.rpc("campaign_prizes_wait", { p_campaign: c.id }),
     settled ? admin.from("campaign_prizes").select("rank, creator_id, video_id, views_7d, median_views, ratio, amount_cents").eq("campaign_id", c.id).order("rank") : Promise.resolve({ data: [], error: null }),
+    admin.from("campaigns").select("finished_at").eq("id", c.id).maybeSingle(),
   ]);
-  const err = standingsRes.error ?? waitRes.error ?? winnersRes.error;
+  const err = standingsRes.error ?? waitRes.error ?? winnersRes.error ?? finishedRes.error;
   if (err) throw new Error(err.message);
   const prizeRows = (winnersRes.data ?? []) as { rank: number; creator_id: string; video_id: string | null; views_7d: number; median_views: number; ratio: number; amount_cents: number }[];
   let names = new Map<string, string>();
@@ -75,6 +78,7 @@ export async function campaignPrizeInfo(c: CampaignPrizeCols): Promise<CampaignP
     poolCents: prizePoolCents(c.budget_cents, poolPct),
     amounts: prizeAmounts(c.budget_cents, split),
     settledAt: c.prizes_settled_at,
+    finishedAt: finishedRes.data?.finished_at ?? null,
     awardedCents: c.prizes_awarded_cents,
     releasedCents: c.prizes_released_cents,
     note: c.prizes_note,

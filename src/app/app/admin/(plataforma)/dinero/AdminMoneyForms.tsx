@@ -174,6 +174,8 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
         placeholder="Busca por nombre, email o @usuario…"
         onChange={(e) => search(e.target.value)}
         onFocus={() => { if (!hits.length) search(q); else setOpen(true); }}
+        // Al salir del campo (clic fuera, Tab) se cierra la lista; elegir una opción no lo dispara (onMouseDown).
+        onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, hits.length - 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
@@ -184,7 +186,7 @@ export function CreatorCombobox({ name = "creator_id", invalid }: { name?: strin
       />
       <input type="hidden" name={name} value={picked?.id ?? ""} />
       {open && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-surface text-xs shadow-lg">
+        <ul id={listId} role="listbox" onMouseDown={(e) => e.preventDefault()} className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-surface text-xs shadow-lg">
           {pending && <li className="px-3 py-2 text-muted">Buscando…</li>}
           {!pending && !hits.length && <li className="px-3 py-2 text-muted">{err ?? "Sin resultados"}</li>}
           {hits.map((h, i) => (

@@ -1,13 +1,13 @@
 -- Tests de 20261105190400_bolsa_ranking.sql: la bolsa de premios por ranking (sustituye al bonus por vídeo).
--- Cifras con las que nace la campaña, reserva del 20 % en la bolsa, sin bonus nuevos, ranking (views a 7 días frente a
--- la media, desempate por quien publicó antes, bajas fuera), espera a la medida de 7 días, reparto con cargo a la
--- organización y liberación de lo no adjudicado, cancelada sin premios y privilegios.
+-- Cifras con las que nace la campaña, reserva del 20 % en la bolsa, sin bonus nuevos, ranking (views al cerrar la
+-- campaña frente a la media, desempate por quien publicó antes, bajas fuera), espera a la medida posterior al cierre
+-- (20261109100000_premios_al_cierre.sql), reparto con cargo a la organización, cancelada sin premios y privilegios.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(33);
+select plan(36);
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -91,7 +91,7 @@ select throws_like($$ select public.admin_set_campaign_budget('f3cccccc-cccc-ccc
 update public.campaign_videos v
    set publication_status = 'verified', published_url = 'https://www.tiktok.com/@x/video/' || right(v.id::text, 6),
        published_at = now() - (d.days || ' days')::interval, verified_at = now() - (d.days || ' days')::interval,
-       views = d.views, views_7d = d.views7, views_measured_at = now()
+       views = d.views, views_7d = d.views7, views_measured_at = now() - interval '1 hour'
   from (values ('v1', 12, 25000, 25000), ('v2', 11, 15000, 15000), ('v3', 12.5, 30000, 30000), ('v4', 2, 5000, null)) d(n, days, views, views7)
  where v.id = (select id from vids where n = d.n);
 
@@ -103,32 +103,42 @@ select is((select creator_id from public.campaign_prize_standings('f3cccccc-cccc
 select is((select prize_cents from public.campaign_prize_standings('f3cccccc-cccc-cccc-cccc-cccccccccc0a') where rank = 1), 10000,
   'premio del 1.º: 10 % de la bolsa');
 select is((select prize_cents from public.campaign_prize_standings('f3cccccc-cccc-cccc-cccc-cccccccccc0a') where rank = 4), 0, 'el 4.º no tiene premio');
-select is((select count(*)::int from public.campaign_prize_standings('f3cccccc-cccc-cccc-cccc-cccccccccc0a', true)), 3,
-  'en el ranking final no entra el vídeo sin su medida de 7 días');
+select is((select count(*)::int from public.campaign_prize_standings('f3cccccc-cccc-cccc-cccc-cccccccccc0a', true)), 4,
+  'en el ranking cuentan las views de ahora de todos los vídeos, también el publicado hace 2 días');
 
 -- ---------- Reparto ----------
 select is(public.settle_campaign_prizes('f3cccccc-cccc-cccc-cccc-cccccccccc0a') ->> 'result', 'open', 'con la campaña abierta no se reparte');
 select public.finish_campaign('f3cccccc-cccc-cccc-cccc-cccccccccc0a', null, 'system');
 select is(public.campaign_prize_reserved('f3cccccc-cccc-cccc-cccc-cccccccccc0a'), 20000::bigint, 'terminada, la reserva sigue hasta repartir');
+select ok((select finished_at = now() from public.campaigns where id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a'), 'al terminar se anota cuándo');
 select is(public.settle_campaign_prizes('f3cccccc-cccc-cccc-cccc-cccccccccc0a') ->> 'reason', 'awaiting_measure',
-  'espera a la medida de 7 días del vídeo publicado hace 2 días');
--- El creador 1 sale de la campaña (baja) y el vídeo del 4 pasa del día 8 sin medir.
+  'espera a medir los vídeos después del cierre');
+-- Se miden tres vídeos tras el cierre (con las views de nuevo: el 3 sube a 40.000); el del 4 no se consigue medir.
+update public.campaign_videos set views_measured_at = now() where id in (select id from vids where n in ('v1', 'v2', 'v3'));
+update public.campaign_videos set views = 40000 where id = (select id from vids where n = 'v3');
+select is(public.settle_campaign_prizes('f3cccccc-cccc-cccc-cccc-cccccccccc0a') ->> 'reason', 'awaiting_measure',
+  'sigue esperando al vídeo sin medida posterior al cierre');
+-- El creador 1 sale de la campaña (baja) y pasan 3 días desde el cierre sin medir el vídeo del 4.
 update public.campaign_applications set status = 'removed' where campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a' and creator_id = 'f3111111-1111-1111-1111-111111111111';
-update public.campaign_videos set published_at = now() - interval '9 days', verified_at = now() - interval '9 days' where id = (select id from vids where n = 'v4');
+update public.campaigns set finished_at = now() - interval '3 days' where id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a';
+update public.campaign_videos set views_measured_at = now() - interval '4 days' where id = (select id from vids where n = 'v4');
 select is((select count(*)::int from public.admin_prize_unmeasured(50) where campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a'), 1,
-  'incidencia: un vídeo con más de 8 días publicado sin medir');
+  'incidencia: un vídeo sin medir después del cierre');
 create temp table settled as select public.settle_campaign_prizes('f3cccccc-cccc-cccc-cccc-cccccccccc0a', 'f3666666-6666-6666-6666-666666666666') as r;
 select is((select r ->> 'result' from settled), 'settled', 'se reparte');
-select is((select (r ->> 'awarded_cents')::int from settled), 16000, 'dos premiados (1.º 100 €, 2.º 60 €): baja y vídeo sin medir, fuera');
-select is((select (r ->> 'released_cents')::int from settled), 4000, 'lo no adjudicado (40 €) se libera');
+select is((select (r ->> 'awarded_cents')::int from settled), 20000, 'tres premiados (100 €, 60 € y 40 €): la baja, fuera');
+select is((select (r ->> 'released_cents')::int from settled), 0, 'no queda nada por liberar');
 select is((select array_agg(creator_id order by rank) from public.campaign_prizes where campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a'),
-  array['f3333333-3333-3333-3333-333333333333', 'f3222222-2222-2222-2222-222222222222']::uuid[], 'premiados: el 3 (publicó antes) y el 2');
+  array['f3333333-3333-3333-3333-333333333333', 'f3222222-2222-2222-2222-222222222222', 'f3444444-4444-4444-4444-444444444444']::uuid[],
+  'premiados: el 3 (40.000 al cerrar, 2×), el 2 (1,5×) y el 4 con su última medida (1×)');
+select ok((select description like '%views al cerrar la campaña%' from public.earnings e join public.campaign_prizes p on p.earning_id = e.id
+            where p.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a' and p.rank = 1), 'el concepto habla de las views al cerrar la campaña');
 select ok((select bool_and(e.kind = 'bonus' and e.status = 'available' and e.cost_bearer = 'org' and e.amount_cents = p.amount_cents)
              from public.campaign_prizes p join public.earnings e on e.id = p.earning_id
             where p.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a'),
   'cada premio es un movimiento disponible a cargo de la organización');
 select is((select coalesce(-sum(t.amount_cents), 0)::int from public.org_transactions t join public.earnings e on e.id = t.earning_id
-            where t.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a' and e.kind = 'bonus' and t.budget_used_cents = -t.amount_cents), 16000,
+            where t.campaign_id = 'f3cccccc-cccc-cccc-cccc-cccccccccc0a' and e.kind = 'bonus' and t.budget_used_cents = -t.amount_cents), 20000,
   'los premios se cargan a la organización desde la bolsa');
 select is(public.campaign_committed('f3cccccc-cccc-cccc-cccc-cccccccccc0a'), 0::bigint, 'repartida, la reserva ya no cuenta');
 select is(public.settle_campaign_prizes('f3cccccc-cccc-cccc-cccc-cccccccccc0a') ->> 'result', 'already', 'no se reparte dos veces');

@@ -63,7 +63,7 @@ export async function settlePrizes(opts: { deadline?: number } = {}) {
       reportError("aviso de premios", e, { campaign: c.id });
     }
   }
-  // Vídeos sin su medida de 7 días (sin ella no puntúan): aviso a Ritmya una vez por vídeo.
+  // Vídeos sin medir después del cierre (puntúan con su última medida): aviso a Ritmya una vez por vídeo.
   let unmeasured = 0;
   const { data: missing, error: missErr } = await admin.rpc("admin_prize_unmeasured", { p_limit: 200 });
   if (missErr) {
@@ -89,7 +89,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<void>
       if (!email) return true;
       return mailDone(
         await sendEmail(
-          simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views a los 7 días de publicarlo, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+          simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
         ),
       );
     });
@@ -101,7 +101,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<void>
     const released = r.released_cents ?? 0;
     const text = winners.length
       ? `Hemos repartido la bolsa de premios de «${name}»: ${list}. Total ${formatMoney(r.awarded_cents ?? 0)}, cargado desde lo reservado.${released > 0 ? ` Lo no adjudicado (${formatMoney(released)}) vuelve a vuestro saldo libre.` : ""}`
-      : `La bolsa de premios de «${name}» se ha cerrado sin premiados (ningún vídeo publicado, verificado y con su medida de 7 días). Los ${formatMoney(released)} reservados vuelven a vuestro saldo libre.`;
+      : `La bolsa de premios de «${name}» se ha cerrado sin premiados (ningún vídeo publicado y verificado). Los ${formatMoney(released)} reservados vuelven a vuestro saldo libre.`;
     await notifyOrg(orgId, `Premios repartidos · ${name}`, text, `/app/artista/campanas/${campaignId}`, { kind: "charge", wait: true });
     return true;
   });
@@ -119,10 +119,10 @@ async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boo
   return admins && org;
 }
 
-/** Vídeo sin su medida de 7 días: aviso a Ritmya para que anote las views a mano (si no, no puntúa). */
+/** Vídeo sin medir después del cierre: aviso a Ritmya para que anote las views a mano (si no, puntúa con su última medida). */
 async function notifyUnmeasured(campaignId: string, videoId: string): Promise<boolean> {
   const { data: c, error } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!c) return true;
-  return listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Vídeo sin medir para la bolsa de premios · ${c.name}`, `Un vídeo de «${c.name}» lleva más de 7 días publicado y no tenemos su medida de views. Sin ella no puntúa en la bolsa de premios: anota las views a mano en la campaña antes de que se repartan. Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }))));
+  return listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Vídeo sin medir para la bolsa de premios · ${c.name}`, `La campaña «${c.name}» ha terminado y no hemos podido medir las views de un vídeo después del cierre. Si no las anotas a mano en la campaña, puntúa en la bolsa de premios con su última medida. Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }))));
 }
