@@ -22,29 +22,33 @@ async function realAdmin(): Promise<{ id: string; canViewAs: boolean } | null> {
   return { id: user.id, canViewAs: hasPermission(p, VIEW_AS_PERMISSION) };
 }
 
-/** Admin → "Ver como": entra en el panel del creador o de la organización en modo solo lectura. */
-export async function startViewAs(formData: FormData) {
+/**
+ * Admin → "Ver como": entra en el panel del creador o de la organización en modo solo lectura.
+ * No redirige desde la acción: Next pintaría el panel en la misma petición de la acción y, con la cookie ya puesta,
+ * requireSession la tomaría por una escritura en modo vista (redirección a ?solo-lectura=1 dentro de otra
+ * redirección: la página se quedaba en blanco, «This page couldn't load»). Devuelve la dirección y el navegador
+ * navega con una petición normal (ViewAsButton).
+ */
+export async function startViewAs(formData: FormData): Promise<{ url: string } | { error: string }> {
   const real = await realAdmin();
-  if (!real) redirect("/app");
+  if (!real) return { url: "/app" };
   const me = real.id;
-  if (!real.canViewAs) {
-    throw new Error(permissionError({ role: "admin", admin_permissions: [] }, VIEW_AS_PERMISSION) ?? "Sin permiso.");
-  }
+  if (!real.canViewAs) return { error: permissionError({ role: "admin", admin_permissions: [] }, VIEW_AS_PERMISSION) ?? "Sin permiso." };
   const p = z.object({ user_id: z.string().uuid() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) redirect("/app/admin");
+  if (!p.success) return { url: "/app/admin" };
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("id, role").eq("id", p.data.user_id).maybeSingle();
-  if (!target || target.role === "admin" || target.id === me) redirect("/app/admin");
+  if (!target || target.role === "admin" || target.id === me) return { url: "/app/admin" };
   // Un creador dado de baja no se abre en «ver como»: su cuenta está cerrada (misma marca que la base de datos).
   if (target.role === "creator") {
     const { data: gone } = await admin.rpc("creator_deleted", { p_creator: target.id });
-    if (gone !== false) redirect(`/app/admin/creadores/${target.id}`);
+    if (gone !== false) return { url: `/app/admin/creadores/${target.id}` };
   }
   // Sin rastro no se entra en «ver como» (#345).
-  if (!(await logActivity(me, "admin.view_as", "profile", target.id))) throw new Error("No se ha podido registrar el acceso «ver como» en la actividad. Inténtalo de nuevo.");
+  if (!(await logActivity(me, "admin.view_as", "profile", target.id))) return { error: "No se ha podido registrar el acceso «ver como» en la actividad. Inténtalo de nuevo." };
   const store = await cookies();
   store.set(VIEW_AS_COOKIE, signViewAs(me, target.id), viewAsCookieOptions);
-  redirect(homeFor(target.role));
+  return { url: homeFor(target.role) };
 }
 
 /**
