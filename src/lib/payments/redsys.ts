@@ -46,7 +46,9 @@ export function decodeParams(b64: string): Record<string, string> {
   const json = Buffer.from(b64.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
   const o = JSON.parse(json) as Record<string, unknown>;
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(o)) out[k] = v == null ? "" : decodeURIComponent(String(v));
+  // Un «%» que no es un escape (p. ej. en la descripción) no debe tumbar toda la notificación: ese campo queda tal cual.
+  const safe = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
+  for (const [k, v] of Object.entries(o)) out[k] = v == null ? "" : safe(String(v));
   return out;
 }
 

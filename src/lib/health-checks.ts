@@ -30,11 +30,16 @@ export function paymentCheck(env: Env = process.env): HealthItem {
   if (!p) return { ok: true, label, detail: "Sin PAYMENT_PROVIDER: los ingresos los registra el admin a mano." };
   if (p === "redsys") {
     if (!redsysConfig(env)) return { ok: false, label, detail: "PAYMENT_PROVIDER=redsys pero faltan REDSYS_MERCHANT_CODE o REDSYS_SECRET_KEY: el botón de recarga no aparece." };
+    // En producción, un TPV en pruebas cobraría contra el entorno de test con las claves reales: todo pago fallaría.
+    if (env.VERCEL_ENV === "production" && env.REDSYS_ENV !== "production") return { ok: false, label, detail: "Redsys está en modo pruebas en producción: pon REDSYS_ENV=production (o quita PAYMENT_PROVIDER mientras no se use)." };
     return { ok: true, label, detail: `Redsys (${env.REDSYS_ENV === "production" ? "producción" : "pruebas"}).` };
   }
   if (p === "adyen") {
     if (!adyenConfig(env)) return { ok: false, label, detail: "PAYMENT_PROVIDER=adyen pero faltan ADYEN_API_KEY, ADYEN_MERCHANT_ACCOUNT o ADYEN_HMAC_KEY (o ADYEN_LIVE_PREFIX en live): el botón de recarga no aparece." };
-    const basic = !!env.ADYEN_WEBHOOK_USERNAME?.trim() && !!env.ADYEN_WEBHOOK_PASSWORD?.trim();
+    if (env.VERCEL_ENV === "production" && env.ADYEN_ENV !== "live") return { ok: false, label, detail: "Adyen está en modo pruebas en producción: pon ADYEN_ENV=live y ADYEN_LIVE_PREFIX (o quita PAYMENT_PROVIDER mientras no se use)." };
+    const user = !!env.ADYEN_WEBHOOK_USERNAME?.trim(); const pass = !!env.ADYEN_WEBHOOK_PASSWORD?.trim();
+    if (user !== pass) return { ok: false, label, detail: "Adyen: falta ADYEN_WEBHOOK_USERNAME o ADYEN_WEBHOOK_PASSWORD (están las dos o ninguna): el webhook rechaza todas las notificaciones." };
+    const basic = user && pass;
     return { ok: true, label, detail: `Adyen (${env.ADYEN_ENV === "live" ? "live" : "pruebas"})${basic ? "" : ", webhook sin Basic Auth (solo HMAC)"}.` };
   }
   return { ok: false, label, detail: `PAYMENT_PROVIDER=${p} no es válido (redsys o adyen).` };
