@@ -10,8 +10,8 @@ returns text language sql immutable set search_path = public as $$
       rtrim(rtrim(to_char(round(p, p_decimals), 'FM999,999,999,990.' || repeat('0', greatest(p_decimals, 1))), '0'), '.'),
       ',', '·'), '.', ','), '·', '.') end
 $$;
-revoke all on function public.fmt_num(numeric, int) from public, anon;
-grant execute on function public.fmt_num(numeric, int) to authenticated, service_role;
+revoke all on function public.fmt_num(numeric, int) from public, anon, authenticated;
+grant execute on function public.fmt_num(numeric, int) to service_role;
 
 create or replace function public.settle_campaign_prizes(p_campaign uuid, p_actor uuid default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
