@@ -1,7 +1,7 @@
 /**
- * Precio sugerido por vídeo a partir de las views de los últimos 30 días.
+ * Precio sugerido por vídeo a partir de las views de los últimos 6 meses (reunión del 09/11/2026; antes, 30 días).
  * Regla (documento de especificación, sección "Reglas de negocio"):
- *  - mediana de views de los vídeos de los últimos 30 días (no la media);
+ *  - mediana de views de los vídeos de los últimos 6 meses (no la media: los vídeos que se disparan o se hunden no la mueven);
  *  - si hay menos de `min_videos`, se usan los últimos `min_videos` aunque sean más antiguos;
  *  - si ni así se llega, el precio queda sin verificar;
  *  - precio = mediana × cpm / 1000, redondeado a múltiplos de `round_to`, entre min y max.
@@ -41,8 +41,9 @@ export const AUDIENCE_COUNTRIES: [string, string][] = [
   ["OT", "Otro / mezcla mundial"],
 ];
 
+/** Por ahora (reunión del 09/11/2026): audiencia de España × 1 y de cualquier otro país × 0,5. Se cambia en Parámetros. */
 export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = {
-  ES: 1, US: 1.2, MX: 0.6, AR: 0.45, CO: 0.5, CL: 0.6, PE: 0.45, EC: 0.45, VE: 0.35, UY: 0.6, DO: 0.45, PT: 0.8, IT: 0.9, FR: 1, DE: 1, GB: 1.1, OT_LATAM: 0.5, OT_EU: 0.9, OT: 0.5,
+  ES: 1, US: 0.5, MX: 0.5, AR: 0.5, CO: 0.5, CL: 0.5, PE: 0.5, EC: 0.5, VE: 0.5, UY: 0.5, DO: 0.5, PT: 0.5, IT: 0.5, FR: 0.5, DE: 0.5, GB: 0.5, OT_LATAM: 0.5, OT_EU: 0.5, OT: 0.5,
 };
 
 export const audienceFactor = (country: string | null | undefined, params: PricingParams = DEFAULT_PRICING): number => {
@@ -51,7 +52,7 @@ export const audienceFactor = (country: string | null | undefined, params: Prici
 };
 
 export const DEFAULT_PRICING: PricingParams = {
-  cpm_eur: 5,
+  cpm_eur: 1,
   min_eur: 30,
   max_eur: 1500,
   round_to_eur: 5,
@@ -82,9 +83,12 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
+/** Ventana de vídeos para la mediana de views: 6 meses. */
+export const PRICE_WINDOW_DAYS = 180;
+
 export function summarizeVideos(videos: VideoStat[], params: PricingParams = DEFAULT_PRICING, now = new Date()): MetricsSummary {
   const sorted = [...videos].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
-  const cutoff = now.getTime() - 30 * 24 * 3600 * 1000;
+  const cutoff = now.getTime() - PRICE_WINDOW_DAYS * 24 * 3600 * 1000;
   const last30 = sorted.filter((v) => v.publishedAt.getTime() >= cutoff);
   const used = last30.length >= params.min_videos ? last30 : sorted.slice(0, params.min_videos);
   const views = used.map((v) => v.views);

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Banner, EmptyState, Notice, Panel, SectionTitle, StepCards, Tile } from "@/components/app/creator/ui";
+import { Icon } from "@/components/app/icons";
+import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getCommissions, getLegal, getPanelContent } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -79,7 +80,7 @@ export default async function CreatorMoney() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <SectionTitle icon="money">Pedir un cobro</SectionTitle>
-                <p className="text-sm text-subtle">{fill(panel.payout_note)}</p>
+                <p className="text-sm text-subtle">Mínimo {minText} de saldo.</p>
               </div>
               <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(matured)}`} />
             </div>
@@ -87,12 +88,12 @@ export default async function CreatorMoney() {
               <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
                 <p className="text-[11px] uppercase tracking-wide text-dim">Sin comisión</p>
                 <p className="font-display text-lg font-extrabold text-ok">{formatMoney(matured)}</p>
-                <p className="mt-1 text-xs text-subtle">El dinero que ya lleva {waitDays} días en tu saldo se cobra entero.{young ? ` Te quedan ${formatMoney(young)} por cumplir los ${waitDays} días${nextDate ? ` (el primero, el ${nextDate})` : ""}.` : ""}</p>
+                <p className="mt-1 text-xs text-subtle">Lo que ya tiene {waitDays} días, entero.{young ? ` ${formatMoney(young)} aún no los tiene${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm">
                 <p className="text-[11px] uppercase tracking-wide text-dim">Cobro anticipado</p>
                 <p className="font-display text-lg font-extrabold">{formatMoney(earlyNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Todo ya: se descuenta un {feeText} % de gestión solo de lo que aún no tiene {waitDays} días ({earlyFee ? `−${formatMoney(earlyFee)}` : "0 €"}).</p>
+                <p className="mt-1 text-xs text-subtle">Todo ya, con un {feeText} % de comisión sobre lo que tiene menos de {waitDays} días{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}.</p>
                 <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={!canEarly && !openPayout && hasFiscal && young === 0 ? "No tienes nada pendiente de cumplir los días." : undefined} label="Cobrar ahora" /></div>
               </div>
             </div>
@@ -165,24 +166,11 @@ export default async function CreatorMoney() {
 
           <Panel>
             <SectionTitle icon="help">Cómo funciona el cobro</SectionTitle>
-            <StepCards
-              cols={2}
-              steps={[
-                flow.pay_on === "publication"
-                  ? { n: "1", title: "Vídeo publicado", text: `Cuando verificamos la publicación de tu vídeo aprobado, su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña.` }
-                  : { n: "1", title: "Vídeo aprobado", text: "Su precio fijo pasa a tu saldo disponible. Los premios de la bolsa, al cerrar la campaña." },
-                { n: "2", title: "Pide el cobro", text: `Cuando quieras, en cuanto tengas ${minText} o más. Lo que lleva ${waitDays} días en tu saldo, entero; antes, se descuenta un ${feeText} % de esa parte.` },
-                ...(paypal
-                  ? [
-                      { n: "3", title: "Sin factura", text: "Como particular no tienes que enviarnos nada: con tus datos de cobro es suficiente." },
-                      { n: "4", title: "PayPal", text: "Normalmente te llega en 24–48 h a tu cuenta de PayPal (como máximo, 15 días).", tone: "ok" as const },
-                    ]
-                  : [
-                      { n: "3", title: "Sube tu factura", text: `Por el importe que recibes y a nombre de ${holder || "la empresa titular de Ritmya"}: junto al cobro te damos sus datos y una plantilla.` },
-                      { n: "4", title: "Transferencia", text: "En un máximo de 15 días desde tu factura.", tone: "ok" as const },
-                    ]),
-              ]}
-            />
+            <ul className="space-y-3 text-sm text-white/80">
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-white">{minText}</strong> de saldo para retirar.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-white">{feeText} %</strong>. A partir de {waitDays} días, sin comisión.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>{paypal ? "Particular: te lo enviamos por PayPal, sin factura. Suele llegar en 24–48 h." : `Autónomo o empresa: subes tu factura a nombre de ${holder || "la empresa titular de Ritmya"} (te damos una plantilla) y te pagamos por transferencia en un máximo de 15 días.`}</span></li>
+            </ul>
             {!paypal && <p className="mt-3 text-xs text-subtle">
               ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
             </p>}

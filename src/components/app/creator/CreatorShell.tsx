@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 
@@ -39,6 +39,31 @@ function Avatar({ src, name, size = 36 }: { src?: string | null; name: string; s
     </span>
   );
 }
+
+const NAV_KEY = "vz-nav-collapsed";
+const readNavCollapsed = () => {
+  try {
+    return localStorage.getItem(NAV_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const subscribeNav = (cb: () => void) => {
+  window.addEventListener("vz-nav", cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener("vz-nav", cb);
+    window.removeEventListener("storage", cb);
+  };
+};
+const setNavCollapsed = (v: boolean) => {
+  try {
+    localStorage.setItem(NAV_KEY, v ? "1" : "0");
+  } catch {
+    /* sin almacenamiento: solo en esta página */
+  }
+  window.dispatchEvent(new Event("vz-nav"));
+};
 
 export function CreatorShell({
   groups,
@@ -118,13 +143,15 @@ export function CreatorShell({
     };
   }, [open]);
 
-  const nav = (
+  // Menú lateral plegable en escritorio (reunión del 09/11/2026): solo iconos; se recuerda en este navegador.
+  const collapsed = useSyncExternalStore(subscribeNav, readNavCollapsed, () => false);
+  const navFor = (mini: boolean) => (
     <>
-      {sidebarExtra && <div className="px-3 pt-3">{sidebarExtra}</div>}
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Panel">
+      {sidebarExtra && !mini && <div className="px-3 pt-3">{sidebarExtra}</div>}
+      <nav className={`flex-1 space-y-5 overflow-y-auto py-2 ${mini ? "px-2" : "px-3"}`} aria-label="Panel">
         {groups.map((g, gi) => (
           <div key={gi}>
-            {g.title && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{g.title}</p>}
+            {g.title && !mini && <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-dim">{g.title}</p>}
             <ul className="space-y-0.5">
               {g.items.map((it) => {
                 const active = isActive(pathname, it);
@@ -133,12 +160,13 @@ export function CreatorShell({
                     <Link
                       href={it.href}
                       aria-current={active ? "page" : undefined}
-                      className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition ${active ? "bg-white/[.07] text-white" : "text-subtle hover:bg-white/[.05] hover:text-white"}`}
+                      title={mini ? it.label : undefined}
+                      className={`group relative flex items-center gap-2.5 rounded-lg py-2 text-[13px] font-medium transition ${mini ? "justify-center px-0" : "px-3"} ${active ? "bg-white/[.07] text-white" : "text-subtle hover:bg-white/[.05] hover:text-white"}`}
                     >
                       {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-brand" />}
                       <Icon name={it.icon} size={17} className={active ? "text-brand" : "text-dim group-hover:text-white/80"} />
-                      <span className="flex-1">{it.label}</span>
-                      {it.badge && <span className="rounded-full bg-brand/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand">{it.badge}<span className="sr-only"> pendientes</span></span>}
+                      <span className={mini ? "sr-only" : "flex-1"}>{it.label}</span>
+                      {it.badge && (mini ? <span className="absolute right-1.5 top-1 h-2 w-2 rounded-full bg-brand" aria-hidden="true" /> : <span className="rounded-full bg-brand/20 px-1.5 py-0.5 text-[10px] font-semibold text-brand">{it.badge}<span className="sr-only"> pendientes</span></span>)}
                     </Link>
                   </li>
                 );
@@ -146,7 +174,7 @@ export function CreatorShell({
             </ul>
           </div>
         ))}
-        {sideLinks.length > 0 && (
+        {sideLinks.length > 0 && !mini && (
           <div className="space-y-2 pt-1">
             {sideLinks.map((l) => (
               <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="group block rounded-xl border border-white/10 bg-gradient-to-br from-white/[.06] to-transparent px-3 py-2.5 transition hover:border-brand/50">
@@ -179,7 +207,7 @@ export function CreatorShell({
   );
 
   return (
-    <div className="vz-dark min-h-screen bg-background text-foreground md:grid md:grid-cols-[248px_minmax(0,1fr)]">
+    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
       {viewingAs && (
         <div className="sticky top-0 z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
           {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}
@@ -191,10 +219,13 @@ export function CreatorShell({
       )}
       {/* Sidebar escritorio */}
       <aside className={`sticky hidden flex-col border-r border-white/10 bg-[#0c0c0e] md:flex ${viewingAs ? "top-10 h-[calc(100vh-2.5rem)]" : "top-0 h-screen"}`}>
-        <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <Logo href={homeHref} image={logo} className="text-white" />
+        <div className={`flex h-16 items-center gap-2 border-b border-white/10 ${collapsed ? "justify-center px-2" : "px-4"}`}>
+          {!collapsed && <Logo href={homeHref} image={logo} className="text-white" />}
+          <button type="button" onClick={() => setNavCollapsed(!collapsed)} className={`rounded-lg p-1.5 text-white/50 transition hover:bg-white/10 hover:text-white ${collapsed ? "" : "ml-auto"}`} aria-label={collapsed ? "Desplegar el menú" : "Plegar el menú"} title={collapsed ? "Desplegar el menú" : "Plegar el menú"}>
+            <Icon name="chevron" size={16} className={collapsed ? "-rotate-90" : "rotate-90"} />
+          </button>
         </div>
-        {nav}
+        {navFor(collapsed)}
       </aside>
 
       {/* Cajón móvil */}
@@ -208,13 +239,13 @@ export function CreatorShell({
                 <Icon name="close" />
               </button>
             </div>
-            {nav}
+            {navFor(false)}
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-col">
-        <header className={`sticky ${viewingAs ? "top-10" : "top-0"} z-30 flex h-14 items-center gap-3 border-b border-white/10 bg-[#0c0c0e]/90 px-4 backdrop-blur sm:px-6`}>
+        <header className={`sticky ${viewingAs ? "top-10" : "top-0"} z-30 flex h-16 items-center gap-3 border-b border-white/10 bg-[#0c0c0e]/90 px-4 backdrop-blur sm:px-8`}>
           <button ref={openerRef} className="rounded-lg p-2.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="vz-panel-drawer">
             <Icon name="menu" />
           </button>

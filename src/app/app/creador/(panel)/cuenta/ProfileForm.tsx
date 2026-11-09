@@ -1,10 +1,9 @@
 "use client";
 import { useId, useState, useTransition } from "react";
-import { PriceSlider, clampEur } from "@/components/app/creator/PriceSlider";
+import { clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES, creatorPricing, formatEur, type PricedAccount, type PricingParams } from "@/lib/pricing";
-import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { saveProfile } from "./actions";
 
@@ -19,7 +18,7 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
   const [audience, setAudience] = useState(initial.audience_country);
   const pricing = creatorPricing(accounts, audience, params, overrideCents);
   const ref = pricing.manual ? { cents: pricing.manual } : pricing.confirmed ?? pricing.estimated;
-  const [price, setPrice] = useState<number>(priceCents ? priceCents / 100 : ref ? ref.cents / 100 : pricing.bounds.min);
+  const price = ref ? ref.cents / 100 : priceCents ? priceCents / 100 : pricing.bounds.min;
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const { min, max } = pricing.bounds;
@@ -64,21 +63,11 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
           </select>
         </div>
       </div>
+      {/* Solo informativo (reunión del 09/11/2026): el rango sale de tus views; no se cambia a mano. */}
       <div className="rounded-xl border border-white/10 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <label className="text-sm font-semibold" htmlFor={`${id}-price`}>Tu precio por vídeo</label>
-          <p className="text-xs text-subtle">
-            {pricing.manual
-              ? `Sugerido ${formatEur(pricing.manual)} (fijado por Ritmya) · entre ${min} € y ${max} €`
-              : pricing.confirmed
-              ? `Sugerido ${formatEur(pricing.confirmed.cents)} (${platformLabel(pricing.confirmed.platform)} vinculada) · entre ${min} € y ${max} €`
-              : pricing.estimated
-                ? `Orientativo ${formatEur(pricing.estimated.cents)} hasta que vincules tu cuenta de ${platformLabel(pricing.estimated.platform)} · entre ${min} € y ${max} €`
-                : `Sin views medidas: entre ${min} € y ${max} €`}
-          </p>
-        </div>
-        <div className="mt-3"><PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={price} onChange={setPrice} min={min} max={max} step={max - min > 200 ? 5 : 1} /></div>
-        <p className="mt-2 text-xs text-dim">Es el precio con el que empieza cada propuesta que envías a una campaña (puedes ajustarlo en cada una dentro de tu rango). Más bajo = más campañas; más alto = menos, pero mejor pagadas.</p>
+        <p className="text-sm font-semibold">Lo que cobras por vídeo</p>
+        <p className="mt-1 font-display text-2xl font-extrabold">{formatEur(min * 100)} – {formatEur(max * 100)}</p>
+        <p className="mt-1 text-xs text-subtle">Según tus views medias de los últimos 6 meses, el país de tu audiencia y la popularidad del artista de cada campaña. En cada campaña propones tu precio dentro de este rango.</p>
       </div>
       <div className="flex items-center gap-3">
         <button className="btn-primary" disabled={pending || niches.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>

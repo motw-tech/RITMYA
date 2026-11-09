@@ -59,7 +59,7 @@ export default async function CreatorVideos() {
 
   return (
     <>
-      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle="Publica cada vídeo en tu cuenta vinculada con el sound y los hashtags de la campaña y pega aquí el enlace. Cuando comprobamos que está publicado, el dinero pasa a tu saldo." />
+      <Banner icon="videos" title="Mis" highlight="vídeos" />
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />

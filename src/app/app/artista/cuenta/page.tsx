@@ -6,6 +6,8 @@ import { PasswordChange } from "@/components/app/PasswordChange";
 import { EmailChange } from "@/components/app/EmailChange";
 import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
 import { createAdminClient } from "@/lib/supabase/admin";
+import Link from "next/link";
+import { MEMBER_ROLE_LABEL } from "@/lib/org-types";
 import { DeleteArtistAccount } from "./DeleteArtistAccount";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
@@ -15,7 +17,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   // ¿Es la única persona activa de alguna de sus organizaciones? (al borrar la cuenta, esa organización se pausa)
   const admin = createAdminClient();
-  const { data: mine } = await admin.from("organization_members").select("org_id").eq("user_id", s.userId).eq("status", "active");
+  const { data: mine } = await admin.from("organization_members").select("org_id, role, organizations(name)").eq("user_id", s.userId).eq("status", "active");
   const orgIds = (mine ?? []).map((m) => m.org_id);
   const { data: teams } = orgIds.length ? await admin.from("organization_members").select("org_id").in("org_id", orgIds).eq("status", "active") : { data: [] };
   const alone = orgIds.some((id) => (teams ?? []).filter((t) => t.org_id === id).length <= 1);
@@ -37,30 +39,56 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
           </Panel>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          {/* Mi cuenta (reunión del 09/11/2026): quién eres y con qué organización, acceso, sesión y, al final, borrar. */}
           <Panel>
-            <SectionTitle icon="shield">Contraseña</SectionTitle>
-            <PasswordChange hasPassword={access.hasPassword} />
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand/20 font-display text-xl font-extrabold text-brand">{(s.profile.full_name || access.email).trim().charAt(0).toUpperCase()}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-lg font-semibold">{s.profile.full_name || access.email}</p>
+                <p className="truncate text-sm text-subtle">{access.email} · entra con {access.provider === "email" ? "email y contraseña" : access.provider === "apple" ? "Apple" : access.provider === "google" ? "Google" : access.provider}</p>
+              </div>
+            </div>
+            {(mine ?? []).length > 0 && (
+              <ul className="mt-4 divide-y divide-white/10 border-t border-white/10 text-sm">
+                {(mine ?? []).map((m) => (
+                  <li key={m.org_id} className="flex items-center justify-between gap-3 py-3">
+                    <span className="min-w-0 truncate">{(m.organizations as { name?: string } | null)?.name ?? "Organización"}</span>
+                    <span className="flex shrink-0 items-center gap-3"><span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs">{MEMBER_ROLE_LABEL[m.role as keyof typeof MEMBER_ROLE_LABEL] ?? m.role}</span><Link href="/app/artista/organizacion" className="text-xs text-brand underline">Datos y equipo</Link></span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Panel>
+              <SectionTitle icon="user">Email</SectionTitle>
+              <EmailChange email={access.email} provider={access.provider} hasPassword={access.hasPassword} status={emailStatus} />
+            </Panel>
+            <Panel>
+              <SectionTitle icon="shield">Contraseña</SectionTitle>
+              <PasswordChange hasPassword={access.hasPassword} />
+            </Panel>
+          </div>
           <Panel>
-            <SectionTitle icon="user">Email</SectionTitle>
-            <EmailChange email={access.email} provider={access.provider} hasPassword={access.hasPassword} status={emailStatus} />
-          </Panel>
-          <Panel>
-            <SectionTitle icon="logout">Sesión</SectionTitle>
-            <form action={signOut}>
-              <button className="btn-secondary min-h-11">Cerrar sesión</button>
-            </form>
-            <p className="help mt-2">Solo en este navegador.</p>
-            <div className="mt-3">
-              <SignOutEverywhere />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <SectionTitle icon="logout">Sesión</SectionTitle>
+                <p className="help -mt-2">Cerrar sesión solo en este dispositivo o en todos.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <form action={signOut}>
+                  <button className="btn-secondary min-h-11">Cerrar sesión</button>
+                </form>
+                <SignOutEverywhere />
+              </div>
             </div>
           </Panel>
-          <Panel>
-            <SectionTitle icon="trash">Borrar la cuenta</SectionTitle>
-            <p className="help mb-3">Borra tu cuenta y tus datos personales. Las campañas y los movimientos de tu organización se conservan el tiempo que exige la ley.</p>
+          <details className="rounded-xl border border-danger/30 p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-danger">Borrar mi cuenta</summary>
+            <p className="help my-3">Borra tu cuenta y tus datos personales. Las campañas y los movimientos de tu organización se conservan el tiempo que exige la ley.</p>
             <DeleteArtistAccount hasPassword={access.hasPassword} alone={alone} />
-          </Panel>
+          </details>
         </div>
       )}
     </>

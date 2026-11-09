@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -10,7 +9,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -19,7 +18,6 @@ import { creatorCampaignView } from "@/lib/creator/campaign";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
-import { ReportButton } from "@/components/app/ReportButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
@@ -89,7 +87,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {/* Sin el presupuesto en euros: el creador ve cuánto se ha completado la campaña (reunión del 06/11/2026). */}
             <p className="text-[11px] uppercase tracking-wide text-dim">Estado de la campaña</p>
             {net != null ? <div className="mt-2"><BudgetBar total={net} spent={v.spent} prizes={prizeReservedCents(c)} percentOnly /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
-            <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo del primer vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan{c.max_videos_per_creator ? ` · máx. ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"} por creador` : ""}</p>
+            <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo para entregar el vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan</p>
           </div>
           <div className="mt-auto space-y-3">
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
@@ -99,8 +97,6 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
-            {/* App Store 1.2: se puede denunciar una campaña desde la propia app. */}
-            {!s.viewingAs && <div className="flex flex-wrap items-center gap-3"><ReportButton target="campaign" id={c.id} label="Denunciar esta campaña" /><BlockButton kind="org" id={c.id} label="Bloquear a esta organización" /></div>}
             {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
             {cancelled ? (
               <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Ritmya han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>
@@ -113,19 +109,19 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
 
       {missingLink && !v.isIn && v.availability === "abierta" && (
         <div className="mt-6">
-          <Notice tone="warn" title={`Para participar necesitas tu cuenta de ${v.platforms.map((p) => platformLabel(p.value)).join(" o ")} vinculada`} action={<Link href="/app/creador/cuentas-vinculadas" className="btn-secondary text-xs">Vincular cuenta</Link>}>
-            Solo pagamos vídeos publicados en cuentas demostradas como tuyas: pon un código en tu bio y lo comprobamos. Tus views de esa cuenta también fijan tu rango de precio.
+          <Notice tone="warn" title={`Para participar necesitas conectar tu cuenta de ${v.platforms.map((p) => platformLabel(p.value)).join(" o ")}`} action={<Link href="/app/creador/cuentas-vinculadas" className="btn-secondary text-xs">Conectar cuenta</Link>}>
+            Escribe tu usuario y leemos tus cifras: con ellas calculamos lo que puedes cobrar.
           </Notice>
         </div>
       )}
       {v.overdue && (
-        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para subir tu primer vídeo. Súbelo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
+        <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para entregar tu vídeo. Entrégalo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {!v.overdue && v.firstVideoDue && app?.deadline_at && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para subir tu primer vídeo`}>Cobras {formatMoney(app.agreed_cents)} por cada vídeo aprobado.</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para entregar tu vídeo`}>Cobras {formatMoney(app.agreed_cents)} cuando se apruebe.</Notice></div>
       )}
       {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
-        <div className="mt-6"><Notice tone="info" title="Tu plazo para el primer vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
+        <div className="mt-6"><Notice tone="info" title="Tu plazo para entregar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
       )}
       {/* Misma cuenta que submit_video: lo libre descuenta los borradores en revisión, los aprobados sin pagar y los bonus reservados (#354). */}
       {v.budgetShort && (
@@ -166,28 +162,18 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" />{r}</li>
               ))}
               <li className="flex items-center justify-between py-2 text-white/70"><span>Redes</span><strong className="text-white">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
-              <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo del primer vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
-              {c.max_videos_per_creator != null && <li className="flex items-center justify-between py-2 text-white/70"><span>Máx. vídeos por creador</span><strong className="text-white">{c.max_videos_per_creator}</strong></li>}
+              <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo para entregar el vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{formatDateEs(c.end_date)}</strong></li>}
               {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
-              {v.cpm && (
-                <li className="py-2 text-white/70">
-                  <div className="flex items-center justify-between gap-3"><span>Precio por CPM</span><strong className="text-white">{formatMoney(Math.round(v.cpm.cpmEur * 100))} / 1.000 views</strong></div>
-                  <p className="mt-0.5 text-xs text-white/45">
-                    {v.cpm.prices[appPlatform]?.cents && v.cpm.prices[appPlatform]?.median
-                      ? `Con tu media de ${formatNumber(v.cpm.prices[appPlatform].median)} views cobras ${formatMoney(v.isIn && app?.agreed_cents ? app.agreed_cents : v.cpm.prices[appPlatform].cents)} por vídeo.`
-                      : "El precio sale de tu media de views en tu cuenta vinculada: aún no la tenemos medida."}
-                    {v.isIn && app?.agreed_cents ? ` Tu precio quedó fijado al aceptarte: ${formatMoney(app.agreed_cents)}.` : ""}
-                  </p>
-                </li>
-              )}
+              {/* Sin CPM para el creador (reunión del 09/11/2026): solo ve lo que cobra. */}
               {/* Bonus por vídeo de campañas anteriores a la bolsa de premios: solo el que se fijó al aceptarle. */}
               {c.prize_pool_pct == null && v.isIn && <BonusHint target={app?.bonus_target_views ?? null} cents={app?.bonus_cents ?? null} bonusDay={flow.bonus_day} />}
             </ul>
           </Panel>
           {prizes && (
             <Panel>
-              <SectionTitle icon="money">Bolsa de premios: top {prizes === "error" ? 3 : prizes.split.length || 3}</SectionTitle>
+              <SectionTitle icon="money">Bolsa de premios</SectionTitle>
+              <p className="-mt-2 mb-3 text-sm text-subtle">Premio para los mejores creadores · <Link href="/app/creador/premios" className="text-brand underline">¿Cómo funciona el ranking?</Link></p>
               {prizes === "error" ? <p className="text-sm text-subtle">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} meId={s.userId} limit={5} audience="creator" />}
             </Panel>
           )}

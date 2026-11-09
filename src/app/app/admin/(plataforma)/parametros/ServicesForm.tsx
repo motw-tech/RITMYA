@@ -10,6 +10,7 @@ const FIELDS: { k: keyof ServicePrices; label: string; help: string }[] = [
   { k: "select_fee_min", label: "Elegid los creadores por mí: mínimo (€)", help: "También el precio si la campaña no tiene bolsa." },
   { k: "trend_fee", label: "Creadme el trend (€)", help: "Ritmya diseña el trend y escribe el brief." },
   { k: "review_fee", label: "Gestionad las aprobaciones (€)", help: "Ritmya aprueba o rechaza los vídeos." },
+  { k: "all_fee", label: "Hacedlo todo por mí (€)", help: "Los tres servicios juntos, a precio cerrado." },
 ];
 
 /** Precios de los servicios con cuota fija. Vaciar un campo no envía 0 (#167). */
@@ -20,6 +21,7 @@ export function ServicesForm({ initial, version: initialVersion }: { initial: Se
     select_fee_min: String(initial.select_fee_min),
     trend_fee: String(initial.trend_fee),
     review_fee: String(initial.review_fee),
+    all_fee: String(initial.all_fee),
   });
   const [version, setVersion] = useState(initialVersion);
   const [state, setState] = useState<ActionState>({});
@@ -28,7 +30,7 @@ export function ServicesForm({ initial, version: initialVersion }: { initial: Se
   const toNumber = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
   const save = () =>
     start(async () => {
-      const r = await saveServicePrices({ select_fee_per_1000: toNumber(v.select_fee_per_1000), select_fee_min: toNumber(v.select_fee_min), trend_fee: toNumber(v.trend_fee), review_fee: toNumber(v.review_fee) }, version);
+      const r = await saveServicePrices({ select_fee_per_1000: toNumber(v.select_fee_per_1000), select_fee_min: toNumber(v.select_fee_min), trend_fee: toNumber(v.trend_fee), review_fee: toNumber(v.review_fee), all_fee: toNumber(v.all_fee) }, version);
       if (r.ok && r.version !== undefined) setVersion(r.version);
       setState(r);
     });

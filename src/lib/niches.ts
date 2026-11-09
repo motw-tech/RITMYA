@@ -1,7 +1,7 @@
 /** Tipos de contenido orientados a sounds. Lista única para el onboarding, Mi cuenta y el admin. */
 export const NICHES = [
   ["lipsync", "Lipsync"],
-  ["trends", "Trends"],
+  ["musica", "Música"],
   ["baile", "Bailes"],
   ["humor", "Humor"],
   ["pareja", "Pareja y familia"],

@@ -1,12 +1,11 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
-import { platformLabel } from "@/lib/platforms";
+import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { orgCpmToNet, toOrgGross } from "@/lib/economics";
-import { campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
+import { ALL_SERVICES_INFO, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -80,9 +79,6 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
   const eurStep = servicePct ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
-  // Redes (#290): casillas, enviadas juntas en un campo oculto ("tiktok,instagram") para no perder valores.
-  const [platforms, setPlatforms] = useState<string[]>(v?.platforms?.length ? v.platforms.filter((p) => p !== "facebook") : ["tiktok"]);
-  const toggle = (p: string) => setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
   const [chosen, setChosen] = useState<ServiceChoice>(() => campaignServices(v ?? {}));
   // La cuota de «elegir creadores» depende de la bolsa tal como se escribe (en bruto en el panel del artista).
   const fees = services?.prices ? serviceFeesCents(services.prices, chosen, budgetCents) : null;
@@ -104,7 +100,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <input className="input" id="song_title" name="song_title" defaultValue={v?.song_title ?? ""} maxLength={CAMPAIGN_LIMITS.song_title} />
       </div>
       <div>
-        <label className="label" htmlFor="sound_url">Enlace al sound (TikTok, Instagram o YouTube)</label>
+        <label className="label" htmlFor="sound_url">Enlace al sound de TikTok</label>
         <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" />
         <Err errors={errors} name="sound_url" />
       </div>
@@ -112,17 +108,9 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <CoverUpload defaultValue={v?.cover_url} />
         <Err errors={errors} name="cover_url" />
       </div>
-      <div>
-        <label className="label" htmlFor="cover_video_url">Vídeo de portada (URL mp4, opcional)</label>
-        <input className="input" id="cover_video_url" name="cover_video_url" defaultValue={v?.cover_video_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://…/clip.mp4" inputMode="url" />
-        <Err errors={errors} name="cover_video_url" />
-        <p className="help">10–12 s en bucle, sin sonido. Si lo pones, sustituye a la imagen en la página de la campaña.</p>
-      </div>
-      <div>
-        <label className="label" htmlFor="material_url">Material (carpeta de Drive, Dropbox…)</label>
-        <input className="input" id="material_url" name="material_url" defaultValue={v?.material_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://drive.google.com/…" inputMode="url" />
-        <Err errors={errors} name="material_url" />
-      </div>
+      {/* Sin vídeo de portada ni material (reunión del 09/11/2026): se conservan los que ya tuviera la campaña. */}
+      <input type="hidden" name="cover_video_url" value={v?.cover_video_url ?? ""} />
+      <input type="hidden" name="material_url" value={v?.material_url ?? ""} />
       <div>
         <label className="label" htmlFor="content_type">Tipo de campaña</label>
         <select className="input" id="content_type" name="content_type" defaultValue={v?.content_type ?? "other"}>
@@ -131,19 +119,9 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="content_type" />
         <p className="help">Los creadores pueden filtrar las campañas por tipo.</p>
       </div>
-      <fieldset className="sm:col-span-2">
-        <legend className="label">Redes en las que se publica</legend>
-        <input type="hidden" name="platforms" value={platforms.join(",")} />
-        <div className="flex flex-wrap gap-4 py-1">
-          {CAMPAIGN_PLATFORMS.map((p) => (
-            <label key={p} className="inline-flex min-h-11 items-center gap-2 text-sm">
-              <input type="checkbox" checked={platforms.includes(p)} onChange={() => toggle(p)} /> {platformLabel(p)}
-            </label>
-          ))}
-        </div>
-        <Err errors={errors} name="platforms" />
-        <p className="help">{platforms.length ? "Cada creador participa con una de estas redes y su cuenta vinculada." : "Elige al menos una red."}</p>
-      </fieldset>
+      {/* Solo TikTok por ahora (reunión del 09/11/2026). */}
+      <input type="hidden" name="platforms" value="tiktok" />
+      <Err errors={errors} name="platforms" />
       <div className="sm:col-span-2">
         <label className="label" htmlFor="hashtags">Hashtags obligatorios</label>
         <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
@@ -154,7 +132,16 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <fieldset className="sm:col-span-2">
           <legend className="label">Servicios de Ritmya{services.prices ? " (opcionales, se cobran aparte de la bolsa)" : ""}</legend>
           <div className="grid gap-2 py-1">
-            {SERVICE_KEYS.map((k) => (
+            <label className="flex min-h-11 items-start gap-2 rounded-lg border border-brand/40 bg-brand/5 p-2 text-sm">
+              {!services.editable && chosen.all && <input type="hidden" name="svc_all" value="on" />}
+              <input type="checkbox" className="mt-1" name={services.editable ? "svc_all" : undefined} checked={!!chosen.all} disabled={!services.editable} onChange={() => setChosen((cur) => (cur.all ? { select: false, trend: false, review: false } : { select: true, trend: true, review: true, all: true }))} />
+              <span>
+                <span className="font-medium">{ALL_SERVICES_INFO.label}</span>
+                {services.prices && <span className="ml-1 font-semibold">· {formatMoney(Math.round(services.prices.all_fee * 100))}</span>}
+                <span className="help block">{ALL_SERVICES_INFO.help}</span>
+              </span>
+            </label>
+            {!chosen.all && SERVICE_KEYS.map((k) => (
               <label key={k} className="flex min-h-11 items-start gap-2 text-sm">
                 {/* Sin poder cambiarlos, se envían los actuales (una casilla desactivada no viaja en el formulario). */}
                 {!services.editable && chosen[k] && <input type="hidden" name={`svc_${k}`} value="on" />}
@@ -172,19 +159,20 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           {services.note && <p className="help">{services.note}</p>}
         </fieldset>
       )}
-      <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Brief para los creadores (opcional)" : "Brief para los creadores"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
+      <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción para los creadores (opcional)" : "Descripción para los creadores (obligatoria)"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       <div>
-        <label className="label" htmlFor="budget_eur">Bolsa para creadores (€)</label>
+        <label className="label" htmlFor="budget_eur">Presupuesto de la campaña (€)</label>
         {budget.editable ? (
           <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
         ) : (
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
         <Err errors={errors} name="budget_eur" />
-        <p className="help">{budget.note ?? "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización. Sin bolsa, el único límite es el saldo de la organización."}</p>
+        {/* En el panel del artista, solo el saldo libre como dato (reunión del 09/11/2026); en el admin, la explicación. */}
+        {servicePct != null ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : <p className="help">{budget.note ?? "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización."}</p>}
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
-          <p className="help text-warn">La bolsa supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
+          <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
         )}
       </div>
       <div>
@@ -218,20 +206,17 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <p className="help">Solo informa al creador; él propone su precio. Con CPM no se usa.</p>
         </div>
       </div>
-      <LimitedTextarea id="rules" name="rules" label="Reglas (una por línea)" defaultValue={v?.rules ?? ""} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />
-      <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-3">
+      <LimitedTextarea id="rules" name="rules" label="Condiciones (una por línea)" defaultValue={v ? (v.rules ?? "") : "Vídeo de mínimo 15 segundos"} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />
+      <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="max_creators">Máx. creadores</label>
           <input className="input" id="max_creators" name="max_creators" type="number" min="1" step="1" defaultValue={v?.max_creators ?? ""} />
           <Err errors={errors} name="max_creators" />
         </div>
+        {/* Un vídeo por creador (reunión del 09/11/2026). */}
+        <input type="hidden" name="max_videos_per_creator" value="1" />
         <div>
-          <label className="label" htmlFor="max_videos_per_creator">Máx. vídeos por creador</label>
-          <input className="input" id="max_videos_per_creator" name="max_videos_per_creator" type="number" min="1" step="1" defaultValue={v?.max_videos_per_creator ?? ""} />
-          <Err errors={errors} name="max_videos_per_creator" />
-        </div>
-        <div>
-          <label className="label" htmlFor="delivery_days">Plazo del primer vídeo</label>
+          <label className="label" htmlFor="delivery_days">Plazo para entregar el vídeo</label>
           <select className="input" id="delivery_days" name="delivery_days" defaultValue={v?.delivery_days ?? 3}>
             {DELIVERY_OPTIONS.map(([d, l]) => (<option key={d} value={d}>{l}</option>))}
           </select>

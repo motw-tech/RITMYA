@@ -36,9 +36,11 @@ export interface ServicePrices {
   trend_fee: number;
   /** «Gestionad las aprobaciones». */
   review_fee: number;
+  /** «Hacedlo todo por mí»: los tres servicios a precio cerrado (reunión del 09/11/2026). */
+  all_fee: number;
 }
 
-export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100 };
+export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100, all_fee: 175 };
 
 export const SERVICE_KEYS = ["select", "trend", "review"] as const;
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
@@ -49,10 +51,13 @@ export const SERVICE_INFO: Record<ServiceKey, { label: string; short: string; he
   review: { label: "Gestionad las aprobaciones", short: "Ritmya aprueba los vídeos", help: "Ritmya aprueba, pide cambios o rechaza los vídeos de los creadores. Los veréis en la campaña, pero sin decidirlos." },
 };
 
-export type ServiceChoice = Record<ServiceKey, boolean>;
+/** Servicios elegidos; `all`: los tres en el paquete «Hacedlo todo por mí» (precio cerrado). */
+export type ServiceChoice = Record<ServiceKey, boolean> & { all?: boolean };
 
-/** Desglose de la cuota en céntimos (solo los servicios elegidos) y el total. */
-export type ServiceFees = Partial<Record<ServiceKey, number>> & { total: number };
+export const ALL_SERVICES_INFO = { label: "Hacedlo todo por mí", help: "Ritmya elige los creadores, crea el trend y gestiona las aprobaciones: vosotros solo veis los resultados." };
+
+/** Desglose de la cuota en céntimos (solo los servicios elegidos, o `all` con el paquete) y el total. */
+export type ServiceFees = Partial<Record<ServiceKey | "all", number>> & { total: number };
 
 const cents = (eur: number) => Math.round((Number(eur) || 0) * 100);
 
@@ -68,6 +73,11 @@ export function selectFeeCents(prices: ServicePrices, grossBudgetCents: number |
  */
 export function serviceFeesCents(prices: ServicePrices, choice: Partial<ServiceChoice>, grossBudgetCents: number | null | undefined): ServiceFees {
   const out: ServiceFees = { total: 0 };
+  if (choice.all) {
+    out.all = cents(prices.all_fee);
+    out.total = out.all;
+    return out;
+  }
   if (choice.select) out.select = selectFeeCents(prices, grossBudgetCents);
   if (choice.trend) out.trend = cents(prices.trend_fee);
   if (choice.review) out.review = cents(prices.review_fee);
@@ -76,8 +86,9 @@ export function serviceFeesCents(prices: ServicePrices, choice: Partial<ServiceC
 }
 
 /** Servicios contratados de una campaña a partir de sus columnas. */
-export function campaignServices(c: { selection_mode?: string | null; review_mode?: string | null; trend_by_ritmya?: boolean | null }): ServiceChoice {
-  return { select: c.selection_mode === "ritmya", trend: !!c.trend_by_ritmya, review: c.review_mode === "ritmya" };
+export function campaignServices(c: { selection_mode?: string | null; review_mode?: string | null; trend_by_ritmya?: boolean | null; service_fees?: unknown }): ServiceChoice {
+  const all = !!c.service_fees && typeof c.service_fees === "object" && "all" in (c.service_fees as Record<string, unknown>);
+  return { select: c.selection_mode === "ritmya", trend: !!c.trend_by_ritmya, review: c.review_mode === "ritmya", ...(all ? { all: true } : {}) };
 }
 
 /** Columnas de la campaña que fijan los servicios elegidos. */
@@ -92,6 +103,7 @@ export function checkedField(v: unknown): boolean {
 
 /** Servicios elegidos en un formulario (casillas svc_select, svc_trend y svc_review). */
 export function servicesFromForm(raw: Record<string, unknown>): ServiceChoice {
+  if (checkedField(raw.svc_all)) return { select: true, trend: true, review: true, all: true };
   return { select: checkedField(raw.svc_select), trend: checkedField(raw.svc_trend), review: checkedField(raw.svc_review) };
 }
 

@@ -585,7 +585,7 @@ export async function reviewOrganization(input: { id: string; decision: "approve
     org.id,
     ok ? `Tu cuenta de ${org.name} está aceptada` : `No hemos podido aceptar la cuenta de ${org.name}`,
     ok ? "Ya puedes crear campañas y enviarlas a revisión desde tu panel." : "Si crees que es un error, escríbenos desde Ayuda.",
-    "/app/artista",
+    ok ? "/app/artista/campanas/nueva" : "/app/artista/ayuda",
   );
   revalidatePath("/app/admin/artistas");
   revalidatePath(`/app/admin/artistas/${org.id}`);

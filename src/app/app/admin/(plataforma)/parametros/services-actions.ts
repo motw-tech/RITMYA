@@ -13,6 +13,7 @@ const servicesSchema = z.object({
   select_fee_min: eur("Elegir creadores (mínimo)"),
   trend_fee: eur("Crear el trend"),
   review_fee: eur("Gestionar las aprobaciones"),
+  all_fee: eur("Hacedlo todo por mí"),
 });
 
 /**

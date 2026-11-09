@@ -151,16 +151,16 @@ function actorInput(platform: "tiktok" | "instagram" | "youtube", handle: string
   }
 }
 
-/** Mide un perfil: mediana de views de los últimos 30 días (con el mínimo de vídeos configurado, #113). */
+/** Mide un perfil: mediana de views de los últimos 6 meses (con el mínimo de vídeos configurado, #113). */
 export async function measureProfile(platform: Platform, rawHandle: string, params: PricingParams = DEFAULT_PRICING): Promise<ProfileMetrics> {
   if (!isProductPlatform(platform)) throw new ScrapeError("Esa red no se mide", "unsupported");
   const handle = normalizeHandle(platform, rawHandle);
   const url = profileUrl(platform, handle);
-  const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 40));
+  const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 60));
   const { videos, followers } = parseItems(platform, items);
   if (videos.length === 0) throw new ScrapeError("No se han encontrado vídeos públicos en ese perfil", "no_data");
   const summary = summarizeVideos(videos, params);
-  return { platform, handle, url, followers, raw: items.slice(0, 40), ...summary };
+  return { platform, handle, url, followers, raw: items.slice(0, 60), ...summary };
 }
 
 /** Texto de la bio en la salida de cada actor. */

@@ -10,7 +10,7 @@ import type { CreatorMinimum } from "@/lib/creator/minimum";
 
 /**
  * Paso 2: cuentas. Las redes salen de PLATFORMS (las mismas que Cuentas vinculadas, #109). Una cuenta medida
- * automáticamente queda como «medida» (no «verificada»: eso es la vinculación con el código en la bio, #32).
+ * automáticamente queda vinculada (sin código en la bio desde el 09/11/2026).
  */
 export function StepAccounts({ pending, error, run, go, accounts, setAccounts, scrapingEnabled, minimum }: StepProps & { accounts: CreatorAccount[]; setAccounts: (fn: (xs: CreatorAccount[]) => CreatorAccount[]) => void; scrapingEnabled: boolean; minimum: CreatorMinimum }) {
   const id = useId();
@@ -42,8 +42,8 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Conecta tus cuentas</h1>
-        <p className="mt-1 text-sm text-white/65">{scrapingEnabled ? "Leemos las views públicas de tus vídeos de los últimos 30 días para orientarte el precio. Después, en Cuentas vinculadas, demuestras que son tuyas con un código en la bio." : "Introduce tu usuario y tus cifras aproximadas; las comprobaremos antes de aprobar tu perfil."}</p>
+        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu cuenta de TikTok</h1>
+        <p className="mt-1 text-sm text-white/65">{scrapingEnabled ? "Escribe tu usuario: leemos las views públicas de tus vídeos de los últimos 6 meses para calcular lo que puedes cobrar." : "Introduce tu usuario y tus cifras aproximadas; las comprobaremos antes de aprobar tu perfil."}</p>
       </div>
 
       {accounts.length > 0 && (
