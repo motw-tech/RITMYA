@@ -5,7 +5,8 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { notifyOrg, userContact } from "@/lib/notify";
-import { formatEventDate } from "@/lib/events";
+import { EVENTS_ENABLED, formatEventDate, MAX_EVENT_MESSAGES_PER_DAY } from "@/lib/events";
+import { notFound } from "next/navigation";
 import { fetchAll, inChunks } from "@/lib/paginate";
 
 /**
@@ -15,6 +16,14 @@ import { fetchAll, inChunks } from "@/lib/paginate";
  */
 
 type Res = { ok: boolean; error?: string; info?: string };
+
+/**
+ * Páginas de eventos con EVENTS_ENABLED apagado: 404 desde la propia página (no solo desde el layout, que se pinta en
+ * paralelo y dejaba el contenido de la página dentro del HTML).
+ */
+export function requireEventsEnabled() {
+  if (!EVENTS_ENABLED) notFound();
+}
 
 export const creatorEventHref = (id: string) => `${siteUrl()}/app/creador/eventos/${id}`;
 export const orgEventHref = (id: string) => `/app/artista/eventos/${id}`;
@@ -56,11 +65,66 @@ export async function decideEventApplication(actorId: string, appId: string, acc
     [r.creator_id],
     () =>
       accept
-        ? { subject: `¡Vas a ${r.title}!`, text: `Te han aceptado en «${r.title}»: ${formatEventDate(r.starts_at)} en ${r.venue} (${r.city}). Recuerda que no hay pago: vas por la experiencia. Si al final no puedes ir, cancela tu solicitud desde tu panel para dejar la plaza a otro creador.`, cta: { label: "Ver el evento", href: creatorEventHref(r.event_id) } }
+        ? { subject: `¡Vas a ${r.title}!`, text: `Te han aceptado en «${r.title}»: ${formatEventDate(r.starts_at)} en ${r.venue} (${r.city}). Si al final no puedes ir, cancela tu solicitud desde tu panel para dejar la plaza a otro creador.`, cta: { label: "Ver el evento", href: creatorEventHref(r.event_id) } }
         : { subject: `${r.title}: esta vez no`, text: `Gracias por apuntarte a «${r.title}». Esta vez no ha salido: han elegido otros perfiles. Sigue atento, hay eventos nuevos a menudo.`, cta: { label: "Ver eventos", href: `${siteUrl()}/app/creador/eventos` } },
     `event_application:${appId}`,
   );
   return { ok: true, info: accept ? `Aceptado. Le avisamos por email.${r.spots_left === 0 ? " Ya no quedan plazas libres." : ` Quedan ${r.spots_left} plaza${r.spots_left === 1 ? "" : "s"}.`}` : "Rechazada. Le avisamos por email." };
+}
+
+/**
+ * Quita a un creador aceptado (#428): la solicitud pasa a rechazada (libera la plaza) con el motivo, que le llega por
+ * email y queda en Actividad. Actualización condicionada a que siga aceptada: dos clics a la vez no la tocan dos veces.
+ */
+export async function removeAcceptedFromEvent(actorId: string, appId: string, reason: string): Promise<Res> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("event_applications")
+    .update({ status: "rejected", decided_by: actorId, decided_at: new Date().toISOString() })
+    .eq("id", appId)
+    .eq("status", "accepted")
+    .select("creator_id, event_id")
+    .maybeSingle();
+  if (error) return { ok: false, error: eventError(error, "event_remove_accepted") };
+  if (!data) return { ok: false, error: "Esta persona ya no estaba aceptada." };
+  const { data: ev } = await admin.from("events").select("title").eq("id", data.event_id).maybeSingle();
+  const title = ev?.title ?? "el evento";
+  await logActivity(actorId, "event.accepted_removed", "event", data.event_id, { application_id: appId, creator_id: data.creator_id, reason });
+  mailCreators(
+    [data.creator_id],
+    () => ({ subject: `${title}: ya no tienes plaza`, text: `La organización te ha quitado de «${title}». Motivo: ${reason}`, cta: { label: "Ver el evento", href: creatorEventHref(data.event_id) } }),
+    `event_application:${appId}`,
+  );
+  return { ok: true, info: "Le hemos quitado del evento y le avisamos por email. La plaza vuelve a estar libre." };
+}
+
+/**
+ * Mensaje de la organización a todos sus creadores aceptados (#428): les llega por email y lo ven en la ficha del
+ * evento (se lee de Actividad, event.org_message). Sin compartir emails ni teléfonos entre las dos partes.
+ */
+export async function messageEventAccepted(actorId: string, eventId: string, title: string, orgName: string, message: string): Promise<Res> {
+  const admin = createAdminClient();
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { count, error: countError } = await admin.from("activity_log").select("id", { count: "exact", head: true }).eq("action", "event.org_message").eq("object_id", eventId).gte("created_at", since);
+  if (countError) return { ok: false, error: eventError(countError, "event_message_count") };
+  if ((count ?? 0) >= MAX_EVENT_MESSAGES_PER_DAY) return { ok: false, error: `Como mucho ${MAX_EVENT_MESSAGES_PER_DAY} mensajes al día por evento. Junta los avisos en uno.` };
+  const { data: apps, error } = await admin.from("event_applications").select("creator_id").eq("event_id", eventId).eq("status", "accepted");
+  if (error) return { ok: false, error: eventError(error, "event_message_recipients") };
+  const ids = (apps ?? []).map((a) => a.creator_id);
+  if (!ids.length) return { ok: false, error: "Todavía no has aceptado a nadie." };
+  await logActivity(actorId, "event.org_message", "event", eventId, { message, recipients: ids.length });
+  mailCreators(ids, () => ({ subject: `${orgName} sobre ${title}`, text: message, cta: { label: "Ver el evento", href: creatorEventHref(eventId) } }), `event_message:${eventId}`);
+  return { ok: true, info: `Mensaje enviado a ${ids.length} creador${ids.length === 1 ? "" : "es"}. Les llega por email y lo ven en la ficha del evento.` };
+}
+
+/** Mensajes de la organización a los aceptados de un evento, del más reciente al más antiguo (#428). */
+export async function eventOrgMessages(eventId: string): Promise<{ at: string; text: string }[]> {
+  const { data, error } = await createAdminClient().from("activity_log").select("created_at, details").eq("action", "event.org_message").eq("object_id", eventId).order("created_at", { ascending: false }).limit(20);
+  if (error) {
+    reportError("eventOrgMessages", error);
+    return [];
+  }
+  return (data ?? []).map((r) => ({ at: r.created_at, text: String((r.details as { message?: string } | null)?.message ?? "") })).filter((m) => m.text);
 }
 
 /** Cancela el evento con motivo: avisa a los aceptados (y a los que esperaban respuesta) y, si lo cancela Ritmya, a la organización. */

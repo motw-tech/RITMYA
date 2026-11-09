@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, PageTitle } from "@/components/app/ui";
+import { Card, PageTitle, StatStrip } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
@@ -12,6 +12,7 @@ import { IncidenciasPago } from "./IncidenciasPago";
 import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
+import { paysByPaypal } from "@/lib/creator/validation";
 import { adminPayoutStatusLabel, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
@@ -63,6 +64,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
   const { rows: approvals, count: approvalsCount } = mustCount(approvalsRes, "aprobaciones");
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
+  // Particulares: se les paga por PayPal (decisiones del 07/11/2026). Se enseña a qué cuenta, para pagar «sin factura».
+  const { data: payFiscal } = payouts.length ? await admin.from("creators").select("user_id, fiscal").in("user_id", [...new Set(payouts.map((p) => p.creator_id))]) : { data: [] };
+  const paypalOf = new Map((payFiscal ?? []).flatMap((c) => { const fz = (c.fiscal ?? null) as { paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null; return paysByPaypal(fz) && fz?.paypal_email ? [[c.user_id, fz.paypal_email] as const] : []; }));
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
   // Si la lectura falla, la página da error: sin la remesa se ofrecerían botones de pago sobre cobros remesados.
@@ -78,15 +82,10 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageTitle
-        title="Cobros y movimientos"
+        title="Cobros"
         intro="Los creadores piden el cobro desde su panel y suben la factura. Aquí la revisas y marcas el pago cuando hagas la transferencia."
-        actions={<Link href="/app/admin/dinero/movimientos" className="btn-secondary">Ver todos los movimientos</Link>}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {tiles.map(([l, v, hint]) => (
-          <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p>{hint && <p className="mt-0.5 text-[11px] text-muted">{hint}</p>}</div>
-        ))}
-      </div>
+      <StatStrip className="mb-6" items={tiles.map(([label, value, hint]) => ({ label, value, hint }))} />
 
       {/* Incidencias de la pasarela sin resolver (#309). */}
       <IncidenciasPago canResolve={canPay || canAdjust} />
@@ -112,12 +111,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         </Card>
       )}
 
-      <Card title="Añadir o quitar dinero a un creador" className="mb-6">
-        <p className="mb-3 text-xs text-muted">Bonus o corrección. Un bonus de campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
-        {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
-      </Card>
-
-      <Card title="Cobros">
+      <Card title="Cobros" className="mb-6">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <FilterPills base="/app/admin/dinero" params={params} name="estado" value={f.estado} options={STATUS} label="Estado del cobro" />
           {f.creador && <Link href={`/app/admin/dinero?estado=${f.estado}`} className="badge bg-brand-soft text-brand">{names.get(f.creador) ?? "creador"} ✕<span className="sr-only"> (quitar filtro)</span></Link>}
@@ -131,17 +125,18 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                 <div key={p.id} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0 text-sm">
                     <p className="font-semibold">
-                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="text-brand hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}
+                      <Link href={`/app/admin/creadores/${p.creator_id}`} className="hover:underline">{who}</Link> · pagar {formatMoney(b.net_cents)}{b.fee_cents ? <span className="font-normal text-muted"> ({b.text}; {formatMoney(b.fee_cents)} para Ritmya)</span> : null}
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusLabel[p.status]}</span>
                     </p>
                     <p className="text-xs text-muted">
+                      {p.method === "paypal" ? <><strong className="text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
                       {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : " · sin factura todavía"}
-                      {" · "}<Link href={`/app/admin/actividad?tipo=payout&objeto=${p.id}`} className="text-brand hover:underline">historial</Link>
+                      {" · "}<Link href={`/app/admin/actividad?tipo=payout&objeto=${p.id}`} className="hover:underline">historial</Link>
                     </p>
                     {p.admin_note && <p className="mt-1 whitespace-pre-line text-xs text-muted">Notas: {p.admin_note}</p>}
                   </div>
@@ -153,6 +148,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     batch={p.batch_id && batchOf.get(p.batch_id)?.status === "generated" ? batchOf.get(p.batch_id)!.reference : null}
                     transfer={p.transfer_provider_ref}
                     canPay={canPay}
+                    paypal={p.method === "paypal" ? (p.destination ?? paypalOf.get(p.creator_id) ?? "su cuenta de PayPal") : null}
                   />
                 </div>
               );
@@ -163,6 +159,11 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
         )}
         <Pagination base="/app/admin/dinero" params={params} page={page} size={size} total={count} shown={payouts.length} label="cobros" />
       </Card>
+      <details className="card mb-6 [&[open]>summary]:mb-3">
+        <summary className="cursor-pointer text-sm font-semibold">Añadir o quitar dinero a un creador</summary>
+        <p className="mb-3 text-xs text-muted">Premio o corrección. Un premio ligado a una campaña se carga a la organización o lo asume Ritmya; los vídeos aprobados solo se crean al aprobar un vídeo real. En ajustes el motivo es obligatorio y el creador lo ve en sus movimientos. Para quitar dinero, pon el importe en negativo con tipo Ajuste.</p>
+        {canAdjust ? <AddEarningForm campaigns={campaigns} /> : <p className="text-sm text-muted">Solo puedes consultar: no tienes el permiso «Mover dinero».</p>}
+      </details>
 
       {canPay || canAdjust ? <ExportCard /> : null}
     </>

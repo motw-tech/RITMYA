@@ -7,6 +7,7 @@ import { markRecovery } from "@/lib/recovery-cookie";
 import { isRecoverySession } from "@/lib/recovery-sign";
 import { callbackFailPath, emailChangeNext } from "@/lib/auth-flow";
 import { endViewAs } from "@/lib/view-as";
+import { saveAppleTokens } from "@/lib/apple-auth";
 
 /**
  * Vuelta de OAuth (Google, Discord…) y de los enlaces de Supabase con `code` (PKCE: mismo navegador donde se pidió).
@@ -53,6 +54,10 @@ export async function GET(request: NextRequest) {
     if (data.user && isRecoverySession((data as { redirectType?: string | null }).redirectType)) {
       await markRecovery(data.user.id);
       return go("/auth/nueva-contrasena");
+    }
+    // Sign in with Apple: guardamos sus tokens para revocarlos si borra la cuenta (App Store 5.1.1(v)).
+    if (data.user && searchParams.get("p") === "apple") {
+      await saveAppleTokens(data.user.id, { refresh: data.session?.provider_refresh_token, access: data.session?.provider_token });
     }
     // Referido del alta con redes: solo para cuentas recién creadas (applyReferral comprueba la antigüedad).
     const ref = searchParams.get("ref");

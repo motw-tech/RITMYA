@@ -5,6 +5,7 @@ import { draftMode } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
 import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
+import { DEFAULT_SERVICE_PRICES, type ServicePrices } from "@/lib/campaign-services";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -220,8 +221,14 @@ function numericObject<T extends object>(stored: unknown, fallback: T): T {
 export interface Commissions {
   /** % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo). */
   artist_pct: number;
-  /** % de gestión que se descuenta al creador cuando retira su dinero. */
+  /** Sistema anterior: % de gestión al retirar. Ya no se aplica (ver early_payout_pct); se conserva por los cobros antiguos. */
   creator_withdraw_pct: number;
+  /** Sobreprecio de Ritmya sobre lo que pide el creador: la bolsa paga el precio + este %, el creador recibe su precio (reunión 06/11/2026). */
+  creator_markup_pct: number;
+  /** Días que espera el dinero del creador para cobrarlo sin comisión. */
+  payout_wait_days: number;
+  /** % que se descuenta del dinero que el creador cobra antes de payout_wait_days (cobro anticipado). */
+  early_payout_pct: number;
   /** Bolsa de premios: % de la bolsa de cada campaña reservado para premiar al top 3 del ranking (el resto paga los vídeos). */
   prize_pool_pct: number;
   /** Reparto de la bolsa de premios: % de la bolsa para el 1.º, 2.º y 3.º (suman prize_pool_pct). */
@@ -237,10 +244,13 @@ export interface Commissions {
 const DEFAULT_COMMISSIONS: Commissions = {
   artist_pct: 20,
   creator_withdraw_pct: 10,
-  prize_pool_pct: 20,
-  prize_first_pct: 10,
-  prize_second_pct: 6,
-  prize_third_pct: 4,
+  creator_markup_pct: 10,
+  payout_wait_days: 30,
+  early_payout_pct: 7.5,
+  prize_pool_pct: 5,
+  prize_first_pct: 2.5,
+  prize_second_pct: 1.5,
+  prize_third_pct: 1,
   referral_first_pct: 5,
   referral_lifetime_pct: 2.5,
 };
@@ -278,6 +288,21 @@ export async function readMoneyConfig(): Promise<
 /** Versión (updated_at) de los parámetros de precio vigentes, o null si nunca se han guardado. */
 export async function getPricingVersion(): Promise<string | null> {
   return (await readPrivate("pricing")).updatedAt;
+}
+
+/* ---------- Servicios de Ritmya con cuota fija (reunión del 06/11/2026) ---------- */
+
+/** Precios de «Elegid los creadores por mí», «Creadme el trend» y «Gestionad las aprobaciones» (clave 'services'). */
+export const getServicePrices = async () => numericObject<ServicePrices>(await getPrivate("services"), DEFAULT_SERVICE_PRICES);
+
+/** Igual, con su versión, para el formulario de Parámetros: si la lectura falla, el error (no los valores por defecto). */
+export async function readServicePrices(): Promise<{ ok: true; prices: ServicePrices; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("services");
+    return { ok: true, prices: numericObject<ServicePrices>(r.value, DEFAULT_SERVICE_PRICES), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
 }
 
 /* ---------- Mínimo para entrar como creador (TikTok) ---------- */

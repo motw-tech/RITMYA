@@ -122,7 +122,7 @@ export async function GET(req: Request) {
     }
     rows.push([]);
     const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
-    for (const k of ["deposit", "fee", "charge", "refund", "adjustment"] as OrgTxKind[]) {
+    for (const k of ["deposit", "fee", "charge", "refund", "adjustment", "service_fee"] as OrgTxKind[]) {
       const xs = list.filter((x) => totalKind(x) === k);
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }

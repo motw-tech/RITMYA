@@ -84,3 +84,18 @@ export async function campaignPrizeInfo(c: CampaignPrizeCols): Promise<CampaignP
     winners: prizeRows.map((w) => ({ ...w, ratio: Number(w.ratio), views_7d: Number(w.views_7d), median_views: Number(w.median_views), name: names.get(w.creator_id) ?? "Creador" })),
   };
 }
+
+/** «Marta» → «M****»: el ranking que ven los creadores es anónimo (reunión del 07/11/2026). */
+export const maskName = (name: string | null | undefined) => `${(name ?? "").trim().charAt(0).toUpperCase() || "*"}****`;
+
+/**
+ * Bolsa de premios tal como la ve un creador: los demás puestos sin nombre (con asteriscos) ni identificador; el suyo,
+ * tal cual, para que sepa dónde está. Se hace en el servidor para que los nombres no lleguen al navegador.
+ */
+export function anonymizePrizeInfo(info: CampaignPrizeInfo, meId: string): CampaignPrizeInfo {
+  return {
+    ...info,
+    standings: info.standings.map((r, i) => (r.creator_id === meId ? r : { ...r, creator_id: `anon-${i}`, name: maskName(r.name), avatar_url: null, video_id: "" })),
+    winners: info.winners.map((r, i) => (r.creator_id === meId ? r : { ...r, creator_id: `anon-w${i}`, name: maskName(r.name), video_id: null })),
+  };
+}

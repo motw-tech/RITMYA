@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
-import { bonusReserveCents, counterOfferProblem, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { bonusReserveCents, counterOfferProblem, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { decideProposal, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
@@ -44,7 +44,7 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 /** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
 /** `bonusPct` y `bonusPoolLeftCents`: para descontar de lo que cabe la reserva del posible bonus de cada vídeo (como approve_video). */
 /** `cpmFixed`: campaña con CPM: el precio sale de la media de views del creador y no se contraoferta. */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, cpmFixed = false }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean }) {
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, cpmFixed = false, maxPerCreator = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
@@ -64,7 +64,8 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0, bonusOf(proposedCents), bonusPoolLeftCents);
   const fitCounter = videosThatFit(freeCents, counterCents, bonusOf(counterCents), bonusPoolLeftCents);
-  const withBonus = (price: number | null) => (bonusOf(price) ? " (con la reserva de su posible bonus)" : "");
+  const withBonus = (price: number | null) => (bonusOf(price) ? " (con la reserva de su posible bonus por vídeo)" : "");
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
@@ -79,7 +80,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       )}
       {mode === "accept" && (
         <Confirm
-          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` Con lo libre caben ${fitAccept} vídeo${fitAccept === 1 ? "" : "s"}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 ? " Ojo: ahora no cabe ninguno." : ""}</>}
+          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` ${cap(fitPhrase(fitAccept, maxPerCreator, proposedCents ?? 0))}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 && maxPerCreator == null ? " Ojo: ahora no cabe ninguno." : ""}</>}
           yes="Sí, aceptar"
           pending={pending}
           onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"))}
@@ -95,7 +96,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `Con lo libre caben ${fitCounter} vídeo${fitCounter === 1 ? "" : "s"} a este precio${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
         </form>
       )}
       {mode === "reject" && (

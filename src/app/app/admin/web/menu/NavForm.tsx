@@ -30,7 +30,7 @@ function Links({ title, help, items, onChange, max, unavailable }: { title: stri
           const known = DESTINATIONS.some((s) => s.href === l.href);
           return (
             <div key={i}>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_1.minmax(0,4fr)_auto]">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
                 <input className="input" value={l.label} maxLength={40} onChange={(e) => set(i, { label: e.target.value })} placeholder="Texto" aria-label={`${title}: texto del enlace ${i + 1}`} />
                 <div className="flex gap-2">
                   <select

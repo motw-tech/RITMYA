@@ -19,8 +19,7 @@ insert into public.config (key, value, description)
 values ('creator_minimum', '{"min_followers": 10000, "min_avg_views": 10000}', 'Mínimo para entrar como creador (TikTok): seguidores y mediana de views de los últimos 30 días')
 on conflict (key) do nothing;
 
--- ---------- 3. Excepción registrada al aprobar sin llegar al mínimo ----------
--- (Va antes que la función del punto 2: una función SQL valida sus columnas al crearse.)
+-- ---------- 2. Excepción registrada al aprobar sin llegar al mínimo ----------
 alter table public.creator_private add column if not exists min_override_note text;
 alter table public.creator_private add column if not exists min_override_at timestamptz;
 alter table public.creator_private add column if not exists min_override_by uuid references public.profiles (id) on delete set null;
@@ -32,7 +31,7 @@ begin
   end if;
 end $$;
 
--- ---------- 2. Estado del mínimo ----------
+-- ---------- 3. Estado del mínimo ----------
 create or replace function public.creator_minimum_status(p_creators uuid[])
 returns table (creator_id uuid, status text, handle text, followers integer, median_views integer,
                min_followers integer, min_avg_views integer, override_at timestamptz)

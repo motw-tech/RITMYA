@@ -2,30 +2,32 @@ import Link from "next/link";
 import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyCreator } from "@/lib/creators";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/paginate";
 import { acceptedByEvent } from "@/lib/event-flow";
-import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { EVENT_APPLICATION_STATUS, eventKindLabel, eventOpenForApplications, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { EventApplication, EventRow } from "@/lib/database.types";
 
 export const metadata = { title: "Eventos" };
 
-type Card = Pick<EventRow, "id" | "title" | "kind" | "city" | "venue" | "starts_at" | "apply_by" | "spots" | "status" | "image_url">;
+type Card = Pick<EventRow, "id" | "title" | "kind" | "city" | "starts_at" | "apply_by" | "spots" | "status" | "image_url">;
 
 /**
  * Eventos y conciertos: los suyos (solicitud pendiente o aceptada), los abiertos con plazas y, aparte, los anteriores
  * en los que se apuntó. Solo creadores aprobados y activos (la RLS no enseña eventos a los demás).
  */
 export default async function CreatorEvents() {
+  requireEventsEnabled();
   const s = await requireRole("creator");
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const review = bundle?.creator.review_status;
   const canSee = review === "approved" && s.profile.status === "active";
   const [events, apps] = canSee
     ? await Promise.all([
-        fetchAll<Card>((from, to) => supabase.from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url").order("starts_at").order("id").range(from, to)),
+        fetchAll<Card>((from, to) => supabase.from("events").select("id, title, kind, city, starts_at, apply_by, spots, status, image_url").order("starts_at").order("id").range(from, to)),
         fetchAll<EventApplication>((from, to) => supabase.from("event_applications").select("*").eq("creator_id", s.userId).order("id").range(from, to)),
       ])
     : [[] as Card[], [] as EventApplication[]];
@@ -39,7 +41,7 @@ export default async function CreatorEvents() {
 
   const card = (e: Card) => {
     const app = appOf(e.id);
-    const st = app && upcoming(e) ? EVENT_APPLICATION_STATUS[app.status] : eventPhase(e, now);
+    const st = app && upcoming(e) ? EVENT_APPLICATION_STATUS[app.status] : creatorEventPhase(e, now);
     const left = spotsLeft(e.spots, taken.get(e.id) ?? 0);
     return (
       <Link key={e.id} href={`/app/creador/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
@@ -54,7 +56,7 @@ export default async function CreatorEvents() {
           </div>
           <p className="text-xs text-subtle">{formatEventDate(e.starts_at)}</p>
           <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
-            <span>{e.status === "published" ? `${left} plaza${left === 1 ? "" : "s"} libre${left === 1 ? "" : "s"} · sin pago` : "Sin pago"}</span>
+            <span>{e.status === "published" ? `${left} plaza${left === 1 ? "" : "s"} libre${left === 1 ? "" : "s"}` : `${e.spots} plazas`}</span>
             <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
           </div>
         </div>
@@ -64,8 +66,8 @@ export default async function CreatorEvents() {
 
   return (
     <>
-      <Banner icon="ticket" title="Eventos y" highlight="conciertos" subtitle="Grabaciones, conciertos y experiencias con artistas. No cobras: vas por la experiencia." />
-      <div className="mb-6"><Notice tone="info" title="Sin pago">{NO_PAYMENT_TEXT} Te apuntas, la organización elige a quién acepta hasta llenar las plazas y te avisamos por email.</Notice></div>
+      <Banner icon="ticket" title="Eventos y" highlight="conciertos" subtitle="Grabaciones, conciertos y experiencias con artistas." />
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Mira los requisitos de cada evento (por ejemplo, la ciudad) y apúntate. Te apuntas, la organización elige a quién acepta hasta llenar las plazas y te avisamos por email.</Notice></div>
       {review === "suspended" || s.profile.status !== "active" ? (
         <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>
       ) : isRejectedFinal(bundle?.creator) ? (

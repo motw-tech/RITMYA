@@ -47,7 +47,7 @@ jobs:
         with:
           version: 2.109.0
       - name: Arrancar Supabase local (solo lo necesario)
-        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
       - name: Aplicar todas las migraciones desde cero (y la semilla local)
         run: supabase db reset --local
       - name: Tests pgTAP (RLS, privilegios y operaciones de dinero)

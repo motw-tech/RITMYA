@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PreciosPage() {
   const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("precios")]);
-  const withdraw = formatPct(commissions.creator_withdraw_pct);
+  const withdraw = formatPct(commissions.early_payout_pct);
   const service = formatPct(commissions.artist_pct);
   return (
     <>
@@ -33,7 +33,7 @@ export default async function PreciosPage() {
           <div className="card">
             <p className="eyebrow">Creadores</p>
             <p className="mt-2 text-3xl font-bold">Gratis para empezar</p>
-            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo aprobado. Al retirar tu dinero se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
+            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo aprobado. A los {commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
             <Link href="/registro" className="btn-secondary mt-6 w-full">
               Crear mi perfil
             </Link>

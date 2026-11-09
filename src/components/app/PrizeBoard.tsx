@@ -1,6 +1,7 @@
 import type { CampaignPrizeInfo } from "@/lib/prize-data";
 import { PRIZE_WAIT_TEXT, placeLabel, prizeUnmeasured, ratioText } from "@/lib/prizes";
-import { formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney as formatNet, formatNumber } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 import { formatPct } from "@/lib/format";
 import { formatDateEs } from "@/lib/dates";
 
@@ -8,8 +9,10 @@ import { formatDateEs } from "@/lib/dates";
  * Bolsa de premios de una campaña (top 3 por views a 7 días frente a la media de cada creador): importes, estado del
  * reparto y ranking (provisional mientras no se reparte; los premiados, después). La usan la ficha del creador (con
  * `meId`: su posición), la de la organización y la del admin (`light`, con los vídeos sin medir marcados).
+ * `servicePct` (organización): sus importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
  */
-export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: { info: CampaignPrizeInfo; light?: boolean; meId?: string; limit?: number; audience: "creator" | "org" | "admin" }) {
+export function PrizeBoard({ info, light = false, meId, limit = 10, audience, servicePct }: { info: CampaignPrizeInfo; light?: boolean; meId?: string; limit?: number; audience: "creator" | "org" | "admin"; servicePct?: number }) {
+  const formatMoney = (cents: number | null | undefined) => formatNet(audience === "org" ? toOrgGross(cents, servicePct) : cents);
   const muted = light ? "text-muted" : "text-white/60";
   const strong = light ? "font-semibold" : "font-semibold text-white";
   const row = light ? "border-border" : "border-white/10";

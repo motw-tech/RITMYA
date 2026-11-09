@@ -150,6 +150,8 @@ export interface PayoutInput {
   status: "requested" | "invoice_received" | "paid" | "rejected";
   note?: string;
   without_invoice?: boolean;
+  /** Pago por PayPal (particulares): id de la operación de PayPal, obligatorio al marcarlo pagado. */
+  reference?: string;
 }
 
 /**
@@ -164,6 +166,13 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
     return { error: dbErrorMessage(error) };
   }
   const r = data as { creator_id: string; amount_cents: number; fee_cents: number; net_cents: number };
+  // Método fijado al pedir el cobro: decide el texto del correo y guarda la referencia de PayPal.
+  const { data: pm } = await admin.from("payouts").select("method, destination").eq("id", d.id).maybeSingle();
+  const viaPaypal = pm?.method === "paypal";
+  if (d.status === "paid" && d.reference) {
+    const { error: re } = await admin.from("payouts").update({ payment_reference: d.reference.slice(0, 120) }).eq("id", d.id);
+    if (re) reportError("cobro: guardar referencia", re, { payout: d.id });
+  }
   let info: string | undefined;
   // «Pedir otra factura» (factura recibida → pedido) también avisa: el creador tiene que subir una nueva.
   if (d.status === "paid" || d.status === "rejected" || d.status === "requested") {
@@ -173,7 +182,9 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
       const net = formatMoney(b.net_cents);
       const mail =
         d.status === "paid"
-          ? simpleMail(email, `Pago enviado: ${net}`, `Hola ${name}, hemos hecho la transferencia de ${net} a tu cuenta (${b.text}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid")
+          ? viaPaypal
+            ? simpleMail(email, `Pago enviado por PayPal: ${net}`, `Hola ${name}, te hemos enviado ${net} por PayPal a ${pm?.destination ?? "tu cuenta"} (${b.text}).${d.reference ? ` Referencia: ${d.reference}.` : ""} Debería aparecer en tu cuenta de PayPal en unos minutos.`, undefined, "payout.paid")
+            : simpleMail(email, `Pago enviado: ${net}`, `Hola ${name}, hemos hecho la transferencia de ${net} a tu cuenta (${b.text}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid")
           : d.status === "requested"
             ? simpleMail(email, `Necesitamos otra factura para tu cobro de ${net}`, `Hola ${name}, no hemos podido aceptar la factura de tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Sube una nueva en Mi dinero y lo pagaremos en cuanto la revisemos.`, { label: "Ir a Mi dinero", href: `${siteUrl()}/app/creador/dinero` }, "payout.invoice_requested")
             : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");

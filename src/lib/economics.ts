@@ -98,7 +98,7 @@ export const VIDEO_STATUS: Record<string, { label: string; tone: string; light: 
   replaced: { label: "Sustituido por otra versión", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" },
 };
 
-export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Ritmya", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Ritmya" };
+export const ORG_TX_LABEL: Record<string, string> = { deposit: "Ingreso", fee: "Servicio Ritmya", charge: "Vídeo aprobado", refund: "Devolución", adjustment: "Ajuste de Ritmya", service_fee: "Servicios contratados" };
 
 /**
  * Etiqueta de un movimiento de la organización en la lista y en el CSV (#352): la anulación de un cargo (la haga la
@@ -138,4 +138,93 @@ export function deliveryLabel(days: number): string {
   if (days === 14) return "2 semanas";
   if (days === 30) return "1 mes";
   return `${days} días`;
+}
+
+/**
+ * Parte de la bolsa reservada para la bolsa de premios, con la misma regla que la función SQL campaign_prize_reserved:
+ * solo si la campaña tiene bolsa y % de premios, ya publicada (aprobada, en marcha, en pausa o terminada) y sin repartir.
+ */
+export function prizeReservedCents(c: { budget_cents: number | null; prize_pool_pct?: number | null; prizes_settled_at?: string | null; status: string }): number {
+  if (c.budget_cents == null || !c.prize_pool_pct || c.prize_pool_pct <= 0 || c.prizes_settled_at) return 0;
+  if (!["approved", "active", "paused", "finished"].includes(c.status)) return 0;
+  return Math.floor((c.budget_cents * Number(c.prize_pool_pct)) / 100);
+}
+
+/**
+ * Sobreprecio al creador (reunión del 06/11/2026): las propuestas guardan lo que paga la bolsa (lo que ve el artista);
+ * el creador ve y cobra su parte. `markupPct` es el de la propuesta (campaign_applications.markup_pct; 0 en las
+ * anteriores). Mismo redondeo que creator_share_cents / artist_price_cents en SQL.
+ */
+export function creatorShareCents(artistCents: number, markupPct: number | null | undefined): number;
+export function creatorShareCents(artistCents: number | null | undefined, markupPct: number | null | undefined): number | null;
+export function creatorShareCents(artistCents: number | null | undefined, markupPct: number | null | undefined): number | null {
+  if (artistCents == null) return null;
+  return Math.round((artistCents * 100) / (100 + (Number(markupPct) || 0)));
+}
+export function artistPriceCents(creatorCents: number, markupPct: number | null | undefined): number {
+  return Math.round((creatorCents * (100 + (Number(markupPct) || 0))) / 100);
+}
+
+/** Propuesta tal como la ve el creador: importes sin el sobreprecio de Ritmya (su parte). */
+export function toCreatorView<T extends { proposed_cents?: number | null; counter_cents?: number | null; agreed_cents?: number | null; markup_pct?: number | null }>(a: T): T {
+  return {
+    ...a,
+    proposed_cents: creatorShareCents(a.proposed_cents, a.markup_pct),
+    counter_cents: creatorShareCents(a.counter_cents, a.markup_pct),
+    agreed_cents: creatorShareCents(a.agreed_cents, a.markup_pct),
+  };
+}
+
+/**
+ * Vista del artista (reunión del 06/11/2026): ve lo que paga, con el % de servicio de su organización dentro, aunque por
+ * dentro su saldo, la bolsa y los cargos van sin él (el servicio se descuenta al ingresar). Solo para enseñar importes:
+ * 800 € de bolsa al 20 % se ven como 1.000 €. Lo que escribe el artista (bolsa, CPM, contraofertas…) se pasa a neto con
+ * fromOrgGross antes de guardarlo.
+ */
+export function toOrgGross(netCents: number, servicePct: number | null | undefined): number;
+export function toOrgGross(netCents: number | null | undefined, servicePct: number | null | undefined): number | null;
+export function toOrgGross(netCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netCents == null) return null;
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((netCents * 100) / (100 - pct));
+}
+export function fromOrgGross(grossCents: number, servicePct: number | null | undefined): number {
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((grossCents * (100 - pct)) / 100);
+}
+
+/**
+ * Lo que escribe el artista (en bruto) pasado a neto para guardarlo. Si coincide con lo que ya se le enseñaba del
+ * valor guardado (`currentNetCents` en bruto), se conserva el guardado: así reenviar un formulario sin tocar un importe
+ * no lo cambia por el redondeo de ida y vuelta.
+ */
+export function orgInputToNet(grossCents: number | null, currentNetCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossCents == null) return null;
+  if (currentNetCents != null && toOrgGross(currentNetCents, servicePct) === grossCents) return currentNetCents;
+  return fromOrgGross(grossCents, servicePct);
+}
+
+/** CPM (€ por 1.000 views, dos decimales) tal como lo ve el artista: con el % de servicio dentro. */
+export function toOrgGrossCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netEur == null) return null;
+  return toOrgGross(Math.round(Number(netEur) * 100), servicePct) / 100;
+}
+
+/** CPM que escribe el artista (en bruto) pasado a neto, con la misma regla que orgInputToNet. */
+export function orgCpmToNet(grossEur: number | null, currentNetEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossEur == null) return null;
+  const net = orgInputToNet(Math.round(grossEur * 100), currentNetEur == null ? null : Math.round(Number(currentNetEur) * 100), servicePct);
+  return net == null ? null : net / 100;
+}
+
+/**
+ * Importe de un movimiento de la organización tal como lo ve el artista, o null si no se le enseña: los ingresos (y
+ * sus anulaciones) por lo que se pagó; el servicio de Ritmya (y su anulación) no se enseña; el resto (vídeos, premios,
+ * ajustes, devoluciones y servicios contratados, que se cobran en neto: charge_campaign_service_fee) en bruto. `reversedKind` = tipo del movimiento que anula (si es una anulación).
+ */
+export function orgTxShownCents(t: { kind: string; amount_cents: number; reversal_of?: string | null }, reversedKind: string | null | undefined, servicePct: number | null | undefined): number | null {
+  const kind = t.reversal_of ? reversedKind ?? t.kind : t.kind;
+  if (t.kind === "fee" || kind === "fee") return null;
+  if (kind === "deposit") return t.amount_cents;
+  return toOrgGross(t.amount_cents, servicePct);
 }

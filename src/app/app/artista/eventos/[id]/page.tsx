@@ -4,6 +4,7 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,21 +12,24 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import { primaryAccount } from "@/lib/creators";
 import { platformLabel } from "@/lib/platforms";
 import { formatNumber } from "@/lib/pricing";
+import { eventOrgMessages } from "@/lib/event-flow";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canCancelEvent, canCloseEvent, canDecideEventApplication, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { canCancelEvent, canCloseEvent, canDecideEventApplication, canMessageEventAccepted, canRemoveAcceptedFromEvent, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { CreatorAccount } from "@/lib/database.types";
-import { ApplicationDecision, EventActions } from "./EventControls";
+import { ApplicationDecision, EventActions, MessageAccepted, RemoveAccepted } from "./EventControls";
 
 export const metadata = { title: "Evento" };
 
 export default async function OrgEventDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ creado?: string }> }) {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   const [{ data: event }, apps] = await Promise.all([
-    supabase.from("events").select("*").eq("id", id).maybeSingle(),
+    // Clave de servicio por la dirección (#429); la organización se comprueba justo después (notFound si no es suya).
+    createAdminClient().from("events").select("*").eq("id", id).maybeSingle(),
     fetchAll((from, to) => supabase.from("event_applications").select("*").eq("event_id", id).order("created_at").order("id").range(from, to)),
   ]);
   if (!event) notFound();
@@ -38,9 +42,10 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
   // Nombres y cuenta principal de los creadores (con la clave de servicio, ya comprobado que el evento es de la organización).
   const admin = createAdminClient();
   const ids = apps.map((a) => a.creator_id);
-  const [creators, accounts] = await Promise.all([
+  const [creators, accounts, messages] = await Promise.all([
     inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url").in("user_id", x)),
     inChunks(ids, (x) => admin.from("creator_accounts").select("*").in("creator_id", x)),
+    eventOrgMessages(id),
   ]);
   const cr = (uid: string) => creators.find((c) => c.user_id === uid);
   const accountOf = (uid: string) => primaryAccount((accounts as CreatorAccount[]).filter((a) => a.creator_id === uid));
@@ -57,7 +62,8 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
   const person = (uid: string, message: string | null, when: string) => {
     const acc = accountOf(uid);
     return (
-      <div className="min-w-0 flex-1">
+      // Ancho mínimo: si no cabe junto a Aceptar/Rechazar, los botones bajan de línea y el nombre no se parte (#427).
+      <div className="min-w-[14rem] flex-1">
         <p className="font-semibold">{name(uid)}</p>
         <p className="text-xs text-white/60">
           {acc ? `${platformLabel(acc.platform)} @${acc.handle}${acc.followers ? ` · ${formatNumber(acc.followers)} seguidores` : ""}` : "Sin cuenta vinculada"} · {formatDateTimeEs(when)}
@@ -125,10 +131,29 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
             <SectionTitle icon="check" aside={`${accepted.length} de ${e.spots}`}>Aceptados</SectionTitle>
             {accepted.length ? (
               <ul className="divide-y divide-white/10">
-                {accepted.map((a) => <li key={a.id} className="flex flex-wrap items-start gap-3 py-3">{person(a.creator_id, a.message, a.decided_at ?? a.created_at)}</li>)}
+                {accepted.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-start gap-3 py-3">
+                    {person(a.creator_id, a.message, a.decided_at ?? a.created_at)}
+                    <RemoveAccepted applicationId={a.id} name={name(a.creator_id)} blocked={canRemoveAcceptedFromEvent(a.status, e, now)} />
+                  </li>
+                ))}
               </ul>
             ) : (
               <p className="text-sm text-white/60">Todavía no has aceptado a nadie.</p>
+            )}
+            {/* Canal con los aceptados sin compartir datos de contacto (#428). */}
+            {accepted.length > 0 && (
+              <div className="mt-4 border-t border-white/10 pt-4">
+                <MessageAccepted eventId={e.id} accepted={accepted.length} blocked={canMessageEventAccepted(e, accepted.length, now)} />
+                {messages.length > 0 && (
+                  <details className="mt-3 text-xs">
+                    <summary className="cursor-pointer text-white/70">Mensajes enviados ({messages.length})</summary>
+                    <ul className="mt-2 space-y-2">
+                      {messages.map((m, i) => <li key={i} className="rounded-lg bg-white/[.04] p-2"><span className="text-white/50">{formatDateTimeEs(m.at)}</span><p className="mt-0.5 whitespace-pre-wrap text-white/80">{m.text}</p></li>)}
+                    </ul>
+                  </details>
+                )}
+              </div>
             )}
           </Panel>
 
@@ -157,7 +182,6 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
                 <p className="mt-1 whitespace-pre-wrap text-sm text-white/80">{e.requirements}</p>
               </>
             )}
-            <p className="mt-4 text-xs text-white/60">{NO_PAYMENT_TEXT}</p>
           </Panel>
           <Panel>
             <SectionTitle icon="alert">Gestionar el evento</SectionTitle>

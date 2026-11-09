@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { orgTxLabel } from "@/lib/economics";
+import { orgTxLabel, orgTxShownCents } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
@@ -19,9 +19,16 @@ export async function GET(req: Request) {
   const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
   const cname = (id: string | null) => (id ? campaignName.get(id) ?? "" : "");
   const kinds = await earningKinds(rows.map((t) => t.earning_id));
+  // Como en Saldo y facturas (reunión del 06/11/2026): ingresos por lo pagado, sin los movimientos del servicio de
+  // Ritmya (ni sus anulaciones) y el resto en bruto, con el % de servicio de la organización dentro.
+  const kindById = new Map(rows.map((t) => [t.id, t.kind]));
+  const shown = rows.flatMap((t) => {
+    const cents = orgTxShownCents(t, t.reversal_of ? kindById.get(t.reversal_of) : null, bundle.org.service_pct);
+    return cents == null ? [] : [{ ...t, cents }];
+  });
   const body = toCsv(
-    ["Fecha", "Tipo", "Campaña", "Motivo", "Importe (€)", "% de servicio"],
-    rows.map((t) => [formatDateTimeEs(t.created_at), orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null), cname(t.campaign_id), t.reason, eurCell(t.amount_cents), t.service_pct]),
+    ["Fecha", "Tipo", "Campaña", "Motivo", "Importe (€)"],
+    shown.map((t) => [formatDateTimeEs(t.created_at), orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null), cname(t.campaign_id), t.reason, eurCell(t.cents)]),
   );
   return csvResponse(`movimientos-${bundle.org.name}-${new Date().toISOString().slice(0, 10)}.csv`, body);
 }
@@ -29,5 +36,5 @@ export async function GET(req: Request) {
 /** Todos los movimientos, por páginas de 1.000 (el máximo de filas por consulta de la API), sin tope y lanzando si falla. */
 async function allTransactions(orgId: string) {
   const admin = createAdminClient();
-  return fetchAll((from, to) => admin.from("org_transactions").select("created_at, kind, campaign_id, reason, amount_cents, service_pct, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to));
+  return fetchAll((from, to) => admin.from("org_transactions").select("id, created_at, kind, campaign_id, reason, amount_cents, earning_id, reversal_of").eq("org_id", orgId).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to));
 }

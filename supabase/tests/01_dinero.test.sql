@@ -4,7 +4,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(54);
+select plan(53);
+-- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
+update public.config set value = value || '{"pay_on": "approval"}'::jsonb where key = 'campaigns';
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -13,7 +17,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello"}', now(), now()),
   ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin@test.local', '{"provider":"email"}', '{"full_name":"Admin"}', now(), now());
 update public.profiles set role = 'admin' where id = '44444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 -- Proponer y subir vídeos exige cuenta vinculada en la red de la campaña (#31, 20261104150000).
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
@@ -23,7 +27,7 @@ insert into public.creator_accounts (creator_id, platform, handle, link_status, 
 update public.creators set referred_by = '22222222-2222-2222-2222-222222222222' where user_id = '11111111-1111-1111-1111-111111111111';
 -- El padrino con sus propios datos de cobro: con el mismo IBAN o NIF que su invitado sería un autorreferido y no
 -- generaría comisión (20261105140200).
-update public.creators set fiscal = fiscal || '{"tax_id":"Y1234567X","iban":"ES7620770024003102575766"}' where user_id = '22222222-2222-2222-2222-222222222222';
+update public.creators set fiscal = fiscal || '{"kind":"autonomo","tax_id":"Y1234567X","iban":"ES7620770024003102575766"}' where user_id = '22222222-2222-2222-2222-222222222222';
 insert into public.organizations (id, name, service_pct) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Test', 20);
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', 'org@test.local', 'owner', 'active');
@@ -142,9 +146,8 @@ select throws_like($$ select public.set_payout_status((select id from public.pay
   '%estado final%', '#11 un cobro pagado no se reabre');
 
 -- ---------- Anulaciones (#55, #160) ----------
-select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') $$,
-  '%No se puede anular%', 'no se anula un ingreso si deja el saldo por debajo del crédito permitido');
-update public.organizations set credit_limit_cents = 1000000 where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+-- Anular un ingreso no puede dejar el saldo por debajo del crédito (20261105150100): antes se repone saldo.
+insert into public.org_transactions (org_id, kind, amount_cents, reason) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', 30000, 'Saldo para la prueba de anulación');
 select is((public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), '44444444-4444-4444-4444-444444444444', 'Ingreso duplicado') ->> 'delta_cents')::int,
   -24000, 'anular un ingreso revierte también su comisión');
 select throws_like($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit' limit 1), null, 'otra vez') $$,

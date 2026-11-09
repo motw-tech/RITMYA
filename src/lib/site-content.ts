@@ -340,14 +340,14 @@ export const faqSchema = z.object({
 export type FaqContent = z.infer<typeof faqSchema>;
 
 /**
- * Las respuestas admiten {comision_retirada} y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
+ * Las respuestas admiten {comision_retirada} (% de cobro anticipado), {plazo_cobro} (días para cobrar sin comisión) y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
  * {minimo_views} (mínimo para entrar como creador, de Parámetros).
  */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
   { q: "¿Necesito muchos seguidores para participar?", a: "Pedimos un mínimo: {minimo_seguidores} seguidores y una mediana de {minimo_views} views por vídeo en TikTok (últimos 30 días); lo comprobamos al leer tu cuenta. Además, una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con esa mediana de views, no con tus seguidores." },
-  { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta. Ese importe se suma a tu saldo cuando se aprueba tu vídeo (o, si así está configurado, al verificar la publicación) y pides el cobro desde tu panel con tu factura. En las campañas con bolsa, los 3 creadores con mejor resultado frente a su propia media de views se llevan además un premio." },
+  { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta o, si la campaña paga por CPM, el que sale de tu media de views. Ese importe se suma a tu saldo cuando se aprueba tu vídeo (o, si así está configurado, al verificar la publicación) y pides el cobro desde tu panel con tu factura. En las campañas con bolsa, los 3 creadores con mejor resultado frente a su propia media de views se llevan además un premio." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
-  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo aprobado cobras íntegro el precio acordado con el artista. Solo cuando retiras tu dinero se descuenta un {comision_retirada} % de gestión, y lo ves antes de pedir el cobro." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo aprobado cobras íntegro el precio acordado con el artista. Si esperas {plazo_cobro} días para cobrarlo, no se descuenta nada; si lo quieres antes, un {comision_retirada} % de gestión de esa parte, y lo ves antes de pedir el cobro." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con creadores de España y Latinoamérica. Antes de pedir el cobro ves en tu panel los datos que necesitas." },
   { q: "¿Qué ocurre si el artista no aprueba mi vídeo?", a: "Antes de publicar subes el vídeo para revisión. El artista lo aprueba o te pide cambios; solo cuando lo aprueba lo publicas en tu cuenta. Así tu perfil no se llena de vídeos que luego se borran." },
 ];
@@ -404,7 +404,7 @@ export const DEFAULT_NAV: NavContent = {
     { label: "Para artistas", href: "/artistas" },
     { label: "¿Cómo funciona?", href: "/como-funciona" },
     { label: "Precios", href: "/precios" },
-    { label: "FAQ's", href: "/#faq" },
+    { label: "Preguntas", href: "/#faq" },
   ],
   login_label: "Entrar",
   signup_label: "Registrarse",

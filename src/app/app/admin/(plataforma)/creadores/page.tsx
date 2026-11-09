@@ -97,15 +97,15 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
               <tr>
-                <th className="px-4 py-3">Creador</th>
-                <th className="px-4 py-3">Cuenta principal</th>
-                <th className="px-4 py-3 text-right">Mediana views</th>
-                <th className="px-4 py-3">Mínimo TikTok</th>
-                <th className="px-4 py-3 text-right">Sugerido</th>
-                <th className="px-4 py-3 text-right">Precio</th>
-                <th className="px-4 py-3">Audiencia</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+                <th className="px-4 py-2">Creador</th>
+                <th className="px-4 py-2">Cuenta principal</th>
+                <th className="px-4 py-2 text-right">Mediana views</th>
+                <th className="px-4 py-2">Mínimo TikTok</th>
+                <th className="px-4 py-2 text-right">Sugerido</th>
+                <th className="px-4 py-2 text-right">Precio</th>
+                <th className="px-4 py-2">Audiencia</th>
+                <th className="px-4 py-2">Estado</th>
+                <th className="px-4 py-2"><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -116,13 +116,13 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 const gone = /^baja-.+@usuarios\.viralizamos\.invalid$/.test(emails.get(c.user_id) ?? "");
                 return (
                   <tr key={c.user_id} className="hover:bg-background/60">
-                    <td className="px-4 py-3">
-                      <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium text-brand hover:underline">
+                    <td className="px-4 py-2">
+                      <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
                       <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       {main ? (
                         <a className="hover:underline" href={main.url ?? "#"} target="_blank" rel="noreferrer">
                           {main.platform} · @{main.handle}
@@ -132,8 +132,8 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       )}
                       {main && <div className="text-xs text-muted">{main.verified ? "verificado" : "sin verificar"}</div>}
                     </td>
-                    <td className="px-4 py-3 text-right">{formatNumber(main?.median_views_30d)}</td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-2 text-right">{formatNumber(main?.median_views_30d)}</td>
+                    <td className="px-4 py-2 text-xs">
                       {(() => {
                         if (!minimums) return <span className="text-muted">No se pudo comprobar</span>;
                         const m = minimums.get(c.user_id);
@@ -148,11 +148,11 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                         );
                       })()}
                     </td>
-                    <td className="px-4 py-3 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
-                    <td className="px-4 py-3 text-right font-medium">{formatEur(c.price_cents)}</td>
-                    <td className="px-4 py-3 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
-                    <td className="px-4 py-3">{gone ? <span className="badge bg-danger/15 text-danger">Dado de baja</span> : c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">{!gone && <ViewAsButton userId={c.user_id} label="Ver panel" />} {!gone && canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
+                    <td className="px-4 py-2 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
+                    <td className="px-4 py-2 text-right font-medium">{formatEur(c.price_cents)}</td>
+                    <td className="px-4 py-2 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
+                    <td className="px-4 py-2">{gone ? <span className="badge bg-danger/15 text-danger">Dado de baja</span> : c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{!gone && <ViewAsButton userId={c.user_id} label="Ver panel" />} {!gone && canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>
                   </tr>
                 );
               })}

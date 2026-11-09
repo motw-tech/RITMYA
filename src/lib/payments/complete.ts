@@ -77,7 +77,7 @@ async function notifyPaidTopUp(orgId: string, amountCents: number, feeCents: num
   const amount = formatMoney(amountCents);
   const net = formatMoney(amountCents - feeCents);
   const href = `/app/artista/dinero?org=${orgId}`;
-  await notifyOrg(orgId, `Recarga recibida: ${amount}`, `Hemos recibido vuestro pago de ${amount}. Tras el servicio de Ritmya (${formatMoney(feeCents)}), tenéis ${net} más de saldo para vuestras campañas.`, href, { kind: "deposit", email: false });
+  await notifyOrg(orgId, `Recarga recibida: ${amount}`, `Hemos recibido vuestro pago de ${amount}: tenéis ${amount} más de saldo para vuestras campañas.`, href, { kind: "deposit", email: false });
   const [{ data: members, error: mErr }, { data: org, error: oErr }] = await Promise.all([
     admin.from("organization_members").select("email").eq("org_id", orgId).eq("status", "active"),
     admin.from("organizations").select("name, status").eq("id", orgId).maybeSingle(),
@@ -88,7 +88,7 @@ async function notifyPaidTopUp(orgId: string, amountCents: number, feeCents: num
     const to = deliverableEmail(m.email);
     if (!to) continue;
     await sendEmail(
-      simpleMail(to, "Recarga recibida", `Hemos recibido tu pago de ${amount}. Tras el servicio de Ritmya (${formatMoney(feeCents)}), ya tienes ${net} más de saldo para tus campañas.`, {
+      simpleMail(to, "Recarga recibida", `Hemos recibido tu pago de ${amount}: ya tienes ${amount} más de saldo para tus campañas.`, {
         label: "Ver mi saldo",
         href: `${siteUrl()}${href}`,
       }),

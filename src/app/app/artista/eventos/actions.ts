@@ -8,9 +8,9 @@ import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity } from "@/lib/db";
 import { firstIssue } from "@/lib/campaign-form";
-import { canCancelEvent, canCloseEvent, canEditEvent, EVENT_LIMITS, eventReadyProblem, eventRow, eventSchema, MIN_EVENT_REASON } from "@/lib/events";
-import { cancelEvent, closeEvent, decideEventApplication } from "@/lib/event-flow";
-import type { EventStatus } from "@/lib/database.types";
+import { canCancelEvent, canCloseEvent, canEditEvent, canMessageEventAccepted, canRemoveAcceptedFromEvent, EVENT_LIMITS, eventReadyProblem, eventRow, eventSchema, MIN_EVENT_REASON } from "@/lib/events";
+import { cancelEvent, closeEvent, decideEventApplication, messageEventAccepted, removeAcceptedFromEvent } from "@/lib/event-flow";
+import type { EventApplicationStatus, EventStatus } from "@/lib/database.types";
 
 /**
  * Eventos de la organización: crear y editar (borrador o enviar a revisión de Ritmya), responder solicitudes,
@@ -144,6 +144,39 @@ export async function closeEventOrg(input: { event_id: string }): Promise<Result
   const no = canCloseEvent(r.e.status);
   if (no) return fail(no);
   const res = await closeEvent(r.g.s.userId, r.e.id);
+  refresh(r.e.id);
+  return res;
+}
+
+/** Quita a un creador aceptado con motivo (#428): libera la plaza y le avisamos. */
+export async function removeAcceptedOrg(input: { application_id: string; reason: string }): Promise<Result> {
+  const p = z.object({ application_id: uuid, reason: z.string().trim().min(MIN_EVENT_REASON, `Escribe el motivo (mínimo ${MIN_EVENT_REASON} caracteres): se lo enviamos al creador.`).max(EVENT_LIMITS.reason, `Motivo: máximo ${EVENT_LIMITS.reason} caracteres`) }).safeParse(input);
+  if (!p.success) return fail(firstIssue(p.error));
+  const { data: a } = await createAdminClient().from("event_applications").select("event_id, status").eq("id", p.data.application_id).maybeSingle();
+  if (!a) return fail("Solicitud no encontrada.");
+  const r = await eventGuard(a.event_id);
+  if ("error" in r) return fail(r.error);
+  const no = canRemoveAcceptedFromEvent(a.status as EventApplicationStatus, r.e);
+  if (no) return fail(no);
+  const res = await removeAcceptedFromEvent(r.g.s.userId, p.data.application_id, p.data.reason);
+  refresh(a.event_id);
+  return res;
+}
+
+/** Mensaje a todos los creadores aceptados (#428): les llega por email y lo ven en la ficha del evento. */
+export async function messageAcceptedOrg(input: { event_id: string; message: string }): Promise<Result> {
+  const p = z.object({ event_id: uuid, message: z.string().trim().min(MIN_EVENT_REASON, `Escribe el mensaje (mínimo ${MIN_EVENT_REASON} caracteres).`).max(EVENT_LIMITS.orgMessage, `Mensaje: máximo ${EVENT_LIMITS.orgMessage} caracteres`) }).safeParse(input);
+  if (!p.success) return fail(firstIssue(p.error));
+  const r = await eventGuard(p.data.event_id);
+  if ("error" in r) return fail(r.error);
+  const admin = createAdminClient();
+  const [{ count }, { data: org }] = await Promise.all([
+    admin.from("event_applications").select("id", { count: "exact", head: true }).eq("event_id", r.e.id).eq("status", "accepted"),
+    admin.from("organizations").select("name").eq("id", r.e.org_id).maybeSingle(),
+  ]);
+  const no = canMessageEventAccepted(r.e, count ?? 0);
+  if (no) return fail(no);
+  const res = await messageEventAccepted(r.g.s.userId, r.e.id, r.e.title, org?.name ?? "La organización", p.data.message);
   refresh(r.e.id);
   return res;
 }

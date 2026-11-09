@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logActivity } from "@/lib/db";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
 import { platformSchema } from "@/lib/platforms";
 import type { CreatorAccount } from "@/lib/database.types";
@@ -32,7 +33,7 @@ async function advanceTo(userId: string, step: number): Promise<string | null> {
   return error ? toUserError(error, "onboarding: paso") : null;
 }
 
-export async function saveBasics(input: { display_name: string; country: string }): Promise<ActionResult> {
+export async function saveBasics(input: { display_name: string; country: string; fiscal_kind: string; adult: boolean }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = basicsSchema.safeParse(input);
   if (!p.success) {
@@ -42,11 +43,18 @@ export async function saveBasics(input: { display_name: string; country: string 
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
   const admin = createAdminClient();
-  const { error } = await admin.from("creators").update({ display_name: p.data.display_name }).eq("user_id", s.userId);
+  // Tipo fiscal dentro de creators.fiscal (sin pisar lo demás): marca quién necesita factura. Los datos (NIF, IBAN…)
+  // se piden al retirar dinero, no para apuntarse a campañas (reunión del 07/11/2026).
+  const { data: cur, error: readErr } = await admin.from("creators").select("fiscal").eq("user_id", s.userId).maybeSingle();
+  if (readErr) return fail(toUserError(readErr, "onboarding: fiscal"));
+  const kind = p.data.fiscal_kind;
+  const fiscal = { ...((cur?.fiscal as Record<string, unknown> | null) ?? {}), kind, is_company: kind === "empresa", vat_registered: kind !== "particular" };
+  const { error } = await admin.from("creators").update({ display_name: p.data.display_name, fiscal }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "onboarding: nombre"));
   // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
   const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
   if (e2) return fail(toUserError(e2, "onboarding: país"));
+  await logActivity(s.userId, "auth.age_confirmed", "profile", s.userId, { source: "onboarding" });
   const e3 = await advanceTo(s.userId, 2);
   return e3 ? fail(e3) : ok();
 }

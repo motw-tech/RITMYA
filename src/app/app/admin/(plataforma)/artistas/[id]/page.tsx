@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { BlocksCard } from "../../BlocksCard";
+import { DeleteMemberAccount } from "../DeleteMemberAccount";
+import { OrgReviewButtons } from "../OrgReviewButtons";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
@@ -72,24 +75,31 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
     <>
       <PageTitle
         title={org.name}
-        intro={`${orgTypeLabel(org.type)} · alta el ${formatDateEs(org.created_at)} · saldo ${formatMoney(balance)}`}
+        back={{ href: "/app/admin/artistas", label: "Artistas" }}
+        meta={[
+          { label: "Tipo", value: orgTypeLabel(org.type) },
+          { label: "Saldo", value: <span className={balance < 0 ? "text-danger" : ""}>{formatMoney(balance)}</span> },
+          { label: "Campañas", value: campaigns.length },
+          { label: "Equipo", value: members.filter((m) => m.status === "active").length },
+          { label: "Alta", value: formatDateEs(org.created_at) },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {canManage && org.review_status !== "approved" && <OrgReviewButtons id={org.id} status={org.review_status} />}
             {canManage && <Link href={`/app/admin/campanas/nueva?org=${org.id}`} className="btn-primary">+ Nueva campaña</Link>}
-            <Link href="/app/admin/artistas" className="btn-ghost">← Volver</Link>
           </div>
         }
       />
       {f.aviso && <p role="alert" className="mb-6 rounded-[var(--radius-card)] border border-warn/40 bg-warn/5 p-4 text-sm">{AVISOS[f.aviso]}</p>}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <Card title="Equipo (quién entra al panel)">
             <p className="mb-3 text-sm text-muted">Cada persona tiene su cuenta y ve lo mismo: las campañas de {org.name}. Invita con nombre y email; te damos un enlace de acceso para mandárselo.</p>
             {canTeam ? <InviteMemberForm orgId={org.id} hasOwner={members.some((m) => m.role === "owner" && m.status === "active")} /> : readOnlyNote("Organizaciones y equipos")}
             {members.length ? (
               <ul className="mt-4 divide-y divide-border">
                 {members.map((m) => (
-                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <ViewAsButton userId={m.user_id} label="Ver su panel" /> : null} canLink={canLinks} canRemove={canTeam} />
+                  <MemberRow key={m.id} id={m.id} orgId={org.id} name={m.full_name ?? ""} email={m.email} role={m.role} status={m.status} canReviewVideos={m.can_review_videos} extra={m.user_id ? <><ViewAsButton userId={m.user_id} label="Ver su panel" />{canTeam && m.status !== "removed" && <DeleteMemberAccount userId={m.user_id} name={m.full_name || m.email} />}</> : null} canLink={canLinks} canRemove={canTeam} />
                 ))}
               </ul>
             ) : (
@@ -103,7 +113,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                 {campaigns.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium text-brand hover:underline">{c.name}</Link>
+                      <Link href={`/app/admin/campanas/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
                       <p className="text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}{c.budget_cents ? ` · ${formatEur(c.budget_cents)}` : ""}</p>
                     </div>
                     <span className={`badge ${CAMPAIGN_STATUS[c.status].light}`}>{CAMPAIGN_STATUS[c.status].label}</span>
@@ -115,14 +125,20 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             )}
             {campaigns.length >= 200 && <Link href={`/app/admin/campanas?org=${org.id}`} className="btn-ghost mt-2 text-xs">Ver todas en Campañas →</Link>}
           </Card>
+          <BlocksCard orgId={org.id} canManage={canManage} />
           <History type="organization" id={org.id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
+          <Card title="Datos de la organización">
+            {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
+            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
+          </Card>
           <Card title={`Saldo: ${formatMoney(balance)}`}>
             <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
             <p className="mb-3 text-xs text-muted">
               Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)}
+              {money.services_cents ? ` − servicios contratados ${formatMoney(money.services_cents)}` : ""}
               {money.refunds_cents ? ` − devoluciones ${formatMoney(money.refunds_cents)}` : ""}
               {money.adjustments_cents ? ` ${money.adjustments_cents > 0 ? "+" : "−"} ajustes ${formatMoney(Math.abs(money.adjustments_cents))}` : ""} = {formatMoney(balance)}
               {money.credit_limit_cents ? ` · crédito permitido ${formatMoney(money.credit_limit_cents)}` : ""}
@@ -167,10 +183,6 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             ) : null}
           </Card>
 
-          <Card title="Datos de la organización">
-            {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
-            <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
-          </Card>
           {canTeam && (
             <Card title="Zona peligrosa">
               <DeleteOrgButton id={org.id} name={org.name} />

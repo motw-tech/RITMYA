@@ -94,7 +94,8 @@ export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "
     fee_cents: fee,
     net_cents: net,
     fee_pct: Number(p.fee_pct ?? 0),
-    text: fee ? `${formatMoney(p.amount_cents)} − ${Number(p.fee_pct ?? 0)} % de gestión (${formatMoney(fee)}) = ${formatMoney(net)}` : formatMoney(net),
+    // Sin el %: con el cobro anticipado solo se aplica a lo que aún no tenía los días de espera.
+    text: fee ? `${formatMoney(p.amount_cents)} − ${formatMoney(fee)} de gestión = ${formatMoney(net)}` : formatMoney(net),
   };
 }
 

@@ -3,7 +3,7 @@
  * (20261105190400_bolsa_ranking.sql: campaign_prize_standings, campaign_prizes_wait y settle_campaign_prizes); aquí
  * están los mismos cálculos para enseñarlos y los textos.
  *
- *  · De la bolsa de cada campaña, prize_pool_pct % (20) queda reservado para premios; el resto paga los vídeos.
+ *  · De la bolsa de cada campaña, prize_pool_pct % (5; reunión del 07/11/2026) queda reservado para premios; el resto paga los vídeos.
  *  · Al cerrar la campaña se premia al top 3 de creadores según las views a 7 días de su mejor vídeo en proporción a su
  *    media (views / media fijada al aceptarle): 1.º, 2.º y 3.º se llevan prize_first/second/third_pct % de la bolsa.
  *  · Desempate: publicó antes. Lo no adjudicado vuelve a la organización.
@@ -50,7 +50,7 @@ export function videosBudgetCents(budgetCents: number | null | undefined, poolPc
 
 export const placeLabel = (rank: number) => `${rank}.º`;
 
-/** «1.º 10 % · 2.º 6 % · 3.º 4 %» o con importes si hay bolsa. */
+/** «1.º 2,5 % · 2.º 1,5 % · 3.º 1 %» o con importes si hay bolsa. */
 export function prizeSplitText(split: readonly number[], budgetCents: number | null | undefined, money: (c: number) => string, pct: (n: number) => string): string {
   const amounts = prizeAmounts(budgetCents, split);
   return split.map((p, i) => `${placeLabel(i + 1)} ${amounts.length ? money(amounts[i]) : pct(p)}`).join(" · ");

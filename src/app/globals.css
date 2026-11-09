@@ -338,3 +338,61 @@ h3,
     position: relative;
   }
 }
+
+/*
+  Panel de admin con estilo Attio (reunión del 07/11/2026): neutro, denso, bordes finos y el color solo en estados y
+  botones principales. Todo va dentro de .admin-ui (el Shell del admin), así los paneles de creador y artista no cambian.
+*/
+.admin-ui {
+  --background: #f7f7f8;
+  --surface: #ffffff;
+  --foreground: #1c1d21;
+  --muted: #6b6e76;
+  --border: #e9e9ec;
+  --text-subtle: #6b6e76;
+  --text-dim: #6b6e76;
+  --radius-card: 10px;
+  background: var(--background);
+}
+.admin-ui h1,
+.admin-ui h2,
+.admin-ui h3 {
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.admin-ui .card {
+  @apply p-5 shadow-[0_1px_2px_rgba(16,17,20,0.04)];
+}
+.admin-ui .btn-primary,
+.admin-ui .btn-secondary,
+.admin-ui .btn-ghost {
+  @apply gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium;
+}
+.admin-ui .btn-secondary {
+  @apply border-border bg-surface shadow-[0_1px_1px_rgba(16,17,20,0.05)] hover:bg-background;
+}
+.admin-ui .input {
+  @apply rounded-md px-2.5 py-1.5 text-[13px] focus:ring-brand/20;
+}
+.admin-ui .label {
+  @apply text-[13px] font-medium text-muted;
+}
+.admin-ui .badge {
+  @apply rounded-md px-1.5 py-0.5 text-[11px] font-medium;
+}
+/* Tablas: cabecera gris en minúscula, filas finas y resaltado al pasar. */
+.admin-ui table {
+  @apply text-[13px];
+}
+.admin-ui thead {
+  @apply text-xs font-medium normal-case tracking-normal text-muted;
+}
+.admin-ui thead th {
+  @apply font-medium;
+}
+.admin-ui tbody tr {
+  @apply border-t border-border;
+}
+.admin-ui tbody tr:hover {
+  background: color-mix(in srgb, var(--background) 70%, transparent);
+}

@@ -3,15 +3,18 @@ import { Banner, EmptyState, Notice } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
+import { requireEventsEnabled } from "@/lib/event-flow";
 import { getMyOrg } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, inChunks } from "@/lib/paginate";
-import { eventKindLabel, eventPhase, formatEventDate, NO_PAYMENT_TEXT, spotsLeft } from "@/lib/events";
+import { eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 
 export const metadata = { title: "Eventos" };
 
-/** Eventos de la organización: grabaciones, conciertos… sin pago para los creadores. */
+/** Eventos de la organización: grabaciones, conciertos… con sus requisitos (p. ej. ser de una ciudad). */
 export default async function ArtistEvents() {
+  requireEventsEnabled();
   const s = await requireRole("artist");
   const [bundle, supabase] = await Promise.all([getMyOrg(s), createClient()]);
   if (!bundle) {
@@ -23,7 +26,9 @@ export default async function ArtistEvents() {
     );
   }
   const events = await fetchAll((from, to) =>
-    supabase.from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url, review_note").eq("org_id", bundle.org.id).order("starts_at", { ascending: false }).order("id").range(from, to),
+    // Con la clave de servicio: la dirección (venue) no se puede leer con la sesión del usuario (#429); el filtro por
+    // la organización comprobada por getMyOrg hace de permiso.
+    createAdminClient().from("events").select("id, title, kind, city, venue, starts_at, apply_by, spots, status, image_url, review_note").eq("org_id", bundle.org.id).order("starts_at", { ascending: false }).order("id").range(from, to),
   );
   const apps = await inChunks<{ event_id: string; status: string }>(events.map((e) => e.id), (ids) =>
     fetchAll<{ event_id: string; status: string }>((from, to) => supabase.from("event_applications").select("event_id, status").in("event_id", ids).in("status", ["pending", "accepted"]).order("id").range(from, to)).then((data) => ({ data, error: null })),
@@ -34,8 +39,8 @@ export default async function ArtistEvents() {
 
   return (
     <>
-      <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia. No hay pago: ellos ganan la experiencia." action={newBtn} />
-      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas. {NO_PAYMENT_TEXT}</Notice></div>
+      <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia con tu artista." action={newBtn} />
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas.</Notice></div>
       {events.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {events.map((e) => {

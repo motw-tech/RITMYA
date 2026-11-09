@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetThresholdCrossed,
+  fitPhrase,
+  upcomingPrizeReserveCents,
   campaignEditMode,
   canAcceptProposal,
   canApproveCampaign,
@@ -210,5 +212,34 @@ describe("CSV y fechas", () => {
     expect(formatDateTimeEs("2026-11-04T17:00:00Z")).toContain("18:00");
     expect(formatDateTimeEs("2026-07-04T16:00:00Z")).toContain("18:00");
     expect(formatDateEs("2026-11-04")).toBe("04/11/2026");
+  });
+});
+
+describe("upcomingPrizeReserveCents (#424)", () => {
+  it("antes de publicar, toda la bolsa de premios prevista", () => {
+    expect(upcomingPrizeReserveCents("pending_review", { prize_pool_cents: 6000, prize_reserved_cents: 0 })).toBe(6000);
+    expect(upcomingPrizeReserveCents("draft", { prize_pool_cents: 6000 })).toBe(6000);
+  });
+  it("publicada o cerrada, nada (ya la reserva la base de datos o ya se repartió)", () => {
+    expect(upcomingPrizeReserveCents("active", { prize_pool_cents: 6000, prize_reserved_cents: 6000 })).toBe(0);
+    expect(upcomingPrizeReserveCents("finished", { prize_pool_cents: 6000, prize_reserved_cents: 0 })).toBe(0);
+    expect(upcomingPrizeReserveCents("cancelled", { prize_pool_cents: 6000 })).toBe(0);
+  });
+  it("sin bolsa de premios, nada", () => {
+    expect(upcomingPrizeReserveCents("pending_review", { prize_pool_cents: null })).toBe(0);
+  });
+});
+
+describe("fitPhrase (#437)", () => {
+  it("sin máximo por creador, lo que cabe con lo libre", () => {
+    expect(fitPhrase(13, null, 9000)).toBe("con lo libre caben 13 vídeos");
+  });
+  it("con máximo, el creador no sube más que el máximo", () => {
+    expect(fitPhrase(13, 3, 9000).replace(/\s/g, " ")).toBe("puede subir hasta 3 vídeos (270 €) y caben con lo libre");
+    expect(fitPhrase(2, 3, 9000)).toBe("puede subir hasta 3 vídeos, pero con lo libre solo caben 2");
+    expect(fitPhrase(0, 1, 6000)).toBe("puede subir hasta 1 vídeo, pero ahora no cabe ninguno con lo libre");
+  });
+  it("sin dato de lo libre, nada", () => {
+    expect(fitPhrase(null, 3, 9000)).toBe("");
   });
 });

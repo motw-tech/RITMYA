@@ -3,7 +3,7 @@ import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { EventRow } from "@/lib/database.types";
-import { EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION, NO_PAYMENT_TEXT } from "@/lib/events";
+import { EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION } from "@/lib/events";
 import { saveEventOrg, type EventFormState } from "./actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 
@@ -17,6 +17,11 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
   const back = event ? `/app/artista/eventos/${event.id}` : "/app/artista/eventos";
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" aria-describedby="event-form-help">
+      {readOnly && (
+        <p role="note" className="rounded-lg border border-white/15 bg-white/[.04] px-3 py-2 text-sm sm:col-span-2">
+          <strong>Modo vista: solo lectura.</strong> Estás viendo el panel de la organización desde el admin, así que no se puede rellenar ni guardar. Para crear un evento, entra con la cuenta de la organización.
+        </p>
+      )}
       <fieldset disabled={readOnly || pending} className="contents">
         <input type="hidden" name="org_id" value={orgId} />
         {event && <input type="hidden" name="id" value={event.id} />}
@@ -54,8 +59,8 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
         <p id="ev-tz" className="help sm:col-span-2">Hora de España (Madrid). La fecha límite no puede ser posterior al evento.</p>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="ev-desc">Descripción</label>
-          <textarea className="input min-h-32" id="ev-desc" name="description" maxLength={EVENT_LIMITS.description} defaultValue={event?.description ?? ""} placeholder="Qué es, qué harán los creadores allí y qué se llevan." aria-describedby="ev-desc-help" />
-          <p id="ev-desc-help" className="help">Mínimo {MIN_EVENT_DESCRIPTION} caracteres para enviarlo a revisión. {NO_PAYMENT_TEXT}</p>
+          <textarea className="input min-h-32" id="ev-desc" name="description" maxLength={EVENT_LIMITS.description} defaultValue={event?.description ?? ""} placeholder="Qué es y qué harán los creadores. Por ejemplo: sale el álbum de Ami y buscamos creadores de Madrid para grabar con ella." aria-describedby="ev-desc-help" />
+          <p id="ev-desc-help" className="help">Mínimo {MIN_EVENT_DESCRIPTION} caracteres para enviarlo a revisión.</p>
         </div>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="ev-req">Requisitos (opcional)</label>

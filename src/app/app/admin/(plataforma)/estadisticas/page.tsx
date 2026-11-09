@@ -69,7 +69,7 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
             return (
               <Card key={u.id}>
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                  <Link href={`/app/admin/creadores/${u.creator_id}`} className="font-semibold text-brand hover:underline">{c?.display_name || u.creator_id.slice(0, 8)}</Link>
+                  <Link href={`/app/admin/creadores/${u.creator_id}`} className="font-medium hover:underline">{c?.display_name || u.creator_id.slice(0, 8)}</Link>
                   <span className={`badge ${cls[u.status]}`}>{statsStatusLabel[u.status]}</span>
                   <span className="text-xs text-muted">· enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · "${u.note}"` : ""}</span>
                   <span className="ml-auto text-xs"><PrivateFileLink path={u.video_path} label="▶ Ver grabación" /></span>

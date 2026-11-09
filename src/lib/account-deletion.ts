@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
 import { notifyOrg } from "@/lib/notify";
 import { siteUrl } from "@/lib/env";
+import { revokeAppleTokens } from "@/lib/apple-auth";
 
 /**
  * Baja de un creador (#19, #35). Los registros económicos (movimientos, cobros, facturas, vídeos aprobados)
@@ -18,6 +19,8 @@ import { siteUrl } from "@/lib/env";
  * fiscales (IBAN) para poder pagarle (el admin le crea el cobro desde su ficha). Los vídeos aprobados sin pagar se
  * liberan: con la baja ya no se pagan ni se cargan a la organización (release_creator_commitments y pay_video).
  * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
+ * Si entró con Apple, se revocan sus tokens en Apple antes de borrar o anonimizar (App Store 5.1.1(v)); un fallo de
+ * Apple queda en el registro de errores y no para la baja.
  */
 export async function removeCreatorAccount(
   userId: string,
@@ -42,7 +45,7 @@ export async function removeCreatorAccount(
     const parts = [
       balanceCents ? `Tiene ${formatMoney(balanceCents)} sin cobrar (${formatMoney(money.availableCents)} disponibles y ${formatMoney(money.pendingCents)} pendientes).` : "",
       money.awaitingCents ? `Tiene ${formatMoney(money.awaitingCents)} en vídeos aprobados sin pagar (sin publicar, con el enlace por verificar o esperando el pago): con la baja no se pagan.` : "",
-      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus en juego.` : "",
+      money.lostBonusCents ? `Pierde ${formatMoney(money.lostBonusCents)} de bonus por vídeo en juego.` : "",
     ];
     return { ok: false, balanceCents: money.confirmCents, unpaidCents: balanceCents, awaitingCents: money.awaitingCents, error: parts.filter(Boolean).join(" ") };
   }
@@ -68,11 +71,14 @@ export async function removeCreatorAccount(
   const keep = new Set<string>([...(keepPayouts ?? []).map((p) => p.invoice_path ?? ""), ...(keepVideos ?? []).map((v) => v.file_path ?? "")]);
   await removeFiles("privado", [`${userId}/stats`, `${userId}/videos`, `${userId}/facturas`], keep);
   await removeFiles("media", [`avatars/${userId}`], new Set());
+  const apple = await revokeAppleTokens(userId);
+  const { data: who } = await admin.from("creators").select("display_name").eq("user_id", userId).maybeSingle();
+  await scrubPersonalData(userId, [who?.display_name]);
 
   if (!hasHistory) {
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) return { ok: false, error: error.message };
-    await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason });
+    await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason, apple });
     return { ok: true, mode: "deleted" };
   }
 
@@ -118,8 +124,21 @@ export async function removeCreatorAccount(
     const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
     if (e4) reportError("baja: identidades OAuth", e4, { userId });
   }
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null });
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null, apple });
   return { ok: true, mode: "anonymized" };
+}
+
+/**
+ * Quita el email y el nombre de la persona de email_log y activity_log (decisión del 07/11/2026: se quedan los
+ * identificadores; lo económico se conserva por ley). Un fallo no para la baja.
+ */
+async function scrubPersonalData(userId: string, extraNames: (string | null | undefined)[] = []) {
+  const admin = createAdminClient();
+  const { data: u } = await admin.auth.admin.getUserById(userId);
+  const { data: p } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  const names = [p?.full_name, ...extraNames].filter((n): n is string => !!n && n.trim().length >= 3);
+  const { error } = await admin.rpc("scrub_personal_data", { p_user: userId, p_email: u?.user?.email ?? "", p_names: names });
+  if (error) reportError("baja: limpiar datos personales", error, { userId });
 }
 
 /**
@@ -154,4 +173,61 @@ async function removeFiles(bucket: "privado" | "media", folders: string[], keep:
       if (e) reportError(`baja: borrar ${bucket}/${folder}`, e);
     }
   }
+}
+
+/**
+ * Baja de una persona de artista, sello o distribuidora (App Store 5.1.1(v): quien crea una cuenta tiene que poder
+ * borrarla). La organización y su dinero no son de la persona: se conservan (obligación fiscal) y, si era la única
+ * persona activa, la organización queda pausada y se avisa a los admins para devolver el saldo si lo piden. Si había
+ * más gente y era la propietaria, pasa a serlo la persona activa más antigua. La cuenta se anonimiza y se banea
+ * (igual que la de un creador con historial), se revoca Sign in with Apple y se quitan sus identidades OAuth.
+ */
+export async function removeArtistAccount(userId: string, actorId: string, reason: string): Promise<{ ok: boolean; error?: string; pausedOrgs?: string[] }> {
+  const admin = createAdminClient();
+  const { data: mine, error: me } = await admin.from("organization_members").select("id, org_id, role, email, full_name").eq("user_id", userId).in("status", ["active", "invited"]);
+  if (me) return { ok: false, error: "No se ha podido comprobar tu organización. Inténtalo de nuevo." };
+  const pausedOrgs: string[] = [];
+  for (const m of mine ?? []) {
+    const { data: others } = await admin.from("organization_members").select("id, role").eq("org_id", m.org_id).eq("status", "active").neq("user_id", userId).order("joined_at", { ascending: true });
+    if (!others?.length) {
+      checked("baja artista: pausar organización", await admin.from("organizations").update({ status: "paused" }).eq("id", m.org_id));
+      pausedOrgs.push(m.org_id);
+    } else if (m.role === "owner" && !others.some((o) => o.role === "owner")) {
+      checked("baja artista: nueva propietaria", await admin.from("organization_members").update({ role: "owner" }).eq("id", others[0].id));
+    }
+  }
+  const apple = await revokeAppleTokens(userId);
+  await scrubPersonalData(userId, (mine ?? []).map((m) => m.full_name));
+  // Fuera los datos personales de sus membresías (la fila se queda para el historial de la organización).
+  checked(
+    "baja artista: membresías",
+    await admin.from("organization_members").update({ status: "removed", full_name: null, email: `baja-${userId}@usuarios.viralizamos.invalid` }).eq("user_id", userId),
+  );
+  const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
+  if (e2) return { ok: false, error: e2.message };
+  const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
+    email: `baja-${userId}@usuarios.viralizamos.invalid`,
+    email_confirm: true,
+    ban_duration: "876000h",
+    app_metadata: { deleted: true },
+  });
+  if (e3) reportError("baja artista: auth", e3, { userId });
+  else {
+    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
+    if (e4) reportError("baja artista: identidades OAuth", e4, { userId });
+  }
+  await logActivity(actorId === userId ? null : actorId, "artist.delete", "profile", userId, { reason, paused_orgs: pausedOrgs, apple });
+  if (pausedOrgs.length) {
+    const { data: orgs } = await admin.from("organizations").select("id, name").in("id", pausedOrgs);
+    const { mailAdmins } = await import("@/lib/campaign-flow");
+    for (const o of orgs ?? []) {
+      mailAdmins(
+        "baja de artista",
+        { name: o.name, email: "hola@ritmya.com" },
+        `La única persona activa de ${o.name} ha borrado su cuenta. La organización queda pausada: revisa sus campañas en marcha y, si queda saldo, devuélvelo cuando lo pidan.`,
+        `${siteUrl()}/app/admin/artistas/${o.id}`,
+      );
+    }
+  }
+  return { ok: true, pausedOrgs };
 }

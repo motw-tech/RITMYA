@@ -7,6 +7,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(34);
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -14,7 +16,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('fa333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'vp-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello VP"}', now(), now()),
   ('fa444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'vp-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin VP"}', now(), now());
 update public.profiles set role = 'admin' where id = 'fa444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora VP","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora VP","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = 'fa111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at)
   values ('fa111111-1111-1111-1111-111111111111', 'tiktok', 'creadoravp', 10000, true, 'linked', now());

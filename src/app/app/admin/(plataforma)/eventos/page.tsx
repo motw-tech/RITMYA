@@ -46,14 +46,14 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle title="Eventos" intro="Grabaciones, conciertos y experiencias que proponen las organizaciones. Sin pago: los creadores ganan la experiencia. Los revisas y los publicas como las campañas." />
+      <PageTitle title="Eventos" intro="Grabaciones, conciertos y experiencias que proponen las organizaciones. Los revisas y los publicas como las campañas." />
       {inReview.length > 0 && (
         <Card title={`Para revisar y publicar (${inReview.length})`} className="mb-6">
           <ul className="divide-y divide-border text-sm">
             {inReview.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <Link href={`/app/admin/eventos/${e.id}`} className="font-medium text-brand hover:underline">{e.title}</Link>
+                  <Link href={`/app/admin/eventos/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
                   <p className="text-xs text-muted">{orgName.get(e.org_id) ?? "Organización"} · {e.city} · {formatDateTimeEs(e.starts_at)} · enviado {formatDateTimeEs(e.submitted_at)}</p>
                 </div>
                 {canManage && <EventReviewButtons id={e.id} />}
@@ -83,7 +83,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
               {events.map((e) => (
                 <tr key={e.id} className="hover:bg-background/60">
                   <td className="px-4 py-3">
-                    <Link href={`/app/admin/eventos/${e.id}`} className="font-medium text-brand hover:underline">{e.title}</Link>
+                    <Link href={`/app/admin/eventos/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
                     <div className="text-xs text-muted">{eventKindLabel(e.kind)} · {e.city}</div>
                   </td>
                   <td className="px-4 py-3"><Link href={`/app/admin/artistas/${e.org_id}`} className="hover:underline">{orgName.get(e.org_id) ?? "—"}</Link></td>

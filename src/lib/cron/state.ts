@@ -8,7 +8,7 @@ export const CRON_TASKS: { job: string; label: string }[] = [
   { job: "publicaciones", label: "Verificación de publicaciones" },
   { job: "views", label: "Medición de views" },
   { job: "limpieza", label: "Limpieza de archivos" },
-  { job: "bonus", label: "Bolsa de premios y bonus" },
+  { job: "bonus", label: "Bolsa de premios (y bonus por vídeo anteriores)" },
   { job: "conciliacion", label: "Conciliación y pedidos caducados" },
   { job: "plazos", label: "Avisos de plazos" },
 ];

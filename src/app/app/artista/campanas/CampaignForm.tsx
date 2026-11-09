@@ -7,16 +7,22 @@ import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
+import { toOrgGross, toOrgGrossCpm } from "@/lib/economics";
 import type { PricingParams } from "@/lib/pricing";
+import type { ServicePrices } from "@/lib/campaign-services";
 
 /**
  * Formulario de campaña de la organización (#144): los mismos campos que el admin (CampaignFields), sin
  * porcentajes ni estado. `mode`: "new" (propuesta nueva), "direct" (antes de publicarse: se guarda y vuelve a
  * revisión) o "request" (publicada: propuesta de cambios que Ritmya aprueba; la bolsa va por «Ampliar bolsa»).
  * `paused`: la organización está en pausa; el formulario se muestra desactivado (la acción lo rechazaría).
+ * Importes en bruto (reunión del 06/11/2026): bolsa, CPM, orientación y saldo se enseñan y se escriben con el % de
+ * servicio de la organización (`servicePct`) dentro; la acción los pasa a neto antes de guardarlos.
  */
-export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, pricing }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> }) {
+export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, pricing, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; servicePct: number; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
   const { readOnly } = usePanel();
+  // La campaña como la ve el artista: los importes con el servicio dentro.
+  const campaign = stored && { ...stored, budget_cents: toOrgGross(stored.budget_cents, servicePct), cpm_eur: toOrgGrossCpm(stored.cpm_eur, servicePct), suggested_min_cents: toOrgGross(stored.suggested_min_cents, servicePct), suggested_max_cents: toOrgGross(stored.suggested_max_cents, servicePct) };
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
   const back = campaign ? `/app/artista/campanas/${campaign.id}` : "/app/artista/campanas";
@@ -39,10 +45,20 @@ export function OrgCampaignForm({ mode, orgId, campaign, freeBalanceCents, credi
                 }
               : !canBudget
                 ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Pídeselo si la campaña la necesita." }
-                : { editable: true, balanceCents: freeBalanceCents + creditCents, balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 (se reparte al cerrar la campaña; lo no adjudicado vuelve a tu saldo) y el resto paga los vídeos aprobados. Ritmya la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
+                : { editable: true, balanceCents: toOrgGross(freeBalanceCents + creditCents, servicePct), balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre", note: "Es lo que pagas por la campaña: una parte se reserva para la bolsa de premios del top 3 (se reparte al cerrar la campaña; lo no adjudicado vuelve a tu saldo) y el resto paga los vídeos aprobados. Ritmya la revisa con el resto de la campaña. Sin bolsa, el único límite es tu saldo." }
           }
+          servicePct={servicePct}
           cpm={canBudget ? { editable: true, pricing } : { editable: false, note: "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización." }}
           errors={state.fieldErrors}
+          // Servicios de Ritmya con cuota fija (reunión del 06/11/2026): se contratan al enviar la campaña y se cobran al
+          // publicarla. Publicada ya no se cambian; los contrata el responsable (como la bolsa).
+          services={
+            mode === "request"
+              ? { editable: false, note: "Los servicios se contratan al enviar la campaña: una vez publicada no se cambian. Si necesitas otro, escríbenos." }
+              : !canBudget
+                ? { editable: false, prices: servicePrices, note: "Los servicios se cobran a vuestro saldo: los contrata o los cambia el responsable de la organización." }
+                : { editable: true, prices: servicePrices }
+          }
         />
         {mode === "request" && (
           <div className="sm:col-span-2">

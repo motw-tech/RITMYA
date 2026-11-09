@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { OnBehalfForms } from "../OnBehalfForms";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, creatorShareCents, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -12,21 +13,23 @@ import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
-import { budgetUsedCents, canRequestChanges, isOverdue } from "@/lib/campaign-rules";
+import { budgetUsedCents, canRequestChanges, isOverdue, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
-import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
+import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
 import { todayMadrid } from "@/lib/creator/rules";
 import { History } from "../../actividad/History";
 import { must } from "@/lib/must";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
-import { formatDateTimeEs } from "@/lib/dates";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { hasPermission } from "@/lib/admin-permissions";
+import { campaignServices, contentTypeInfo, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
+import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   const s = await requireRole("admin");
@@ -54,7 +57,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
   // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
   // campaña (no org_balances() de todas).
-  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes] = await Promise.all([
+  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes, feeRes] = await Promise.all([
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country, review_status").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
     campaignBudget(c.id),
@@ -62,7 +65,11 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     admin.rpc("org_balance", { p_org: c.org_id }),
     // Bolsa de premios: ranking, premios e incidencias de vídeos sin medir. Si falla, se dice en su tarjeta.
     campaignPrizeInfo(c).catch(() => "error" as const),
+    // Cuota de los servicios contratados (se cobra al publicarla, una sola vez).
+    c.service_fee_cents > 0 ? admin.from("org_transactions").select("amount_cents, created_at").eq("campaign_id", c.id).eq("kind", "service_fee").maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
+  const feeTx = must(feeRes, "cuota de servicios");
+  const services = campaignServices(c);
   const org = must(orgRes, "organización");
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
@@ -89,6 +96,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const showChange = (k: string, v: unknown) => {
     if (v == null || v === "") return "—";
     if (k === "platforms" && Array.isArray(v)) return v.map((x) => platformLabel(String(x))).join(", ") || "—";
+    if (k === "content_type") return contentTypeInfo(String(v)).label;
     if (k.endsWith("_cents") && typeof v === "number") return formatMoney(v);
     const t = String(v);
     return t.length > 140 ? `${t.slice(0, 140)}…` : t;
@@ -99,11 +107,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     <>
       <PageTitle
         title={c.name}
-        intro={`${org?.name ?? ""} · ${[c.artist_name, c.song_title].filter(Boolean).join(" – ")}`}
+        back={{ href: "/app/admin/campanas", label: "Campañas" }}
+        meta={[
+          { label: "Organización", value: org ? <Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{org.name}</Link> : "—" },
+          { label: "Canción", value: [c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—" },
+          { label: "Fechas", value: c.start_date ? `${formatDateEs(c.start_date)} → ${c.end_date ? formatDateEs(c.end_date) : "…"}` : "Sin publicar" },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className={`badge ${st.light}`}>{st.label}</span>
-            <Link href="/app/admin/campanas" className="btn-ghost">← Volver</Link>
+            <CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" />
+            <CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" />
+            {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
+            <Link href={`/app/admin/campanas/${c.id}/informe`} className={c.status === "finished" ? "btn-primary" : "btn-ghost"}>Informe de la campaña</Link>
           </div>
         }
       />
@@ -116,16 +132,17 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
-          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (sin pagar y bonus)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
-          ["Libre", budget.free_cents != null ? formatMoney(budget.free_cents) : "—"],
+          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (vídeos sin pagar y bonus por vídeo)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
+          // Antes de publicarla, sin la parte de premios que se reservará al publicar (#424).
+          ["Libre", budget.free_cents != null ? `${formatMoney(budget.free_cents - upcomingPrizeReserveCents(c.status, budget))}${upcomingPrizeReserveCents(c.status, budget) ? ` (${formatMoney(upcomingPrizeReserveCents(c.status, budget))} de premios se reservan al publicarla)` : ""}` : "—"],
           ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
             {canManage && <StatusButtons id={c.id} status={c.status} orgPaused={orgPaused} />}
@@ -134,6 +151,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <div className="mt-3">
                 {c.review_note && <p className="mb-2 text-xs text-muted">Le pediste: «{c.review_note}»</p>}
                 <CampaignReviewButtons id={c.id} warning={orgPaused ? "La organización está en pausa: mientras lo esté, la campaña no admite creadores ni corren sus plazos. ¿Publicarla igualmente?" : undefined} />
+              </div>
+            )}
+            {/* Servicios de Ritmya contratados por la organización (reunión del 06/11/2026). */}
+            {(services.select || services.trend || services.review || c.service_fee_cents > 0) && (
+              <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Servicios de Ritmya</p>
+                <ul className="mt-1 space-y-0.5">
+                  {SERVICE_KEYS.filter((k) => services[k]).map((k) => (<li key={k}>{SERVICE_INFO[k].label}</li>))}
+                </ul>
+                {c.service_fee_cents > 0 && <p className="mt-1 text-xs text-muted">Cuota: {formatMoney(c.service_fee_cents)} · {feeTx ? `cobrada el ${formatDateTimeEs(feeTx.created_at)}` : "se cobra al saldo de la organización al publicarla"}.</p>}
+                {services.select && <p className="mt-1 text-xs text-muted">Las propuestas de los creadores las decides tú: la organización las ve sin poder decidirlas.</p>}
+                {services.review && <p className="mt-1 text-xs text-muted">Los vídeos y las publicaciones los decides tú: la organización los ve sin poder decidirlos.</p>}
+                {services.trend && <p className="mt-1 text-xs font-semibold text-warn">Ritmya tiene que crear el trend{(c.brief ?? "").trim().length < MIN_BRIEF ? ": escribe el brief en «Datos de la campaña» antes de publicarla." : "."}</p>}
               </div>
             )}
             {c.org_note && (
@@ -172,7 +202,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           )}
 
           <Card title={`Propuestas de creadores (${apps.length})`}>
-            <p className="mb-3 text-xs text-muted">Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis. Al aceptar se fija el precio para todos sus vídeos.</p>
+            <p className="mb-3 text-xs text-muted">{services.select ? "Ritmya elige los creadores de esta campaña: tú aceptas, contraofertas o rechazas (la organización solo las ve)." : "Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis."} Al aceptar se fija el precio para todos sus vídeos.</p>
             {apps.length ? (
               <div className="divide-y divide-border">
                 {apps.map((a) => {
@@ -183,7 +213,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   return (
                     <div key={a.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-semibold text-brand hover:underline">{x?.display_name ?? "Creador"}</Link>
+                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${as.light}`}>{as.label}</span>
                         <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
                       </div>
@@ -191,7 +221,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
                         {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                         {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
-                        {price > 0 && <span>{formatMoney(price)} por vídeo, íntegro al creador y descontado de la bolsa</span>}
+                        {price > 0 && <span>{formatMoney(price)} por vídeo descontado de la bolsa: {formatMoney(creatorShareCents(price, a.markup_pct))} al creador{Number(a.markup_pct) ? ` y ${formatMoney(price - creatorShareCents(price, a.markup_pct))} de sobreprecio (${a.markup_pct} %)` : ""}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -224,14 +254,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   return (
                     <div key={v.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-semibold text-brand hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
+                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${vs.light}`}>{vs.label}</span>
                         <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
                         {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(v.video_url)} ↗</a>}
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} al creador, de la bolsa` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} de la bolsa: ${formatMoney(creatorShareCents(price, app?.markup_pct))} al creador` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                       {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
                       {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}
@@ -244,9 +274,15 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <p className="text-sm text-muted">Ningún vídeo todavía.</p>
             )}
           </Card>
+          {canManage && !["finished", "cancelled"].includes(c.status) && (
+            <Card title="En nombre de un creador">
+              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} />
+            </Card>
+          )}
+          <History type="campaign" id={c.id} />
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           {prizes && (
             <Card title="Bolsa de premios">
               {prizes === "error" ? <p className="text-sm text-muted">No se ha podido cargar la bolsa de premios.</p> : <PrizeBoard info={prizes} light audience="admin" />}
@@ -263,19 +299,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados de la bolsa · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
             ) : null}
           </Card>
-          <Card title="Cómo se reparte el dinero">
+          <details className="card [&[open]>summary]:mb-3">
+            <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
               <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{Number(c.prize_pool_pct)} %</strong> se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
             </ol>
-          </Card>
+          </details>
           <Card title="Datos de la campaña">
             {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
             <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} usedCents={usedCents} budgetLocked={!canMoney} readOnly={!canManage} />
           </Card>
-          <History type="campaign" id={c.id} />
           {/* Borrar exige «Organizaciones y equipos» (deleteCampaign): sin él no se enseña un botón que falla. */}
           {hasPermission(s.profile, "org.delete") && (
             <Card title="Zona peligrosa">

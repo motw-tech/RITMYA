@@ -10,6 +10,7 @@ import { safeNext } from "@/lib/safe-next";
 import { termsPending } from "@/lib/terms";
 import type { Profile, UserRole } from "@/lib/database.types";
 import { amrWithin } from "@/lib/auth-amr";
+import { subFromAuthCookies } from "@/lib/session-cookie";
 import { logActivity } from "@/lib/db";
 import { hasPermission } from "@/lib/admin-permissions";
 import { canPromoteFromAdminEmails, isWriteRequest, parseAdminEmails } from "@/lib/session-guard";
@@ -108,18 +109,11 @@ export const adminMfaStatus = cache(async (): Promise<{ ok: boolean; enrolled: b
 /**
  * Id (`sub`) del token de la cookie, SIN verificar: solo sirve para adelantar la lectura del perfil mientras getUser()
  * valida la sesión. No se usa getClaims(): con claves simétricas (HS256) llama por dentro a getUser() y serializaría
- * dos viajes al servidor de Auth. Solo se lee access_token (no session.user) para no disparar el aviso de @supabase/ssr.
+ * dos viajes al servidor de Auth. Se lee de la cookie, sin getSession() (#440).
  */
-async function unverifiedUserId(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
-  try {
-    const { data } = await supabase.auth.getSession();
-    const payload = data.session?.access_token.split(".")[1];
-    if (!payload) return null;
-    const sub = (JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sub?: unknown }).sub;
-    return typeof sub === "string" && sub ? sub : null;
-  } catch {
-    return null;
-  }
+async function unverifiedUserId(): Promise<string | null> {
+  // De la cookie, sin supabase.auth.getSession() (#440): ver subFromAuthCookies.
+  return subFromAuthCookies((await cookies()).getAll());
 }
 
 type ProfileRead = { data: Profile | null; error: { message: string } | null };
@@ -128,7 +122,7 @@ const loadSession = cache(async (): Promise<{ user: User | null; session: Sessio
   const supabase = await createClient();
   const readProfile = async (id: string): Promise<ProfileRead> => await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
   // getUser() sigue siendo la validación: el perfil adelantado solo se usa si es del mismo usuario que valida Auth.
-  const guess = await unverifiedUserId(supabase);
+  const guess = await unverifiedUserId();
   const [user, early] = await Promise.all([getAuthUser(), guess ? readProfile(guess) : Promise.resolve(null)]);
   if (!user) return { user: null, session: null };
 

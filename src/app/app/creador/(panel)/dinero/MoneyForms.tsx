@@ -9,26 +9,29 @@ import { attachInvoice, requestPayout } from "./actions";
 
 export { FiscalForm } from "./FiscalForm";
 
-export function RequestPayoutButton({ disabled, reason }: { disabled: boolean; reason?: string }) {
+/** Pedir el cobro: sin comisión (lo que ya tiene 30 días) o anticipado (`early`, con la comisión de cobro anticipado). */
+export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-col items-end gap-1">
       <button
         type="button"
-        className="btn-primary"
+        className={secondary ? "btn-secondary" : "btn-primary"}
         disabled={disabled || pending}
-        aria-describedby={reason ? "payout-reason" : undefined}
+        aria-describedby={reason ? (early ? "payout-reason-early" : "payout-reason") : undefined}
         onClick={() =>
           start(async () => {
-            const r = await requestPayout();
-            setMsg(r.ok ? { ok: true, text: "Cobro solicitado. Ahora sube tu factura." } : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
+            const r = await requestPayout({ early });
+            // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
+            // «ahora sube tu factura» suelto se quedaba después de subirla.
+            setMsg(r.ok ? null : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
           })
         }
       >
-        <Icon name="money" size={16} /> {pending ? "Solicitando…" : "Pedir cobro"}
+        <Icon name="money" size={16} /> {pending ? "Solicitando…" : label}
       </button>
-      {msg ? <FormMessage msg={msg} className="text-xs" /> : reason ? <p id="payout-reason" className="text-xs text-dim">{reason}</p> : null}
+      {msg ? <FormMessage msg={msg} className="text-xs" /> : reason ? <p id={early ? "payout-reason-early" : "payout-reason"} className="text-xs text-dim">{reason}</p> : null}
     </div>
   );
 }

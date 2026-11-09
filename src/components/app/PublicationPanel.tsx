@@ -2,6 +2,7 @@ import { BONUS_STATUS, type BonusStatus } from "@/lib/bonus";
 import { CHECK_LABEL, PUBLICATION_STATUS, type CheckKey, type PublicationStatus } from "@/lib/publication";
 import { PLATFORM_LABEL, type VideoPlatform } from "@/lib/video-links";
 import { formatMoney, formatNumber } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 import type { CampaignVideo } from "@/lib/database.types";
 import { PublicationControls } from "./PublicationControls";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
@@ -15,7 +16,8 @@ const CHECK_ICON: Record<string, string> = { ok: "✓", fail: "✗", unknown: "?
  * cuando la fila ya enseña la etapa (videoStage), para no repetir la misma etiqueta.
  */
 /** `canMoney` (admin): sin «Mover dinero», los controles que pagan o deciden el bonus se explican en vez de ofrecerse. */
-export function PublicationPanel({ v, by, light = false, showStatus = true, readOnly = false, canMoney = true, canReview = true }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean; readOnly?: boolean; canMoney?: boolean; canReview?: boolean }) {
+/** `servicePct` (organización): sus importes en bruto, con su % de servicio dentro (reunión del 06/11/2026). */
+export function PublicationPanel({ v, by, light = false, showStatus = true, readOnly = false, canMoney = true, canReview = true, servicePct }: { v: CampaignVideo; by: "org" | "admin"; light?: boolean; showStatus?: boolean; readOnly?: boolean; canMoney?: boolean; canReview?: boolean; servicePct?: number }) {
   if (v.status !== "approved" && v.status !== "cancelled") return null;
   const ps = (v.publication_status ?? "pending") as PublicationStatus;
   if (v.status === "cancelled") {
@@ -73,7 +75,7 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
       {bonus && v.bonus_target_views ? (
         <p className="mt-1">
           <span className={BONUS_STATUS[bonus].tone}>{BONUS_STATUS[bonus].label}</span>
-          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados de la bolsa" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
+          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(by === "org" ? toOrgGross(v.bonus_reserved_cents, servicePct) : v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados de la bolsa" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
           {v.bonus_note && (bonus === "missed" || bonus === "void") ? ` · ${v.bonus_note}` : ""}
         </p>
       ) : null}

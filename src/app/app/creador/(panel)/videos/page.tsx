@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
 import { countsForMax, publishBlockText, uploadState } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "./VideoSubmit";
 import { getCampaignFlow, type CampaignFlowSettings } from "@/lib/campaign-settings";
+import { toCreatorView } from "@/lib/economics";
 
 // La verificación del enlace publicado sigue después de responder (after) y puede tardar.
 export const maxDuration = 120;
@@ -35,7 +36,11 @@ export default async function CreatorVideos() {
   ]);
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
   const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
-  const appOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
+  // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
+  const creatorApps = (apps ?? []).map(toCreatorView);
+  const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
+  // Propuestas enviadas o con contraoferta, para no decir solo «no estás en ninguna campaña» (#438).
+  const waiting = (apps ?? []).filter((a) => a.status === "requested" || a.status === "countered").length;
   const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);
   const running = (campaigns ?? []).filter((c) => (c.status === "active" || c.status === "approved") && appOf(c.id)?.status === "accepted");
   // Las pausadas en las que sigue dentro también salen aunque aún no tenga vídeos: podrá subir cuando se reanude.
@@ -48,13 +53,13 @@ export default async function CreatorVideos() {
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
   const publishBlock = publishBlockText(review?.review_status);
   // Si no puede subir por su perfil, se lo decimos a él; no es cosa de la campaña.
-  const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para subir vídeos." : undefined;
+  const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para enviar vídeos." : undefined;
   const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
   const changes = (videos ?? []).filter((v) => v.status === "changes_requested").length;
 
   return (
     <>
-      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle={`Sube el borrador de cada vídeo sin publicarlo. El artista lo aprueba, pide cambios o lo rechaza; ${flow.pay_on === "publication" ? "cuando lo publiques y comprobemos el enlace, el dinero pasa a tu saldo" : "al aprobarlo, el dinero pasa a tu saldo"}. Después lo publicas y pegas aquí el enlace.`} />
+      <Banner icon="videos" title="Mis" highlight="vídeos" subtitle="Publica cada vídeo en tu cuenta vinculada con el sound y los hashtags de la campaña y pega aquí el enlace. Cuando comprobamos que está publicado, el dinero pasa a tu saldo." />
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="campaigns" label="Campañas en curso" value={running.length} hint={past.length ? `${past.length} anteriores` : undefined} />
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
@@ -70,7 +75,7 @@ export default async function CreatorVideos() {
         </section>
       ) : !past.length ? (
         <div className="mt-6">
-          <EmptyState icon="videos" title="Aún no estás dentro de ninguna campaña" text="Cuando el artista acepte tu propuesta de precio, aquí podrás subir tus vídeos y seguir su aprobación." action={<Link href="/app/creador/campanas" className="btn-primary">Ver campañas</Link>} />
+          <EmptyState icon="videos" title="Aún no estás dentro de ninguna campaña" text={waiting ? `Tienes ${waiting} propuesta${waiting === 1 ? "" : "s"} esperando respuesta del artista. Cuando te acepte, aquí podrás subir tus vídeos y seguir su aprobación.` : "Cuando el artista acepte tu propuesta de precio, aquí podrás subir tus vídeos y seguir su aprobación."} action={<Link href="/app/creador/campanas" className="btn-primary">Ver campañas</Link>} />
         </div>
       ) : (
         <div className="mt-6">
@@ -108,7 +113,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           </SectionTitle>
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
-            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatEur(app.agreed_cents)}</strong> por vídeo aprobado</> : null}
+            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</> : null}
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
@@ -119,9 +124,9 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
         {canSubmit && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}
       </div>
       {canSubmit && maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
-      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
-      {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás subir vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
-      {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes subir más borradores hasta que el artista amplíe la bolsa o se libere dinero.</p>}
+      {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
+      {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
+      {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes enviar más vídeos hasta que el artista amplíe la bolsa o se libere dinero.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
       {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
     </Panel>

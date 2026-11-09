@@ -4,6 +4,7 @@
  * son la fuente de verdad; esto sirve para enseñar u ocultar acciones y para validar antes de llamarlas,
  * con los mismos criterios. Cada regla devuelve null si se puede, o el motivo en español si no.
  */
+import { formatMoney } from "@/lib/pricing";
 import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
 import { todayMadrid } from "@/lib/creator/rules";
 
@@ -104,6 +105,19 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
 }
 
 /** Cuántos vídeos caben con lo libre a un precio (null si la campaña no tiene bolsa). */
+/**
+ * Cuántos vídeos puede costar aceptar a un creador (#437): lo que cabe con lo libre, limitado por el máximo de vídeos
+ * por creador de la campaña. «caben 13» con un máximo de 3 hacía pensar que ese creador iba a subir 13.
+ */
+export function fitPhrase(fit: number | null, maxPerCreator: number | null | undefined, priceCents: number): string {
+  if (fit == null) return "";
+  const v = (n: number) => `${n} vídeo${n === 1 ? "" : "s"}`;
+  if (maxPerCreator == null || maxPerCreator <= 0) return `con lo libre caben ${v(fit)}`;
+  if (fit >= maxPerCreator) return `puede subir hasta ${v(maxPerCreator)} (${formatMoney(maxPerCreator * priceCents)}) y caben con lo libre`;
+  if (fit === 0) return `puede subir hasta ${v(maxPerCreator)}, pero ahora no cabe ninguno con lo libre`;
+  return `puede subir hasta ${v(maxPerCreator)}, pero con lo libre solo caben ${fit}`;
+}
+
 export function videosThatFit(freeCents: number | null, priceCents: number, bonusCents?: number | null, bonusPoolLeftCents?: number | null): number | null {
   if (freeCents == null || priceCents <= 0) return null;
   if (!bonusCents || bonusCents <= 0) return Math.max(0, Math.floor(freeCents / priceCents));
@@ -165,6 +179,16 @@ export function changeRequestError(
  */
 export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number; bonus_reserved_cents?: number; prize_reserved_cents?: number }): number {
   return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0);
+}
+
+/**
+ * Reserva de premios que aún no se ha apartado porque la campaña no está publicada (borrador o en revisión): la base de
+ * datos solo la reserva al publicar (campaign_prize_reserved), así que hasta entonces «Libre» la incluía y luego bajaba
+ * sola (#424). Se resta en pantalla para enseñar desde el principio lo que de verdad queda para vídeos.
+ */
+export function upcomingPrizeReserveCents(status: string, b: { prize_pool_cents?: number | null; prize_reserved_cents?: number }): number {
+  if (!["draft", "pending_review", "pending_approval"].includes(status)) return 0;
+  return Math.max(0, (b.prize_pool_cents ?? 0) - (b.prize_reserved_cents ?? 0));
 }
 
 /* ---------- Creadores dentro ---------- */

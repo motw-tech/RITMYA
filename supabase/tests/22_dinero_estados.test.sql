@@ -8,6 +8,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(30);
+-- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
+update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -25,15 +27,15 @@ update public.profiles set role = 'artist' where id = 'c2333333-3333-3333-3333-3
 update public.profiles set role = 'admin' where id = 'c2444444-4444-4444-4444-444444444444';
 update public.creators set review_status = 'approved'
   where user_id in ('c2111111-1111-1111-1111-111111111111', 'c2222222-2222-2222-2222-222222222222', 'c2555555-5555-5555-5555-555555555555');
-update public.creators set fiscal = '{"fiscal_name":"Baja","tax_id":"X1111111A","iban":"ES9121000418450200051332"}' where user_id = 'c2222222-2222-2222-2222-222222222222';
-update public.creators set fiscal = '{"fiscal_name":"Padrino","tax_id":"Y2222222B","iban":"ES7620770024003102575766"}' where user_id = 'c2555555-5555-5555-5555-555555555555';
+update public.creators set fiscal = '{"fiscal_name":"Baja","kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}' where user_id = 'c2222222-2222-2222-2222-222222222222';
+update public.creators set fiscal = '{"fiscal_name":"Padrino","kind":"autonomo","tax_id":"Y2222222B","iban":"ES7620770024003102575766"}' where user_id = 'c2555555-5555-5555-5555-555555555555';
 -- La misma persona con otra cuenta: el IBAN escrito con espacios y en minúsculas, otro NIF.
-update public.creators set fiscal = '{"fiscal_name":"Otra cuenta","tax_id":"Z3333333C","iban":"es76 2077 0024 0031 0257 5766"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
+update public.creators set fiscal = '{"fiscal_name":"Otra cuenta","kind":"autonomo","tax_id":"Z3333333C","iban":"es76 2077 0024 0031 0257 5766"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
   where user_id = 'c2666666-6666-6666-6666-666666666666';
 -- Otra cuenta con el mismo NIF (con guion) y otro IBAN.
-update public.creators set fiscal = '{"fiscal_name":"Otra cuenta","tax_id":"y-2222222b","iban":"ES1000492352082414205416"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
+update public.creators set fiscal = '{"fiscal_name":"Otra cuenta","kind":"autonomo","tax_id":"y-2222222b","iban":"ES1000492352082414205416"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
   where user_id = 'c2aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-update public.creators set fiscal = '{"fiscal_name":"Otra persona","tax_id":"X4444444D","iban":"ES6621000418401234567891"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
+update public.creators set fiscal = '{"fiscal_name":"Otra persona","kind":"autonomo","tax_id":"X4444444D","iban":"ES6621000418401234567891"}', referred_by = 'c2555555-5555-5555-5555-555555555555', referred_at = now()
   where user_id = 'c2777777-7777-7777-7777-777777777777';
 update public.creators set referred_by = 'c2888888-8888-8888-8888-888888888888', referred_at = now() where user_id = 'c2999999-9999-9999-9999-999999999999';
 insert into public.organizations (id, name, service_pct) values ('c2000000-0000-4000-a000-0000000000aa', 'Sello Dinero', 0);
@@ -118,7 +120,7 @@ select is((select actor_id from public.activity_log where action = 'payout.reque
 select throws_like($$ select public.admin_request_payout('c2222222-2222-2222-2222-222222222222', 'c2444444-4444-4444-4444-444444444444', 10) $$,
   '%cobro en curso%', 'y no otro mientras ese esté abierto');
 select throws_like($$ select public.admin_request_payout('c2111111-1111-1111-1111-111111111111', 'c2444444-4444-4444-4444-444444444444', 10) $$,
-  '%no está dada de baja%', 'solo para cuentas dadas de baja');
+  '%datos de cobro%', 'también en cuentas activas (en nombre del creador), con sus datos de cobro');
 select public.add_earning('c2888888-8888-8888-8888-888888888888', 'bonus', 2000, 'available', null, null, 'Bonus', null, 'c2444444-4444-4444-4444-444444444444');
 select throws_like($$ select public.admin_request_payout('c2888888-8888-8888-8888-888888888888', 'c2444444-4444-4444-4444-444444444444', 10) $$,
   '%datos de cobro%', 'sin datos de cobro no se crea');

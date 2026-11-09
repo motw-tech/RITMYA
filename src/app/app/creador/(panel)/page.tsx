@@ -77,14 +77,16 @@ export default async function CreatorHome() {
     const row = {
       publish: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Publicar"), text: <>Publica tu vídeo aprobado de <strong>{t.campaignName}</strong> y pega el enlace{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Pegar enlace" },
       failed: { pill: pill("bg-danger/15 text-danger", "Enlace no válido"), text: <>Revisa la publicación de <strong>{t.campaignName}</strong> y pega el enlace de nuevo{t.deadline ? <span className="text-xs text-subtle"> · plazo {formatDateTimeEs(t.deadline)}</span> : null}</>, href: "/app/creador/videos", cta: "Corregir" },
-      first: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Primer vídeo"), text: <>Sube el borrador de tu primer vídeo en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir borrador" },
+      first: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Primer vídeo"), text: <>Publica tu primer vídeo y pega el enlace en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Enviar vídeo" },
       counter: { pill: pill("bg-brand/15 text-brand", "Contraoferta"), text: <>Te ofrecen {formatMoney(t.cents)} por vídeo en <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Responder" },
+      event: { pill: pill("bg-ok/15 text-ok", "Evento"), text: <>Te han aceptado en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/eventos/${t.campaignId}`, cta: "Ver evento" },
       changes: { pill: pill("bg-white/10 text-white/80", "Cambios pedidos"), text: <>Te piden cambios en tu vídeo de <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir nueva versión" },
     }[t.kind];
     return (
       <li key={`${t.kind}:${t.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
         {row.pill}
-        <span className="min-w-0 flex-1">{row.text}</span>
+        {/* Ancho mínimo: en el móvil el botón baja de línea en vez de dejar el texto a una palabra por línea (#426). */}
+        <span className="min-w-[12rem] flex-1">{row.text}</span>
         <Link href={row.href} className="btn-secondary text-xs">{row.cta}</Link>
       </li>
     );
@@ -140,7 +142,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.minmax(0,2fr))_minmax(0,1fr)]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="check" aside={`${doneCount}/${checklist.length} completados`}>Para empezar a ganar</SectionTitle>
           <ul className="divide-y divide-white/10">
