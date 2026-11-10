@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { ServicePrices } from "@/lib/campaign-services";
 import { FormMsg } from "@/components/app/FormMsg";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { computeProposal, draftDiscount, draftLines, PROPOSAL_SERVICE_KEYS, ritmyaMarginCents, serviceLine, type DiscountKind, type DraftDiscount, type ProposalDraft, type ProposalServiceKey } from "@/lib/proposals";
+import { computeProposal, draftDiscount, listDiscountPct, VAT_PCT, draftLines, PROPOSAL_SERVICE_KEYS, ritmyaMarginCents, serviceLine, type DiscountKind, type DraftDiscount, type ProposalDraft, type ProposalServiceKey } from "@/lib/proposals";
 import { saveProposal } from "./actions";
 
 /** Descuento tal como está en los campos (texto): «» = sin descuento. */
@@ -223,6 +223,7 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct }: { id
                   <span className="min-w-0">
                     {l.label}
                     {l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}
+                    {listDiscountPct(l) != null && <span className="block text-xs text-ok">{listDiscountPct(l)} % menos que por separado ({formatMoney(l.list_cents! * l.qty)})</span>}
                     {l.discount_cents > 0 && <span className="block text-xs text-ok">−{formatMoney(l.discount_cents)} de descuento</span>}
                   </span>
                   <span className="shrink-0 tabular-nums">{formatMoney(l.total_cents)}</span>
@@ -235,8 +236,10 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct }: { id
           {t.discount_cents > 0 && (
             <p className="mt-3 flex justify-between border-t border-border pt-3 text-sm text-ok"><span>Descuento sobre el total</span><span className="tabular-nums">−{formatMoney(t.discount_cents)}</span></p>
           )}
-          <p className="mt-3 flex items-baseline justify-between border-t border-border pt-3"><span className="text-sm font-semibold">Total</span><span className="text-2xl font-bold tabular-nums">{formatMoney(t.total_cents)}</span></p>
-          {t.gross_cents > t.total_cents && <p className="text-right text-xs text-muted">Ahorra {formatMoney(t.gross_cents - t.total_cents)} sobre {formatMoney(t.gross_cents)}</p>}
+          <p className="mt-3 flex items-baseline justify-between border-t border-border pt-3"><span className="text-sm font-semibold">Total</span><span className="text-lg font-semibold tabular-nums">{formatMoney(t.total_cents)} <span className="text-xs font-normal text-muted">+ IVA</span></span></p>
+          <p className="flex justify-between text-xs text-muted"><span>IVA ({VAT_PCT} %)</span><span className="tabular-nums">{formatMoney(t.vat_cents)}</span></p>
+          <p className="mt-1 flex items-baseline justify-between"><span className="text-sm font-semibold">Total con IVA</span><span className="text-2xl font-bold tabular-nums">{formatMoney(t.total_with_vat_cents)}</span></p>
+          {t.savings_cents > 0 && <p className="text-right text-xs text-muted">Ahorra {formatMoney(t.savings_cents)} sin IVA ({[t.gross_cents > t.total_cents ? "descuentos" : null, t.lines.some((l) => l.list_saving_cents > 0) ? "pack" : null].filter(Boolean).join(" y ")})</p>}
           {t.budget_cents > 0 && (
             <dl className="mt-4 space-y-1 border-t border-border pt-3 text-xs text-muted">
               {t.views && <div className="flex justify-between gap-2"><dt>Views estimadas</dt><dd className="text-right">{formatNumber(t.views.min)} – {formatNumber(t.views.max)}</dd></div>}

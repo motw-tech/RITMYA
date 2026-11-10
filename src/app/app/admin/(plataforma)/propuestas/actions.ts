@@ -10,8 +10,7 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, proposalMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
-import { formatMoney } from "@/lib/pricing";
-import { computeProposal, draftDiscount, draftLines, newProposalToken, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
+import { proposalTotalText, computeProposal, draftDiscount, draftLines, newProposalToken, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -132,7 +131,7 @@ export async function sendProposal(id: string, message: string): Promise<ActionS
 
   const href = `${siteUrl()}/propuesta/${p.token}`;
   const r = await sendEmail(
-    proposalMail(p.recipient_email, { name: p.recipient_name, company: p.recipient_company, total: formatMoney(Number(p.total_cents)), validUntil: formatDateEs(`${p.valid_until}T12:00:00Z`), href, message }, s.email ?? undefined),
+    proposalMail(p.recipient_email, { name: p.recipient_name, company: p.recipient_company, total: proposalTotalText(Number(p.total_cents)), validUntil: formatDateEs(`${p.valid_until}T12:00:00Z`), href, message }, s.email ?? undefined),
     { proposal_id: p.id },
   );
   if (!r.ok && !r.skipped) return { error: `No se pudo enviar el correo: ${r.error ?? "error desconocido"}.` };

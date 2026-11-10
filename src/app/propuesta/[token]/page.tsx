@@ -7,7 +7,7 @@ import { getTheme } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
 import { formatMoney, formatNumber, VIEWS_CPM } from "@/lib/pricing";
-import { computeProposal, discountText, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
+import { computeProposal, discountText, listDiscountPct, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { AcceptButton, PrintButton } from "./ProposalButtons";
 
 /** Propuesta por su enlace (clave de servicio: la tabla solo la leen los admins). */
@@ -35,7 +35,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
   const today = todayMadrid();
   const expired = p.status !== "accepted" && p.valid_until < today;
   const who = p.recipient_company || p.recipient_name;
-  const total = formatMoney(t.total_cents);
+  const total = formatMoney(t.total_with_vat_cents);
   const service = t.lines.find((l) => l.kind === "service");
   const site = siteUrl().replace(/^https?:\/\//, "");
 
@@ -77,10 +77,11 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
                   <td className="py-3 pr-4">
                     <p className="font-medium">{l.label}{l.qty > 1 && <span className="font-normal text-muted"> · {l.qty} × {formatMoney(l.unit_cents)}</span>}</p>
                     {l.detail && <p className="mt-0.5 text-muted">{l.detail}</p>}
-                    {l.discount && l.discount_cents > 0 && <p className="mt-0.5 text-ok">Descuento {discountText(l.discount, formatMoney)}</p>}
+                    {listDiscountPct(l) != null && <p className="mt-0.5 text-ok">Pack con un {listDiscountPct(l)} % de descuento: por separado serían {formatMoney(l.list_cents! * l.qty)}.</p>}
+                    {l.discount && l.discount_cents > 0 && <p className="mt-0.5 text-ok">{listDiscountPct(l) != null ? "Y además, descuento" : "Descuento"} {discountText(l.discount, formatMoney)}</p>}
                   </td>
                   <td className="py-3 text-right tabular-nums">
-                    {l.discount_cents > 0 && <span className="block text-muted line-through">{formatMoney(l.subtotal_cents)}</span>}
+                    {l.discount_cents + l.list_saving_cents > 0 && <span className="block text-muted line-through">{formatMoney(l.subtotal_cents + l.list_saving_cents)}</span>}
                     <span className="font-medium">{formatMoney(l.total_cents)}</span>
                   </td>
                 </tr>
@@ -94,11 +95,19 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-foreground">
-                <td className="pt-3 text-base font-semibold">Total</td>
+                <td className="pt-3 font-semibold">Total</td>
+                <td className="pt-3 text-right text-lg font-semibold tabular-nums">{formatMoney(t.total_cents)} <span className="text-sm font-normal text-muted">+ IVA</span></td>
+              </tr>
+              <tr>
+                <td className="pt-1 text-muted">IVA ({VAT_PCT} %)</td>
+                <td className="pt-1 text-right tabular-nums text-muted">{formatMoney(t.vat_cents)}</td>
+              </tr>
+              <tr>
+                <td className="pt-3 text-base font-semibold">Total con IVA</td>
                 <td className="pt-3 text-right text-2xl font-bold tabular-nums">{total}</td>
               </tr>
-              {t.gross_cents > t.total_cents && (
-                <tr><td colSpan={2} className="pt-1 text-right text-sm text-ok">Te ahorras {formatMoney(t.gross_cents - t.total_cents)}</td></tr>
+              {t.savings_cents > 0 && (
+                <tr><td colSpan={2} className="pt-1 text-right text-sm text-ok">Te ahorras {formatMoney(t.savings_cents)} (sin IVA)</td></tr>
               )}
             </tfoot>
           </table>
