@@ -52,6 +52,16 @@ export interface CampaignFieldsCpm {
   pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">;
 }
 
+/** Horquilla de CPM para estimar las views de un presupuesto (10/11/2026): entre 0,5 € y 2 € por 1.000 views. */
+const VIEWS_CPM = { min: 0.5, max: 2 };
+
+/** Views estimadas de un presupuesto en céntimos: con CPM 2 € (mínimo) y con CPM 0,5 € (máximo). */
+export function estimatedViews(budgetCents: number | null): { min: number; max: number } | null {
+  if (budgetCents == null || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
+  const eur = budgetCents / 100;
+  return { min: Math.round((eur / VIEWS_CPM.max) * 1000), max: Math.round((eur / VIEWS_CPM.min) * 1000) };
+}
+
 const cpmText = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 /**
@@ -79,6 +89,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
   const eurStep = servicePct ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
+  const viewsRange = estimatedViews(budget.editable ? budgetCents : (v?.budget_cents ?? null));
   const [chosen, setChosen] = useState<ServiceChoice>(() => campaignServices(v ?? {}));
   // La cuota de «elegir creadores» depende de la bolsa tal como se escribe (en bruto en el panel del artista).
   const fees = services?.prices ? serviceFeesCents(services.prices, chosen, budgetCents) : null;
@@ -175,6 +186,15 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
         )}
       </div>
+      {/* Panel del artista (10/11/2026): sin CPM a la vista (lo fija Ritmya); en su lugar, las views estimadas con el presupuesto. */}
+      {servicePct != null && !cpm.editable ? (
+        <div>
+          <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
+          <p className="label">Views estimadas</p>
+          <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
+          <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
+        </div>
+      ) : (
       <div>
         <label className="label" htmlFor="cpm_eur">CPM (€ por 1.000 views, opcional)</label>
         {cpm.editable ? (
@@ -193,6 +213,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
               : `Vacío: cada creador propone su precio. Con CPM, cada vídeo ${servicePct != null ? "te cuesta" : "cuesta a la bolsa"} la media de views del creador / 1.000 × CPM, sin negociar.`)}
         </p>
       </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
@@ -203,7 +224,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">Solo informa al creador; él propone su precio. Con CPM no se usa.</p>
+          <p className="help">{servicePct != null ? "Solo informa al creador; él propone su precio." : "Solo informa al creador; él propone su precio. Con CPM no se usa."}</p>
         </div>
       </div>
       <LimitedTextarea id="rules" name="rules" label="Condiciones (una por línea)" defaultValue={v ? (v.rules ?? "") : "Vídeo de mínimo 15 segundos"} max={CAMPAIGN_LIMITS.rules} rows="min-h-20" placeholder={"Vídeo con tu cara\nUsar el sound completo sin cortar\nEtiquetar a @artista"} error={errors?.rules} />

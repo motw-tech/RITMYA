@@ -46,3 +46,4 @@ next-env.d.ts
 
 # Claves privadas de Apple (Sign in with Apple, APNs): nunca en git
 *.p8
+/videos-web/

@@ -102,7 +102,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}
-                <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/9]" rounded="rounded-none" lazy />
+                <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
                 <Link href={`/app/artista/campanas/${c.id}`} className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">

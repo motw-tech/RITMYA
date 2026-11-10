@@ -9,6 +9,7 @@ import type { ActionState } from "@/lib/action-state";
 import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { ForceDeleteNotice } from "@/components/app/ForceDeleteNotice";
 import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, setMemberRole, setMemberVideoPermission, updateOrganization } from "./actions";
 
 function Msg({ state }: { state: ActionState }) {
@@ -269,10 +270,24 @@ export function MemberRow({ id, orgId, name, email, role, status, canReviewVideo
 export function DeleteOrgButton({ id, name }: { id: string; name: string }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  // Algo pendiente (campañas, equipo, dinero…): el servidor dice qué y pide una segunda confirmación.
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const run = (force = false) =>
+    start(async () => {
+      setErr(null);
+      const r = await deleteOrganization(id, force);
+      if (r?.confirm && r.force) return setConfirm(r.confirm);
+      setConfirm(null);
+      if (r?.error) setErr(r.error);
+      else if (r?.info) setInfo(r.info);
+    });
   return (
     <span className="flex flex-wrap items-center gap-2 text-xs">
-      <ConfirmButton label="Borrar organización" danger className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}» y su equipo? Solo se puede si no tiene campañas, movimientos ni facturas.</>} onConfirm={() => start(async () => { const r = await deleteOrganization(id); if (r?.error) setErr(r.error); })} />
+      <ConfirmButton label="Borrar organización" danger className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}» y su equipo? Si tiene campañas, equipo o dinero, te diremos qué antes de seguir.</>} onConfirm={() => run()} />
+      {confirm && <ForceDeleteNotice text={confirm} pending={pending} onForce={() => run(true)} onCancel={() => setConfirm(null)} />}
       {err && <span role="alert" className="text-danger">{err}</span>}
+      {info && <span role="status" className="w-full text-muted">{info}</span>}
     </span>
   );
 }

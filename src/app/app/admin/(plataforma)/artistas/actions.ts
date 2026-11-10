@@ -207,31 +207,92 @@ async function notifyOrgPause(orgId: string, paused: boolean) {
 }
 
 /**
- * Borra una organización solo si no tiene actividad económica ni campañas (#19). Con movimientos, facturas o
- * campañas hay que conservarla. Guarda una copia en el registro (#158).
+ * Borrar una organización (siempre se puede pedir, reunión del 10/11/2026). Sin nada dentro se borra directamente.
+ * Si tiene campañas, eventos, equipo o dinero, la primera llamada explica qué (`confirm`, `force`) y la segunda
+ * (`force`) lo resuelve: cancela y borra sus campañas (forceRemoveCampaign), cancela sus eventos y quita a su equipo
+ * (con aviso por email, como removeMember). Si tiene movimientos, facturas o pagos (RESTRICT, #19) no se puede
+ * borrar: hay que conservarlos 6 años (Código de Comercio art. 30), así que queda «dada de baja»: pausada, sin equipo,
+ * sin datos de contacto ni redes, con «(dada de baja)» en el nombre y sus datos fiscales para las facturas.
+ * Guarda una copia en el registro (#158).
  */
-export async function deleteOrganization(id: string): Promise<ActionState> {
+export async function deleteOrganization(id: string, force = false): Promise<ActionState & { force?: boolean }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "org.delete");
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success) return { error: "Organización no válida." };
   const admin = createAdminClient();
-  const [{ count: txs, error: e1 }, { count: invoices, error: e2 }, { count: campaigns, error: e3 }, { data: org, error: e4 }, { data: members }] = await Promise.all([
-    admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("org_id", id),
-    admin.from("org_invoices").select("id", { count: "exact", head: true }).eq("org_id", id),
-    admin.from("campaigns").select("id", { count: "exact", head: true }).eq("org_id", id),
+  const { ORG_GONE_SUFFIX, closeOrgEvents, describeOrgPending, forceRemoveCampaign, orgForceEffect, orgPending, removeWholeTeam } = await import("@/lib/admin-deletion");
+  const [pend, { data: org, error: e1 }, { data: members, error: e2 }] = await Promise.all([
+    orgPending(id),
     admin.from("organizations").select("*").eq("id", id).maybeSingle(),
     admin.from("organization_members").select("email, role, status").eq("org_id", id),
   ]);
-  if (e1 || e2 || e3 || e4) return { error: dbErrorMessage(e1 ?? e2 ?? e3 ?? e4) };
-  if (!org) return { error: "Organización no encontrada." };
-  if ((txs ?? 0) + (invoices ?? 0) + (campaigns ?? 0) > 0) {
-    return { error: "No se puede borrar: tiene campañas, movimientos o facturas, que hay que conservar por obligación contable. Si ya no trabaja con vosotros, quita a su equipo y cancela sus campañas." };
+  // Si un recuento falla no se sabe qué tiene: no se borra (#348).
+  if (!pend.ok) return { error: pend.error };
+  if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
+  const p = pend.p;
+  if (!org || !p) return { error: "Organización no encontrada." };
+  const gone = org.name.endsWith(ORG_GONE_SUFFIX);
+  if (gone && !p.members && !p.openCampaigns && !p.openEvents.length) return { error: "Ya está dada de baja. No se puede borrar del todo: sus movimientos y facturas hay que conservarlos por ley." };
+  const what = describeOrgPending(p);
+  if (what && !force) return { force: true, confirm: `Tiene ${what}. ${orgForceEffect(p)}` };
+
+  const actor = { id: s.userId, name: s.profile.full_name || "Ritmya", email: s.email };
+  const snapshot = { name: org.name, type: org.type, status: org.status, contact_email: org.contact_email, contact_phone: org.contact_phone, website: org.website, spotify_url: org.spotify_url, instagram_url: org.instagram_url, tiktok_url: org.tiktok_url, fiscal_name: org.fiscal_name, fiscal_id: org.fiscal_id, service_pct: Number(org.service_pct), created_at: org.created_at, members: members ?? [], balance_cents: p.balanceCents };
+  const notes: string[] = [];
+
+  // 1. Campañas: se cancelan (avisos a creadores) y se borran; las que tienen dinero quedan canceladas.
+  const kept: string[] = [];
+  for (const c of p.campaigns) {
+    const r = await forceRemoveCampaign(actor, c.id, "La organización ya no trabaja con Ritmya.");
+    if (!r.ok) return { error: `Campaña «${c.name}»: ${r.error} No se ha borrado la organización; lo anterior ya está hecho.` };
+    if (r.mode !== "deleted") kept.push(c.name);
   }
-  const { error } = await admin.from("organizations").delete().eq("id", id);
-  if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, "org.delete", "organization", id, { snapshot: { name: org.name, type: org.type, contact_email: org.contact_email, fiscal_name: org.fiscal_name, fiscal_id: org.fiscal_id, service_pct: Number(org.service_pct), created_at: org.created_at, members: members ?? [] } });
-  redirect("/app/admin/artistas");
+  // 2. Eventos abiertos: se cancelan (o se cierran si ya se celebraron).
+  if (p.openEvents.length) {
+    const errs = await closeOrgEvents(s.userId, p.openEvents, "La organización ya no trabaja con Ritmya.");
+    if (errs.length) notes.push(`No se han podido cerrar ${errs.length} evento(s): ${errs.join(" ")}`);
+  }
+  // 3. Equipo: fuera todos, con aviso.
+  const team = await removeWholeTeam(id, org.name.replace(ORG_GONE_SUFFIX, ""));
+  if (!team.ok) return { error: `${team.error} No se ha borrado la organización; lo anterior ya está hecho.` };
+  if (team.mailFailed.length) notes.push(team.mailFailed.join(" "));
+
+  // 4. Sin dinero ni campañas que conservar: se borra (eventos, avisos y bloqueos caen en cascada).
+  if (!p.hasMoney && !kept.length) {
+    const { error } = await admin.from("organizations").delete().eq("id", id);
+    if (!error) {
+      await audit(s.userId, "org.delete", "organization", id, { forced: force, pending: what || null, snapshot });
+      revalidatePath("/app/admin/artistas");
+      revalidatePath("/app/admin/campanas");
+      redirect("/app/admin/artistas");
+    }
+    reportError("borrar organización", error, { orgId: id });
+  }
+
+  // 5. Con historial de dinero: «dada de baja». Se quedan el nombre (con la marca) y los datos fiscales de las facturas.
+  const { error: ue } = await admin
+    .from("organizations")
+    .update({ name: gone ? org.name : `${org.name}${ORG_GONE_SUFFIX}`.slice(0, 200), status: "paused", contact_email: null, contact_phone: null, website: null, spotify_url: null, instagram_url: null, tiktok_url: null })
+    .eq("id", id);
+  if (ue) return { error: dbErrorMessage(ue) };
+  const day = new Date().toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" });
+  const { data: priv } = await admin.from("organization_private").select("internal_note").eq("org_id", id).maybeSingle();
+  await saveInternalNote(id, [`Dada de baja el ${day} desde el admin. Se conservan sus movimientos y facturas por obligación contable.`, priv?.internal_note].filter(Boolean).join("\n\n").slice(0, 2000));
+  await audit(s.userId, "org.delete_kept", "organization", id, { forced: force, pending: what || null, kept_campaigns: kept, snapshot });
+  revalidatePath("/app/admin/artistas", "layout");
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/artista", "layout");
+  const why = [p.transactions ? "movimientos" : "", p.invoices ? "facturas" : "", p.paymentOrders ? "pagos con tarjeta" : "", kept.length ? "campañas con pagos o cargos" : ""].filter(Boolean).join(", ");
+  return {
+    ok: true,
+    info: [
+      `Organización dada de baja: pausada, sin equipo y sin datos de contacto. No se puede borrar del todo porque tiene ${why}, que hay que conservar 6 años por ley; se conservan también sus datos fiscales.`,
+      kept.length ? `Quedan canceladas con su historial: ${kept.map((n) => `«${n}»`).join(", ")}.` : "",
+      p.balanceCents > 0 ? `Le quedan ${formatMoney(p.balanceCents)} de saldo: devuélveselos si los piden (Dinero de su ficha).` : p.balanceCents < 0 ? `Debe ${formatMoney(-p.balanceCents)}.` : "",
+      ...notes,
+    ].filter(Boolean).join(" "),
+  };
 }
 
 /* ---------- Equipo ---------- */
