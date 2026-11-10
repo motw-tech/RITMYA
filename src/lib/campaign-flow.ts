@@ -106,9 +106,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   // «Elegid los creadores por mí» (reunión del 06/11/2026): las propuestas las decide Ritmya (aceptar lo vuelve a
   // comprobar accept_application; contraofertas y rechazos solo pasan por aquí).
   if (by === "org" && c.selection_mode === "ritmya") return { ok: false, error: RITMYA_SELECTS };
-  // Campaña con CPM: el precio sale de la media de views del creador y no se negocia (el trigger de la base de datos
-  // campaign_applications_cpm_price también lo impide).
-  if (d.action === "counter" && c.cpm_eur != null) return { ok: false, error: "Esta campaña tiene un CPM fijo: el precio de cada creador sale de su media de views y no se negocia. Acepta o rechaza la propuesta." };
+  // Contraoferta siempre (11/11/2026), también en las campañas con CPM.
   const creatorHref = `${siteUrl()}/app/creador/campanas`;
   const orgHref = `/app/artista/campanas/${c.id}`;
   const { data: cr } = by === "admin" ? await admin.from("creators").select("display_name").eq("user_id", app.creator_id).maybeSingle() : { data: null };

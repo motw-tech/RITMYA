@@ -56,9 +56,12 @@ select is((select proposed_cents from public.campaign_applications where campaig
   10500, 'dentro de la banda se guarda lo que propone');
 select throws_like($$ select public.apply_to_campaign('f4222222-2222-2222-2222-222222222222', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', 5000, null) $$,
   '%va por CPM%', 'sin media de views medida no puede proponer');
-select throws_like($$ update public.campaign_applications set status = 'countered', counter_cents = 5000
-                       where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111' $$,
-  '%no se negocia%', 'sin contraofertas');
+-- Contraoferta siempre (11/11/2026), también con CPM. Después vuelve a «pendiente» para el resto del test.
+select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 5000
+                     where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111' $$,
+  'con CPM también se puede hacer contraoferta');
+update public.campaign_applications set status = 'requested', counter_cents = null
+ where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111';
 select is((public.accept_application((select id from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111'),
                                      'f4555555-5555-5555-5555-555555555555', 'org', 10500) ->> 'price_cents')::int, 10500, 'se acepta al precio propuesto');
 

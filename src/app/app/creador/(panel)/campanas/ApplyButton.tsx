@@ -161,7 +161,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">
             {cpm && cpmBand?.median
-              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista acepta o rechaza.`
+              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>
