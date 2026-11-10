@@ -11,7 +11,7 @@ import { mailInfo, proposalMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
 import { formatMoney } from "@/lib/pricing";
-import { computeProposal, draftDiscount, draftLines, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
+import { computeProposal, draftDiscount, draftLines, newProposalToken, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -101,7 +101,16 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
     revalidatePath("/app/admin/propuestas");
     return { ok: true, id };
   }
-  const { data, error } = await admin.from("proposals").insert({ ...row, created_by: s.userId }).select("id").single();
+  // Enlace con el nombre («/propuesta/sello-demo-k7f3q9x2»). No cambia al editar: puede estar ya enviado.
+  // Si el código coincidiera con otro (casi imposible), se prueba con otro.
+  let data: { id: string } | null = null;
+  let error: Parameters<typeof dbErrorMessage>[0] = null;
+  for (let attempt = 0; attempt < 3 && !data; attempt++) {
+    const r = await admin.from("proposals").insert({ ...row, token: newProposalToken(d.recipient_company || d.recipient_name), created_by: s.userId }).select("id").single();
+    data = r.data;
+    error = r.error;
+    if (error && error.code !== "23505") break;
+  }
   if (error || !data) return { error: dbErrorMessage(error) };
   await audit(s.userId, "proposal.create", "proposal", data.id, { recipient: d.recipient_company || d.recipient_name, total_cents: totals.total_cents });
   revalidatePath("/app/admin/propuestas");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVICE_PRICES } from "@/lib/campaign-services";
-import { addDays, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
+import { addDays, newProposalToken, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
 
 const prices = { ...DEFAULT_SERVICE_PRICES, all_fee: 150, trend_fee: 100, review_fee: 100 };
 
@@ -138,5 +138,31 @@ describe("formulario", () => {
     expect(back.service_discount).toEqual({ kind: "eur", value: 50 });
     expect(back.extras).toHaveLength(1);
     expect(back.discount).toEqual({ kind: "eur", value: 25 });
+  });
+});
+
+describe("enlace", () => {
+  it("nombre legible sin acentos ni símbolos", () => {
+    expect(slugify("Sello Demo, S.L.")).toBe("sello-demo-s-l");
+    expect(slugify("  Álvaro Núñez & Cía  ")).toBe("alvaro-nunez-cia");
+    expect(slugify("¡¡!!")).toBe("");
+    expect(slugify("a".repeat(60)).length).toBe(40);
+  });
+  it("nombre + código de 8 caracteres al azar", () => {
+    const t = newProposalToken("Sello Demo", (n) => new Uint8Array(n).map((_, i) => i));
+    expect(t).toBe("sello-demo-abcdefgh");
+    expect(PROPOSAL_TOKEN_RE.test(t)).toBe(true);
+    expect(newProposalToken("!!!", (n) => new Uint8Array(n).fill(31))).toBe("99999999");
+  });
+  it("dos enlaces seguidos no coinciden y tienen buena forma", () => {
+    const a = newProposalToken("Laura Gómez");
+    expect(a).toMatch(/^laura-gomez-[a-z2-9]{8}$/);
+    expect(a).not.toBe(newProposalToken("Laura Gómez"));
+  });
+  it("acepta los enlaces antiguos y rechaza lo raro", () => {
+    expect(PROPOSAL_TOKEN_RE.test("3dbf6b0aa1b5b6adc18e5e33b54ee02154cf")).toBe(true);
+    expect(PROPOSAL_TOKEN_RE.test("abc")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("sello--demo-abcdefgh")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("../etc-abcdefgh")).toBe(false);
   });
 });

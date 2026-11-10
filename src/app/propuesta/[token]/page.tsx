@@ -7,14 +7,12 @@ import { getTheme } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
 import { formatMoney, formatNumber, VIEWS_CPM } from "@/lib/pricing";
-import { computeProposal, discountText, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
+import { computeProposal, discountText, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { AcceptButton, PrintButton } from "./ProposalButtons";
-
-const TOKEN = /^[0-9a-f]{32,64}$/;
 
 /** Propuesta por su enlace (clave de servicio: la tabla solo la leen los admins). */
 const load = cache(async (token: string) => {
-  if (!TOKEN.test(token)) return null;
+  if (!(token.length <= 120 && PROPOSAL_TOKEN_RE.test(token))) return null;
   const { data, error } = await createAdminClient().from("proposals").select("*").eq("token", token).maybeSingle();
   if (error) throw new Error(`propuesta: ${error.message}`);
   return data;

@@ -1,9 +1,9 @@
--- Propuestas comerciales (20261110160000): solo los admins las ven y las tocan; el enlace es largo y al azar.
+-- Propuestas comerciales (20261110160000 y 20261110170000): solo los admins las ven y las tocan; el enlace no se puede adivinar.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('45111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'prop-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin P"}', now(), now()),
@@ -13,8 +13,10 @@ update public.profiles set role = 'artist' where id = '45222222-2222-2222-2222-2
 
 insert into public.proposals (recipient_name, total_cents) values ('Sello A', 100000), ('Sello B', 50000);
 
-select ok((select bool_and(token ~ '^[0-9a-f]{36}$') from public.proposals), 'cada propuesta tiene un enlace de 36 caracteres hexadecimales');
+select ok((select bool_and(token ~ '^[0-9a-f]{36}$') from public.proposals), 'por defecto, un enlace de 36 caracteres hexadecimales');
 select is((select count(distinct token)::int from public.proposals), 2, 'enlaces distintos');
+select lives_ok($$ insert into public.proposals (recipient_name, token) values ('Sello C', 'sello-c-k7f3q9x2') $$, 'enlace con el nombre y código corto');
+select throws_ok($$ insert into public.proposals (recipient_name, token) values ('Sello D', '../x') $$, '23514', null, 'enlace con caracteres raros: no');
 select is((select valid_until from public.proposals limit 1), current_date + 30, 'validez por defecto: 30 días');
 
 -- Un artista no ve ni crea propuestas.
@@ -27,7 +29,7 @@ reset role;
 -- El admin las ve todas y puede crearlas.
 select set_config('request.jwt.claims', '{"sub":"45111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 set local role authenticated;
-select is((select count(*)::int from public.proposals), 2, 'el admin ve todas las propuestas');
+select is((select count(*)::int from public.proposals), 3, 'el admin ve todas las propuestas');
 select lives_ok($$ insert into public.proposals (recipient_name) values ('Distribuidora C') $$, 'el admin puede crear propuestas');
 reset role;
 
