@@ -142,7 +142,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
   content_type: "Tipo de campaña",
   brief: "Brief",
   rules: "Reglas",
-  delivery_days: "Plazo del primer vídeo",
+  delivery_days: "Plazo para entregar el vídeo",
   max_videos_per_creator: "Máx. vídeos por creador",
   suggested_min_cents: "Orientación mínima",
   suggested_max_cents: "Orientación máxima",

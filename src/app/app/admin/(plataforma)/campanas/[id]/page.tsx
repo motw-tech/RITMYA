@@ -226,7 +226,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
                         <p className={`mt-1 text-xs ${overdue(a) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo del primer vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
+                          Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}

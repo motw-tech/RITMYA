@@ -21,7 +21,7 @@ const PENDING: Record<string, string> = {
   publicaciones: "publicaciones por verificar a mano",
   bonus: "bonus en juego sin views medidas",
   "sin-saldo": "publicaciones verificadas sin saldo para pagar",
-  plazos: "plazos vencidos (primer vídeo sin entregar)",
+  plazos: "plazos vencidos (vídeo sin entregar)",
   cambios: "cambios pedidos por la organización",
   ampliaciones: "ampliaciones de bolsa pendientes",
 };

@@ -280,7 +280,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
             <CampaignTypeBadge type={c.content_type} />
             <CampaignServiceBadges c={c} />
-            <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo del primer vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
+            <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
               {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
@@ -433,10 +433,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         {a.deadline_at && (() => {
                           const delivered = mine.some(countsForDeadline);
                           // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
-                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-white/60">Plazo del primer vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
+                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-white/60">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
                           return (
                             <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-white/60"}`}>
-                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo del primer vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
+                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
                             </p>
                           );
                         })()}

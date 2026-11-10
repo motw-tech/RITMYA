@@ -356,7 +356,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
         )}
 
         {counts.overdue > 0 && (
-          <Section k="campanas" filter={tipo} title="Plazos vencidos (primer vídeo sin entregar)" total={counts.overdue} shown={overdue.length} href="/app/admin/campanas?pendiente=plazos">
+          <Section k="campanas" filter={tipo} title="Plazos vencidos (vídeo sin entregar)" total={counts.overdue} shown={overdue.length} href="/app/admin/campanas?pendiente=plazos">
             <ul className="divide-y divide-border">
               {overdue.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-2 py-2">
