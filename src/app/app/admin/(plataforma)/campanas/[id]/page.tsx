@@ -5,7 +5,7 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, creatorShareCents, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, creatorNetCents, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -223,7 +223,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
                         {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                         {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
-                        {price > 0 && <span>{formatMoney(price)} por vídeo descontado de la bolsa: {formatMoney(creatorShareCents(price, a.markup_pct))} al creador{Number(a.markup_pct) ? ` y ${formatMoney(price - creatorShareCents(price, a.markup_pct))} de sobreprecio (${a.markup_pct} %)` : ""}</span>}
+                        {price > 0 && <span>{formatMoney(price)} por vídeo descontado de la bolsa: {formatMoney(creatorNetCents(price, a.markup_pct, a.creator_fee_pct))} al creador{price - creatorNetCents(price, a.markup_pct, a.creator_fee_pct) ? ` y ${formatMoney(price - creatorNetCents(price, a.markup_pct, a.creator_fee_pct))} para Ritmya (${[Number(a.markup_pct) ? `sobreprecio ${a.markup_pct} %` : "", Number(a.creator_fee_pct) ? `comisión ${a.creator_fee_pct} %` : ""].filter(Boolean).join(" + ")})` : ""}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -263,7 +263,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} de la bolsa: ${formatMoney(creatorShareCents(price, app?.markup_pct))} al creador` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} de la bolsa: ${formatMoney(creatorNetCents(price, app?.markup_pct, app?.creator_fee_pct))} al creador` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                       {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
                       {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}

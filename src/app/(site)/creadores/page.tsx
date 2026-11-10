@@ -39,7 +39,7 @@ export default async function CreadoresPage() {
       <Section eyebrow="Qué ganas" title="Lo que cambia respecto al clipping">
         <Features
           items={[
-            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por cada vídeo que publicas siguiendo el brief." },
+            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, lo cobras por cada vídeo que publicas siguiendo el brief, menos la comisión de Ritmya." },
             { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando verificamos que está publicado. Si eres particular, te pagamos por PayPal sin factura; si eres autónomo o empresa, por transferencia con tu factura. A los ${commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión, y lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
             { title: "Bolsa de premios", text: `En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views al terminar la campaña se reparten el ${formatPct(commissions.prize_pool_pct)} de la campaña. Compites contigo mismo, no con cuentas más grandes; y si no ganas, cobras lo pactado igual.` },

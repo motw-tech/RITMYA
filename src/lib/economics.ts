@@ -165,6 +165,18 @@ export function artistPriceCents(creatorCents: number, markupPct: number | null 
   return Math.round((creatorCents * (100 + (Number(markupPct) || 0))) / 100);
 }
 
+/**
+ * Lo que recibe el creador por un precio de la bolsa (11/11/2026): sin el sobreprecio de las propuestas antiguas y menos
+ * la comisión de Ritmya (campaign_applications.creator_fee_pct). Mismo redondeo que creator_net_cents en SQL.
+ */
+export function creatorNetCents(priceCents: number, markupPct: number | null | undefined, feePct: number | null | undefined): number;
+export function creatorNetCents(priceCents: number | null | undefined, markupPct: number | null | undefined, feePct: number | null | undefined): number | null;
+export function creatorNetCents(priceCents: number | null | undefined, markupPct: number | null | undefined, feePct: number | null | undefined): number | null {
+  const share = creatorShareCents(priceCents, markupPct);
+  if (share == null) return null;
+  return Math.round((share * (100 - (Number(feePct) || 0))) / 100);
+}
+
 /** Propuesta tal como la ve el creador: importes sin el sobreprecio de Ritmya (su parte). */
 export function toCreatorView<T extends { proposed_cents?: number | null; counter_cents?: number | null; agreed_cents?: number | null; markup_pct?: number | null }>(a: T): T {
   return {

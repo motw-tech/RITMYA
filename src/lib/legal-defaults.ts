@@ -4,7 +4,7 @@ import type { LegalContent, LegalSectionId } from "@/lib/site-content";
  * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
  * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
  */
-export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-08";
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-11";
 
 /**
  * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
@@ -19,7 +19,7 @@ export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sec
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
  * Se pueden sustituir desde Admin → Web → Legal. Variables disponibles (se rellenan al mostrar):
- *   {titular} {email} {comision_servicio} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_primera} {referidos_vida} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
+ *   {titular} {email} {comision_servicio} {comision_creador} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_primera} {referidos_vida} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
  * Describen lo que hace hoy la plataforma; revisarlos con un asesor antes de lanzar.
  */
 export const LEGAL_DEFAULTS: Record<LegalSectionId, string> = {
@@ -84,7 +84,7 @@ Puedes pedir acceso, rectificación, supresión, oposición, limitación y porta
 Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de página. Si algún día usamos cookies que necesiten tu consentimiento, te lo pediremos antes y podrás retirarlo desde ese mismo enlace.`,
 
   terminos: `- Ritmya es para mayores de 18 años. Tu cuenta pasa una revisión: mientras tanto puedes entrar y verlo todo, pero no apuntarte a campañas.
-- Propones tu precio por vídeo en cada campaña. El artista (o Ritmya, si se lo encarga) lo acepta o te hace una contraoferta; el precio aceptado es lo que cobras por cada vídeo de esa campaña. Si la campaña tiene un CPM fijado, tu precio es tu media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma): lo ves antes de apuntarte y no se negocia.
+- Propones tu precio por vídeo en cada campaña. El artista (o Ritmya, si se lo encarga) lo acepta o te hace una contraoferta; del precio aceptado, Ritmya descuenta su comisión del {comision_creador} % y tú cobras el resto por cada vídeo de esa campaña (si propones 100 €, cobras 90 € con una comisión del 10 %). Si la campaña tiene un CPM fijado, tu precio es tu media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma): lo ves antes de apuntarte y no se negocia.
 - No hay borradores ni aprobación previa: publicas el vídeo en tu cuenta vinculada siguiendo el brief de la campaña (canción, hashtags y pautas) y pegas el enlace en tu panel.
 - Comprobamos que el vídeo está publicado en tu cuenta, con la canción de la campaña y dentro de sus fechas. Cuando lo verificamos, el importe se suma a tu saldo. Si no cumple, o lo borras o lo haces privado antes de que termine la campaña, puede no pagarse o descontarse.
 - Cada campaña dura un mes desde que se publica.

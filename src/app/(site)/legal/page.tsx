@@ -26,6 +26,8 @@ export default async function LegalPage() {
     titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
     email: email || "el email de contacto de esta web",
     comision_servicio: num(commissions.artist_pct),
+    // {comision_creador}: comisión que se descuenta al creador de cada vídeo (11/11/2026).
+    comision_creador: num(commissions.creator_fee_pct),
     // {comision_retirada}: % de cobro anticipado (el nombre se conserva por los textos guardados); {plazo_cobro}: días sin comisión.
     comision_retirada: num(commissions.early_payout_pct),
     plazo_cobro: num(commissions.payout_wait_days),

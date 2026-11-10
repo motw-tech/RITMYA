@@ -127,3 +127,22 @@ describe("premios sobre el total (10/11/2026)", () => {
     expect(e.prizesEur).toEqual([25, 15, 10]);
   });
 });
+
+describe("Comisiones del 11/11/2026: +20 % al artista y 10 % al creador", () => {
+  it("el creador propone 100 €: la bolsa paga 100 €, le llegan 90 € y el artista lo ve a 120 €", async () => {
+    const { creatorNetCents, toOrgGross } = await import("@/lib/economics");
+    expect(creatorNetCents(10_000, 0, 10)).toBe(9_000);
+    expect(toOrgGross(10_000, 16.6667)).toBe(12_000);
+  });
+  it("Secret Novio: 295 € → el artista ve 354 € y al creador le llegan 265,50 €", async () => {
+    const { creatorNetCents, toOrgGross, fromOrgGross } = await import("@/lib/economics");
+    expect(toOrgGross(29_500, 16.6667)).toBe(35_400);
+    expect(creatorNetCents(29_500, 0, 10)).toBe(26_550);
+    // El artista mete un presupuesto de 1.000 € y lo ve como 1.000 €.
+    expect(toOrgGross(fromOrgGross(100_000, 16.6667), 16.6667)).toBe(100_000);
+  });
+  it("las propuestas anteriores conservan lo pactado: sobreprecio del 10 % y sin comisión", async () => {
+    const { creatorNetCents } = await import("@/lib/economics");
+    expect(creatorNetCents(32_450, 10, null)).toBe(29_500);
+  });
+});

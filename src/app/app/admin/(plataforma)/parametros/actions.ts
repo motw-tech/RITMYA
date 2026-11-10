@@ -35,6 +35,7 @@ const commissionsSchema = z
     artist_pct: num("Servicio al artista").min(0).max(90),
     creator_withdraw_pct: num("Gestión al creador").min(0).max(90),
     creator_markup_pct: num("Sobreprecio al creador").min(0).max(50),
+    creator_fee_pct: num("Comisión al creador").min(0).max(50),
     payout_wait_days: num("Días para cobrar sin comisión").int().min(0).max(120),
     early_payout_pct: num("Cobro anticipado").min(0).max(50),
     prize_pool_pct: num("Bolsa de premios").min(0).max(50),
@@ -54,7 +55,7 @@ const commissionsSchema = z
  * Comisiones que aparecen en los términos ({comision_servicio}, {comision_retirada}, {referidos_*}, {bonus_bolsa} y
  * {premio_1}/{premio_2}/{premio_3}): cambiarlas publica una versión nueva de los términos.
  */
-const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "payout_wait_days", "early_payout_pct", "referral_first_pct", "referral_lifetime_pct", "referral_first_months", "referral_followup_months", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
+const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "creator_fee_pct", "payout_wait_days", "early_payout_pct", "referral_first_pct", "referral_lifetime_pct", "referral_first_months", "referral_followup_months", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
 const TERMS_BUMPED = "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar.";
 
 /** Rutas que usan precios o comisiones (no todo el sitio) (#189). */

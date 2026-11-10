@@ -105,7 +105,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true 
       </div>
       <div>
         <label className="label" htmlFor="service_pct">Servicio de Ritmya (%)</label>
-        <input className="input" {...field("service_pct")} type="number" step="0.5" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} disabled={!canMoney} />
+        <input className="input" {...field("service_pct")} type="number" step="any" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} disabled={!canMoney} />
         <FieldError state={state} name="service_pct" />
         {!canMoney && <p className="help">Solo puedes consultar el % de servicio: cambiarlo exige el permiso «Mover dinero».</p>}
         <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {formatNumber(example)} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
