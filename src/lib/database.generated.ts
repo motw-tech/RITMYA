@@ -3541,6 +3541,10 @@ export type Database = {
         }[]
       }
       prize_settings: { Args: never; Returns: Record<string, unknown> }
+      prize_settings_for_org: {
+        Args: { p_org: string }
+        Returns: Record<string, unknown>
+      }
       publish_deadline_videos: {
         Args: { p_from: string; p_to: string }
         Returns: {
