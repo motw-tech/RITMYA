@@ -43,7 +43,7 @@ export default async function ArtistasPage() {
             { title: "Creadores con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales antes de aceptar su propuesta." },
             { title: "Solo pagas lo publicado", text: "Cada creador publica su vídeo siguiendo tu brief y pega el enlace. Comprobamos que lleva tu canción y está dentro de fechas; si no cumple, no se paga." },
             { title: "Presupuesto cerrado", text: "Pones el presupuesto de la campaña, todo incluido. Cada vídeo verificado se paga con él al precio acordado y lo que no se gaste queda en tu saldo para la siguiente." },
-            { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. Si la campaña va por CPM, cada creador cobra según su media de views, sin negociar." },
+            { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. Si la campaña va por CPM, cada creador propone dentro de una banda según su media de views." },
             { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos publicados, resultados y avance de cada campaña, en una pantalla y con tu equipo." },
             { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views al terminar la campaña (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)} de la campaña). Todos compiten por destacar; lo que no se adjudique vuelve a tu saldo.` },
           ]}

@@ -8,8 +8,8 @@ describe("servicios de Ritmya con cuota fija", () => {
     expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true }, 50_000)).toEqual({ select: 10_000, total: 10_000 });
     expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true }, null)).toEqual({ select: 10_000, total: 10_000 });
   });
-  it("trend y aprobaciones a precio fijo; se suman", () => {
-    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true, trend: true, review: true }, 200_000)).toEqual({ select: 20_000, trend: 10_000, review: 10_000, total: 40_000 });
+  it("trend y perfiles + contenido a precio fijo; se suman (perfiles y contenido van juntos por un solo precio)", () => {
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, { select: true, trend: true, review: true }, 200_000)).toEqual({ trend: 10_000, review: 10_000, total: 20_000 });
     expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, {}, 200_000)).toEqual({ total: 0 });
   });
   it("casillas del formulario → columnas de la campaña y vuelta", () => {
@@ -34,10 +34,18 @@ describe("servicios de Ritmya con cuota fija", () => {
     expect(briefProblem("", { trendByRitmya: true })).toBeNull();
   });
 
+  it("panel del artista: tres opciones (audios del 10/11/2026)", () => {
+    expect(servicesFromForm({ svc_option: "all" })).toEqual({ select: true, trend: true, review: true, all: true });
+    expect(servicesFromForm({ svc_option: "trend" })).toEqual({ select: false, trend: true, review: false });
+    expect(servicesFromForm({ svc_option: "profiles" })).toEqual({ select: true, trend: false, review: true });
+    expect(servicesFromForm({ svc_option: "none" })).toEqual({ select: false, trend: false, review: false });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, servicesFromForm({ svc_option: "profiles" }), 500_000)).toEqual({ review: 10_000, total: 10_000 });
+  });
+
   it("«Hacedlo todo por mí»: los tres servicios a precio cerrado (reunión del 09/11/2026)", () => {
     const choice = servicesFromForm({ svc_all: "on", svc_select: "" });
     expect(choice).toEqual({ select: true, trend: true, review: true, all: true });
-    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, choice, 500_000)).toEqual({ all: 17_500, total: 17_500 });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, choice, 500_000)).toEqual({ all: 25_000, total: 25_000 });
     expect(campaignServices({ selection_mode: "ritmya", review_mode: "ritmya", trend_by_ritmya: true, service_fees: { all: 17_500 } }).all).toBe(true);
     expect(campaignServices({ selection_mode: "ritmya", review_mode: "artist", trend_by_ritmya: false, service_fees: { select: 10_000 } }).all).toBeUndefined();
   });

@@ -30,8 +30,8 @@ interface Props {
   ranges: Record<string, ProposalRange>;
   /** Estado de la campaña: una propuesta cerrada al terminarla no es un rechazo del artista. */
   campaignStatus?: string;
-  /** Campaña con CPM: el precio no se propone; sale de su media de views en cada red (null si no la tiene medida). */
-  cpm?: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
+  /** Campaña con CPM: propone dentro de la banda CPM ±0,20 sobre su media de views (ya va en `ranges`); null sin medir. */
+  cpm?: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
 }
 
 /**
@@ -52,9 +52,10 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [message, setMessage] = useState(app?.message ?? "");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
-  // Con CPM, el precio de la red elegida (euros enteros: el redondeo de Parámetros es de 1 € o más).
-  const cpmPrice = cpm ? (cpm.prices[platform] ?? { median: null, cents: null }) : null;
-  const price = cpmPrice ? Math.round((cpmPrice.cents ?? 0) / 100) : clampEur(eur, minEur, maxEur);
+  // Con CPM, la banda de la red elegida (sin media medida no puede proponer).
+  const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
+  const cpmMissing = !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
+  const price = clampEur(eur, minEur, maxEur);
 
   const openWith = (cents: number | null) => {
     setMsg(null);
@@ -109,14 +110,14 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
-        {canApply && (!cpm || platforms.length > 1) && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>{cpm ? "Cambiar de red" : "Cambiar"}</button>}
+        {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );
   if (!open)
     return (
       <div className="flex flex-col items-start gap-1">
-        <button type="button" className="btn-primary text-xs" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>{cpm ? "Apuntarme" : "Proponer mi precio"}</button>
+        <button type="button" className="btn-primary text-xs" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>Proponer mi precio</button>
         {!canApply && reason ? (
           <span className="text-[11px] text-dim">{reason}</span>
         ) : !linked.length ? (
@@ -139,18 +140,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </div>
         </fieldset>
       )}
-      {cpm && cpmPrice ? (
-        <>
-          <div className="flex items-baseline justify-between">
-            <p className="font-semibold">Tu precio por vídeo</p>
-            <p className="font-display text-2xl font-extrabold text-brand">{cpmPrice.cents ? formatMoney(cpmPrice.cents) : "—"}</p>
-          </div>
-          <p className="text-subtle">
-            {cpmPrice.cents && cpmPrice.median
-              ? `Con tus views medias en ${platformLabel(platform)} (${formatNumber(cpmPrice.median)}) cobras ${formatMoney(cpmPrice.cents)} por el vídeo.`
-              : `Aún no tenemos tus views de ${platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.`}
-          </p>
-        </>
+      {cpmMissing ? (
+        <p className="text-subtle">En esta campaña tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.</p>
       ) : (
         <>
           <div className="flex items-baseline justify-between">
@@ -159,7 +150,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </div>
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">
-            {range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.
+            {cpm && cpmBand?.median
+              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista acepta o rechaza.`
+              : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>
       )}
@@ -168,7 +161,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <textarea id={`${id}-msg`} className="input text-xs" rows={2} placeholder="Por qué encajas, qué idea tienes…" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} />
       </div>
       <div className="flex gap-2">
-        <button type="button" className="btn-primary text-xs" disabled={pending || (!!cpmPrice && !cpmPrice.cents)} onClick={submit}>{pending ? "Enviando…" : `${cpm ? "Apuntarme a" : "Enviar propuesta de"} ${formatEur(price * 100)}`}</button>
+        <button type="button" className="btn-primary text-xs" disabled={pending || cpmMissing} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
         <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
       </div>
       <FormMessage msg={msg} className="text-xs" />

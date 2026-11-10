@@ -300,7 +300,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"} />
           </div>
           {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
-          <BudgetProgress totalCents={g(c.budget_cents)} serviceCents={c.budget_cents != null ? gn(c.budget_cents) - c.budget_cents : 0} spentCents={budget.spent_cents} pendingCents={budget.pending_cents + (budget.unpaid_cents ?? 0)} pendingVideos={budget.pending_videos} prizeCents={(budget.prize_reserved_cents ?? 0) + upcomingPrizes} />
+          <BudgetProgress totalCents={g(c.budget_cents)} forVideosCents={c.budget_cents != null ? c.budget_cents - ((budget.prize_reserved_cents ?? 0) + upcomingPrizes) : 0} usedCents={budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0)} />
           <details className="rounded-xl border border-white/10 px-4 py-3 text-sm">
             <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
             <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-white/75">
