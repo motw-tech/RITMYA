@@ -4,7 +4,7 @@ import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
-import { orgCpmToNet, toOrgGross } from "@/lib/economics";
+import { fromOrgGross, orgCpmToNet, toOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
 /**
@@ -22,6 +22,8 @@ export interface CampaignFieldsBudget {
   /** Saldo (o saldo libre) de la organización, para avisar si la bolsa lo supera. */
   balanceCents?: number;
   balanceLabel?: string;
+  /** Admin (10/11/2026): el presupuesto se escribe en total, con este % de servicio de la organización dentro. */
+  grossPct?: number;
 }
 
 function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help, error }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string; error?: string }) {
@@ -172,7 +174,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       )}
       <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción para los creadores (opcional)" : "Descripción para los creadores (obligatoria)"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       <div>
-        <label className="label" htmlFor="budget_eur">Presupuesto de la campaña (€)</label>
+        <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
           <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
         ) : (
@@ -180,7 +182,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         )}
         <Err errors={errors} name="budget_eur" />
         {/* En el panel del artista, solo el saldo libre como dato (reunión del 09/11/2026); en el admin, la explicación. */}
-        {servicePct != null ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : <p className="help">{budget.note ?? "Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización."}</p>}
+        {budget.grossPct != null && budgetCents != null && budgetCents > 0 && <p className="help">Servicio de Ritmya ({budget.grossPct} %): {formatMoney(budgetCents - fromOrgGross(budgetCents, budget.grossPct))} · para creadores: {formatMoney(fromOrgGross(budgetCents, budget.grossPct))}.</p>}
+        {servicePct != null ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
           <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>

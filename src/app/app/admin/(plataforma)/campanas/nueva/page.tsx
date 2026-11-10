@@ -19,7 +19,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
   const { org } = await searchParams;
   const admin = createAdminClient();
   // Todas (por páginas): con más de 1000 organizaciones, las últimas no desaparecen del selector.
-  const orgs = await fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b));
+  const orgs = await fetchAll((a, b) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(a, b));
   if (!orgs?.length) {
     return (
       <>
