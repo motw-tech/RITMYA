@@ -40,7 +40,7 @@ export interface ServicePrices {
   all_fee: number;
 }
 
-export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100, all_fee: 250 };
+export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100, all_fee: 150 };
 
 export const SERVICE_KEYS = ["select", "trend", "review"] as const;
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
