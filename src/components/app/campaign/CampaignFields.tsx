@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
-import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { fromOrgGross, orgCpmToNet, toOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
@@ -54,15 +54,7 @@ export interface CampaignFieldsCpm {
   pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">;
 }
 
-/** Horquilla de CPM para estimar las views de un presupuesto (10/11/2026): entre 0,5 € y 2 € por 1.000 views. */
-const VIEWS_CPM = { min: 0.5, max: 2 };
-
-/** Views estimadas de un presupuesto en céntimos: con CPM 2 € (mínimo) y con CPM 0,5 € (máximo). */
-export function estimatedViews(budgetCents: number | null): { min: number; max: number } | null {
-  if (budgetCents == null || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
-  const eur = budgetCents / 100;
-  return { min: Math.round((eur / VIEWS_CPM.max) * 1000), max: Math.round((eur / VIEWS_CPM.min) * 1000) };
-}
+export { estimatedViews };
 
 /** Hashtags que aparecen en un texto («#uno … #dos» → "#uno #dos"), como mucho 10: se comprueban al verificar cada vídeo. */
 function hashtagsIn(text: string): string {
