@@ -243,7 +243,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <p id="cpm_eur-help" className="help">
           {cpm.note ??
             (cpmExample != null
-              ? `Cada creador propone entre CPM −0,20 y CPM +0,20 sobre su media de views; el artista acepta o rechaza, sin contraoferta. Ej.: con 20.000 views de media, entre ${formatMoney(cpmPriceCents(20_000, Math.max(0.05, (cpmNet ?? 0) - 0.2), cpm.pricing))} y ${formatMoney(cpmPriceCents(20_000, (cpmNet ?? 0) + 0.2, cpm.pricing))}; en el centro, ${formatMoney(cpmExample)}.`
+              ? `Cada creador propone entre CPM −0,20 y CPM +0,20 sobre su media de views; el artista acepta, hace contraoferta o rechaza. Ej.: con 20.000 views de media, entre ${formatMoney(cpmPriceCents(20_000, Math.max(0.05, (cpmNet ?? 0) - 0.2), cpm.pricing))} y ${formatMoney(cpmPriceCents(20_000, (cpmNet ?? 0) + 0.2, cpm.pricing))}; en el centro, ${formatMoney(cpmExample)}.`
               : `Vacío: cada creador propone su precio dentro de su rango. Con CPM, propone dentro de una banda de CPM ±0,20 sobre su media de views.`)}
         </p>
       </div>

@@ -43,8 +43,8 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 
 /** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
 /** `bonusPct` y `bonusPoolLeftCents`: para descontar de lo que cabe la reserva del posible bonus de cada vídeo (como approve_video). */
-/** `cpmFixed`: campaña con CPM: el precio sale de la media de views del creador y no se contraoferta. */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, cpmFixed = false, maxPerCreator = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null }) {
+/** `cpmFixed`: campaña con CPM (el precio sale de la media de views del creador). Desde el 11/11 también admite contraoferta. */
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
@@ -74,7 +74,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
           {canDecide && !acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
-          {canDecide && !cpmFixed && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
+          {canDecide && <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setMode("counter")}>Contraoferta</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("reject")}>{isCounter ? "Retirar contraoferta" : "Rechazar"}</button>
         </div>
       )}
