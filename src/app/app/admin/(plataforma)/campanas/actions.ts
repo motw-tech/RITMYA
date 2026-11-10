@@ -355,28 +355,40 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   return { ok: true, info: info.join(" ") || undefined };
 }
 
-/** Solo se borran campañas sin propuestas, vídeos ni movimientos (borradores); el resto se cancela (#19). */
-export async function deleteCampaign(id: string): Promise<ActionState> {
+/**
+ * Borrar una campaña (siempre se puede pedir, reunión del 10/11/2026). Sin nada dentro se borra directamente. Con
+ * propuestas, vídeos o dinero, la primera llamada explica qué tiene (`confirm`, `force`) y la segunda (`force`) la
+ * cancela con el flujo de siempre (avisos a creadores, vídeos en revisión cerrados) y la borra con sus propuestas y
+ * vídeos. Con pagos o cargos no se puede borrar (se conservan por ley, #19): queda cancelada con su historial.
+ */
+export async function deleteCampaign(id: string, force = false): Promise<ActionState & { force?: boolean }> {
   const s = await requireRole("admin");
   // Borrar es definitivo: mismo permiso que borrar organizaciones (#348).
   const denied = permissionError(s.profile, "org.delete");
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success) return { error: "Campaña no válida." };
+  const { campaignForceEffect, campaignPending, describeCampaignPending, forceRemoveCampaign } = await import("@/lib/admin-deletion");
   const admin = createAdminClient();
-  const [{ count: apps, error: e1 }, { count: videos, error: e2 }, { count: txs, error: e3 }, { data: c, error: e4 }] = await Promise.all([
-    admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id),
-    admin.from("campaign_videos").select("id", { count: "exact", head: true }).eq("campaign_id", id),
-    admin.from("org_transactions").select("id", { count: "exact", head: true }).eq("campaign_id", id),
-    admin.from("campaigns").select("name, org_id, status, budget_cents, created_at").eq("id", id).maybeSingle(),
-  ]);
+  const [pend, { data: c, error: e1 }] = await Promise.all([campaignPending(id), admin.from("campaigns").select("name, org_id, status, budget_cents, created_at").eq("id", id).maybeSingle()]);
   // Si un recuento falla no se sabe si tiene historial: no se borra (#348).
-  if (e1 || e2 || e3 || e4) return { error: dbErrorMessage(e1 ?? e2 ?? e3 ?? e4) };
-  if (!c) return { error: "Campaña no encontrada." };
-  if ((apps ?? 0) + (videos ?? 0) + (txs ?? 0) > 0) return { error: "No se puede borrar: tiene propuestas, vídeos o cargos que hay que conservar. Cancélala en su lugar." };
-  const { error } = await admin.from("campaigns").delete().eq("id", id);
-  if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, "campaign.delete", "campaign", id, { snapshot: c });
-  redirect("/app/admin/campanas");
+  if (!pend.ok) return { error: pend.error };
+  if (e1) return { error: dbErrorMessage(e1) };
+  const p = pend.p;
+  if (!p || !c) return { error: "Campaña no encontrada." };
+  const what = describeCampaignPending(p);
+  // Con dinero y ya cerrada no hay nada más que hacer.
+  if (p.hasMoney && !p.open) return { error: `No se puede borrar: tiene ${what}, que hay que conservar por ley. Ya está ${p.status === "cancelled" ? "cancelada" : "terminada"} y se queda así, con su historial.` };
+  if (what && !force) return { force: true, confirm: `Tiene ${what}. ${campaignForceEffect(p)}` };
+  const r = await forceRemoveCampaign({ id: s.userId, name: s.profile.full_name || "Ritmya", email: s.email }, id, "Ritmya ha retirado la campaña.");
+  if (!r.ok) return { error: r.error };
+  await audit(s.userId, r.mode === "deleted" ? "campaign.delete" : "campaign.delete_kept", "campaign", id, { snapshot: c, forced: force, pending: what || null, mode: r.mode });
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/admin");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  if (r.mode === "deleted") redirect("/app/admin/campanas");
+  revalidatePath(`/app/admin/campanas/${id}`);
+  return { ok: true, info: `${r.mode === "cancelled" ? "Campaña cancelada" : "La campaña sigue como estaba"}: no se puede borrar del todo porque tiene pagos o cargos que hay que conservar por ley. ${r.info ?? ""}`.trim() };
 }
 
 export async function decideApplicationAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {

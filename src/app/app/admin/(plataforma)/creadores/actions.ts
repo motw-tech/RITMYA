@@ -392,40 +392,89 @@ export async function deleteAccountAdmin(_prev: ActionState, formData: FormData)
  * se banea en Auth, conservando el historial económico (#19). Antes se guarda una copia mínima en el registro (#158).
  */
 /**
- * Baja de un creador desde el admin. Si tiene saldo sin cobrar, la primera llamada devuelve el importe (`confirm` y
- * `balanceCents`) y la baja solo se hace al confirmar ese mismo importe (#310): se conservan sus datos fiscales.
+ * Baja de un creador desde el admin. Siempre se puede (reunión del 10/11/2026): si tiene algo pendiente (cobro en
+ * curso, saldo sin cobrar, vídeos sin pagar, campañas, equipo de una organización), la primera llamada devuelve qué
+ * es (`confirm`, `force`) y la segunda (`force`) lo resuelve: rechaza el cobro en curso (el dinero vuelve a su saldo),
+ * lo saca de los equipos y hace la baja confirmando el saldo (#310: se conservan sus datos fiscales para pagarle).
  */
-export async function deleteCreator(id: string, confirmBalanceCents?: number): Promise<ActionState & { balanceCents?: number }> {
+export async function deleteCreator(id: string, force = false): Promise<ActionState & { force?: boolean }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "creator.delete");
   if (denied) return { ok: false, error: denied };
   if (!uuid().safeParse(id).success) return { ok: false, error: "Identificador no válido." };
   if (id === s.userId) return { ok: false, error: "No puedes borrar tu propia cuenta." };
   const admin = createAdminClient();
-  const [{ data: p, error: e1 }, { data: c, error: e2 }, { count: memberships, error: e3 }] = await Promise.all([
+  const { membershipsOf, leaveOrganizations } = await import("@/lib/admin-deletion");
+  const [{ data: p, error: e1 }, { data: c, error: e2 }, teams, { data: open, error: e3 }, { count: inside, error: e4 }] = await Promise.all([
     admin.from("profiles").select("role, full_name, country, status").eq("id", id).maybeSingle(),
     admin.from("creators").select("display_name, review_status, price_cents, created_at").eq("user_id", id).maybeSingle(),
-    admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", id).neq("status", "removed"),
+    membershipsOf(id),
+    admin.from("payouts").select("id, net_cents, amount_cents, status").eq("creator_id", id).in("status", ["requested", "invoice_received"]),
+    admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("creator_id", id).eq("status", "accepted"),
   ]);
-  if (e1 || e2 || e3) return { ok: false, error: dbErrorMessage(e1 ?? e2 ?? e3) };
+  if (e1 || e2 || e3 || e4) return { ok: false, error: dbErrorMessage(e1 ?? e2 ?? e3 ?? e4) };
+  if (!teams.ok) return { ok: false, error: teams.error };
   if (!p) return { ok: false, error: "Usuario no encontrado." };
   if (p.role === "admin") return { ok: false, error: "No se puede borrar a un administrador desde aquí." };
   // Solo creadores (#321): la persona de una organización se quita desde «Equipo» de su ficha, que avisa a la organización.
   if (p.role !== "creator" || !c) return { ok: false, error: "Esta cuenta no es de un creador. Si es de una organización, quítala desde «Equipo» en la ficha de la organización." };
-  if (memberships) return { ok: false, error: "Esta cuenta también está en el equipo de una organización: quítala antes desde «Equipo» en la ficha de la organización." };
   const { data: gone, error: goneError } = await admin.rpc("creator_deleted", { p_creator: id });
   if (goneError) return { ok: false, error: dbErrorMessage(goneError) };
   if (gone) return { ok: false, error: "Esta cuenta ya está dada de baja." };
-  const [contact, { data: money }] = await Promise.all([userContact(id), admin.rpc("creator_money_summary", { p_creator: id })]);
+  const [contact, { data: money, error: moneyError }] = await Promise.all([userContact(id), admin.rpc("creator_money_summary", { p_creator: id })]);
+  if (moneyError) return { ok: false, error: "No se ha podido comprobar el saldo. Inténtalo de nuevo." };
+
+  // Primera llamada: qué tiene pendiente y qué pasará si se sigue (segunda confirmación, «Eliminar igualmente»).
+  if (!force) {
+    const { deletionMoney } = await import("@/lib/bonus");
+    const m = deletionMoney((money ?? {}) as Parameters<typeof deletionMoney>[0]);
+    const lines: string[] = [];
+    for (const o of open ?? []) lines.push(`Tiene un cobro en curso de ${formatMoney(o.net_cents ?? o.amount_cents)}${o.status === "invoice_received" ? " (con la factura recibida)" : ""}: se rechaza y el dinero vuelve a su saldo.`);
+    if (m.balanceCents) lines.push(`Tiene ${formatMoney(m.balanceCents)} sin cobrar${(open ?? []).length ? " (sin contar el cobro)" : ""}: se conservan sus datos fiscales para pagárselo (el cobro se crea desde su ficha).`);
+    if (m.awaitingCents) lines.push(`Tiene ${formatMoney(m.awaitingCents)} en vídeos aprobados sin pagar: con la baja no se pagan.`);
+    if (m.lostBonusCents) lines.push(`Pierde ${formatMoney(m.lostBonusCents)} de bonus en juego.`);
+    if (inside) lines.push(`Está dentro de ${inside} campaña(s): sale de ellas y se avisa a cada organización.`);
+    for (const t of teams.rows) lines.push(`Está en el equipo de ${t.orgName}: sale del equipo${t.others ? "" : " y, como no queda nadie más, la organización queda en pausa"}.`);
+    if (lines.length) return { ok: false, force: true, confirm: lines.join(" ") };
+  }
+
+  // Cobro en curso: se rechaza con el flujo de Dinero → Cobros (exige «Pagar cobros»; el dinero vuelve a su saldo).
+  if (open?.length) {
+    const deniedPay = permissionError(s.profile, "money.pay");
+    if (deniedPay) return { ok: false, error: `Tiene un cobro en curso y para rechazarlo hace falta el permiso «Pagar cobros». ${deniedPay}` };
+    const { setPayoutStatus } = await import("../dinero/actions");
+    for (const o of open) {
+      const fd = new FormData();
+      fd.set("id", o.id);
+      fd.set("status", "rejected");
+      fd.set("note", "Cuenta dada de baja por Ritmya. Si te queda saldo, te lo pagaremos igualmente.");
+      const r = await setPayoutStatus({}, fd);
+      if (r.error) return { ok: false, error: `No se ha podido rechazar su cobro en curso: ${r.error}` };
+    }
+  }
+  if (teams.rows.length) {
+    const left = await leaveOrganizations(id, teams.rows);
+    if (!left.ok) return { ok: false, error: left.error };
+    await audit(s.userId, "creator.delete_left_teams", "creator", id, { orgs: teams.rows.map((t) => ({ org_id: t.orgId, name: t.orgName, role: t.role })), paused: left.paused });
+  }
+
   const snapshot = { email: contact.email, full_name: p.full_name, display_name: c?.display_name ?? null, country: p.country, status: p.status, review_status: c?.review_status ?? null, price_cents: c?.price_cents ?? null, created_at: c?.created_at ?? null, money };
   const { removeCreatorAccount } = await import("@/lib/account-deletion");
-  const r = await removeCreatorAccount(id, s.userId, confirmBalanceCents ? "Baja desde el admin con saldo sin cobrar (confirmado)" : "Baja desde el admin", { confirmBalanceCents });
-  if (!r.ok && r.balanceCents) return { ok: false, confirm: `${r.error}${r.unpaidCents ? " Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle (el cobro se crea desde su ficha)." : ""}`, balanceCents: r.balanceCents };
-  if (!r.ok) return { ok: false, error: r.openPayout ? "Hay un cobro en curso: hay que pagarlo o rechazarlo antes de dar de baja la cuenta." : r.error };
-  await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, snapshot });
+  const reason = force ? "Baja desde el admin con cosas pendientes (confirmado)" : "Baja desde el admin";
+  let r = await removeCreatorAccount(id, s.userId, reason);
+  // Saldo sin cobrar (ya contado en la confirmación, con el cobro rechazado incluido): se confirma el importe de ahora.
+  if (!r.ok && r.balanceCents) {
+    if (!force) return { ok: false, force: true, confirm: `${r.error} Si sigues, el saldo queda pendiente de pago y se conservan sus datos fiscales para pagarle (el cobro se crea desde su ficha).` };
+    r = await removeCreatorAccount(id, s.userId, reason, { confirmBalanceCents: r.balanceCents });
+  }
+  if (!r.ok) return { ok: false, error: r.openPayout ? "Sigue teniendo un cobro en curso: recarga la página y vuelve a intentarlo." : r.error };
+  await audit(s.userId, "creator.delete_snapshot", "creator", id, { mode: r.mode, forced: force, payouts_rejected: (open ?? []).map((o) => o.id), snapshot });
   revalidatePath("/app/admin/creadores");
   revalidatePath("/app/admin");
-  return { ok: true, info: r.mode === "anonymized" ? "Tenía historial de pagos: la cuenta se ha anonimizado y bloqueado, y se conservan sus movimientos y cobros." : "Cuenta borrada." };
+  revalidatePath("/app/admin/dinero");
+  const extra = [(open ?? []).length ? "Su cobro en curso se ha rechazado y el dinero ha vuelto a su saldo." : "", teams.rows.length ? `Ha salido del equipo de ${teams.rows.map((t) => t.orgName).join(", ")}.` : ""].filter(Boolean).join(" ");
+  const base = r.mode === "anonymized" ? "Tenía historial de pagos: la cuenta se ha anonimizado y bloqueado, y se conservan sus movimientos y cobros." : "Cuenta borrada.";
+  return { ok: true, info: extra ? `${base} ${extra}` : base };
 }
 
 /**

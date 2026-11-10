@@ -274,7 +274,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
       {/* Cabecera */}
       <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10] lg:aspect-[4/5] lg:max-h-[380px]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
+        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>

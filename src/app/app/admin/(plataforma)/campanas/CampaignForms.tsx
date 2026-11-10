@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import { FormMsg } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
+import { ForceDeleteNotice } from "@/components/app/ForceDeleteNotice";
 import { ADMIN_TRANSITIONS, transitionEffect, transitionLabel } from "@/lib/campaign-transitions";
 import { releaseVideoCommitmentAdmin } from "./publication-actions";
 
@@ -224,13 +225,32 @@ export function ReleaseCommitmentAdmin({ videoId, campaignId, priceLabel }: { vi
   );
 }
 
-export function DeleteCampaignButton({ id, name }: { id: string; name: string }) {
+/** Borrar una campaña: si tiene algo dentro, el servidor dice qué y pide una segunda confirmación («Eliminar igualmente»). */
+function useDeleteCampaign(id: string) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const run = (force = false) =>
+    start(async () => {
+      setErr(null);
+      const r = await deleteCampaign(id, force);
+      if (r?.confirm && r.force) return setConfirm(r.confirm);
+      setConfirm(null);
+      if (r?.error) setErr(r.error);
+      else if (r?.info) setInfo(r.info);
+    });
+  return { pending, err, info, confirm, run, cancel: () => setConfirm(null) };
+}
+
+export function DeleteCampaignButton({ id, name }: { id: string; name: string }) {
+  const d = useDeleteCampaign(id);
   return (
     <span className="flex flex-wrap items-center gap-2 text-xs">
-      <ConfirmButton label="Borrar campaña" danger className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Solo se puede si no tiene propuestas, vídeos ni cargos; si no, cancélala.</>} onConfirm={() => start(async () => { const r = await deleteCampaign(id); if (r?.error) setErr(r.error); })} />
-      {err && <span role="alert" className="text-danger">{err}</span>}
+      <ConfirmButton label="Borrar campaña" danger className="btn-ghost text-xs" pending={d.pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Si tiene propuestas, vídeos o cargos, te diremos qué antes de seguir.</>} onConfirm={() => d.run()} />
+      {d.confirm && <ForceDeleteNotice text={d.confirm} pending={d.pending} onForce={() => d.run(true)} onCancel={d.cancel} />}
+      {d.err && <span role="alert" className="text-danger">{d.err}</span>}
+      {d.info && <span role="status" className="text-muted">{d.info}</span>}
     </span>
   );
 }
@@ -240,10 +260,10 @@ export function CampaignRowActions({ id, name, status, canDelete = false }: { id
   const [state, action, pending] = useActionState(setCampaignStatus, {} as CampaignState);
   const [dupPending, startDup] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const [delPending, startDel] = useTransition();
+  const del = useDeleteCampaign(id);
   const pausing = status === "active";
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-1">
       {(status === "active" || status === "paused") && (
         <form action={action} className="inline-flex">
           <input type="hidden" name="id" value={id} />
@@ -262,8 +282,10 @@ export function CampaignRowActions({ id, name, status, canDelete = false }: { id
       <button type="button" aria-label={`Duplicar «${name}»`} title="Duplicar" className="rounded-lg p-1.5 text-muted hover:bg-foreground/5 hover:text-foreground" disabled={dupPending} onClick={() => startDup(async () => { const r = await duplicateCampaign(id); if (r?.error) setErr(r.error); })}>
         <Icon name="copy" size={16} />
       </button>
-      {canDelete && <ConfirmButton label={<><Icon name="trash" size={16} /><span className="sr-only">Borrar «{name}»</span></>} danger popover className="rounded-lg p-1.5 text-muted hover:bg-danger/10 hover:text-danger" pending={delPending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Solo si no tiene propuestas, vídeos ni cargos.</>} onConfirm={() => startDel(async () => { const r = await deleteCampaign(id); if (r?.error) setErr(r.error); })} />}
-      {(err || state.error) && <span role="alert" className="text-xs text-danger">{err ?? state.error}</span>}
+      {canDelete && <ConfirmButton label={<><Icon name="trash" size={16} /><span className="sr-only">Borrar «{name}»</span></>} danger popover className="rounded-lg p-1.5 text-muted hover:bg-danger/10 hover:text-danger" pending={del.pending} confirmLabel="Sí, borrar" effect={<>¿Borrar «{name}»? Si tiene propuestas, vídeos o cargos, te diremos qué antes de seguir.</>} onConfirm={() => del.run()} />}
+      {del.confirm && <ForceDeleteNotice className="basis-full" text={del.confirm} pending={del.pending} onForce={() => del.run(true)} onCancel={del.cancel} />}
+      {(err || del.err || state.error) && <span role="alert" className="text-xs text-danger">{err ?? del.err ?? state.error}</span>}
+      {del.info && <span role="status" className="basis-full text-right text-xs text-muted">{del.info}</span>}
     </div>
   );
 }
