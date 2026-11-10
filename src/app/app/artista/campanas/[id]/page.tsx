@@ -4,6 +4,7 @@ import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campa
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
+import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
@@ -280,7 +281,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
             <CampaignTypeBadge type={c.content_type} />
             <CampaignServiceBadges c={c} />
-            <span className="text-[11px] text-muted">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo del primer vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
+            <span className="text-[11px] text-muted">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
               {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
@@ -294,11 +295,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <p className="mt-1 text-sm text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, vídeos, creadores); el dinero, después. */}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Tile icon="stats" label="Views" value={formatNumber(totalViews)} hint={`${publishedCount} vídeo${publishedCount === 1 ? "" : "s"} publicado${publishedCount === 1 ? "" : "s"}`} tone="brand" />
             <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"} />
-            <Tile icon="money" label="Presupuesto" value={c.budget_cents != null ? money(c.budget_cents) : "Sin tope"} hint={`Gastado ${money(budget.spent_cents)}${free != null ? ` · libre ${money(free)}` : ""}${budget.pending_cents ? ` · ${money(budget.pending_cents)} por aprobar` : ""}`} />
           </div>
+          {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
+          <BudgetProgress totalCents={g(c.budget_cents)} serviceCents={c.budget_cents != null ? gn(c.budget_cents) - c.budget_cents : 0} spentCents={budget.spent_cents} pendingCents={budget.pending_cents + (budget.unpaid_cents ?? 0)} pendingVideos={budget.pending_videos} prizeCents={(budget.prize_reserved_cents ?? 0) + upcomingPrizes} />
           <details className="rounded-xl border border-border px-4 py-3 text-sm">
             <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
             <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-foreground/80">
@@ -433,10 +435,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         {a.deadline_at && (() => {
                           const delivered = mine.some(countsForDeadline);
                           // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
-                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-muted">Plazo del primer vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
+                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
                           return (
                             <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-muted"}`}>
-                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo del primer vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
+                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
                             </p>
                           );
                         })()}

@@ -125,9 +125,9 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
     // Con la fecha de fin antes del plazo normal, el plazo es el fin de la campaña.
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
-    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}». Tienes ${term} para subir tu primer vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `Han aceptado tu propuesta de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}». Tienes ${term} para subir tu vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha aceptado a ${who} en ${c.name}`, `Ritmya ha aceptado a ${who} en «${c.name}» a ${orgFmt(r.price_cents)} por vídeo.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
-    return { ok: true, info: `Aceptado a ${fmt(r.price_cents)} por vídeo. Tiene ${term} para subir su primer vídeo.` };
+    return { ok: true, info: `Aceptado a ${fmt(r.price_cents)} por vídeo. Tiene ${term} para subir su vídeo.` };
   }
 
   if (expected != null && app.proposed_cents !== expected) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -193,8 +193,8 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
   const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
   const who = cr?.display_name ?? "Un creador";
   const name = c?.name ?? "la campaña";
-  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}». Tienes ${term} para subir el borrador de tu primer vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
-  if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${(await orgMoney(c.org_id))(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo del primer vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
+  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}». Tienes ${term} para subir el borrador de tu vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
+  if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${(await orgMoney(c.org_id))(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo para entregar el vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
   return { ok: true, price_cents: r.price_cents };
 }
 

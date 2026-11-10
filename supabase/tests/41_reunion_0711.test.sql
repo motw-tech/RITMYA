@@ -35,7 +35,11 @@ select public.org_transaction('41aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit',
 select is((select (value ->> 'prize_pool_pct')::numeric from public.config where key = 'commissions'), 5::numeric, 'el 5 % de la bolsa va a premios');
 insert into public.campaigns (id, org_id, name, status, budget_cents, content_type) values
   ('41dddddd-dddd-dddd-dddd-dddddddddddd', '41aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña nueva', 'pending_review', 200000, 'lipsync');
-select is((select prize_split from public.campaigns where id = '41dddddd-dddd-dddd-dddd-dddddddddddd'), '{2.5,1.5,1}'::numeric(5,2)[], 'reparto 2,5 / 1,5 / 1 %');
+-- Sobre el total con el servicio dentro (10/11/2026): 2.000 € netos al 20 % = 2.500 € → 125 € de premios (6,25 % del neto).
+select ok((select prize_pool_pct = 6.25 and prize_split = '{3.125,1.875,1.25}'::numeric[]
+                  and floor(budget_cents * prize_pool_pct / 100.0) = 12500
+             from public.campaigns where id = '41dddddd-dddd-dddd-dddd-dddddddddddd'),
+  'premios: el 5 % del total (2,5 / 1,5 / 1 %), guardado en % del neto');
 
 -- ---------- 2. Vídeo con enlace, sin borrador ----------
 select isnt(public.apply_to_campaign('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc', 10000, null), null, 'la creadora propone 100 €');
