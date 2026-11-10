@@ -6,8 +6,8 @@
 
 create table if not exists public.proposals (
   id uuid primary key default gen_random_uuid(),
-  -- 36 caracteres hexadecimales al azar (144 bits): el enlace público no se puede adivinar.
-  token text not null unique default encode(extensions.gen_random_bytes(18), 'hex') check (token ~ '^[0-9a-f]{32,64}$'),
+  -- Enlace público: la app pone el nombre y 8 caracteres al azar («sello-demo-k7f3q9x2»); por defecto, 36 hexadecimales.
+  token text not null unique default encode(extensions.gen_random_bytes(18), 'hex'),
   status text not null default 'draft' check (status in ('draft', 'sent', 'accepted')),
   recipient_name text not null check (length(trim(recipient_name)) between 1 and 120),
   recipient_company text check (recipient_company is null or length(recipient_company) <= 120),
@@ -29,6 +29,10 @@ create table if not exists public.proposals (
   accepted_at timestamptz
 );
 comment on table public.proposals is 'Propuestas comerciales del admin para artistas, sellos y distribuidoras (Admin → Propuestas). Enlace público: /propuesta/<token>.';
+-- Forma del enlace (aparte del create table para que, si ya se aplicó la versión anterior, este script la actualice).
+alter table public.proposals drop constraint if exists proposals_token_check;
+alter table public.proposals add constraint proposals_token_check
+  check (length(token) <= 120 and token ~ '^([a-z0-9]+(-[a-z0-9]+)*-)?[a-z0-9]{8,64}$');
 create index if not exists proposals_created_at_idx on public.proposals (created_at desc);
 
 drop trigger if exists proposals_updated_at on public.proposals;

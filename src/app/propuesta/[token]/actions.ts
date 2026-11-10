@@ -7,14 +7,12 @@ import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
-import { todayMadrid } from "@/lib/proposals";
+import { PROPOSAL_TOKEN_RE, todayMadrid } from "@/lib/proposals";
 import type { ActionState } from "@/lib/action-state";
-
-const TOKEN = /^[0-9a-f]{32,64}$/;
 
 /** El cliente acepta la propuesta desde el enlace: solo si sigue siendo válida y no estaba aceptada. Avisa a los admins. */
 export async function acceptProposal(token: string): Promise<ActionState> {
-  if (typeof token !== "string" || !TOKEN.test(token)) return { error: "Enlace no válido." };
+  if (typeof token !== "string" || !(token.length <= 120 && PROPOSAL_TOKEN_RE.test(token))) return { error: "Enlace no válido." };
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("proposals")
