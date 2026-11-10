@@ -41,6 +41,7 @@ const KNOWN_ACTIONS = [
   "stats.upload", "stats.reviewed", "stats.rejected", "stats.pending",
   "config.update", "config.recompute_started", "config.recompute_done", "config.recompute_failed",
   "contact.replied", "contact.handled", "contact.reopened", "email.failed", "email.retry", "media.cleanup",
+  "proposal.create", "proposal.update", "proposal.sent", "proposal.accepted", "proposal.status", "proposal.delete",
 ];
 
 describe("registro de actividad (#344)", () => {

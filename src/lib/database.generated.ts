@@ -2581,6 +2581,72 @@ export type Database = {
         }
         Relationships: []
       }
+      proposals: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          created_by: string | null
+          discount_kind: string | null
+          discount_value: number | null
+          id: string
+          lines: Json
+          notes: string | null
+          prize_pct: number
+          recipient_company: string | null
+          recipient_email: string | null
+          recipient_name: string
+          sent_at: string | null
+          service_pct: number
+          status: string
+          token: string
+          total_cents: number
+          updated_at: string
+          valid_until: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_kind?: string | null
+          discount_value?: number | null
+          id?: string
+          lines?: Json
+          notes?: string | null
+          prize_pct?: number
+          recipient_company?: string | null
+          recipient_email?: string | null
+          recipient_name: string
+          sent_at?: string | null
+          service_pct?: number
+          status?: string
+          token?: string
+          total_cents?: number
+          updated_at?: string
+          valid_until?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_kind?: string | null
+          discount_value?: number | null
+          id?: string
+          lines?: Json
+          notes?: string | null
+          prize_pct?: number
+          recipient_company?: string | null
+          recipient_email?: string | null
+          recipient_name?: string
+          sent_at?: string | null
+          service_pct?: number
+          status?: string
+          token?: string
+          total_cents?: number
+          updated_at?: string
+          valid_until?: string
+        }
+        Relationships: []
+      }
       ranking_snapshots: {
         Row: {
           created_at: string

@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SERVICE_PRICES } from "@/lib/campaign-services";
+import { addDays, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
+
+const prices = { ...DEFAULT_SERVICE_PRICES, all_fee: 150, trend_fee: 100, review_fee: 100 };
+
+describe("discountCents", () => {
+  it("en %: redondea al céntimo", () => {
+    expect(discountCents(100_000, { kind: "pct", value: 10 })).toBe(10_000);
+    expect(discountCents(999, { kind: "pct", value: 33.33 })).toBe(333);
+  });
+  it("en €: nunca más que el importe ni negativo", () => {
+    expect(discountCents(5_000, { kind: "eur", value: 2_000 })).toBe(2_000);
+    expect(discountCents(5_000, { kind: "eur", value: 9_000 })).toBe(5_000);
+    expect(discountCents(5_000, { kind: "eur", value: -10 })).toBe(0);
+    expect(discountCents(5_000, { kind: "pct", value: 150 })).toBe(5_000);
+  });
+  it("sin descuento o importe 0: 0", () => {
+    expect(discountCents(5_000, null)).toBe(0);
+    expect(discountCents(0, { kind: "pct", value: 10 })).toBe(0);
+  });
+});
+
+describe("computeProposal", () => {
+  it("presupuesto de 1.000 € + pack completo: 1.150 €, 50 € de premios y 500.000–2.000.000 views", () => {
+    const t = computeProposal([budgetLine(100_000), serviceLine(prices, "all")], null, 5);
+    expect(t.total_cents).toBe(115_000);
+    expect(t.budget_cents).toBe(100_000);
+    expect(t.prizes_cents).toBe(5_000);
+    expect(t.views).toEqual({ min: 500_000, max: 2_000_000 });
+  });
+  it("descuentos por línea y sobre el total", () => {
+    const lines: ProposalLine[] = [
+      budgetLine(200_000, { kind: "pct", value: 5 }), // 2.000 − 100
+      serviceLine(prices, "trend", { kind: "eur", value: 5_000 }), // 100 − 50
+      { kind: "custom", label: "Reels extra", unit_cents: 2_500, qty: 4, discount: null }, // 100
+    ];
+    const t = computeProposal(lines, { kind: "eur", value: 10_000 }, 5);
+    expect(t.lines.map((l) => l.total_cents)).toEqual([190_000, 5_000, 10_000]);
+    expect(t.gross_cents).toBe(220_000);
+    expect(t.line_discounts_cents).toBe(15_000);
+    expect(t.subtotal_cents).toBe(205_000);
+    expect(t.discount_cents).toBe(10_000);
+    expect(t.total_cents).toBe(195_000);
+  });
+  it("el descuento del presupuesto no cambia views ni premios (la campaña conserva su presupuesto)", () => {
+    const t = computeProposal([budgetLine(100_000, { kind: "pct", value: 20 })], null, 5);
+    expect(t.total_cents).toBe(80_000);
+    expect(t.prizes_cents).toBe(5_000);
+    expect(t.views?.min).toBe(500_000);
+  });
+  it("sin presupuesto: sin views ni premios", () => {
+    const t = computeProposal([serviceLine(prices, "profiles")], { kind: "pct", value: 100 }, 5);
+    expect(t.total_cents).toBe(0);
+    expect(t.views).toBeNull();
+    expect(t.prizes_cents).toBe(0);
+  });
+});
+
+describe("ritmyaMarginCents", () => {
+  it("1.000 € al 20 %: quedan 200 € (+ servicios)", () => {
+    const t = computeProposal([budgetLine(100_000), serviceLine(prices, "all")], null, 5);
+    expect(ritmyaMarginCents(t, 20)).toBe(35_000);
+  });
+  it("negativo si el descuento supera nuestro servicio", () => {
+    const t = computeProposal([budgetLine(100_000, { kind: "pct", value: 30 })], null, 5);
+    expect(ritmyaMarginCents(t, 20)).toBe(-10_000);
+  });
+});
+
+describe("serviceLine", () => {
+  it("precios de Parámetros: pack, trend y perfiles (review_fee)", () => {
+    expect(serviceLine(prices, "all").unit_cents).toBe(15_000);
+    expect(serviceLine(prices, "trend").unit_cents).toBe(10_000);
+    expect(serviceLine({ ...prices, review_fee: 120 }, "profiles").unit_cents).toBe(12_000);
+    expect(serviceLine(prices, "all").label).toBe("Pack completo");
+  });
+});
+
+describe("proposalStatus", () => {
+  it("caducada si pasó la validez sin aceptar; aceptada aunque haya pasado", () => {
+    expect(proposalStatus({ status: "sent", valid_until: "2026-11-09" }, "2026-11-10")).toBe("expired");
+    expect(proposalStatus({ status: "draft", valid_until: "2026-11-10" }, "2026-11-10")).toBe("draft");
+    expect(proposalStatus({ status: "sent", valid_until: "2026-12-01" }, "2026-11-10")).toBe("sent");
+    expect(proposalStatus({ status: "accepted", valid_until: "2026-01-01" }, "2026-11-10")).toBe("accepted");
+  });
+});
+
+describe("fechas", () => {
+  it("hoy en Madrid y sumar días", () => {
+    expect(todayMadrid(new Date("2026-11-10T23:30:00Z"))).toBe("2026-11-11");
+    expect(addDays("2026-11-10", 30)).toBe("2026-12-10");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});
+
+describe("readLines", () => {
+  it("lee lo guardado y descarta lo que no entiende", () => {
+    const lines = readLines([
+      { kind: "budget", label: "Presupuesto de campaña", unit_cents: 100_000, qty: 1, discount: { kind: "pct", value: 10 } },
+      { kind: "service", service: "trend", label: "Creamos el trend", unit_cents: 10_000, qty: 1, discount: { kind: "eur", value: 0 } },
+      { kind: "otro", label: "x" },
+      "basura",
+    ]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].discount).toEqual({ kind: "pct", value: 10 });
+    expect(lines[1].discount).toBeNull();
+    expect(lines[1].service).toBe("trend");
+    expect(readLines(null)).toEqual([]);
+  });
+  it("descuento general de las columnas", () => {
+    expect(readGeneralDiscount({ discount_kind: "eur", discount_value: 5000 })).toEqual({ kind: "eur", value: 5000 });
+    expect(readGeneralDiscount({ discount_kind: null, discount_value: null })).toBeNull();
+  });
+});
+
+describe("formulario", () => {
+  const draft: ProposalDraft = {
+    budget_eur: 1500,
+    budget_discount: { kind: "pct", value: 10 },
+    service: "all",
+    service_discount: { kind: "eur", value: 50 },
+    extras: [{ label: "  Sesión de estrategia ", unit_eur: 80.5, qty: 2, discount: null }, { label: "", unit_eur: 10, qty: 1, discount: null }],
+    discount: { kind: "eur", value: 0 },
+  };
+  it("pasa euros a céntimos, quita líneas vacías y descuentos a 0", () => {
+    const lines = draftLines(draft, prices);
+    expect(lines.map((l) => [l.kind, l.unit_cents, l.qty])).toEqual([["budget", 150_000, 1], ["service", 15_000, 1], ["custom", 8_050, 2]]);
+    expect(lines[0].discount).toEqual({ kind: "pct", value: 10 });
+    expect(lines[1].discount).toEqual({ kind: "eur", value: 5_000 });
+    expect(lines[2].label).toBe("Sesión de estrategia");
+    expect(computeProposal(lines, null, 5).total_cents).toBe(135_000 + 10_000 + 16_100);
+  });
+  it("vuelve al formulario desde lo guardado", () => {
+    const back = draftFromSaved(draftLines(draft, prices), { kind: "eur", value: 2_500 });
+    expect(back.budget_eur).toBe(1500);
+    expect(back.service).toBe("all");
+    expect(back.service_discount).toEqual({ kind: "eur", value: 50 });
+    expect(back.extras).toHaveLength(1);
+    expect(back.discount).toEqual({ kind: "eur", value: 25 });
+  });
+});
