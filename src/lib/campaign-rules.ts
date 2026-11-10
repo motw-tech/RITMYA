@@ -168,7 +168,7 @@ export function changeRequestError(
   if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
   if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
   if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
-  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo del primer vídeo tiene que estar entre 1 y 90 días.";
+  if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo para entregar el vídeo tiene que estar entre 1 y 90 días.";
   return null;
 }
 

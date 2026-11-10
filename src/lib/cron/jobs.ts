@@ -74,7 +74,7 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const ended = !!c.end_date && c.end_date < todayMadrid();
       const email = ended ? null : await userEmail(a.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su primer vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=creadores` }))))));
+      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=creadores` }))))));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(

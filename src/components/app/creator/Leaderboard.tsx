@@ -41,7 +41,7 @@ function TopAndMe({ rows, meId, top }: { rows: RankRow[]; meId?: string; top: nu
 }
 
 export function CampaignLeaderboard({ rows, meId }: { rows: RankRow[]; meId?: string }) {
-  if (!rows.length) return <p className="text-sm text-subtle">Todavía nadie ha sumado puntos en esta campaña. El primer vídeo aprobado abre el marcador.</p>;
+  if (!rows.length) return <p className="text-sm text-subtle">Todavía nadie ha sumado puntos en esta campaña. El primer vídeo que se apruebe abre el marcador.</p>;
   return <TopAndMe rows={rows} meId={meId} top={5} />;
 }
 

@@ -23,6 +23,7 @@ import { must } from "@/lib/must";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { formatPct } from "@/lib/format";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -226,7 +227,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
                         <p className={`mt-1 text-xs ${overdue(a) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo del primer vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
+                          Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
                         </p>
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
@@ -303,7 +304,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
-              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{Number(c.prize_pool_pct)} %</strong> se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
+              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - Number(org?.service_pct ?? 0))) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
             </ol>
