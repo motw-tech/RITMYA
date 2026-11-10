@@ -591,11 +591,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 ) : (
                   <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
                 )}
-                <p className="mt-4 text-xs text-white/60">
-                  {legacyCharges
-                    ? "Los vídeos aprobados antes del cambio de modelo se cargaron con la comisión de entonces (por eso el cargo es mayor que lo que descuenta la bolsa). Desde el cambio, dentro de la campaña no hay ninguna comisión más."
-                    : "Importes con todo incluido: dentro de la campaña no hay ninguna comisión más."}
-                </p>
+                {legacyCharges && (
+                  <p className="mt-4 text-xs text-white/60">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
+                )}
               </>
             )}
           </div>

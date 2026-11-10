@@ -13,10 +13,10 @@ import { todayMadrid } from "@/lib/creator/rules";
 import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
 
-/** « (te llegan 90 € tras la comisión de Ritmya)» para los correos al creador, si su propuesta tiene comisión (11/11/2026). */
+/** « (recibirás 90 €)» para los correos al creador, si su propuesta tiene comisión (11/11/2026). */
 function feeNote(priceCents: number | null | undefined, markupPct: number | null | undefined, feePct: number | null | undefined): string {
   if (priceCents == null || !(Number(feePct) > 0)) return "";
-  return ` (te llegan ${formatMoney(creatorNetCents(priceCents, markupPct, feePct))} tras la comisión de Ritmya)`;
+  return ` (recibirás ${formatMoney(creatorNetCents(priceCents, markupPct, feePct))})`;
 }
 
 /**

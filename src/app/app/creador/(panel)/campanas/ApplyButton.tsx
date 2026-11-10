@@ -45,7 +45,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
   const fee = app ? Number(app.creator_fee_pct) || 0 : Number(feePct) || 0;
   const net = (cents: number | null | undefined) => (cents == null ? null : Math.round((cents * (100 - fee)) / 100));
-  const netNote = (cents: number | null | undefined) => (fee > 0 && cents != null ? ` (te llegan ${formatMoney(net(cents))})` : "");
+  const netNote = (cents: number | null | undefined) => (fee > 0 && cents != null ? ` · recibirás ${formatMoney(net(cents))}` : "");
   const router = useRouter();
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
@@ -81,7 +81,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · {fee > 0 ? <>precio {formatMoney(app.agreed_cents)}, te llegan {formatMoney(net(app.agreed_cents))}</> : <>cobras {formatMoney(app.agreed_cents)}</>} por vídeo publicado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · {formatMoney(app.agreed_cents)} por vídeo publicado</p>
+        {fee > 0 && <p className="mt-0.5 text-[11px] text-subtle">Recibirás {formatMoney(net(app.agreed_cents))} por vídeo</p>}
       </div>
     );
   // El motivo, si el artista o Ritmya lo escribieron, se enseña junto al estado (#149).
@@ -117,6 +118,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
+        {fee > 0 && <span className="text-[11px] text-subtle">Recibirás {formatMoney(net(app.proposed_cents))}</span>}
         {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
@@ -155,7 +157,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
             <p className="font-display text-2xl font-extrabold text-brand" aria-hidden>{formatEur(price * 100)}</p>
           </div>
-          {fee > 0 && <p className="text-subtle">Te llegan <strong className="text-white">{formatMoney(net(Math.round(price * 100)))}</strong> por vídeo: Ritmya se queda un {String(fee).replace(".", ",")} % de comisión.</p>}
+          {fee > 0 && <p className="-mt-1 text-right text-[11px] text-subtle">Recibirás {formatMoney(net(Math.round(price * 100)))}</p>}
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">
             {cpm && cpmBand?.median
