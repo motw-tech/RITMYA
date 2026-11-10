@@ -200,7 +200,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           )}
 
           <Card title={`Propuestas de creadores (${apps.length})`}>
-            <p className="mb-3 text-xs text-muted">{services.select ? "Ritmya elige los creadores de esta campaña: tú aceptas, contraofertas o rechazas (la organización solo las ve)." : "Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis."} Al aceptar se fija el precio para todos sus vídeos.</p>
+            {services.select && <p className="mb-3 text-xs text-muted">Ritmya elige los creadores de esta campaña (la organización solo ve las propuestas).</p>}
             {apps.length ? (
               <div className="divide-y divide-border">
                 {apps.map((a) => {
