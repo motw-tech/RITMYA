@@ -32,7 +32,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
       nav={[
         { href: "/app/admin", label: "Bandeja", exact: true, icon: "inbox", match: ["/app/admin/mensajes"], badge: c ? inboxTotal(c, eventsInReview) : "error" },
         { href: "/app/admin/creadores", label: "Creadores", icon: "user", match: ["/app/admin/estadisticas"], badge: n(c ? c.pending_creators + c.links + c.stats_pending : undefined) },
-        { href: "/app/admin/artistas", label: "Artistas", icon: "mic" },
+        { href: "/app/admin/artistas", label: "Artistas", icon: "mic", match: ["/app/admin/propuestas"] },
         { href: "/app/admin/campanas", label: "Campañas", icon: "campaigns", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.overdue + (c.bonus_unmeasured ?? 0) : undefined) },
         { href: "/app/admin/dinero", label: "Dinero", icon: "money", match: ["/app/admin/contabilidad"], badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },
         { href: "/app/admin/parametros", label: "Ajustes", icon: "settings", match: SETTINGS.map((t) => t.href) },
@@ -47,6 +47,10 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
             [
               { href: "/app/admin/creadores", label: "Creadores" },
               { href: "/app/admin/estadisticas", label: "Estadísticas por revisar", badge: n(c?.stats_pending) },
+            ],
+            [
+              { href: "/app/admin/artistas", label: "Organizaciones" },
+              { href: "/app/admin/propuestas", label: "Propuestas comerciales" },
             ],
             [
               { href: "/app/admin/dinero", label: "Cobros", badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },

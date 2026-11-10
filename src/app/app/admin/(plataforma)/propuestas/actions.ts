@@ -1,0 +1,173 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { permissionError } from "@/lib/admin-permissions";
+import { getCommissions, getServicePrices } from "@/lib/config";
+import { audit } from "@/lib/audit";
+import { dbErrorMessage, reportError } from "@/lib/db";
+import { mailInfo, proposalMail, sendEmail } from "@/lib/email";
+import { siteUrl } from "@/lib/env";
+import { formatDateEs } from "@/lib/dates";
+import { formatMoney } from "@/lib/pricing";
+import { computeProposal, draftDiscount, draftLines, newProposalToken, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
+import { invalid, uuid, z } from "@/lib/validation";
+import type { ActionState } from "@/lib/action-state";
+
+const LABELS = { recipient_name: "Nombre", recipient_company: "Empresa", recipient_email: "Email", budget_eur: "Presupuesto", valid_until: "Válida hasta", notes: "Notas" };
+
+const discount = z
+  .object({ kind: z.enum(["pct", "eur"]), value: z.number("El descuento tiene que ser un número.").min(0, "El descuento no puede ser negativo.").max(10_000_000, "Descuento demasiado alto.") })
+  .refine((d) => d.kind !== "pct" || d.value <= 100, "Un descuento en % va de 0 a 100.")
+  .nullable();
+
+const schema = z.object({
+  recipient_name: z.string().trim().min(1, "Escribe a quién va la propuesta.").max(120),
+  recipient_company: z.string().trim().max(120),
+  recipient_email: z.union([z.literal(""), z.string().trim().email("Email no válido.").max(254)]),
+  budget_eur: z.number("Escribe el presupuesto en euros.").min(0, "No puede ser negativo.").max(10_000_000, "Presupuesto demasiado alto.").nullable(),
+  budget_discount: discount,
+  service: z.enum(["none", ...PROPOSAL_SERVICE_KEYS]),
+  service_discount: discount,
+  extras: z
+    .array(z.object({ label: z.string().trim().max(160), unit_eur: z.number("Precio no válido.").min(0).max(10_000_000), qty: z.number().int("La cantidad es un número entero.").min(1).max(1000), discount }))
+    .max(20, "Como mucho 20 conceptos."),
+  discount,
+  notes: z.string().trim().max(4000),
+  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige una fecha."),
+});
+
+export type ProposalInput = z.input<typeof schema>;
+
+async function guard() {
+  const s = await requireRole("admin");
+  return { s, denied: permissionError(s.profile, "platform.manage") };
+}
+
+/** Crea (sin `id`) o guarda una propuesta. El total se calcula aquí otra vez con los precios vigentes. */
+export async function saveProposal(input: ProposalInput, id?: string): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (id && !uuid().safeParse(id).success) return { error: "Propuesta no válida." };
+  const p = schema.safeParse(input);
+  if (!p.success) return invalid(p.error, LABELS);
+  const d = p.data;
+  if (!id && d.valid_until < todayMadrid()) return { error: "La fecha de validez ya ha pasado.", fieldErrors: { valid_until: "Elige una fecha a partir de hoy." } };
+
+  let prices, commissions;
+  try {
+    [prices, commissions] = await Promise.all([getServicePrices(), getCommissions()]);
+  } catch (e) {
+    return { error: `No se pudieron leer los precios (${e instanceof Error ? e.message : "error"}). Inténtalo de nuevo.` };
+  }
+  const draft: ProposalDraft = { budget_eur: d.budget_eur, budget_discount: d.budget_discount, service: d.service, service_discount: d.service_discount, extras: d.extras, discount: d.discount };
+  const lines = draftLines(draft, prices);
+  if (!lines.length) return { error: "Añade al menos el presupuesto, un servicio o un concepto." };
+  const general = draftDiscount(d.discount);
+  const admin = createAdminClient();
+
+  // Premios y servicio: los de la propuesta si ya existía (no cambian al editarla), los de Parámetros si es nueva.
+  let prizePct = Number(commissions.prize_pool_pct) || 0;
+  let servicePct = Number(commissions.artist_pct) || 0;
+  let before: Record<string, unknown> | null = null;
+  if (id) {
+    const { data, error } = await admin.from("proposals").select("*").eq("id", id).maybeSingle();
+    if (error) return { error: dbErrorMessage(error) };
+    if (!data) return { error: "Esta propuesta ya no existe." };
+    before = data;
+    prizePct = Number(data.prize_pct);
+    servicePct = Number(data.service_pct);
+  }
+  const totals = computeProposal(lines, general, prizePct);
+  const row = {
+    recipient_name: d.recipient_name,
+    recipient_company: d.recipient_company || null,
+    recipient_email: d.recipient_email || null,
+    lines: lines as unknown as import("@/lib/database.types").Json,
+    discount_kind: general?.kind ?? null,
+    discount_value: general?.value ?? null,
+    total_cents: totals.total_cents,
+    prize_pct: prizePct,
+    service_pct: servicePct,
+    notes: d.notes || null,
+    valid_until: d.valid_until,
+  };
+
+  if (id) {
+    const { error } = await admin.from("proposals").update(row).eq("id", id);
+    if (error) return { error: dbErrorMessage(error) };
+    await audit(s.userId, "proposal.update", "proposal", id, { before: before ?? undefined, after: row });
+    revalidatePath("/app/admin/propuestas");
+    return { ok: true, id };
+  }
+  // Enlace con el nombre («/propuesta/sello-demo-k7f3q9x2»). No cambia al editar: puede estar ya enviado.
+  // Si el código coincidiera con otro (casi imposible), se prueba con otro.
+  let data: { id: string } | null = null;
+  let error: Parameters<typeof dbErrorMessage>[0] = null;
+  for (let attempt = 0; attempt < 3 && !data; attempt++) {
+    const r = await admin.from("proposals").insert({ ...row, token: newProposalToken(d.recipient_company || d.recipient_name), created_by: s.userId }).select("id").single();
+    data = r.data;
+    error = r.error;
+    if (error && error.code !== "23505") break;
+  }
+  if (error || !data) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "proposal.create", "proposal", data.id, { recipient: d.recipient_company || d.recipient_name, total_cents: totals.total_cents });
+  revalidatePath("/app/admin/propuestas");
+  redirect(`/app/admin/propuestas/${data.id}?creada=1`);
+}
+
+/** Envía la propuesta por email con el enlace y la marca como enviada. */
+export async function sendProposal(id: string, message: string): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Propuesta no válida." };
+  if (message.length > 2000) return { error: "El mensaje es demasiado largo (2.000 caracteres como mucho)." };
+  const admin = createAdminClient();
+  const { data: p, error } = await admin.from("proposals").select("*").eq("id", id).maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  if (!p) return { error: "Esta propuesta ya no existe." };
+  if (!p.recipient_email) return { error: "Falta el email del destinatario: añádelo y guarda antes de enviar." };
+  if (p.valid_until < todayMadrid()) return { error: "La propuesta ha caducado: cambia la fecha de validez antes de enviarla." };
+
+  const href = `${siteUrl()}/propuesta/${p.token}`;
+  const r = await sendEmail(
+    proposalMail(p.recipient_email, { name: p.recipient_name, company: p.recipient_company, total: formatMoney(Number(p.total_cents)), validUntil: formatDateEs(`${p.valid_until}T12:00:00Z`), href, message }, s.email ?? undefined),
+    { proposal_id: p.id },
+  );
+  if (!r.ok && !r.skipped) return { error: `No se pudo enviar el correo: ${r.error ?? "error desconocido"}.` };
+  const now = new Date().toISOString();
+  const { error: uErr } = await admin.from("proposals").update(p.status === "accepted" ? { sent_at: now } : { status: "sent", sent_at: now }).eq("id", id);
+  if (uErr) reportError("proposal: marcar enviada", uErr);
+  await audit(s.userId, "proposal.sent", "proposal", id, { to: p.recipient_email });
+  revalidatePath("/app/admin/propuestas", "layout");
+  return { ok: true, info: mailInfo(r, p.recipient_email) };
+}
+
+/** Cambia el estado a mano (p. ej. enviada por WhatsApp o aceptada por teléfono). */
+export async function setProposalStatus(id: string, status: "draft" | "sent" | "accepted"): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success || !["draft", "sent", "accepted"].includes(status)) return { error: "Datos no válidos." };
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const patch = status === "accepted" ? { status, accepted_at: now } : status === "sent" ? { status, sent_at: now, accepted_at: null } : { status, accepted_at: null };
+  const { data, error } = await admin.from("proposals").update(patch).eq("id", id).select("id").maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  if (!data) return { error: "Esta propuesta ya no existe." };
+  await audit(s.userId, "proposal.status", "proposal", id, { status });
+  revalidatePath("/app/admin/propuestas", "layout");
+  return { ok: true };
+}
+
+export async function deleteProposal(id: string): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Propuesta no válida." };
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("proposals").delete().eq("id", id).select("recipient_name, recipient_company, total_cents").maybeSingle();
+  if (error) return { error: dbErrorMessage(error) };
+  if (data) await audit(s.userId, "proposal.delete", "proposal", id, { recipient: data.recipient_company || data.recipient_name, total_cents: data.total_cents });
+  revalidatePath("/app/admin/propuestas");
+  redirect("/app/admin/propuestas");
+}

@@ -141,6 +141,16 @@ export function formatMoney(cents: number | null | undefined): string {
   return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, ...GROUPING }).format(cents / 100);
 }
 
+/** Horquilla de CPM para estimar las views de un presupuesto (10/11/2026): entre 0,5 € y 2 € por 1.000 views. */
+export const VIEWS_CPM = { min: 0.5, max: 2 };
+
+/** Views estimadas de un presupuesto en céntimos: con CPM 2 € (mínimo) y con CPM 0,5 € (máximo). */
+export function estimatedViews(budgetCents: number | null): { min: number; max: number } | null {
+  if (budgetCents == null || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
+  const eur = budgetCents / 100;
+  return { min: Math.round((eur / VIEWS_CPM.max) * 1000), max: Math.round((eur / VIEWS_CPM.min) * 1000) };
+}
+
 export function formatNumber(n: number | null | undefined): string {
   if (n == null) return "—";
   return new Intl.NumberFormat("es-ES", GROUPING).format(n);

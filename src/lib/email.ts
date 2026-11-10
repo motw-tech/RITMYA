@@ -321,6 +321,29 @@ export function campaignStatusMail(to: string, name: string, campaign: string, t
   return build("campaign.status", to, title, title, ps, { label: "Ver la campaña", href });
 }
 
+/* ---------- Propuestas comerciales ---------- */
+
+/** Propuesta comercial (Admin → Propuestas): enlace a la página pública. `replyTo`: el admin que la envía. */
+export function proposalMail(to: string, d: { name: string; company?: string | null; total: string; validUntil: string; href: string; message?: string | null }, replyTo?: string): Mail {
+  const who = d.company?.trim() || d.name;
+  const title = `Propuesta de Ritmya para ${who}`;
+  const ps = [
+    hi(d.name),
+    ...(d.message?.trim() ? [esc(d.message.trim()).replace(/\n/g, "<br>")] : ["Te enviamos la propuesta que hemos preparado para tu campaña con creadores de TikTok: qué incluye, los precios y las views que esperamos conseguir."]),
+    `Total: <strong>${esc(d.total)}</strong>. Válida hasta el ${esc(d.validUntil)}.`,
+    "Puedes verla, guardarla en PDF y aceptarla desde el enlace. Si tienes cualquier duda, responde a este correo.",
+  ];
+  return build("proposal.sent", to, title, title, ps, { label: "Ver la propuesta", href: d.href }, replyTo);
+}
+
+/** Aviso interno: un cliente ha aceptado su propuesta. */
+export function proposalAcceptedMail(to: string[], d: { name: string; company?: string | null; total: string; href: string }): Mail {
+  const who = d.company?.trim() ? `${d.name} (${d.company.trim()})` : d.name;
+  const title = "Propuesta aceptada";
+  const ps = [`<strong>${esc(who)}</strong> ha aceptado su propuesta de <strong>${esc(d.total)}</strong>.`, "Siguiente paso: darle de alta como organización e invitarle a su panel."];
+  return build("admin.proposal_accepted", to, `[Ritmya] ${title}: ${who}`, title, ps, { label: "Ver en el admin", href: d.href });
+}
+
 /* ---------- Aviso al admin ---------- */
 
 /** Aviso interno a los admins. `href` = página del admin donde se atiende (ruta relativa; por defecto, Mensajes). */

@@ -80,7 +80,7 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {guideSections.map((sec) => (
               <div key={sec} className="rounded-xl border border-border bg-surface p-4">
-                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-dim">{sec}</h3>
+                <h3 className="mb-2 text-xs font-medium text-muted">{sec}</h3>
                 <ul className="divide-y divide-border">
                   {useful.filter((g) => g.section === sec).map((g) => (
                     <li key={g.title}>
@@ -99,7 +99,7 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
             <div id={`${id}-guide`} ref={guideRef} tabIndex={-1} className="mt-4 rounded-xl border border-brand/30 bg-brand/5 p-5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" role="region" aria-label={openGuide.title}>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">{openGuide.section}</p>
+                  <p className="text-xs font-medium text-brand">{openGuide.section}</p>
                   <h3 className="mt-1 text-base font-bold">{openGuide.title}</h3>
                 </div>
                 <button type="button" className="vz-text-btn text-dim hover:text-foreground" onClick={() => setOpenGuide(null)} aria-label="Cerrar la guía"><Icon name="close" size={18} /></button>

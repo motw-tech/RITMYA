@@ -84,6 +84,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/(.*)", headers: securityHeaders },
       { source: "/app/:path*", headers: noindex },
+      // Propuestas comerciales: enlace privado, nunca en buscadores.
+      { source: "/propuesta/:path*", headers: noindex },
       { source: "/app", headers: noindex },
       { source: "/entrar", headers: noindex },
       { source: "/recuperar", headers: noindex },
