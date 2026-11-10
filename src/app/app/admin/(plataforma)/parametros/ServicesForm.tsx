@@ -6,11 +6,11 @@ import { FormMsg } from "@/components/app/FormMsg";
 import { saveServicePrices } from "./services-actions";
 
 const FIELDS: { k: keyof ServicePrices; label: string; help: string }[] = [
-  { k: "select_fee_per_1000", label: "Elegid los creadores por mí (€ por cada 1.000 € de bolsa)", help: "Sobre la bolsa tal como la escribe el artista (con su servicio dentro)." },
-  { k: "select_fee_min", label: "Elegid los creadores por mí: mínimo (€)", help: "También el precio si la campaña no tiene bolsa." },
-  { k: "trend_fee", label: "Creadme el trend (€)", help: "Ritmya diseña el trend y escribe el brief." },
-  { k: "review_fee", label: "Gestionad las aprobaciones (€)", help: "Ritmya aprueba o rechaza los vídeos." },
-  { k: "all_fee", label: "Hacedlo todo por mí (€)", help: "Los tres servicios juntos, a precio cerrado." },
+  { k: "all_fee", label: "Pack completo (€)", help: "Creamos el trend, revisamos los perfiles y aprobamos el contenido, a precio cerrado." },
+  { k: "trend_fee", label: "Creamos el trend (€)", help: "Ritmya diseña el trend y escribe la descripción." },
+  { k: "review_fee", label: "Revisamos los perfiles y aprobamos el contenido (€)", help: "Ritmya acepta o rechaza a los creadores y aprueba sus vídeos, por un solo precio." },
+  { k: "select_fee_per_1000", label: "Solo elegir creadores (€ por cada 1.000 €), campañas antiguas", help: "Ya no se ofrece al artista: solo para campañas que lo tenían contratado." },
+  { k: "select_fee_min", label: "Solo elegir creadores: mínimo (€), campañas antiguas", help: "Ya no se ofrece al artista." },
 ];
 
 /** Precios de los servicios con cuota fija. Vaciar un campo no envía 0 (#167). */

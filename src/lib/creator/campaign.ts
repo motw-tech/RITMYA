@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCommissions, getPricingParams } from "@/lib/config";
+import { getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
@@ -9,7 +9,7 @@ import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAcco
 import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
-import { creatorShareCents, toCreatorView } from "@/lib/economics";
+import { toCreatorView } from "@/lib/economics";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,10 +78,10 @@ export interface CreatorCampaignView {
   /** Participa (dentro o con vídeos): ve el ranking de la campaña (#102). */
   participant: boolean;
   /**
-   * Campaña con CPM (20261105190500): su CPM y, por red, la media de views que cuenta y el precio que cobraría (el
-   * mismo cálculo que hace la base de datos al proponer). null sin CPM.
+   * Campaña con CPM: su CPM y, por red, la media de views que cuenta y la banda en la que puede proponer (CPM ±0,20,
+   * 20261110140000_cpm_banda.sql; la misma función que comprueba la base de datos al proponer). null sin CPM.
    */
-  cpm: { cpmEur: number; prices: Record<string, { median: number | null; cents: number | null }> } | null;
+  cpm: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
 }
 
 /**
@@ -122,13 +122,14 @@ export async function creatorCampaignView<T = undefined>(
   const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
-  const ranges = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
-  // El CPM de la campaña es lo que paga el artista; el creador ve y cobra su parte, sin el sobreprecio de Ritmya (el
-  // de su propuesta o, si aún no ha propuesto, el vigente).
-  const markup = app?.markup_pct ?? (cpmP ? (await getCommissions()).creator_markup_pct : 0);
-  const cpm = cpmP
-    ? { cpmEur: (Number(c.cpm_eur) * 100) / (100 + Number(markup || 0)), prices: Object.fromEntries(Object.entries(await cpmP).map(([k, x]) => [k, { median: x.median, cents: creatorShareCents(x.cents, markup) }])) }
-    : null;
+  const ranges: CreatorCampaignView["ranges"] = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
+  // Con CPM (audios del 10/11/2026), su rango general se acota a la banda de la campaña: CPM ±0,20 sobre su media.
+  const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
+  if (cpm) {
+    for (const [k, b] of Object.entries(cpm.prices)) {
+      if (b.minCents != null && b.maxCents != null) ranges[k] = { minCents: b.minCents, maxCents: b.maxCents, startCents: b.midCents ?? b.minCents, confirmed: true };
+    }
+  }
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;
@@ -170,18 +171,19 @@ export async function creatorCampaignView<T = undefined>(
   };
 }
 
-/** Media de views y precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */
-async function cpmPrices(userId: string, campaignId: string, platforms: string[]): Promise<Record<string, { median: number | null; cents: number | null }>> {
+/** Media de views y banda de precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */
+async function cpmPrices(userId: string, campaignId: string, platforms: string[]): Promise<Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }>> {
   const admin = createAdminClient();
   const rows = await Promise.all(
     platforms.map(async (p) => {
       const platform = p as Platform;
       const [m, price] = await Promise.all([
         admin.rpc("creator_reference_median", { p_creator: userId, p_platform: platform }),
-        admin.rpc("campaign_cpm_price_cents", { p_campaign: campaignId, p_creator: userId, p_platform: platform }),
+        admin.rpc("campaign_cpm_band_cents", { p_campaign: campaignId, p_creator: userId, p_platform: platform }).maybeSingle(),
       ]);
       if (m.error || price.error) throw new Error((m.error ?? price.error)!.message);
-      return [p, { median: m.data ?? null, cents: price.data ?? null }] as const;
+      const b = (price.data ?? {}) as { min_cents?: number | null; max_cents?: number | null; mid_cents?: number | null };
+      return [p, { median: m.data ?? null, minCents: b.min_cents ?? null, maxCents: b.max_cents ?? null, midCents: b.mid_cents ?? null }] as const;
     }),
   );
   return Object.fromEntries(rows);
