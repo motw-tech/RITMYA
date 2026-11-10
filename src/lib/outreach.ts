@@ -1,0 +1,328 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { outreachFromStatus, outreachMail, sendEmail } from "@/lib/email";
+import { getOutreach } from "@/lib/config";
+import { siteUrl } from "@/lib/env";
+import { reportError } from "@/lib/db";
+import { runActor, ScrapeError } from "@/lib/scraping/apify";
+import { todayMadrid } from "@/lib/creator/rules";
+import { emailInText, renderOutreach, type OutreachConfig } from "@/lib/outreach-defaults";
+import type { OutreachLead, OutreachSearch } from "@/lib/database.types";
+
+/**
+ * Agente de captación de creadores (Admin → Creadores → Captación).
+ *  1. `discover`: lanza cada búsqueda activa en TikTok (Apify, un actor de búsqueda por hashtag o texto), agrupa los
+ *     vídeos por autor y guarda a cada creador nuevo con su email de la bio (si lo publica), seguidores y media de views.
+ *  2. `send`: escribe a los contactos nuevos con email (los de más seguidores primero) hasta el límite diario,
+ *     y manda el recordatorio a quien no se ha registrado ni dado de baja pasados `follow_up_days`.
+ *  3. `markSignups`: cruza los emails con las cuentas creadas para contar registros.
+ * Todo es idempotente: cada correo queda en outreach_messages y el límite diario se cuenta desde ahí.
+ */
+
+const SEARCH_ACTOR = () => process.env.APIFY_TIKTOK_SEARCH_ACTOR || "clockworks~tiktok-scraper";
+const db = () => createAdminClient();
+
+type AnyRecord = Record<string, unknown>;
+const get = (o: unknown, path: string): unknown => path.split(".").reduce<unknown>((acc, k) => (acc && typeof acc === "object" ? (acc as AnyRecord)[k] : undefined), o);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+const str = (v: unknown, max = 1000): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+
+export interface FoundCreator {
+  handle: string;
+  display_name: string | null;
+  bio: string | null;
+  email: string | null;
+  followers: number | null;
+  avg_views: number | null;
+  posts_seen: number;
+  region: string | null;
+  avatar_url: string | null;
+}
+
+/** Entrada del actor de búsqueda: hashtag o texto. */
+export function searchInput(search: Pick<OutreachSearch, "kind" | "query" | "results_per_run">): Record<string, unknown> {
+  const q = search.query.trim().replace(/^#/, "");
+  const base = { resultsPerPage: search.results_per_run, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false };
+  return search.kind === "hashtag" ? { ...base, hashtags: [q] } : { ...base, searchQueries: [q], searchSection: "/video" };
+}
+
+/** Agrupa los vídeos devueltos por autor y saca el email de la bio. Solo cuentan autores con usuario. */
+export function parseCreators(items: unknown[]): FoundCreator[] {
+  const by = new Map<string, FoundCreator & { views: number[] }>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const handle = str(get(item, "authorMeta.name"), 80)?.replace(/^@/, "").toLowerCase();
+    if (!handle || !/^[a-z0-9._]+$/.test(handle)) continue;
+    const cur = by.get(handle) ?? {
+      handle,
+      display_name: str(get(item, "authorMeta.nickName"), 160),
+      bio: str(get(item, "authorMeta.signature"), 2000),
+      email: null,
+      followers: num(get(item, "authorMeta.fans")) ?? num(get(item, "authorMeta.followers")),
+      avg_views: null,
+      posts_seen: 0,
+      region: str(get(item, "authorMeta.region"), 8)?.toUpperCase() ?? null,
+      avatar_url: str(get(item, "authorMeta.avatar"), 1000),
+      views: [],
+    };
+    cur.posts_seen += 1;
+    const v = num(get(item, "playCount")) ?? num(get(item, "stats.playCount"));
+    if (v != null) cur.views.push(v);
+    by.set(handle, cur);
+  }
+  return [...by.values()].map(({ views, ...c }) => ({
+    ...c,
+    email: emailInText(c.bio),
+    avg_views: views.length ? Math.round(views.reduce((a, b) => a + b, 0) / views.length) : null,
+  }));
+}
+
+function passesFilters(c: FoundCreator, cfg: OutreachConfig): boolean {
+  if (c.followers != null && (c.followers < cfg.min_followers || c.followers > cfg.max_followers)) return false;
+  if (cfg.regions.length && c.region && !cfg.regions.includes(c.region)) return false;
+  return true;
+}
+
+/** Lanza una búsqueda y guarda los creadores nuevos. Devuelve cuántos se han añadido. */
+export async function runSearch(search: OutreachSearch, cfg?: OutreachConfig): Promise<{ found: number; added: number; withEmail: number }> {
+  const admin = db();
+  const conf = cfg ?? (await getOutreach());
+  let items: unknown[];
+  try {
+    items = await runActor(SEARCH_ACTOR(), searchInput(search), 180);
+  } catch (e) {
+    const msg = e instanceof ScrapeError ? e.message : e instanceof Error ? e.message : String(e);
+    await admin.from("outreach_searches").update({ last_run_at: new Date().toISOString(), last_error: msg.slice(0, 500) }).eq("id", search.id);
+    throw e;
+  }
+  const creators = parseCreators(items).filter((c) => passesFilters(c, conf));
+  let added = 0;
+  let withEmail = 0;
+  for (const c of creators) {
+    const { data: existing } = await admin.from("outreach_leads").select("id, email, status").eq("platform", "tiktok").eq("handle", c.handle).maybeSingle();
+    if (existing) {
+      // Si antes no tenía email y ahora sí, pasa a la cola.
+      if (!existing.email && c.email && existing.status === "no_email") {
+        const sup = await isSuppressed(c.email);
+        await admin.from("outreach_leads").update({ email: c.email, bio: c.bio, followers: c.followers, avg_views: c.avg_views, status: sup ? "excluded" : "new", note: sup ? "Email en la lista de exclusión" : null }).eq("id", existing.id);
+      }
+      continue;
+    }
+    const sup = c.email ? await isSuppressed(c.email) : false;
+    const { error } = await admin.from("outreach_leads").insert({
+      platform: "tiktok",
+      handle: c.handle,
+      display_name: c.display_name,
+      email: c.email,
+      bio: c.bio,
+      followers: c.followers,
+      avg_views: c.avg_views,
+      posts_seen: c.posts_seen,
+      region: c.region,
+      avatar_url: c.avatar_url,
+      search_id: search.id,
+      status: !c.email ? "no_email" : sup ? "excluded" : "new",
+      note: sup ? "Email en la lista de exclusión" : null,
+    });
+    if (error) {
+      if (error.code !== "23505") reportError("captación: guardar creador", error, { handle: c.handle });
+      continue;
+    }
+    added += 1;
+    if (c.email && !sup) withEmail += 1;
+  }
+  await admin
+    .from("outreach_searches")
+    .update({ last_run_at: new Date().toISOString(), last_found: creators.length, total_found: search.total_found + added, last_error: null })
+    .eq("id", search.id);
+  return { found: creators.length, added, withEmail };
+}
+
+async function isSuppressed(email: string): Promise<boolean> {
+  const { data } = await db().from("outreach_suppressions").select("email").eq("email", email.toLowerCase()).maybeSingle();
+  return !!data;
+}
+
+/** Todas las búsquedas activas, una detrás de otra, hasta la hora límite. */
+export async function discover(opts: { deadline?: number } = {}): Promise<Record<string, unknown>> {
+  const deadline = opts.deadline ?? Date.now() + 200_000;
+  const cfg = await getOutreach();
+  const { data: searches, error } = await db().from("outreach_searches").select("*").eq("active", true).order("last_run_at", { ascending: true, nullsFirst: true });
+  if (error) throw new Error(error.message);
+  let run = 0;
+  let added = 0;
+  let withEmail = 0;
+  let errors = 0;
+  let deferred = 0;
+  for (const s of searches ?? []) {
+    if (Date.now() > deadline - 190_000) {
+      deferred += 1;
+      continue;
+    }
+    try {
+      const r = await runSearch(s, cfg);
+      run += 1;
+      added += r.added;
+      withEmail += r.withEmail;
+    } catch (e) {
+      errors += 1;
+      reportError("captación: búsqueda", e, { search: s.query });
+    }
+  }
+  return { searches: run, added, with_email: withEmail, errors, deferred };
+}
+
+/* ---------- Envío ---------- */
+
+const unsubscribeUrl = (token: string) => `${siteUrl()}/api/captacion/baja?t=${token}`;
+const signupUrl = (lead: Pick<OutreachLead, "handle">) => `${siteUrl()}/registro?utm_source=captacion&utm_medium=email&utm_campaign=creadores&utm_content=${encodeURIComponent(lead.handle)}`;
+
+const fmtFollowers = (n: number | null) => (n == null ? "" : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(".0", "")} M` : n >= 1000 ? `${Math.round(n / 1000)} k` : String(n));
+
+/** Nombre corto para el saludo: primer nombre del display_name si parece un nombre; si no, el usuario. */
+export function greetingName(lead: Pick<OutreachLead, "display_name" | "handle">): string {
+  const raw = (lead.display_name ?? "").replace(/[^\p{L}\p{M}' -]/gu, " ").trim();
+  const first = raw.split(/\s+/)[0] ?? "";
+  if (first.length >= 2 && first.length <= 20 && /\p{L}/u.test(first)) return first[0].toUpperCase() + first.slice(1);
+  return lead.handle;
+}
+
+export function renderStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): { subject: string; title: string; paragraphs: string[]; text: string } {
+  const vars = { nombre: greetingName(lead), handle: lead.handle, seguidores: fmtFollowers(lead.followers), enlace: signupUrl(lead), baja: unsubscribeUrl(lead.token) };
+  const subject = renderOutreach(step === 1 ? cfg.subject_1 : cfg.subject_2, vars).trim();
+  const body = renderOutreach(step === 1 ? cfg.body_1 : cfg.body_2, vars).trim();
+  const paragraphs = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  return { subject, title: subject.replace(/^re:\s*/i, ""), paragraphs, text: body };
+}
+
+/** Envía un paso a un contacto y lo registra. Devuelve el error si lo hubo. */
+export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): Promise<{ ok: boolean; error?: string }> {
+  const admin = db();
+  if (!lead.email) return { ok: false, error: "Sin email" };
+  if (await isSuppressed(lead.email)) {
+    await admin.from("outreach_leads").update({ status: "excluded", note: "Email en la lista de exclusión" }).eq("id", lead.id);
+    return { ok: false, error: "Email excluido" };
+  }
+  const r = renderStep(lead, step, cfg);
+  const fromStatus = outreachFromStatus();
+  const mail = outreachMail({
+    to: lead.email,
+    subject: r.subject,
+    title: r.title,
+    paragraphs: r.paragraphs,
+    cta: { label: cfg.cta_label || "Registrarme en Ritmya", href: signupUrl(lead) },
+    unsubscribeUrl: unsubscribeUrl(lead.token),
+    replyTo: cfg.reply_to || undefined,
+    from: process.env.EMAIL_OUTREACH_FROM?.trim() || undefined,
+  });
+  const res = await sendEmail(mail, { lead_id: lead.id, handle: lead.handle, step, from: fromStatus.from });
+  const ok = res.ok;
+  await admin.from("outreach_messages").insert({ lead_id: lead.id, step, subject: r.subject, body_text: r.text, ok, error: res.error?.slice(0, 500) ?? (res.skipped ? "Sin RESEND_API_KEY" : null) });
+  const now = new Date().toISOString();
+  if (ok) {
+    const followUp = step === 1 && cfg.follow_up_days > 0 ? new Date(Date.now() + cfg.follow_up_days * 86_400_000).toISOString() : null;
+    await admin
+      .from("outreach_leads")
+      .update(step === 1 ? { status: "sent", sent_at: now, follow_up_at: followUp, last_error: null, attempts: lead.attempts + 1 } : { status: "followed_up", follow_up_sent_at: now, last_error: null })
+      .eq("id", lead.id);
+  } else {
+    const permanent = /42[02]|invalid|not valid|rejected/i.test(res.error ?? "");
+    await admin
+      .from("outreach_leads")
+      .update({ attempts: lead.attempts + 1, last_error: (res.error ?? "Error").slice(0, 500), ...(permanent || lead.attempts + 1 >= 3 ? { status: "bounced" } : {}) })
+      .eq("id", lead.id);
+    if (permanent) await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "bounced" });
+  }
+  return { ok, error: res.error };
+}
+
+/** Correos de hoy (hora de Madrid) para el límite diario. */
+export async function sentToday(): Promise<number> {
+  // El desfase cambia con el horario de verano: el inicio del día en Madrid se calcula con Intl.
+  const madridMidnight = madridStartOfDay(new Date()) ?? new Date(`${todayMadrid()}T00:00:00+01:00`);
+  const { count } = await db().from("outreach_messages").select("id", { count: "exact", head: true }).eq("ok", true).gte("created_at", madridMidnight.toISOString());
+  return count ?? 0;
+}
+
+function madridStartOfDay(now: Date): Date | null {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now);
+  const p = (t: string) => Number(parts.find((x) => x.type === t)?.value);
+  const h = p("hour") % 24;
+  const ms = ((h * 60 + p("minute")) * 60 + p("second")) * 1000 + now.getMilliseconds();
+  return Number.isFinite(ms) ? new Date(now.getTime() - ms) : null;
+}
+
+/** Primeros correos y recordatorios del día, hasta el límite. */
+export async function send(opts: { deadline?: number } = {}): Promise<Record<string, unknown>> {
+  const deadline = opts.deadline ?? Date.now() + 200_000;
+  const cfg = await getOutreach();
+  if (!cfg.enabled) return { skipped: "El agente está apagado (Admin → Captación)." };
+  const admin = db();
+  const already = await sentToday();
+  let budget = Math.max(0, cfg.daily_limit - already);
+  const out = { already_today: already, first: 0, follow_ups: 0, errors: 0, deferred: 0 };
+  if (!budget) return { ...out, note: "Límite diario alcanzado" };
+
+  // 1. Recordatorios vencidos (primero: ya tienen el hilo abierto).
+  if (cfg.follow_up_days > 0) {
+    const { data: due } = await admin.from("outreach_leads").select("*").eq("status", "sent").not("email", "is", null).lte("follow_up_at", new Date().toISOString()).order("follow_up_at").limit(budget);
+    for (const lead of due ?? []) {
+      if (Date.now() > deadline - 20_000) {
+        out.deferred += 1;
+        continue;
+      }
+      const r = await sendStep(lead, 2, cfg);
+      if (r.ok) {
+        out.follow_ups += 1;
+        budget -= 1;
+      } else out.errors += 1;
+    }
+  }
+  // 2. Primeros correos: contactos nuevos con email, los de más seguidores primero.
+  if (budget > 0) {
+    const { data: fresh } = await admin.from("outreach_leads").select("*").eq("status", "new").not("email", "is", null).lt("attempts", 3).order("followers", { ascending: false, nullsFirst: false }).limit(budget);
+    for (const lead of fresh ?? []) {
+      if (Date.now() > deadline - 20_000) {
+        out.deferred += 1;
+        continue;
+      }
+      const r = await sendStep(lead, 1, cfg);
+      if (r.ok) {
+        out.first += 1;
+        budget -= 1;
+      } else out.errors += 1;
+    }
+  }
+  return out;
+}
+
+/** Contactos que ya tienen cuenta en Ritmya. */
+export async function markSignups(): Promise<number> {
+  const { data, error } = await db().rpc("outreach_mark_signups");
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
+
+/** Baja por enlace: marca el contacto y añade el email a la lista de exclusión. */
+export async function unsubscribe(token: string): Promise<boolean> {
+  if (!/^[0-9a-f]{32,64}$/.test(token)) return false;
+  const admin = db();
+  const { data: lead } = await admin.from("outreach_leads").select("id, email, status").eq("token", token).maybeSingle();
+  if (!lead) return false;
+  if (lead.email) await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "unsubscribed" });
+  if (lead.status !== "signed_up") await admin.from("outreach_leads").update({ status: "unsubscribed", follow_up_at: null }).eq("id", lead.id);
+  return true;
+}
+
+/** Tarea diaria completa: registros, búsquedas y envíos. */
+export async function outreachJob(): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + 250_000;
+  const signups = await markSignups().catch((e) => {
+    reportError("captación: registros", e);
+    return -1;
+  });
+  const found = await discover({ deadline: deadline - 60_000 });
+  const sent = await send({ deadline });
+  const errors = Number(found.errors ?? 0) + Number((sent as { errors?: number }).errors ?? 0);
+  return { signups, found, sent, errors };
+}
