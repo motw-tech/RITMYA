@@ -50,15 +50,16 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
     return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
   }
-  // Campaña con CPM (20261105190500): el precio no se propone, sale de su media de views (el trigger de la base de
-  // datos lo vuelve a fijar igual). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
+  // Campaña con CPM (audios del 10/11/2026): propone dentro de la banda CPM ±0,20 sobre su media de views (el trigger
+  // de la base de datos lo vuelve a comprobar). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
   const cpm = c.cpm_eur != null ? Number(c.cpm_eur) : null;
-  let cents = p.data.price_eur * 100;
+  const cents = p.data.price_eur * 100;
   if (cpm != null) {
-    const { data: price, error: priceError } = await admin.rpc("campaign_cpm_price_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform });
-    if (priceError) return fail(toUserError(priceError, "applyToCampaign: precio por CPM"));
-    if (!price) return fail(`Esta campaña paga por CPM: el precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
-    cents = price;
+    const { data: band, error: bandError } = await admin.rpc("campaign_cpm_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform }).maybeSingle();
+    if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por CPM"));
+    const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
+    if (b.min_cents == null || b.max_cents == null) return fail(`Esta campaña va por CPM: tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
+    if (cents < b.min_cents || cents > b.max_cents) return fail(`En esta campaña tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views y el CPM de la campaña).`);
   } else {
     const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
     if (cents < range.minCents || cents > range.maxCents) {

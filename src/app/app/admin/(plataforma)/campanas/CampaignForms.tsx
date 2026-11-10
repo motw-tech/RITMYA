@@ -1,4 +1,5 @@
 "use client";
+import { toOrgGross } from "@/lib/economics";
 import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
@@ -20,11 +21,15 @@ function Msg({ state }: { state: CampaignState }) {
   return <FormMsg state={state} okText="Guardado." />;
 }
 
-type OrgOption = { id: string; name: string; balance_cents?: number };
+type OrgOption = { id: string; name: string; balance_cents?: number; service_pct?: number };
 
 function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { v?: Partial<Campaign>; orgs: OrgOption[]; lockOrg?: string; lockReason?: string; money?: { used_cents: number }; state?: CampaignState; budgetLocked?: boolean }) {
   const [orgId, setOrgId] = useState(lockOrg ?? v?.org_id ?? "");
   const balance = orgs.find((o) => o.id === orgId)?.balance_cents;
+  // Presupuesto total (10/11/2026): el admin lo escribe como lo ve el artista, con el servicio de su organización dentro
+  // (1.000 € al 20 % = 800 € de bolsa). Se guarda en neto (la acción lo convierte con el % de la organización).
+  const pct = orgs.find((o) => o.id === orgId)?.service_pct ?? 20;
+  const gross = (cents: number | null | undefined) => toOrgGross(cents ?? null, pct);
   return (
     <>
       <div className="sm:col-span-2">
@@ -45,8 +50,8 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked }: { 
       </div>
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
       {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio (al crear, ninguna). */}
-      {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String(v.budget_cents / 100) : ""} />}
-      <CampaignFields v={v} budget={{ editable: !budgetLocked, spentCents: money?.used_cents, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; la bolsa reserva además su parte de premios)", balanceCents: balance, note: budgetLocked ? (v ? "Cambiar la bolsa exige el permiso «Mover dinero»." : "Fijar la bolsa exige el permiso «Mover dinero»: la campaña se crea sin bolsa y quien lo tenga puede ponérsela después.") : undefined }} cpm={budgetLocked ? { editable: false, note: "Poner o cambiar el CPM exige el permiso «Mover dinero»." } : { editable: true }} errors={state?.fieldErrors} services={{ editable: true, note: v?.service_fee_cents ? `La organización contrató servicios por ${formatMoney(v.service_fee_cents)} (se cobran al publicarla). Cambiar las casillas aquí no cambia esa cuota.` : "Desde aquí solo fijan quién decide propuestas y vídeos; no cobran nada a la organización." }} />
+      {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String((gross(v.budget_cents) ?? 0) / 100) : ""} />}
+      <CampaignFields key={pct} v={v ? { ...v, budget_cents: gross(v.budget_cents) } : v} budget={{ editable: !budgetLocked, grossPct: pct, spentCents: money?.used_cents != null ? (gross(money.used_cents) ?? undefined) : undefined, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; la bolsa reserva además su parte de premios)", balanceCents: balance != null ? (gross(balance) ?? undefined) : undefined, note: budgetLocked ? (v ? "Cambiar la bolsa exige el permiso «Mover dinero»." : "Fijar la bolsa exige el permiso «Mover dinero»: la campaña se crea sin bolsa y quien lo tenga puede ponérsela después.") : undefined }} cpm={budgetLocked ? { editable: false, note: "Poner o cambiar el CPM exige el permiso «Mover dinero»." } : { editable: true }} errors={state?.fieldErrors} services={{ editable: true, note: v?.service_fee_cents ? `La organización contrató servicios por ${formatMoney(v.service_fee_cents)} (se cobran al publicarla). Cambiar las casillas aquí no cambia esa cuota.` : "Desde aquí solo fijan quién decide propuestas y vídeos; no cobran nada a la organización." }} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>

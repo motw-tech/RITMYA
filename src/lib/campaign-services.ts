@@ -34,13 +34,13 @@ export interface ServicePrices {
   select_fee_min: number;
   /** «Creadme el trend». */
   trend_fee: number;
-  /** «Gestionad las aprobaciones». */
+  /** «Revisamos los perfiles y aprobamos el contenido» (elegir creadores + aprobar vídeos, audios del 10/11/2026). */
   review_fee: number;
-  /** «Hacedlo todo por mí»: los tres servicios a precio cerrado (reunión del 09/11/2026). */
+  /** Pack: creamos el trend, revisamos los perfiles y aprobamos el contenido, a precio cerrado. */
   all_fee: number;
 }
 
-export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100, all_fee: 175 };
+export const DEFAULT_SERVICE_PRICES: ServicePrices = { select_fee_per_1000: 100, select_fee_min: 100, trend_fee: 100, review_fee: 100, all_fee: 250 };
 
 export const SERVICE_KEYS = ["select", "trend", "review"] as const;
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
@@ -54,7 +54,34 @@ export const SERVICE_INFO: Record<ServiceKey, { label: string; short: string; he
 /** Servicios elegidos; `all`: los tres en el paquete «Hacedlo todo por mí» (precio cerrado). */
 export type ServiceChoice = Record<ServiceKey, boolean> & { all?: boolean };
 
-export const ALL_SERVICES_INFO = { label: "Hacedlo todo por mí", help: "Ritmya elige los creadores, crea el trend y gestiona las aprobaciones: vosotros solo veis los resultados." };
+export const ALL_SERVICES_INFO = { label: "Pack completo", help: "Creamos el trend, revisamos los perfiles y aprobamos el contenido: vosotros solo veis los resultados." };
+
+/**
+ * Lo que elige el artista al crear la campaña (audios del 10/11/2026): tres opciones y ninguna a la vez.
+ * «profiles» = elegir creadores + aprobar vídeos, por un solo precio (review_fee).
+ */
+export const ARTIST_SERVICE_OPTIONS = [
+  { key: "all", label: "Pack completo: creamos el trend, revisamos los perfiles y aprobamos el contenido", help: "Vosotros solo veis los resultados." },
+  { key: "trend", label: "Creamos el trend", help: "Ritmya diseña el trend y escribe la descripción para los creadores." },
+  { key: "profiles", label: "Revisamos los perfiles y aprobamos el contenido", help: "Ritmya acepta o rechaza a los creadores que se apuntan y aprueba sus vídeos. Los veréis en la campaña, pero sin decidirlos." },
+] as const;
+export type ArtistServiceOption = (typeof ARTIST_SERVICE_OPTIONS)[number]["key"] | "none";
+
+/** Opción del artista a partir de los servicios elegidos (las combinaciones antiguas cuentan como la más cercana). */
+export function artistServiceOption(c: ServiceChoice): ArtistServiceOption {
+  if (c.all || (c.trend && (c.select || c.review))) return "all";
+  if (c.trend) return "trend";
+  if (c.select || c.review) return "profiles";
+  return "none";
+}
+
+/** Servicios de una opción del artista. */
+export function choiceForOption(o: ArtistServiceOption): ServiceChoice {
+  if (o === "all") return { select: true, trend: true, review: true, all: true };
+  if (o === "trend") return { select: false, trend: true, review: false };
+  if (o === "profiles") return { select: true, trend: false, review: true };
+  return { select: false, trend: false, review: false };
+}
 
 /** Desglose de la cuota en céntimos (solo los servicios elegidos, o `all` con el paquete) y el total. */
 export type ServiceFees = Partial<Record<ServiceKey | "all", number>> & { total: number };
@@ -78,7 +105,8 @@ export function serviceFeesCents(prices: ServicePrices, choice: Partial<ServiceC
     out.total = out.all;
     return out;
   }
-  if (choice.select) out.select = selectFeeCents(prices, grossBudgetCents);
+  // Revisar perfiles + aprobar contenido van juntos por un solo precio (audios del 10/11/2026).
+  if (choice.select && !choice.review) out.select = selectFeeCents(prices, grossBudgetCents);
   if (choice.trend) out.trend = cents(prices.trend_fee);
   if (choice.review) out.review = cents(prices.review_fee);
   out.total = (out.select ?? 0) + (out.trend ?? 0) + (out.review ?? 0);
@@ -104,6 +132,8 @@ export function checkedField(v: unknown): boolean {
 /** Servicios elegidos en un formulario (casillas svc_select, svc_trend y svc_review). */
 export function servicesFromForm(raw: Record<string, unknown>): ServiceChoice {
   if (checkedField(raw.svc_all)) return { select: true, trend: true, review: true, all: true };
+  // Opción única del panel del artista (svc_option: all, trend, profiles o none).
+  if (typeof raw.svc_option === "string" && ["all", "trend", "profiles", "none"].includes(raw.svc_option)) return choiceForOption(raw.svc_option as ArtistServiceOption);
   return { select: checkedField(raw.svc_select), trend: checkedField(raw.svc_trend), review: checkedField(raw.svc_review) };
 }
 

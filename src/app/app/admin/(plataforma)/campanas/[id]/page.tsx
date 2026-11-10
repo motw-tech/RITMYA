@@ -24,6 +24,7 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { formatPct } from "@/lib/format";
+import { toOrgGross } from "@/lib/economics";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -75,8 +76,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
-  const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name").order("name").order("id").range(from, to));
-  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, balance_cents: o.id === c.org_id ? balance : undefined }));
+  const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(from, to));
+  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, service_pct: Number(o.service_pct), balance_cents: o.id === c.org_id ? balance : undefined }));
   const st = CAMPAIGN_STATUS[c.status];
   const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
@@ -130,7 +131,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       {orgPaused && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm text-warn">La organización está en pausa: mientras lo esté, sus campañas no admiten creadores ni corren sus plazos.</p>}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {[
-          ["Bolsa", c.budget_cents != null ? formatMoney(c.budget_cents) : "Sin tope"],
+          ["Presupuesto total (con servicio)", c.budget_cents != null ? `${formatMoney(toOrgGross(c.budget_cents, org?.service_pct ?? 0))} · bolsa ${formatMoney(c.budget_cents)}` : "Sin tope"],
           ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
           ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
           [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (vídeos sin pagar y bonus por vídeo)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],

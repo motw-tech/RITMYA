@@ -3047,6 +3047,14 @@ export type Database = {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
       }
+      campaign_cpm_band_cents: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: Record<string, unknown>
+      }
       campaign_cpm_price_cents: {
         Args: {
           p_campaign: string
