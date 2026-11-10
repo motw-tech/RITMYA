@@ -1,15 +1,15 @@
-Ritmya conecta a artistas y sellos musicales con creadores de contenido. Los creadores se apuntan a campañas para promocionar canciones, proponen su precio por vídeo, publican el vídeo en su propia cuenta de TikTok o Instagram y pegan el enlace en la app; cuando verificamos la publicación, el importe se suma a su saldo y lo cobran por transferencia bancaria.
+Ritmya conecta a artistas y sellos musicales con creadores de contenido. Los creadores se apuntan a campañas para promocionar canciones, proponen su precio por vídeo, publican el vídeo en su propia cuenta de TikTok o Instagram y pegan el enlace en la app; cuando verificamos la publicación, el importe se suma a su saldo y lo cobran por transferencia bancaria o PayPal.
 
 CUENTAS DE PRUEBA
-- Creador (indicada en Información de inicio de sesión): demo.creador@viralizamos.es. Está aceptado y dentro de la campaña «Demo · Noches de verano».
-- Artista: demo.artista@viralizamos.es / contraseña: [PEGAR AQUÍ]. Organización «Ritmya Demo» con saldo y esa campaña en marcha; puede ver a los creadores y aceptar o contraofertar propuestas.
+- Creador (indicada en Información de inicio de sesión): revision-creador@ritmya.com. Perfil aprobado, con TikTok conectado; puede proponer su precio en las campañas abiertas.
+- Artista: revision-artista@ritmya.com / contraseña: [PEGAR AQUÍ]. Responsable de la organización «Ritmya Demo (revisión de Apple)», aprobada y activa; puede crear campañas, ver a los creadores y aceptar o contraofertar propuestas.
 - El panel de administración es interno de Ritmya (revisa cuentas, campañas y denuncias) y no está disponible para los usuarios.
 
 CUMPLIMIENTO
 - Borrar la cuenta: Cuenta > Borrar mi cuenta, tanto para creadores como para artistas. Si la cuenta se creó con Iniciar sesión con Apple, revocamos también sus tokens en Apple.
 - Iniciar sesión con Apple se ofrece siempre junto a Google y Discord.
 - Denuncias: los creadores pueden denunciar una campaña y los artistas a un creador con el botón «Denunciar»; las revisa nuestro equipo y todas las cuentas y campañas pasan una revisión previa.
-- Pagos: la app no vende bienes ni contenido digital. Los artistas pagan por un servicio de promoción que prestan personas fuera de la app (vídeos en sus redes) y los creadores cobran por transferencia, por lo que no usamos compras dentro de la app.
+- Pagos: la app no vende bienes ni contenido digital. Los artistas pagan por un servicio de promoción que prestan personas fuera de la app (vídeos en sus redes) y los creadores cobran por transferencia o PayPal, por lo que no usamos compras dentro de la app.
 - Solo para mayores de 18 años; se confirma al registrarse.
 
-Contacto: hola@viralizamos.es
+Contacto: hola@ritmya.com

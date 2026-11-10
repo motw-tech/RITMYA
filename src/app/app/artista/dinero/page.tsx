@@ -83,7 +83,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`${bundle.org.name}: cada euro que entra y sale, con su motivo. Dentro de las campañas no hay ninguna comisión más.`} />
+      <Banner icon="money" title="Saldo y" highlight="facturas" subtitle={`${bundle.org.name}: cada euro que entra y sale, con su motivo.`} />
       {notActive && (
         <div className="mb-6">
           <Notice tone="info" title={`Estás viendo ${bundle.org.name}`} action={<SwitchToOrg orgId={bundle.org.id} href="/app/artista/dinero" readOnly={!!s.viewingAs} />}>

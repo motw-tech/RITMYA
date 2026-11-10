@@ -60,7 +60,7 @@ export default async function AdminProposals({ searchParams }: { searchParams: P
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2">Para</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2 text-right">Total</th><th className="px-4 py-2">Válida hasta</th><th className="px-4 py-2">Creada</th></tr>
+              <tr><th className="px-4 py-2">Para</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2 text-right">Total sin IVA</th><th className="px-4 py-2">Válida hasta</th><th className="px-4 py-2">Creada</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((p) => {

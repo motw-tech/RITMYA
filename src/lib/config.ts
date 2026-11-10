@@ -220,12 +220,17 @@ function numericObject<T extends object>(stored: unknown, fallback: T): T {
 }
 
 export interface Commissions {
-  /** % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo). */
+  /**
+   * % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo).
+   * Es un % del total: +20 % sobre el precio del creador (propone 100 → el artista ve 120) = 16,6667 % (11/11/2026).
+   */
   artist_pct: number;
   /** Sistema anterior: % de gestión al retirar. Ya no se aplica (ver early_payout_pct); se conserva por los cobros antiguos. */
   creator_withdraw_pct: number;
-  /** Sobreprecio de Ritmya sobre lo que pide el creador: la bolsa paga el precio + este %, el creador recibe su precio (reunión 06/11/2026). */
+  /** Sistema del 06/11/2026: sobreprecio sobre lo que pide el creador (la bolsa paga el precio + este %). Desde el 11/11 es 0. */
   creator_markup_pct: number;
+  /** Comisión de Ritmya que se descuenta al creador (11/11/2026): propone 100, la bolsa paga 100 y le llegan 90. */
+  creator_fee_pct: number;
   /** Días que espera el dinero del creador para cobrarlo sin comisión. */
   payout_wait_days: number;
   /** % que se descuenta del dinero que el creador cobra antes de payout_wait_days (cobro anticipado). */
@@ -247,9 +252,10 @@ export interface Commissions {
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
-  artist_pct: 20,
+  artist_pct: 16.6667,
   creator_withdraw_pct: 10,
-  creator_markup_pct: 10,
+  creator_markup_pct: 0,
+  creator_fee_pct: 10,
   payout_wait_days: 30,
   early_payout_pct: 7.5,
   prize_pool_pct: 5,

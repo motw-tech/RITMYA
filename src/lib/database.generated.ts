@@ -184,6 +184,7 @@ export type Database = {
           counter_cents: number | null
           counter_note: string | null
           created_at: string
+          creator_fee_pct: number | null
           creator_id: string
           deadline_at: string | null
           decided_at: string | null
@@ -208,6 +209,7 @@ export type Database = {
           counter_cents?: number | null
           counter_note?: string | null
           created_at?: string
+          creator_fee_pct?: number | null
           creator_id: string
           deadline_at?: string | null
           decided_at?: string | null
@@ -232,6 +234,7 @@ export type Database = {
           counter_cents?: number | null
           counter_note?: string | null
           created_at?: string
+          creator_fee_pct?: number | null
           creator_id?: string
           deadline_at?: string | null
           decided_at?: string | null
@@ -2859,6 +2862,7 @@ export type Database = {
           id: string
           lines: Json
           notes: string | null
+          previous_token: string | null
           prize_pct: number
           recipient_company: string | null
           recipient_email: string | null
@@ -2880,6 +2884,7 @@ export type Database = {
           id?: string
           lines?: Json
           notes?: string | null
+          previous_token?: string | null
           prize_pct?: number
           recipient_company?: string | null
           recipient_email?: string | null
@@ -2901,6 +2906,7 @@ export type Database = {
           id?: string
           lines?: Json
           notes?: string | null
+          previous_token?: string | null
           prize_pct?: number
           recipient_company?: string | null
           recipient_email?: string | null
@@ -3580,6 +3586,7 @@ export type Database = {
           source_creator_id: string
         }[]
       }
+      creator_fee_pct: { Args: never; Returns: number }
       creator_has_linked: {
         Args: {
           p_creator: string
@@ -3602,6 +3609,10 @@ export type Database = {
         }[]
       }
       creator_money_summary: { Args: { p_creator: string }; Returns: Json }
+      creator_net_cents: {
+        Args: { p_fee: number; p_markup: number; p_price_cents: number }
+        Returns: number
+      }
       creator_payout_quote: {
         Args: { p_creator: string; p_wait_days: number }
         Returns: Json

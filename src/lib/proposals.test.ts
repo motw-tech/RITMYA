@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVICE_PRICES } from "@/lib/campaign-services";
-import { addDays, newProposalToken, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
+import { addDays, proposalTotalText, listDiscountPct, VAT_PCT, freeSlug, proposalSlug, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
 
 const prices = { ...DEFAULT_SERVICE_PRICES, all_fee: 150, trend_fee: 100, review_fee: 100 };
 
@@ -148,21 +148,66 @@ describe("enlace", () => {
     expect(slugify("¡¡!!")).toBe("");
     expect(slugify("a".repeat(60)).length).toBe(40);
   });
-  it("nombre + código de 8 caracteres al azar", () => {
-    const t = newProposalToken("Sello Demo", (n) => new Uint8Array(n).map((_, i) => i));
-    expect(t).toBe("sello-demo-abcdefgh");
-    expect(PROPOSAL_TOKEN_RE.test(t)).toBe(true);
-    expect(newProposalToken("!!!", (n) => new Uint8Array(n).fill(31))).toBe("99999999");
+  it("solo el nombre: nombre y apellido juntos, «propuesta» si no queda nada", () => {
+    expect(proposalSlug("alo")).toBe("alo");
+    expect(proposalSlug("Laura Gómez")).toBe("laura-gomez");
+    expect(proposalSlug("!!!")).toBe("propuesta");
   });
-  it("dos enlaces seguidos no coinciden y tienen buena forma", () => {
-    const a = newProposalToken("Laura Gómez");
-    expect(a).toMatch(/^laura-gomez-[a-z2-9]{8}$/);
-    expect(a).not.toBe(newProposalToken("Laura Gómez"));
+  it("si el nombre ya está cogido: -2, -3…", () => {
+    expect(freeSlug("alo", [])).toBe("alo");
+    expect(freeSlug("alo", ["alo"])).toBe("alo-2");
+    expect(freeSlug("alo", ["alo", "alo-2", "alo-4"])).toBe("alo-3");
   });
-  it("acepta los enlaces antiguos y rechaza lo raro", () => {
+  it("forma del enlace", () => {
+    expect(PROPOSAL_TOKEN_RE.test("alo")).toBe(true);
+    expect(PROPOSAL_TOKEN_RE.test("alo-2")).toBe(true);
     expect(PROPOSAL_TOKEN_RE.test("3dbf6b0aa1b5b6adc18e5e33b54ee02154cf")).toBe(true);
-    expect(PROPOSAL_TOKEN_RE.test("abc")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("Alo")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("-alo")).toBe(false);
     expect(PROPOSAL_TOKEN_RE.test("sello--demo-abcdefgh")).toBe(false);
     expect(PROPOSAL_TOKEN_RE.test("../etc-abcdefgh")).toBe(false);
+  });
+});
+
+describe("IVA", () => {
+  it("21 % sobre el total ya con descuentos", () => {
+    expect(VAT_PCT).toBe(21);
+    const t = computeProposal([budgetLine(100_000), serviceLine(prices, "all")], { kind: "eur", value: 5_000 }, 5);
+    expect(t.total_cents).toBe(110_000);
+    expect(t.vat_cents).toBe(23_100);
+    expect(t.total_with_vat_cents).toBe(133_100);
+  });
+  it("texto del total para los correos", () => {
+    expect(proposalTotalText(115_000).replace(/\u00a0/g, " ")).toBe("1.150 € + IVA (1.391,50 € con IVA)");
+  });
+  it("redondea al céntimo", () => {
+    const t = computeProposal([{ kind: "custom", label: "x", unit_cents: 8_050, qty: 1, discount: null }], null, 5);
+    expect(t.vat_cents).toBe(1_691);
+    expect(t.total_with_vat_cents).toBe(9_741);
+  });
+});
+
+describe("pack completo frente a los servicios por separado", () => {
+  it("150 € frente a 100 + 100 €: 25 % de descuento y 50 € de ahorro", () => {
+    const pack = serviceLine(prices, "all");
+    expect(pack.list_cents).toBe(20_000);
+    expect(listDiscountPct(pack)).toBe(25);
+    const t = computeProposal([budgetLine(100_000), pack], null, 5);
+    expect(t.lines[1].list_saving_cents).toBe(5_000);
+    expect(t.savings_cents).toBe(5_000);
+    expect(t.total_cents).toBe(115_000);
+  });
+  it("suma el ahorro del pack al de los descuentos", () => {
+    const t = computeProposal([serviceLine(prices, "all", { kind: "pct", value: 10 })], null, 5);
+    expect(t.total_cents).toBe(13_500);
+    expect(t.savings_cents).toBe(6_500);
+  });
+  it("sin ahorro si el pack no es más barato o no es el pack", () => {
+    expect(serviceLine({ ...prices, all_fee: 250 }, "all").list_cents).toBeUndefined();
+    expect(serviceLine(prices, "trend").list_cents).toBeUndefined();
+    expect(listDiscountPct(serviceLine(prices, "trend"))).toBeNull();
+  });
+  it("se guarda y se lee con la línea", () => {
+    expect(readLines([serviceLine(prices, "all")])[0].list_cents).toBe(20_000);
   });
 });

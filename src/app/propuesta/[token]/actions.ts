@@ -6,8 +6,7 @@ import { adminRecipients, proposalAcceptedMail, sendEmail } from "@/lib/email";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
-import { formatMoney } from "@/lib/pricing";
-import { PROPOSAL_TOKEN_RE, todayMadrid } from "@/lib/proposals";
+import { proposalTotalText, PROPOSAL_TOKEN_RE, todayMadrid } from "@/lib/proposals";
 import type { ActionState } from "@/lib/action-state";
 
 /** El cliente acepta la propuesta desde el enlace: solo si sigue siendo válida y no estaba aceptada. Avisa a los admins. */
@@ -27,7 +26,7 @@ export async function acceptProposal(token: string): Promise<ActionState> {
   await audit(null, "proposal.accepted", "proposal", data.id, { recipient: data.recipient_company || data.recipient_name });
   after(async () => {
     const to = await adminRecipients();
-    if (to.length) await sendEmail(proposalAcceptedMail(to, { name: data.recipient_name, company: data.recipient_company, total: formatMoney(Number(data.total_cents)), href: `${siteUrl()}/app/admin/propuestas/${data.id}` }), { proposal_id: data.id });
+    if (to.length) await sendEmail(proposalAcceptedMail(to, { name: data.recipient_name, company: data.recipient_company, total: proposalTotalText(Number(data.total_cents)), href: `${siteUrl()}/app/admin/propuestas/${data.id}` }), { proposal_id: data.id });
   });
   revalidatePath(`/propuesta/${token}`);
   revalidatePath("/app/admin/propuestas", "layout");

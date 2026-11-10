@@ -60,7 +60,7 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
       {kind === "deposit" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
           <label htmlFor={`${uid}-pct`}>Servicio Ritmya</label>
-          <input id={`${uid}-pct`} name="service_pct" type="number" step="0.5" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
+          <input id={`${uid}-pct`} name="service_pct" type="number" step="any" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
           <span>%{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
         </div>
       )}

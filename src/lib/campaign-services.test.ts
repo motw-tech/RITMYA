@@ -45,7 +45,7 @@ describe("servicios de Ritmya con cuota fija", () => {
   it("«Hacedlo todo por mí»: los tres servicios a precio cerrado (reunión del 09/11/2026)", () => {
     const choice = servicesFromForm({ svc_all: "on", svc_select: "" });
     expect(choice).toEqual({ select: true, trend: true, review: true, all: true });
-    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, choice, 500_000)).toEqual({ all: 25_000, total: 25_000 });
+    expect(serviceFeesCents(DEFAULT_SERVICE_PRICES, choice, 500_000)).toEqual({ all: 15_000, total: 15_000 });
     expect(campaignServices({ selection_mode: "ritmya", review_mode: "ritmya", trend_by_ritmya: true, service_fees: { all: 17_500 } }).all).toBe(true);
     expect(campaignServices({ selection_mode: "ritmya", review_mode: "artist", trend_by_ritmya: false, service_fees: { select: 10_000 } }).all).toBeUndefined();
   });

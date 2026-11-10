@@ -11,7 +11,7 @@
  * calculan con él) y la diferencia la pone Ritmya.
  */
 import { ARTIST_SERVICE_OPTIONS, type ServicePrices } from "@/lib/campaign-services";
-import { estimatedViews } from "@/lib/pricing";
+import { estimatedViews, formatMoney } from "@/lib/pricing";
 import { madridYmd } from "@/lib/dates";
 
 export type DiscountKind = "pct" | "eur";
@@ -32,6 +32,8 @@ export interface ProposalLine {
   /** Texto corto que explica la línea en la propuesta. */
   detail?: string;
   unit_cents: number;
+  /** Precio por separado (pack completo: crear el trend + revisar perfiles y aprobar contenido), si es mayor. */
+  list_cents?: number;
   qty: number;
   discount: Discount | null;
 }
@@ -40,6 +42,8 @@ export interface ComputedLine extends ProposalLine {
   subtotal_cents: number;
   discount_cents: number;
   total_cents: number;
+  /** Lo que ahorra el pack frente a contratar sus servicios por separado. */
+  list_saving_cents: number;
 }
 
 export interface ProposalTotals {
@@ -51,13 +55,21 @@ export interface ProposalTotals {
   /** Descuento sobre el total. */
   discount_cents: number;
   total_cents: number;
-  /** Lo que se habría pagado sin ningún descuento. */
+  /** IVA (VAT_PCT) sobre el total y total con IVA. */
+  vat_cents: number;
+  total_with_vat_cents: number;
+  /** Lo que se habría pagado sin ningún descuento (con el pack a su precio). */
   gross_cents: number;
+  /** Todo lo que se ahorra: descuentos y pack frente a sus servicios por separado. */
+  savings_cents: number;
   /** Presupuesto de campaña (bruto, sin descuentos): de aquí salen las views y los premios. */
   budget_cents: number;
   prizes_cents: number;
   views: { min: number; max: number } | null;
 }
+
+/** IVA de las propuestas (los precios se escriben sin IVA). */
+export const VAT_PCT = 21;
 
 const int = (n: number) => (Number.isFinite(n) ? Math.round(n) : 0);
 const clampPct = (v: number) => Math.min(100, Math.max(0, Number.isFinite(v) ? v : 0));
@@ -74,20 +86,27 @@ export function computeProposal(lines: readonly ProposalLine[], discount: Discou
   const computed = lines.map((l): ComputedLine => {
     const subtotal = Math.max(0, int(l.unit_cents)) * Math.max(0, int(l.qty));
     const d = discountCents(subtotal, l.discount);
-    return { ...l, subtotal_cents: subtotal, discount_cents: d, total_cents: subtotal - d };
+    const listSaving = l.list_cents && l.list_cents > l.unit_cents ? (int(l.list_cents) - Math.max(0, int(l.unit_cents))) * Math.max(0, int(l.qty)) : 0;
+    return { ...l, subtotal_cents: subtotal, discount_cents: d, total_cents: subtotal - d, list_saving_cents: listSaving };
   });
   const gross = computed.reduce((s, l) => s + l.subtotal_cents, 0);
   const lineDiscounts = computed.reduce((s, l) => s + l.discount_cents, 0);
   const subtotal = gross - lineDiscounts;
   const general = discountCents(subtotal, discount);
+  const total = subtotal - general;
+  const vat = Math.round((total * VAT_PCT) / 100);
+  const listSavings = computed.reduce((s, l) => s + l.list_saving_cents, 0);
   const budget = computed.filter((l) => l.kind === "budget").reduce((s, l) => s + l.subtotal_cents, 0);
   return {
     lines: computed,
     subtotal_cents: subtotal,
     line_discounts_cents: lineDiscounts,
     discount_cents: general,
-    total_cents: subtotal - general,
+    total_cents: total,
+    vat_cents: vat,
+    total_with_vat_cents: total + vat,
     gross_cents: gross,
+    savings_cents: gross - total + listSavings,
     budget_cents: budget,
     prizes_cents: Math.round((budget * clampPct(prizePct)) / 100),
     views: estimatedViews(budget || null),
@@ -114,7 +133,21 @@ export function serviceLine(prices: ServicePrices, key: ProposalServiceKey, disc
   const o = ARTIST_SERVICE_OPTIONS.find((x) => x.key === key)!;
   const label = key === "all" ? "Pack completo" : o.label;
   const detail = key === "all" ? "Creamos el trend, revisamos los perfiles y aprobamos el contenido. Vosotros solo veis los resultados." : o.help;
-  return { kind: "service", service: key, label, detail, unit_cents: servicePriceCents(prices, key), qty: 1, discount };
+  const unit = servicePriceCents(prices, key);
+  // Pack: lo que costarían por separado sus dos servicios (crear el trend + revisar perfiles y aprobar contenido).
+  const list = key === "all" ? servicePriceCents(prices, "trend") + servicePriceCents(prices, "profiles") : 0;
+  return { kind: "service", service: key, label, detail, unit_cents: unit, ...(list > unit ? { list_cents: list } : {}), qty: 1, discount };
+}
+
+/** «1.150 € + IVA (1.391,50 € con IVA)»: el total en correos y avisos. */
+export function proposalTotalText(totalCents: number): string {
+  return `${formatMoney(totalCents)} + IVA (${formatMoney(totalCents + Math.round((totalCents * VAT_PCT) / 100))} con IVA)`;
+}
+
+/** % que ahorra una línea frente a su precio por separado (pack de 150 € frente a 200 € → 25), o null. */
+export function listDiscountPct(l: Pick<ProposalLine, "unit_cents" | "list_cents">): number | null {
+  if (!l.list_cents || l.list_cents <= l.unit_cents) return null;
+  return Math.round(((l.list_cents - l.unit_cents) * 100) / l.list_cents);
 }
 
 export const BUDGET_LINE_LABEL = "Presupuesto de campaña";
@@ -184,26 +217,29 @@ export function draftFromSaved(lines: readonly ProposalLine[], general: Discount
 
 /* ---------- Enlace ---------- */
 
-/** 32 letras y cifras sin las que se confunden (l, o, 0, 1): cada carácter son 5 bits al azar. */
-const CODE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
-/** 8 caracteres = 40 bits al azar: con el nombre delante, el enlace sigue sin poder adivinarse. */
-export const PROPOSAL_CODE_LENGTH = 8;
-
 /** «Sello Demo, S.L.» → «sello-demo-sl»: minúsculas, sin acentos, palabras con guiones, 40 caracteres como mucho. */
 export function slugify(text: string, max = 40): string {
   const s = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return s.slice(0, max).replace(/-+$/, "");
 }
 
-/** Enlace de una propuesta: nombre de la empresa o la persona y un código al azar («sello-demo-k7f3q9x2»). */
-export function newProposalToken(name: string, randomBytes: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  const code = Array.from(randomBytes(PROPOSAL_CODE_LENGTH), (b) => CODE_ALPHABET[b & 31]).join("");
-  const slug = slugify(name);
-  return slug ? `${slug}-${code}` : code;
+/**
+ * Enlace de una propuesta (10/11/2026): solo el nombre de la empresa o, si no hay, de la persona
+ * («/propuesta/sello-demo», «/propuesta/laura-gomez»). Sin nombre aprovechable: «propuesta».
+ */
+export function proposalSlug(name: string): string {
+  return slugify(name) || "propuesta";
 }
 
-/** Forma válida de un enlace (también los antiguos: 36 caracteres hexadecimales). Igual que el check de la tabla. */
-export const PROPOSAL_TOKEN_RE = /^([a-z0-9]+(-[a-z0-9]+)*-)?[a-z0-9]{8,64}$/;
+/** El enlace libre: el nombre tal cual o, si ya lo usa otra propuesta, con -2, -3… («alo», «alo-2»). */
+export function freeSlug(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** Forma válida de un enlace: letras, cifras y guiones sueltos. Igual que el check de la tabla. */
+export const PROPOSAL_TOKEN_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /* ---------- Estado ---------- */
 
@@ -252,7 +288,7 @@ export function readLines(v: unknown): ProposalLine[] {
     const kind = o.kind === "budget" || o.kind === "service" || o.kind === "custom" ? o.kind : null;
     if (!kind || typeof o.label !== "string") return [];
     const service = (PROPOSAL_SERVICE_KEYS as readonly unknown[]).includes(o.service) ? (o.service as ProposalServiceKey) : undefined;
-    return [{ kind, ...(service ? { service } : {}), label: o.label, ...(typeof o.detail === "string" && o.detail ? { detail: o.detail } : {}), unit_cents: Math.max(0, int(Number(o.unit_cents))), qty: Math.max(1, int(Number(o.qty)) || 1), discount: readDiscount(o.discount) }];
+    return [{ kind, ...(service ? { service } : {}), label: o.label, ...(typeof o.detail === "string" && o.detail ? { detail: o.detail } : {}), unit_cents: Math.max(0, int(Number(o.unit_cents))), ...(Number(o.list_cents) > 0 ? { list_cents: int(Number(o.list_cents)) } : {}), qty: Math.max(1, int(Number(o.qty)) || 1), discount: readDiscount(o.discount) }];
   });
 }
 

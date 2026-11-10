@@ -254,7 +254,7 @@ export const DEFAULT_STEPS: StepsContent = {
   steps: [
     { title: "Crea tu cuenta", text: "Registro gratuito: vinculas tu cuenta, eliges tu nicho y fijas tu precio por vídeo.", visual: "clock" },
     { title: "Propón y graba", text: "Elige una campaña y envía tu propuesta. Tu precio sale de la mediana de tus views; si el artista acepta, grabas con la canción.", visual: "earnings" },
-    { title: "Publica y cobra", text: "Publicas el vídeo en tu cuenta y pegas el enlace. Cuando lo verificamos, el precio acordado pasa a tu saldo. Si lo petas, premio de la bolsa de la campaña.", visual: "payment" },
+    { title: "Publica y cobra", text: "Publicas el vídeo en tu cuenta y pegas el enlace. Cuando lo verificamos, el precio acordado (menos la comisión de Ritmya) pasa a tu saldo. Si lo petas, premio de la bolsa de la campaña.", visual: "payment" },
   ],
   earnings: {
     creator_name: "Tu creador",
@@ -340,14 +340,15 @@ export const faqSchema = z.object({
 export type FaqContent = z.infer<typeof faqSchema>;
 
 /**
- * Las respuestas admiten {comision_retirada} (% de cobro anticipado), {plazo_cobro} (días para cobrar sin comisión) y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
+ * Las respuestas admiten {comision_retirada} (% de cobro anticipado), {plazo_cobro} (días para cobrar sin comisión), {comision_creador} (comisión
+ * que se descuenta al creador) y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
  * {minimo_views} (mínimo para entrar como creador, de Parámetros).
  */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
   { q: "¿Necesito muchos seguidores para participar?", a: "Pedimos un mínimo: {minimo_seguidores} seguidores y una mediana de {minimo_views} views por vídeo en TikTok (últimos 30 días); lo comprobamos al leer tu cuenta. Además, una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con esa mediana de views, no con tus seguidores." },
   { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta o, si la campaña paga por CPM, el que sale de tu media de views. Ese importe se suma a tu saldo cuando verificamos que tu vídeo está publicado, y pides el cobro desde tu panel: por PayPal si eres particular, por transferencia con factura si eres autónomo o empresa. En las campañas con bolsa, los 3 creadores con mejor resultado frente a su propia media de views se llevan además un premio." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
-  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo verificado cobras íntegro el precio acordado con el artista. Si esperas {plazo_cobro} días para cobrarlo, no se descuenta nada; si lo quieres antes, un {comision_retirada} % de gestión de esa parte, y lo ves antes de pedir el cobro." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo verificado cobras el precio acordado con el artista menos la comisión de Ritmya ({comision_creador} %: si propones 100 €, te llegan 90 €). Si esperas {plazo_cobro} días para cobrarlo, no se descuenta nada; si lo quieres antes, un {comision_retirada} % de gestión de esa parte, y lo ves antes de pedir el cobro." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con creadores de España y Latinoamérica. Antes de pedir el cobro ves en tu panel los datos que necesitas." },
   { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "No hay borradores: cuando te aceptan, publicas el vídeo en tu cuenta y pegas el enlace. Comprobamos que lleva la canción de la campaña, sus hashtags y que está dentro de fechas. Si no cumple, o lo borras o lo haces privado antes de que termine la campaña, ese vídeo no se paga." },
 ];

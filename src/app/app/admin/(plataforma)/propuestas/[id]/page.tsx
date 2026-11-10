@@ -34,7 +34,7 @@ export default async function ProposalDetail({ params, searchParams }: { params:
         back={{ href: "/app/admin/propuestas", label: "Propuestas" }}
         meta={[
           { label: "Estado", value: <span className={`badge ${st.tone}`}>{st.label}</span> },
-          { label: "Total", value: formatMoney(Number(p.total_cents)) },
+          { label: "Total sin IVA", value: formatMoney(Number(p.total_cents)) },
           { label: "Válida hasta", value: formatDateEs(`${p.valid_until}T12:00:00Z`) },
           ...(p.sent_at ? [{ label: "Enviada", value: formatDateTimeEs(p.sent_at) }] : []),
           ...(p.accepted_at ? [{ label: "Aceptada", value: formatDateTimeEs(p.accepted_at) }] : []),
