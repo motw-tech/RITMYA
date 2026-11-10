@@ -26,6 +26,10 @@ export interface Mail {
   replyTo?: string;
   /** Nombre de la plantilla (para el registro de envíos). */
   template?: string;
+  /** Remitente distinto del de la plataforma (captación: EMAIL_OUTREACH_FROM, con su propio subdominio). */
+  from?: string;
+  /** Cabeceras extra (List-Unsubscribe…). */
+  headers?: Record<string, string>;
 }
 
 export interface MailResult {
@@ -114,7 +118,7 @@ async function deliverNow(mail: Mail, key: string): Promise<MailResult & { id?: 
       res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo }),
+        body: JSON.stringify({ from: mail.from ?? from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo, headers: mail.headers }),
         signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
       });
       if (res.status !== 429 || attempt >= MAX_429_RETRIES) break;
@@ -397,4 +401,33 @@ export const adminRecipients = cache(async (): Promise<string[]> => {
 /** Correo sencillo con la plantilla de la marca y un botón al panel. */
 export function simpleMail(to: string, title: string, text: string, cta: Cta = { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` }, template = "simple"): Mail {
   return build(template, to, title, title, [esc(text)], cta);
+}
+
+/**
+ * Correo de captación de creadores (Admin → Creadores → Captación): texto libre ya personalizado, botón de registro,
+ * pie con el enlace de baja y cabeceras List-Unsubscribe (un clic en Gmail/Apple Mail). Sale desde EMAIL_OUTREACH_FROM
+ * si está configurado (subdominio aparte: una tanda marcada como spam no afecta a los correos de la plataforma).
+ */
+export function outreachMail(opts: { to: string; subject: string; title: string; paragraphs: string[]; cta: Cta; unsubscribeUrl: string; replyTo?: string; from?: string }): Mail {
+  const ps = opts.paragraphs.map((p) => esc(p).replace(/\n/g, "<br>"));
+  const footer = `Te escribimos porque publicas este email como contacto profesional en tu perfil. Si no quieres recibir más correos de Ritmya, <a href="${esc(opts.unsubscribeUrl)}" style="color:#5b6475">date de baja aquí</a> (un clic, sin preguntas).<br>Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`;
+  const text = [...plain(opts.title, ps, opts.cta).split("\n").slice(0, -1), "", `Si no quieres más correos de Ritmya: ${opts.unsubscribeUrl}`, "Ritmya"].join("\n");
+  return {
+    to: opts.to,
+    subject: opts.subject,
+    html: layout({ title: opts.title, paragraphs: ps, cta: opts.cta, footer }),
+    text,
+    replyTo: opts.replyTo,
+    template: "captacion",
+    from: opts.from,
+    headers: { "List-Unsubscribe": `<${opts.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  };
+}
+
+/** Remitente de captación: EMAIL_OUTREACH_FROM ("Martín de Ritmya <martin@contacto.ritmya.com>") o, si no está, el de la plataforma. */
+export function outreachFromStatus(): { ok: boolean; from: string; detail: string } {
+  const f = process.env.EMAIL_OUTREACH_FROM?.trim();
+  if (f) return { ok: true, from: f, detail: "Remitente de captación propio (EMAIL_OUTREACH_FROM)." };
+  const base = emailFromStatus();
+  return { ok: base.ok, from: base.from, detail: "Sin EMAIL_OUTREACH_FROM: los correos de captación salen desde el remitente de la plataforma. Mejor un subdominio aparte verificado en Resend." };
 }

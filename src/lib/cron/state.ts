@@ -11,6 +11,7 @@ export const CRON_TASKS: { job: string; label: string }[] = [
   { job: "bonus", label: "Bolsa de premios (y bonus por vídeo anteriores)" },
   { job: "conciliacion", label: "Conciliación y pedidos caducados" },
   { job: "plazos", label: "Avisos de plazos" },
+  { job: "captacion", label: "Captación de creadores" },
 ];
 
 /** Todas son diarias: si en 26 h no ha habido ninguna ejecución, algo falla (secreto, despliegue o Vercel). */

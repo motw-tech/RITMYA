@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_OUTREACH, type OutreachConfig } from "@/lib/outreach-defaults";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { draftMode } from "next/headers";
@@ -286,6 +287,24 @@ export async function readMoneyConfig(): Promise<
       pricingAt: p.updatedAt,
       commissionsAt: c.updatedAt,
     };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
+/* ---------- Captación de creadores ---------- */
+
+/** Límites y plantillas del agente de captación (clave privada `outreach`); con los valores por defecto donde falte algo. */
+export async function getOutreach(): Promise<OutreachConfig> {
+  const v = numericObject<OutreachConfig>(await getPrivate("outreach"), DEFAULT_OUTREACH);
+  return { ...v, regions: Array.isArray(v.regions) ? v.regions.filter((r): r is string => typeof r === "string") : DEFAULT_OUTREACH.regions };
+}
+
+export async function readOutreach(): Promise<{ ok: true; outreach: OutreachConfig; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("outreach");
+    const v = numericObject<OutreachConfig>(r.value, DEFAULT_OUTREACH);
+    return { ok: true, outreach: { ...v, regions: Array.isArray(v.regions) ? v.regions.filter((x): x is string => typeof x === "string") : DEFAULT_OUTREACH.regions }, updatedAt: r.updatedAt };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
   }

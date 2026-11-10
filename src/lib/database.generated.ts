@@ -2215,6 +2215,274 @@ export type Database = {
           },
         ]
       }
+      outreach_leads: {
+        Row: {
+          attempts: number
+          avatar_url: string | null
+          avg_views: number | null
+          bio: string | null
+          created_at: string
+          display_name: string | null
+          email: string | null
+          follow_up_at: string | null
+          follow_up_sent_at: string | null
+          followers: number | null
+          handle: string
+          id: string
+          last_error: string | null
+          note: string | null
+          platform: string
+          posts_seen: number
+          region: string | null
+          search_id: string | null
+          seed_id: string | null
+          sent_at: string | null
+          signed_up_at: string | null
+          signed_up_user_id: string | null
+          source: string
+          status: string
+          token: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          avatar_url?: string | null
+          avg_views?: number | null
+          bio?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          follow_up_at?: string | null
+          follow_up_sent_at?: string | null
+          followers?: number | null
+          handle: string
+          id?: string
+          last_error?: string | null
+          note?: string | null
+          platform?: string
+          posts_seen?: number
+          region?: string | null
+          search_id?: string | null
+          seed_id?: string | null
+          sent_at?: string | null
+          signed_up_at?: string | null
+          signed_up_user_id?: string | null
+          source?: string
+          status?: string
+          token?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          avatar_url?: string | null
+          avg_views?: number | null
+          bio?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          follow_up_at?: string | null
+          follow_up_sent_at?: string | null
+          followers?: number | null
+          handle?: string
+          id?: string
+          last_error?: string | null
+          note?: string | null
+          platform?: string
+          posts_seen?: number
+          region?: string | null
+          search_id?: string | null
+          seed_id?: string | null
+          sent_at?: string | null
+          signed_up_at?: string | null
+          signed_up_user_id?: string | null
+          source?: string
+          status?: string
+          token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outreach_leads_search_id_fkey"
+            columns: ["search_id"]
+            isOneToOne: false
+            referencedRelation: "outreach_searches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "outreach_leads_seed_id_fkey"
+            columns: ["seed_id"]
+            isOneToOne: false
+            referencedRelation: "outreach_seeds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      outreach_messages: {
+        Row: {
+          body_text: string
+          created_at: string
+          error: string | null
+          id: string
+          lead_id: string
+          ok: boolean
+          step: number
+          subject: string
+        }
+        Insert: {
+          body_text: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          lead_id: string
+          ok?: boolean
+          step: number
+          subject: string
+        }
+        Update: {
+          body_text?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          lead_id?: string
+          ok?: boolean
+          step?: number
+          subject?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outreach_messages_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "outreach_leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      outreach_searches: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          last_error: string | null
+          last_found: number
+          last_run_at: string | null
+          query: string
+          results_per_run: number
+          seed_id: string | null
+          total_found: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          last_error?: string | null
+          last_found?: number
+          last_run_at?: string | null
+          query: string
+          results_per_run?: number
+          seed_id?: string | null
+          total_found?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          last_error?: string | null
+          last_found?: number
+          last_run_at?: string | null
+          query?: string
+          results_per_run?: number
+          seed_id?: string | null
+          total_found?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outreach_searches_seed_id_fkey"
+            columns: ["seed_id"]
+            isOneToOne: false
+            referencedRelation: "outreach_seeds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      outreach_seeds: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          display_name: string | null
+          followers: number | null
+          handle: string
+          id: string
+          last_error: string | null
+          last_found: number
+          last_run_at: string | null
+          platform: string
+          source: string
+          total_found: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          display_name?: string | null
+          followers?: number | null
+          handle: string
+          id?: string
+          last_error?: string | null
+          last_found?: number
+          last_run_at?: string | null
+          platform?: string
+          source?: string
+          total_found?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          display_name?: string | null
+          followers?: number | null
+          handle?: string
+          id?: string
+          last_error?: string | null
+          last_found?: number
+          last_run_at?: string | null
+          platform?: string
+          source?: string
+          total_found?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      outreach_suppressions: {
+        Row: {
+          created_at: string
+          email: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          reason?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       payment_incidents: {
         Row: {
           amount_cents: number | null
@@ -3596,6 +3864,7 @@ export type Database = {
         Args: { p_kind: string; p_reversal_of: string }
         Returns: boolean
       }
+      outreach_mark_signups: { Args: never; Returns: number }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
       payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
       pending_bonus_totals: { Args: never; Returns: Json }

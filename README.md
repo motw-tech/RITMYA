@@ -48,10 +48,19 @@ Toda operación de dinero es una función PL/pgSQL transaccional (`supabase/migr
 | `bonus` | 05:30 | Bonus a 30 días (pendiente → disponible, o anulado) |
 | `conciliacion` | 06:00 | Caduca los pedidos de recarga sin pagar de más de 24 h, concilia saldos, cargos, cobros e incidencias de la pasarela (avisa a `ADMIN_EMAILS` si algo no cuadra), foto del ranking al cerrar cada trimestre (`ranking_snapshots`) y revisa las demás tareas |
 | `plazos` | 08:00 | Avisos de plazos (borrador y publicación): 24 h antes y al vencer. Sin acciones automáticas hasta decidir el flujo (#288) |
+| `captacion` | 09:15 | Captación de creadores: cruza registros, lanza las búsquedas activas en TikTok (Apify) y envía los correos del día hasta el límite (ver más abajo) |
 
 La bandeja del admin muestra las tareas que han fallado, han tenido errores por elemento, no terminaron o llevan más de 26 h sin ejecutarse, y se avisa por correo a `ADMIN_EMAILS` (una vez al día). La comprobación del sistema revisa además `CRON_SECRET`, la pasarela y las variables SEPA (#313).
 
 Para lanzar una a mano: `curl -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/views`.
+
+## Captación de creadores (Admin → Creadores → Captación)
+
+Agente de outreach: `outreach_searches` (hashtags o búsquedas de texto en TikTok, actor `APIFY_TIKTOK_SEARCH_ACTOR`), `outreach_leads` (cada autor encontrado: usuario, email de la bio, seguidores, media de views, región y estado), `outreach_messages` (correos enviados, paso 1 y recordatorio) y `outreach_suppressions` (bajas, rebotes y exclusiones manuales). La configuración vive en `config.outreach` (`src/lib/outreach-defaults.ts`): interruptor, correos al día, días hasta el recordatorio, rango de seguidores, regiones, plantillas con `{nombre}`, `{handle}`, `{seguidores}`, `{enlace}` y `{baja}`.
+
+**Semillas** (`outreach_seeds`): el admin añade creadores de TikTok (o entran solos los contactos que se registran, `auto_seed_signups`). `expandSeed` pide sus vídeos más vistos al actor (`profiles` + `maxFollowingPerProfile`) y de ahí saca menciones, a quién sigue (dataset `followDatasetUrl`) y los creadores de los vídeos relacionados (`postURLs` + `scrapeRelatedVideos`); completa bio y seguidores de los candidatos en un solo run (`profiles`, 80 por pasada) y convierte sus 3 hashtags más usados en búsquedas (`outreach_searches.seed_id`). Cada contacto guarda `seed_id` y `source` (search | following | related | mention). Cada semilla se vuelve a explorar a los 14 días; la tarea diaria explora una por pasada.
+
+Flujo (`src/lib/outreach.ts`): `discover` lanza cada búsqueda y guarda a los autores nuevos (`no_email` si no publican email; `excluded` si está en la lista); `send` escribe a los `new` con más seguidores hasta el límite diario (contado en `outreach_messages` desde la medianoche de Madrid) y manda el recordatorio a los `sent` con `follow_up_at` vencido; `markSignups` (función SQL con `auth.users`) marca `signed_up`. Cada correo lleva pie con enlace de baja y cabeceras `List-Unsubscribe` (`/api/captacion/baja?t=<token>`, GET y POST); una baja o un rebote permanente añade el email a la lista de exclusión. Remitente: `EMAIL_OUTREACH_FROM` (subdominio aparte) o, si falta, `EMAIL_FROM`.
 
 ## Seguridad de datos
 
