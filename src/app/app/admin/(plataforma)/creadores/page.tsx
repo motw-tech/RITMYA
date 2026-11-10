@@ -23,12 +23,14 @@ const FILTERS: [string, string][] = [
   ["rejected", "Rechazados"],
   ["incomplete", "Incompletos"],
   ["suspended", "Ocultos"],
+  // Dados de baja con historial de pagos: se conservan por la contabilidad, pero fuera de las demás listas (10/11/2026).
+  ["deleted", "De baja"],
 ];
 
 const filters = z.object({
   // «Ver todos» de «Cuentas por verificar» en la bandeja: creadores con una vinculación pendiente (admin_pending_ids).
   pendiente: z.enum(["vinculaciones"]).optional().catch(undefined),
-  estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended"]).catch("all"),
+  estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended", "deleted"]).catch("all"),
   q: z.string().trim().max(80).catch(""),
   pagina: z.string().optional(),
 });
@@ -112,7 +114,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
               {creators.map((c) => {
                 const main = primaryAccount(accByCreator.get(c.user_id) ?? []);
                 const p = profById.get(c.user_id);
-                // Cuenta dada de baja (anonimizada): sale en «Ocultos», pero etiquetada aparte y sin acciones.
+                // Cuenta dada de baja (anonimizada): solo sale en «De baja», etiquetada aparte y sin acciones.
                 const gone = /^baja-.+@usuarios\.viralizamos\.invalid$/.test(emails.get(c.user_id) ?? "");
                 return (
                   <tr key={c.user_id} className="hover:bg-background/60">
