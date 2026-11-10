@@ -3,6 +3,8 @@
 -- las propuestas dan 404 hasta que llegue el código nuevo).
 -- 1) 20261110180000_propuestas_enlace_solo_nombre.sql (no se había aplicado: proposals.previous_token no existía)
 -- 2) 20261110210000_pack_150.sql (pack completo de servicios a 150 €)
+-- 3) 20261111100000_precio_fiel_views.sql (mínimo de 10 € por vídeo y redondeo al euro). Después: Admin → Parámetros →
+--    «Recalcular todos» para actualizar los precios ya guardados de los creadores.
 -- Todo en una transacción: si algo falla, no se aplica nada. Se puede ejecutar más de una vez.
 begin;
 
@@ -47,5 +49,17 @@ alter table public.proposals add constraint proposals_token_check
 -- ---------- 2) Pack completo a 150 € ----------
 -- El pack completo de servicios cuesta 150 € (10/11/2026), no 250 €. Se cambia también en Admin → Parámetros.
 update public.config set value = value || '{"all_fee": 150}'::jsonb where key = 'services';
+
+-- ---------- 3) Precio fiel a las views: mínimo 10 € y redondeo al euro ----------
+-- Precio fiel a las views (11/11/2026): mediana × 1 € por cada 1.000 views, redondeado al euro (no a múltiplos de 5 €)
+-- y con un mínimo de 10 € por vídeo, lo que da la mediana mínima para entrar (10.000 views). El rango del creador
+-- sigue siendo ×0,5 y ×2 del precio: CPM 0,5–2 (con 10.000 views, de 5 a 20 €). Antes el mínimo era 30 €, así que
+-- cualquier cuenta con menos de 30.000 views salía por encima de ese CPM.
+-- El mínimo y el redondeo también valen para las campañas con CPM (cpm_price_cents).
+-- Los sugeridos ya guardados se recalculan desde Admin → Parámetros → «Recalcular todos».
+update public.config
+   set value = value || '{"cpm_eur": 1, "min_eur": 10, "round_to_eur": 1, "creator_min_pct": 50, "creator_max_pct": 200}'::jsonb,
+       updated_at = now()
+ where key = 'pricing';
 
 commit;

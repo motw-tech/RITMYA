@@ -71,7 +71,7 @@ export default async function CreadoresPage() {
               Leemos las views de tus vídeos de los últimos 30 días (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
             </p>
             <p className="mt-3 text-muted">
-              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos a múltiplos de {formatEur(pricing.round_to_eur)} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y tú puedes dejarlo entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
+              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos {pricing.round_to_eur === 1 ? "al euro" : <>a múltiplos de {formatEur(pricing.round_to_eur)}</>} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y en cada campaña propones tu precio entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
             </p>
           </div>
           <div className="card bg-brand-soft">

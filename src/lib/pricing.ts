@@ -51,11 +51,16 @@ export const audienceFactor = (country: string | null | undefined, params: Prici
   return typeof f === "number" && f > 0 ? f : 1;
 };
 
+/**
+ * Precio fiel a las views (11/11/2026): mediana × 1 € por cada 1.000 views, redondeado al euro, con un mínimo de 10 €
+ * (lo que da la mediana mínima para entrar, 10.000 views). El rango del creador es ×0,5 y ×2 de ese precio: CPM 0,5–2
+ * (con 10.000 views, de 5 a 20 €).
+ */
 export const DEFAULT_PRICING: PricingParams = {
   cpm_eur: 1,
-  min_eur: 30,
+  min_eur: 10,
   max_eur: 1500,
-  round_to_eur: 5,
+  round_to_eur: 1,
   min_videos: 8,
   creator_min_pct: 50,
   creator_max_pct: 200,
