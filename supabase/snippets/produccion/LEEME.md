@@ -5,5 +5,7 @@ Se pueden ejecutar más de una vez. **No** se aplican solas.
 
 - `migraciones-10-11.sql`: creadores de baja fuera de la lista y premios sobre el total.
 - `migraciones-audios-10-11.sql`: banda de CPM ±0,20 y servicios en tres opciones.
-- `migracion-propuestas.sql` y `migracion-propuestas-enlace-solo-nombre.sql`: propuestas comerciales del admin.
+- `migracion-propuestas.sql`: propuestas comerciales del admin.
+- `migracion-propuestas-enlace-solo-nombre.sql`: **no se llegó a aplicar** (a 11/11 `proposals.previous_token` no existía en producción). Va dentro de `integracion-11-11.sql`.
+- `integracion-11-11.sql`: enlace de propuestas solo con el nombre y pack completo a 150 €. Pegar justo después de desplegar la PR de integración del 11/11.
 - `cuentas-revision-apple.sql`: deja listas las cuentas de demo para la revisión de Apple (`revision-creador@ritmya.com` y `revision-artista@ritmya.com`). Sin contraseñas.
