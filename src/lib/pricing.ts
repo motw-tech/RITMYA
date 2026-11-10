@@ -239,12 +239,19 @@ export function proposalRange(suggestedCents: number | null, campaignMin: number
     suggested = suggestedCents;
   }
   if (campaignMin != null) min = Math.max(min, campaignMin);
-  if (campaignMax != null) max = Math.max(min, Math.min(max, campaignMax));
   if (max < min) max = min;
+  // El máximo por vídeo de la campaña es un tope real (11/11/2026): manda aunque las views del creador den un rango más
+  // alto; entonces su rango se queda en ese máximo. La base de datos lo comprueba igual (campaign_applications_max_price).
+  if (campaignMax != null) {
+    max = Math.min(max, campaignMax);
+    if (min > max) min = max;
+  }
   suggested = Math.min(max, Math.max(min, suggested));
-  // Redondeo a 1 €
+  // Redondeo a 1 €; el máximo, hacia abajo, para no pasarse del tope de la campaña por el redondeo.
   const r = (c: number) => Math.round(c / 100) * 100;
-  return { minCents: r(min), maxCents: r(max), suggestedCents: r(suggested) };
+  const maxCents = campaignMax != null ? Math.floor(max / 100) * 100 : r(max);
+  const minCents = Math.min(r(min), maxCents);
+  return { minCents, maxCents, suggestedCents: Math.min(maxCents, Math.max(minCents, r(suggested))) };
 }
 
 /**

@@ -44,6 +44,16 @@ describe("precios", () => {
     expect(r.minCents).toBeGreaterThanOrEqual(6000);
     expect(r.maxCents).toBeLessThanOrEqual(8000);
   });
+  it("el máximo de la campaña es un tope real aunque las views del creador den más (Secret Novio, 11/11/2026)", () => {
+    // Sugerido de 600 € (rango propio 300–1.200 €) en una campaña con máximo de 100 € por vídeo.
+    const r = proposalRange(60_000, null, 10_000, DEFAULT_PRICING);
+    expect(r.maxCents).toBe(10_000);
+    expect(r.minCents).toBeLessThanOrEqual(10_000);
+    expect(r.suggestedCents).toBeLessThanOrEqual(10_000);
+  });
+  it("el máximo se redondea hacia abajo: 96,67 € de tope → como mucho 96 €", () => {
+    expect(proposalRange(10_000, null, 9_667, DEFAULT_PRICING).maxCents).toBe(9_600);
+  });
 });
 
 describe("textos del panel (#106)", () => {
