@@ -2591,6 +2591,7 @@ export type Database = {
           id: string
           lines: Json
           notes: string | null
+          previous_token: string | null
           prize_pct: number
           recipient_company: string | null
           recipient_email: string | null
@@ -2612,6 +2613,7 @@ export type Database = {
           id?: string
           lines?: Json
           notes?: string | null
+          previous_token?: string | null
           prize_pct?: number
           recipient_company?: string | null
           recipient_email?: string | null
@@ -2633,6 +2635,7 @@ export type Database = {
           id?: string
           lines?: Json
           notes?: string | null
+          previous_token?: string | null
           prize_pct?: number
           recipient_company?: string | null
           recipient_email?: string | null

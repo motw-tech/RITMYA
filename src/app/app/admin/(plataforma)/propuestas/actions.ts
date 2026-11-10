@@ -10,7 +10,7 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, proposalMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
-import { proposalTotalText, computeProposal, draftDiscount, draftLines, newProposalToken, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
+import { proposalTotalText, computeProposal, draftDiscount, draftLines, freeSlug, proposalSlug, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -100,12 +100,15 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
     revalidatePath("/app/admin/propuestas");
     return { ok: true, id };
   }
-  // Enlace con el nombre («/propuesta/sello-demo-k7f3q9x2»). No cambia al editar: puede estar ya enviado.
-  // Si el código coincidiera con otro (casi imposible), se prueba con otro.
+  // Enlace con el nombre («/propuesta/sello-demo»; si ya existe, «sello-demo-2»). No cambia al editar: puede estar
+  // ya enviado. Si otra propuesta coge el mismo a la vez (23505), se vuelve a mirar cuál queda libre.
+  const base = proposalSlug(d.recipient_company || d.recipient_name);
   let data: { id: string } | null = null;
   let error: Parameters<typeof dbErrorMessage>[0] = null;
-  for (let attempt = 0; attempt < 3 && !data; attempt++) {
-    const r = await admin.from("proposals").insert({ ...row, token: newProposalToken(d.recipient_company || d.recipient_name), created_by: s.userId }).select("id").single();
+  for (let attempt = 0; attempt < 5 && !data; attempt++) {
+    const taken = await admin.from("proposals").select("token").or(`token.eq.${base},token.like.${base}-%`);
+    if (taken.error) return { error: dbErrorMessage(taken.error) };
+    const r = await admin.from("proposals").insert({ ...row, token: freeSlug(base, (taken.data ?? []).map((x) => x.token)), created_by: s.userId }).select("id").single();
     data = r.data;
     error = r.error;
     if (error && error.code !== "23505") break;

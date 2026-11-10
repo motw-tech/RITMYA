@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVICE_PRICES } from "@/lib/campaign-services";
-import { addDays, proposalTotalText, listDiscountPct, VAT_PCT, newProposalToken, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
+import { addDays, proposalTotalText, listDiscountPct, VAT_PCT, freeSlug, proposalSlug, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
 
 const prices = { ...DEFAULT_SERVICE_PRICES, all_fee: 150, trend_fee: 100, review_fee: 100 };
 
@@ -148,20 +148,22 @@ describe("enlace", () => {
     expect(slugify("¡¡!!")).toBe("");
     expect(slugify("a".repeat(60)).length).toBe(40);
   });
-  it("nombre + código de 8 caracteres al azar", () => {
-    const t = newProposalToken("Sello Demo", (n) => new Uint8Array(n).map((_, i) => i));
-    expect(t).toBe("sello-demo-abcdefgh");
-    expect(PROPOSAL_TOKEN_RE.test(t)).toBe(true);
-    expect(newProposalToken("!!!", (n) => new Uint8Array(n).fill(31))).toBe("99999999");
+  it("solo el nombre: nombre y apellido juntos, «propuesta» si no queda nada", () => {
+    expect(proposalSlug("alo")).toBe("alo");
+    expect(proposalSlug("Laura Gómez")).toBe("laura-gomez");
+    expect(proposalSlug("!!!")).toBe("propuesta");
   });
-  it("dos enlaces seguidos no coinciden y tienen buena forma", () => {
-    const a = newProposalToken("Laura Gómez");
-    expect(a).toMatch(/^laura-gomez-[a-z2-9]{8}$/);
-    expect(a).not.toBe(newProposalToken("Laura Gómez"));
+  it("si el nombre ya está cogido: -2, -3…", () => {
+    expect(freeSlug("alo", [])).toBe("alo");
+    expect(freeSlug("alo", ["alo"])).toBe("alo-2");
+    expect(freeSlug("alo", ["alo", "alo-2", "alo-4"])).toBe("alo-3");
   });
-  it("acepta los enlaces antiguos y rechaza lo raro", () => {
+  it("forma del enlace", () => {
+    expect(PROPOSAL_TOKEN_RE.test("alo")).toBe(true);
+    expect(PROPOSAL_TOKEN_RE.test("alo-2")).toBe(true);
     expect(PROPOSAL_TOKEN_RE.test("3dbf6b0aa1b5b6adc18e5e33b54ee02154cf")).toBe(true);
-    expect(PROPOSAL_TOKEN_RE.test("abc")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("Alo")).toBe(false);
+    expect(PROPOSAL_TOKEN_RE.test("-alo")).toBe(false);
     expect(PROPOSAL_TOKEN_RE.test("sello--demo-abcdefgh")).toBe(false);
     expect(PROPOSAL_TOKEN_RE.test("../etc-abcdefgh")).toBe(false);
   });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTheme } from "@/lib/config";
@@ -18,6 +18,14 @@ const load = cache(async (token: string) => {
   return data;
 });
 
+/** Enlace anterior a «solo el nombre» (p. ej. «alo-bbs4r6ad»): adónde se movió, para que los ya enviados sigan valiendo. */
+const movedTo = cache(async (token: string) => {
+  if (!(token.length <= 120 && PROPOSAL_TOKEN_RE.test(token))) return null;
+  const { data, error } = await createAdminClient().from("proposals").select("token").eq("previous_token", token).maybeSingle();
+  if (error) throw new Error(`propuesta: ${error.message}`);
+  return data?.token ?? null;
+});
+
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const p = await load((await params).token);
   return { title: p ? `Propuesta para ${p.recipient_company || p.recipient_name}` : "Propuesta", robots: { index: false, follow: false } };
@@ -29,7 +37,11 @@ const day = (ymd: string) => formatDateEs(`${ymd}T12:00:00Z`);
 export default async function ProposalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const [p, theme] = await Promise.all([load(token), getTheme()]);
-  if (!p) notFound();
+  if (!p) {
+    const moved = await movedTo(token);
+    if (moved) permanentRedirect(`/propuesta/${moved}`);
+    notFound();
+  }
   const general = readGeneralDiscount(p);
   const t = computeProposal(readLines(p.lines), general, Number(p.prize_pct));
   const today = todayMadrid();

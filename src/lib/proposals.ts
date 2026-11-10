@@ -217,26 +217,29 @@ export function draftFromSaved(lines: readonly ProposalLine[], general: Discount
 
 /* ---------- Enlace ---------- */
 
-/** 32 letras y cifras sin las que se confunden (l, o, 0, 1): cada carácter son 5 bits al azar. */
-const CODE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
-/** 8 caracteres = 40 bits al azar: con el nombre delante, el enlace sigue sin poder adivinarse. */
-export const PROPOSAL_CODE_LENGTH = 8;
-
 /** «Sello Demo, S.L.» → «sello-demo-sl»: minúsculas, sin acentos, palabras con guiones, 40 caracteres como mucho. */
 export function slugify(text: string, max = 40): string {
   const s = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return s.slice(0, max).replace(/-+$/, "");
 }
 
-/** Enlace de una propuesta: nombre de la empresa o la persona y un código al azar («sello-demo-k7f3q9x2»). */
-export function newProposalToken(name: string, randomBytes: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  const code = Array.from(randomBytes(PROPOSAL_CODE_LENGTH), (b) => CODE_ALPHABET[b & 31]).join("");
-  const slug = slugify(name);
-  return slug ? `${slug}-${code}` : code;
+/**
+ * Enlace de una propuesta (10/11/2026): solo el nombre de la empresa o, si no hay, de la persona
+ * («/propuesta/sello-demo», «/propuesta/laura-gomez»). Sin nombre aprovechable: «propuesta».
+ */
+export function proposalSlug(name: string): string {
+  return slugify(name) || "propuesta";
 }
 
-/** Forma válida de un enlace (también los antiguos: 36 caracteres hexadecimales). Igual que el check de la tabla. */
-export const PROPOSAL_TOKEN_RE = /^([a-z0-9]+(-[a-z0-9]+)*-)?[a-z0-9]{8,64}$/;
+/** El enlace libre: el nombre tal cual o, si ya lo usa otra propuesta, con -2, -3… («alo», «alo-2»). */
+export function freeSlug(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** Forma válida de un enlace: letras, cifras y guiones sueltos. Igual que el check de la tabla. */
+export const PROPOSAL_TOKEN_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /* ---------- Estado ---------- */
 
