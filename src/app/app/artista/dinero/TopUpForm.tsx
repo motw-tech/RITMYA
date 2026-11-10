@@ -40,25 +40,25 @@ export function TopUpForm({ orgId, notice, minEur, maxEur, providerLabel }: { or
   return (
     <div className="space-y-3 text-sm">
       {/* Estado real del pedido al volver de la pasarela (#308). */}
-      {notice && <p role="status" className={`rounded-lg px-3 py-2 text-xs ${notice.tone === "ok" ? "bg-ok/10 text-ok" : notice.tone === "danger" ? "bg-danger/10 text-danger" : "bg-white/10 text-white/70"}`}>{notice.text}</p>}
+      {notice && <p role="status" className={`rounded-lg px-3 py-2 text-xs ${notice.tone === "ok" ? "bg-ok/10 text-ok" : notice.tone === "danger" ? "bg-danger/10 text-danger" : "bg-foreground/[0.07] text-foreground/80"}`}>{notice.text}</p>}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className="label" htmlFor="topup-amount">Importe</label>
           <div className="flex items-center gap-2">
             <input id="topup-amount" type="number" min={minEur} max={maxEur} step={50} className="input max-w-36" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
-            <span className="text-white/50">€</span>
+            <span className="text-muted">€</span>
           </div>
         </div>
         <button className="btn-primary text-sm" disabled={readOnly || pending || !(amount >= minEur && amount <= maxEur)} onClick={pay}>
           <Icon name="money" size={14} /> {pending ? "Abriendo el pago…" : `Pagar ${fmt(amount || 0)}`}
         </button>
       </div>
-      <p className="text-xs text-white/50">
-        Pago seguro con {providerLabel}. Tendrás <strong className="text-white/80">{fmt(Math.max(0, amount || 0))}</strong> más de saldo para campañas. Mínimo {fmt(minEur)} y máximo {fmt(maxEur)} por pago.
+      <p className="text-xs text-muted">
+        Pago seguro con {providerLabel}. Tendrás <strong className="text-foreground/80">{fmt(Math.max(0, amount || 0))}</strong> más de saldo para campañas. Mínimo {fmt(minEur)} y máximo {fmt(maxEur)} por pago.
       </p>
       {amount > maxEur && <p role="alert" className="text-xs text-danger">El máximo por pago es {fmt(maxEur)}: para más, haz varios pagos o escríbenos.</p>}
       {amount > 0 && amount < minEur && <p role="alert" className="text-xs text-danger">El mínimo por pago es {fmt(minEur)}.</p>}
-      {readOnly && <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>}
+      {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
       {err && <p className="text-xs text-danger">{err}</p>}
     </div>
   );

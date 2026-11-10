@@ -57,7 +57,7 @@ export default async function CreatorStats() {
           <p className="mb-4 text-sm text-subtle">{panel.stats_instructions}</p>
           <ol className="mb-5 grid gap-2 text-xs text-subtle sm:grid-cols-3">
             {["Perfil → Herramientas del creador → Análisis", "Periodo: últimos 30 días", "Graba Visión general y Espectadores (sexo, edad, países)"].map((t, i) => (
-              <li key={t} className="flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2">
+              <li key={t} className="flex items-start gap-2 rounded-lg border border-border px-3 py-2">
                 <span className="vz-step-num shrink-0" style={{ width: 22, height: 22, fontSize: 11 }}>{i + 1}</span>
                 <span>{t}</span>
               </li>
@@ -71,13 +71,13 @@ export default async function CreatorStats() {
           {audience ? (
             <div className="space-y-4 text-sm">
               {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que tu precio refleje tu audiencia actual.</Notice>}
-              {audience.views_30d != null && <p className="text-white/75">Views en 30 días: <strong className="text-white">{formatNumber(audience.views_30d)}</strong></p>}
+              {audience.views_30d != null && <p className="text-foreground/80">Views en 30 días: <strong className="text-foreground">{formatNumber(audience.views_30d)}</strong></p>}
               {(audience.female_pct != null || audience.male_pct != null) && (
                 <div>
-                  <p className="mb-1 text-xs uppercase tracking-wide text-dim">Sexo</p>
-                  <div className="flex h-3 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                  <p className="mb-1 text-xs font-medium text-dim">Sexo</p>
+                  <div className="flex h-3 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
                     <span className="bg-brand" style={{ width: `${audience.female_pct ?? 0}%` }} />
-                    <span className="bg-white/40" style={{ width: `${audience.male_pct ?? 0}%` }} />
+                    <span className="bg-foreground/10" style={{ width: `${audience.male_pct ?? 0}%` }} />
                   </div>
                   <p className="mt-1 text-xs text-subtle">Mujeres {audience.female_pct ?? 0} % · Hombres {audience.male_pct ?? 0} %</p>
                 </div>
@@ -96,10 +96,10 @@ export default async function CreatorStats() {
         {rows.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-dim">
+              <thead className="text-left text-xs font-medium text-dim">
                 <tr><th scope="col" className="py-2">Sound</th><th scope="col">Campaña</th><th scope="col" className="text-right">Vídeos</th><th scope="col" className="text-right">Precio fijo</th><th scope="col" className="text-right">Bonus</th><th scope="col" className="text-right">Total</th></tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-border">
                 {rows.map((r) => (
                   <tr key={r.sound + "|" + r.campaign}>
                     <td className="py-2 font-medium">{r.sound}</td>
@@ -121,7 +121,7 @@ export default async function CreatorStats() {
       <Panel className="mt-6">
         <SectionTitle icon="videos">Grabaciones enviadas</SectionTitle>
         {uploads?.length ? (
-          <ul className="divide-y divide-white/10">
+          <ul className="divide-y divide-border">
             {uploads.map((u) => {
               const [label, cls] = statusLabel[u.status];
               return (
@@ -155,10 +155,10 @@ function Bars({ title, data, color, sorted = false }: { title: string; data: Rec
   const rows = sorted ? Object.entries(data).sort((a, b) => b[1] - a[1]) : Object.entries(data);
   return (
     <div>
-      <p className="mb-1 text-xs uppercase tracking-wide text-dim">{title}</p>
+      <p className="mb-1 text-xs font-medium text-dim">{title}</p>
       <ul className="space-y-1">
         {rows.map(([k, v]) => (
-          <li key={k} className="flex items-center gap-2 text-xs"><span className="w-12 text-subtle">{k}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-white/10" aria-hidden><span className={`block h-full ${color}`} style={{ width: `${v}%` }} /></span><span className="w-10 text-right">{v} %</span></li>
+          <li key={k} className="flex items-center gap-2 text-xs"><span className="w-12 text-subtle">{k}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden><span className={`block h-full ${color}`} style={{ width: `${v}%` }} /></span><span className="w-10 text-right">{v} %</span></li>
         ))}
       </ul>
     </div>

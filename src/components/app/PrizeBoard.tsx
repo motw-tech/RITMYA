@@ -13,9 +13,9 @@ import { formatDateEs } from "@/lib/dates";
  */
 export function PrizeBoard({ info, light = false, meId, limit = 10, audience, servicePct }: { info: CampaignPrizeInfo; light?: boolean; meId?: string; limit?: number; audience: "creator" | "org" | "admin"; servicePct?: number }) {
   const formatMoney = (cents: number | null | undefined) => formatNet(audience === "org" ? toOrgGross(cents, servicePct) : cents);
-  const muted = light ? "text-muted" : "text-white/60";
-  const strong = light ? "font-semibold" : "font-semibold text-white";
-  const row = light ? "border-border" : "border-white/10";
+  const muted = light ? "text-muted" : "text-muted";
+  const strong = light ? "font-semibold" : "font-semibold text-foreground";
+  const row = light ? "border-border" : "border-border";
   const settled = !!info.settledAt;
   const places = info.split.map((pct, i) => ({ rank: i + 1, pct, cents: info.amounts[i] ?? null }));
   const mine = meId ? info.standings.find((s) => s.creator_id === meId) : undefined;
@@ -37,8 +37,8 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
         <ul className="grid gap-2 sm:grid-cols-3">
           {places.map((p) => (
             <li key={p.rank} className={`rounded-xl border px-3 py-2 ${row}`}>
-              <p className={`text-[11px] uppercase tracking-wide ${muted}`}>{placeLabel(p.rank)} puesto</p>
-              <p className={`font-display text-xl font-extrabold ${light ? "" : "text-brand"}`}>{p.cents != null ? formatMoney(p.cents) : audience === "admin" ? formatPct(p.pct) : "—"}</p>
+              <p className={`text-xs font-medium ${muted}`}>{placeLabel(p.rank)} puesto</p>
+              <p className={` text-xl font-semibold ${light ? "" : "text-brand"}`}>{p.cents != null ? formatMoney(p.cents) : audience === "admin" ? formatPct(p.pct) : "—"}</p>
               {p.cents != null && audience === "admin" && <p className={`text-[11px] ${muted}`}>{formatPct(p.pct)} de la bolsa</p>}
             </li>
           ))}
@@ -48,7 +48,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
       )}
 
       {settled ? (
-        <div className={`rounded-lg px-3 py-2 ${light ? "bg-brand-soft/60" : "bg-white/[.04]"}`}>
+        <div className={`rounded-lg px-3 py-2 ${light ? "bg-brand-soft/60" : "bg-foreground/[0.03]"}`}>
           <p className={strong}>Premios repartidos el {formatDateEs(info.settledAt)}</p>
           <p className={`mt-0.5 text-xs ${muted}`}>
             {info.note}
@@ -72,7 +72,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
 
       {settled ? (
         info.winners.length > 0 && (
-          <ol className={`divide-y ${light ? "divide-border" : "divide-white/10"}`}>
+          <ol className={`divide-y ${light ? "divide-border" : "divide-border"}`}>
             {info.winners.map((w) => (
               <li key={w.rank} className="flex items-center justify-between gap-3 py-2">
                 <span className={w.creator_id === meId ? "font-semibold text-brand" : ""}>{placeLabel(w.rank)} {w.name}</span>
@@ -84,8 +84,8 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
         )
       ) : shown.length > 0 ? (
         <div>
-          <p className={`mb-1 text-[11px] uppercase tracking-wide ${muted}`}>Ranking provisional</p>
-          <ol className={`divide-y ${light ? "divide-border" : "divide-white/10"}`}>
+          <p className={`mb-1 text-xs font-medium ${muted}`}>Ranking provisional</p>
+          <ol className={`divide-y ${light ? "divide-border" : "divide-border"}`}>
             {shown.map((s) => (
               <li key={s.creator_id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2">
                 <span className={s.creator_id === meId ? "font-semibold text-brand" : ""}>{placeLabel(s.rank)} {s.name}{s.creator_id === meId ? " (tú)" : ""}</span>

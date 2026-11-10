@@ -82,7 +82,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
           <div id="avisos" />
           <SectionTitle icon="shield" aside={`${recent.length} / 3 en ${STRIKE_WINDOW_DAYS} días`}>Avisos y penalizaciones</SectionTitle>
           {strikes?.length ? (
-            <ul className="divide-y divide-white/10 text-sm">
+            <ul className="divide-y divide-border text-sm">
               {strikes.map((st) => (
                 <li key={st.id} className="flex items-start gap-3 py-2.5">
                   <span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.kind === "penalty" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? formatMoney(st.amount_cents) : ""}` : "Aviso"}</span>

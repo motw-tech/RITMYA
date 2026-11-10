@@ -64,9 +64,9 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         </div>
       </div>
       {/* Solo informativo (reunión del 09/11/2026): el rango sale de tus views; no se cambia a mano. */}
-      <div className="rounded-xl border border-white/10 p-4">
+      <div className="rounded-xl border border-border p-4">
         <p className="text-sm font-semibold">Lo que cobras por vídeo</p>
-        <p className="mt-1 font-display text-2xl font-extrabold">{formatEur(min * 100)} – {formatEur(max * 100)}</p>
+        <p className="mt-1 text-2xl font-semibold">{formatEur(min * 100)} – {formatEur(max * 100)}</p>
         <p className="mt-1 text-xs text-subtle">Según tus views medias de los últimos 6 meses, el país de tu audiencia y la popularidad del artista de cada campaña. En cada campaña propones tu precio dentro de este rango.</p>
       </div>
       <div className="flex items-center gap-3">

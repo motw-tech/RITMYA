@@ -80,7 +80,7 @@ export function StatsUploader({ userId }: { userId: string }) {
           file={file}
           onFile={(f) => void pick(f)}
           inputRef={input}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${file ? "border-brand/60 bg-brand/5" : "border-white/15 hover:border-brand/50 hover:bg-white/[.02]"}`}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${file ? "border-brand/60 bg-brand/5" : "border-border hover:border-brand/50 hover:bg-foreground/[0.03]"}`}
         >
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/15 text-brand"><Icon name="upload" size={22} /></span>
           {file ? (

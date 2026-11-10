@@ -138,7 +138,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
           )}
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm text-white/75 sm:col-span-2">
+      <label className="flex items-center gap-2 text-sm text-foreground/80 sm:col-span-2">
         <input type="checkbox" className="accent-[var(--brand)]" checked={!!v.vat_registered} onChange={(e) => set({ vat_registered: e.target.checked })} />
         Estoy dado de alta y mis facturas llevan IVA o retención
       </label>

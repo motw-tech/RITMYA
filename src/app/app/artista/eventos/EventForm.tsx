@@ -18,7 +18,7 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-4 sm:grid-cols-2" aria-describedby="event-form-help">
       {readOnly && (
-        <p role="note" className="rounded-lg border border-white/15 bg-white/[.04] px-3 py-2 text-sm sm:col-span-2">
+        <p role="note" className="rounded-lg border border-border bg-foreground/[0.03] px-3 py-2 text-sm sm:col-span-2">
           <strong>Modo vista: solo lectura.</strong> Estás viendo el panel de la organización desde el admin, así que no se puede rellenar ni guardar. Para crear un evento, entra con la cuenta de la organización.
         </p>
       )}
@@ -71,14 +71,14 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
           <input className="input" id="ev-image" name="image_url" maxLength={EVENT_LIMITS.image_url} defaultValue={event?.image_url ?? ""} placeholder="https://…" inputMode="url" />
         </div>
       </fieldset>
-      <p id="event-form-help" className="text-xs text-white/60 sm:col-span-2">
+      <p id="event-form-help" className="text-xs text-muted sm:col-span-2">
         Al enviarlo, Ritmya lo revisa antes de publicarlo. Los creadores no lo ven hasta entonces. Te avisamos en el panel y por email.
       </p>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary min-h-11" name="intent" value="submit" disabled={readOnly || pending} aria-busy={pending}>{pending ? "Guardando…" : "Enviar a revisión"}</button>
         <button className="btn-secondary min-h-11" name="intent" value="draft" disabled={readOnly || pending}>Guardar borrador</button>
         <Link href={back} className="btn-ghost min-h-11">Cancelar</Link>
-        {readOnly && <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>}
+        {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         {state.ok && <p role="status" className="text-sm text-ok">{state.info ?? "Guardado."}</p>}
       </div>

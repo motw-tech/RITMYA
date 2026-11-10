@@ -345,10 +345,12 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 }
 
 /*
-  Panel de admin con estilo Attio (reunión del 07/11/2026): neutro, denso, bordes finos y el color solo en estados y
-  botones principales. Todo va dentro de .admin-ui (el Shell del admin), así los paneles de creador y artista no cambian.
+  Paneles con estilo Attio: el admin desde la reunión del 07/11/2026 (.admin-ui) y los paneles de creador y artista
+  desde el 10/11/2026 (.vz-panel, en CreatorShell). Neutro, denso, bordes finos, tipografía de texto en los títulos y el
+  color de la marca solo en estados, avisos y el botón principal.
 */
-.admin-ui {
+.admin-ui,
+.vz-panel {
   --background: #f7f7f8;
   --surface: #ffffff;
   --foreground: #1c1d21;
@@ -360,44 +362,76 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
   background: var(--background);
 }
 .admin-ui h1,
+.vz-panel h1,
 .admin-ui h2,
-.admin-ui h3 {
+.vz-panel h2,
+.admin-ui h3,
+.vz-panel h3 {
   font-family: var(--font-sans);
   letter-spacing: -0.01em;
 }
-.admin-ui .card {
+.admin-ui .card,
+.vz-panel .card {
   @apply p-5 shadow-[0_1px_2px_rgba(16,17,20,0.04)];
 }
 .admin-ui .btn-primary,
+.vz-panel .btn-primary,
 .admin-ui .btn-secondary,
-.admin-ui .btn-ghost {
+.vz-panel .btn-secondary,
+.admin-ui .btn-ghost,
+.vz-panel .btn-ghost {
   @apply gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium;
 }
-.admin-ui .btn-secondary {
+.admin-ui .btn-secondary,
+.vz-panel .btn-secondary {
   @apply border-border bg-surface shadow-[0_1px_1px_rgba(16,17,20,0.05)] hover:bg-background;
 }
-.admin-ui .input {
+.admin-ui .input,
+.vz-panel .input {
   @apply rounded-md px-2.5 py-1.5 text-[13px] focus:ring-brand/20;
 }
-.admin-ui .label {
+.admin-ui .label,
+.vz-panel .label {
   @apply text-[13px] font-medium text-muted;
 }
-.admin-ui .badge {
+.admin-ui .badge,
+.vz-panel .badge {
   @apply rounded-md px-1.5 py-0.5 text-[11px] font-medium;
 }
 /* Tablas: cabecera gris en minúscula, filas finas y resaltado al pasar. */
-.admin-ui table {
+.admin-ui table,
+.vz-panel table {
   @apply text-[13px];
 }
-.admin-ui thead {
+.admin-ui thead,
+.vz-panel thead {
   @apply text-xs font-medium normal-case tracking-normal text-muted;
 }
-.admin-ui thead th {
+.admin-ui thead th,
+.vz-panel thead th {
   @apply font-medium;
 }
-.admin-ui tbody tr {
+.admin-ui tbody tr,
+.vz-panel tbody tr {
   @apply border-t border-border;
 }
-.admin-ui tbody tr:hover {
+.admin-ui tbody tr:hover,
+.vz-panel tbody tr:hover {
   background: color-mix(in srgb, var(--background) 70%, transparent);
 }
+
+/* Piezas de los paneles de creador y artista en claro (10/11/2026). */
+.vz-panel { color: var(--foreground); font-size: 14px; }
+.vz-panel .input { background: var(--surface); }
+.vz-panel .vz-tile { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); padding: .85rem 1rem; box-shadow: 0 1px 2px rgba(16,17,20,.04); }
+.vz-panel .vz-chip { display: inline-flex; align-items: center; gap: .35rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); padding: .3rem .65rem; font-size: .78rem; font-weight: 500; color: var(--muted); transition: all .15s; }
+.vz-panel .vz-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+.vz-panel .vz-chip[data-on="true"] { border-color: var(--foreground); background: var(--foreground); color: #fff; }
+.vz-panel .vz-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vz-panel .vz-chip:disabled { cursor: not-allowed; opacity: .45; }
+.vz-panel .vz-step-num { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
+.vz-panel details > summary { list-style: none; cursor: pointer; }
+.vz-panel details > summary::-webkit-details-marker { display: none; }
+.vz-panel details[open] .vz-acc-icon { transform: rotate(180deg); }
+.vz-panel .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), var(--border) var(--pct, 50%)); }
+.vz-panel .text-brand { color: var(--brand-ink); }

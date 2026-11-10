@@ -34,14 +34,14 @@ export default async function ArtistNotifications() {
       {!s.viewingAs && fresh.length > 0 && <MarkRead ids={fresh} />}
       <Panel>
         {items?.length ? (
-          <ul className="divide-y divide-white/10 text-sm">
+          <ul className="divide-y divide-border text-sm">
             {items.map((n) => {
               const isNew = !seen.has(n.id);
               const body = (
                 <>
-                  <p className={`font-medium ${isNew ? "text-white" : "text-white/75"}`}>{isNew && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-brand align-middle" aria-hidden="true" />}{isNew && <span className="sr-only">Nuevo: </span>}{n.title}</p>
-                  {n.body && <p className="mt-0.5 text-xs text-white/60">{n.body}</p>}
-                  <p className="mt-0.5 text-[11px] text-white/55">{formatDateTimeEs(n.created_at)}</p>
+                  <p className={`font-medium ${isNew ? "text-foreground" : "text-foreground/80"}`}>{isNew && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-brand align-middle" aria-hidden="true" />}{isNew && <span className="sr-only">Nuevo: </span>}{n.title}</p>
+                  {n.body && <p className="mt-0.5 text-xs text-muted">{n.body}</p>}
+                  <p className="mt-0.5 text-[11px] text-muted">{formatDateTimeEs(n.created_at)}</p>
                 </>
               );
               return <li key={n.id}>{n.href?.startsWith("/app/artista") ? <Link href={n.href} className="block min-h-11 py-3 hover:text-brand">{body}</Link> : <div className="py-3">{body}</div>}</li>;

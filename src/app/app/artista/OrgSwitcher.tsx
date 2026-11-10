@@ -11,7 +11,7 @@ export function OrgSwitcher({ orgs, current, readOnly }: { orgs: { id: string; n
   if (orgs.length < 2) return null;
   return (
     <div>
-      <label htmlFor="org-switcher" className="mb-1 block px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">Organización</label>
+      <label htmlFor="org-switcher" className="mb-1 block px-1 text-[11px] font-medium text-muted">Organización</label>
       <select
         id="org-switcher"
         className="input min-h-11 w-full text-sm"

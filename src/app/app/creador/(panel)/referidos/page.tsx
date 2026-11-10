@@ -51,21 +51,21 @@ export default async function CreatorReferrals() {
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="link">Tu enlace de invitación</SectionTitle>
-            <p className="mb-4 text-sm text-white/60">Compártelo en tu bio, en tus stories o por WhatsApp. Quien se registre con él queda vinculado a ti.</p>
+            <p className="mb-4 text-sm text-muted">Compártelo en tu bio, en tus stories o por WhatsApp. Quien se registre con él queda vinculado a ti.</p>
             {code ? <ShareLink link={referralLink(code)} code={code} /> : <p className="text-sm text-danger">No tienes código todavía. Escríbenos.</p>}
           </Panel>
 
           <Panel>
             <SectionTitle icon="referrals">Tus invitados</SectionTitle>
             {referred.length ? (
-              <ul className="divide-y divide-white/10 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {referred.map((r) => (
                   <li key={r.user_id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{r.display_name || "Creador"}</p>
                       <p className="text-xs text-subtle">Se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
                     </div>
-                    {r.gone ? <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Dado de baja</span> : <StatusPill status={r.review_status} />}
+                    {r.gone ? <span className="inline-flex items-center rounded-full bg-foreground/[0.07] px-2.5 py-1 text-xs font-semibold text-foreground/80">Dado de baja</span> : <StatusPill status={r.review_status} />}
                     <span className="w-20 text-right font-semibold">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
                   </li>
                 ))}

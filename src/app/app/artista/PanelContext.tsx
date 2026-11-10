@@ -28,7 +28,7 @@ export function PanelProvider({ readOnly, children }: { readOnly: boolean; child
       {children}
       <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
         {msg && (
-          <div className={`pointer-events-auto flex max-w-lg items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-2xl ${msg.ok ? "border-ok/40 bg-[#10251a] text-white" : "border-danger/50 bg-[#2a1214] text-white"}`}>
+          <div className={`pointer-events-auto flex max-w-lg items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${msg.ok ? "border-ok/40 bg-[#10251a] text-white" : "border-danger/50 bg-[#2a1214] text-white"}`}>
             <p className="flex-1">{msg.text}</p>
             <button type="button" onClick={() => flash(null)} className="rounded-md px-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Cerrar aviso">×</button>
           </div>
@@ -53,5 +53,5 @@ export function ResultMsg({ msg, className = "" }: { msg: { ok: boolean; text: s
 /** Aviso de solo lectura para poner junto a los controles deshabilitados. */
 export function ReadOnlyHint() {
   const { readOnly } = usePanel();
-  return readOnly ? <p className="text-xs text-white/60">{READ_ONLY_HINT}: no se puede cambiar nada.</p> : null;
+  return readOnly ? <p className="text-xs text-muted">{READ_ONLY_HINT}: no se puede cambiar nada.</p> : null;
 }

@@ -42,7 +42,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <Link href="/app/creador/eventos" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-subtle hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todos los eventos</Link>
+      <Link href="/app/creador/eventos" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-subtle hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todos los eventos</Link>
       {e.status === "cancelled" && <div className="mb-4"><Notice tone="danger" title="Evento cancelado">{e.cancel_reason ?? "La organización ha cancelado el evento."}</Notice></div>}
       <Panel className="mb-6">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-[320px_minmax(0,1fr)]">
@@ -52,7 +52,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${phase.tone}`}>{phase.label}</span>
               <span className="text-xs text-subtle">{eventKindLabel(e.kind)}{org?.name ? ` · ${org.name}` : ""}</span>
             </div>
-            <h1 className="font-display text-2xl font-extrabold">{e.title}</h1>
+            <h1 className=" text-2xl font-semibold">{e.title}</h1>
             <p className="text-sm"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)}</p>
             <p className="text-sm text-subtle">{venue ? `${venue} · ${e.city}` : `${e.city} · la dirección exacta te la damos si te aceptan`}</p>
             <p className="text-xs text-subtle">Apuntarse hasta el {formatEventDate(e.apply_by)} · {e.status === "published" ? `${left} de ${e.spots} plazas libres` : `${e.spots} plazas`}</p>
@@ -66,7 +66,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
           <p className="whitespace-pre-wrap text-sm">{e.description || "Sin descripción."}</p>
           {e.requirements && (
             <>
-              <p className="mt-4 text-xs font-bold uppercase tracking-wide text-subtle">Requisitos</p>
+              <p className="mt-4 text-xs font-semibold text-subtle">Requisitos</p>
               <p className="mt-1 whitespace-pre-wrap text-sm">{e.requirements}</p>
             </>
           )}
@@ -84,10 +84,10 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
               {app?.message && <p className="text-xs text-subtle">Tu mensaje: «{app.message}»</p>}
               {!leaveNo && !s.viewingAs && <LeaveEvent eventId={e.id} accepted={mine === "accepted"} />}
               {messages.length > 0 && (
-                <div className="border-t border-white/10 pt-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-subtle">Mensajes de {org?.name ?? "la organización"}</p>
+                <div className="border-t border-border pt-3">
+                  <p className="text-xs font-medium text-subtle">Mensajes de {org?.name ?? "la organización"}</p>
                   <ul className="mt-2 space-y-2 text-sm">
-                    {messages.map((m, i) => <li key={i} className="rounded-lg bg-white/[.04] p-2.5"><span className="text-xs text-subtle">{formatDateTimeEs(m.at)}</span><p className="mt-0.5 whitespace-pre-wrap">{m.text}</p></li>)}
+                    {messages.map((m, i) => <li key={i} className="rounded-lg bg-foreground/[0.03] p-2.5"><span className="text-xs text-subtle">{formatDateTimeEs(m.at)}</span><p className="mt-0.5 whitespace-pre-wrap">{m.text}</p></li>)}
                   </ul>
                 </div>
               )}

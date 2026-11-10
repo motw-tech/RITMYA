@@ -67,7 +67,7 @@ export function ConfirmButton({
         name={onConfirm ? undefined : name}
         value={onConfirm ? undefined : value}
         formNoValidate={formNoValidate || undefined}
-        className={`rounded-full px-3 py-1 font-semibold text-white ${danger ? "bg-danger" : "bg-foreground"} disabled:opacity-60`}
+        className={`rounded-full px-3 py-1 font-semibold text-foreground ${danger ? "bg-danger" : "bg-foreground"} disabled:opacity-60`}
         disabled={pending}
         onClick={() => {
           if (onConfirm) {

@@ -80,11 +80,11 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   // Cerrada al terminar la campaña: no es un rechazo del artista (misma regla que el listado).
   const closedByCampaign = app?.status === "rejected" && applicationStatusOf(app, campaignStatus).label !== "Rechazado";
   if (app?.status === "rejected" && closedByCampaign)
-    return <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/70">{applicationStatusOf(app, campaignStatus).label}</span>;
+    return <span className="rounded-full bg-foreground/[0.07] px-3 py-1.5 text-xs font-semibold text-foreground/80">{applicationStatusOf(app, campaignStatus).label}</span>;
   if (app?.status === "rejected")
     return (
       <div className="flex flex-col items-start gap-1 text-xs">
-        <span className="rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/70">Esta vez no</span>
+        <span className="rounded-full bg-foreground/[0.07] px-3 py-1.5 font-semibold text-foreground/80">Esta vez no</span>
         {app.counter_note ? <p className="max-w-xs text-subtle">Motivo: {app.counter_note}</p> : null}
       </div>
     );
@@ -109,7 +109,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
-        {canApply && (!cpm || platforms.length > 1) && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>{cpm ? "Cambiar de red" : "Cambiar"}</button>}
+        {canApply && (!cpm || platforms.length > 1) && <button type="button" className="vz-text-btn text-subtle hover:text-foreground" onClick={() => openWith(app.proposed_cents)}>{cpm ? "Cambiar de red" : "Cambiar"}</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );
@@ -126,7 +126,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       </div>
     );
   return (
-    <div className="w-full space-y-3 rounded-xl border border-white/15 bg-black/30 p-4 text-xs">
+    <div className="w-full space-y-3 rounded-xl border border-border bg-black/30 p-4 text-xs">
       {platforms.length > 1 && (
         <fieldset>
           <legend className="mb-1.5 font-semibold">¿Con qué cuenta participas?</legend>
@@ -143,7 +143,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <>
           <div className="flex items-baseline justify-between">
             <p className="font-semibold">Tu precio por vídeo</p>
-            <p className="font-display text-2xl font-extrabold text-brand">{cpmPrice.cents ? formatMoney(cpmPrice.cents) : "—"}</p>
+            <p className=" text-2xl font-semibold text-brand">{cpmPrice.cents ? formatMoney(cpmPrice.cents) : "—"}</p>
           </div>
           <p className="text-subtle">
             {cpmPrice.cents && cpmPrice.median
@@ -155,7 +155,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <>
           <div className="flex items-baseline justify-between">
             <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
-            <p className="font-display text-2xl font-extrabold text-brand" aria-hidden>{formatEur(price * 100)}</p>
+            <p className=" text-2xl font-semibold text-brand" aria-hidden>{formatEur(price * 100)}</p>
           </div>
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">

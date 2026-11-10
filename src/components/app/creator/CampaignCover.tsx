@@ -13,9 +13,9 @@ export const CARD_COVER_SIZES = "(min-width: 1280px) 33vw, (min-width: 768px) 50
  * Las imágenes del Storage del proyecto van con next/image (redimensionadas al ancho que ocupan, `sizes`); las URLs
  * externas, con un <img> normal.
  */
-export function CampaignCover({ image, video, className = "", rounded = "rounded-2xl", lazy = false, sizes = CARD_COVER_SIZES }: { image: string | null; video: string | null; className?: string; rounded?: string; lazy?: boolean; sizes?: string }) {
+export function CampaignCover({ image, video, className = "", rounded = "rounded-xl", lazy = false, sizes = CARD_COVER_SIZES }: { image: string | null; video: string | null; className?: string; rounded?: string; lazy?: boolean; sizes?: string }) {
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br from-brand/40 via-[#1a1a1f] to-black ${rounded} ${className}`}>
+    <div className={`relative overflow-hidden bg-gradient-to-br from-brand/25 via-brand-soft to-background ${rounded} ${className}`}>
       {video && lazy ? (
         <LazyVideo src={video} poster={image ?? undefined} className="h-full w-full object-cover" />
       ) : video ? (
@@ -54,10 +54,10 @@ export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", lig
     return (
       <div>
         <div className="flex items-baseline justify-between text-xs">
-          <span className={light ? "text-foreground" : "text-white"}>Completada al <strong className="text-sm">{done} %</strong></span>
+          <span className={light ? "text-foreground" : "text-foreground"}>Completada al <strong className="text-sm">{done} %</strong></span>
           <span className={light ? "text-muted" : "text-dim"}>{done >= 90 ? "¡Quedan pocas plazas!" : `${100 - done} % por cubrir`}</span>
         </div>
-        <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
+        <div className={`mt-1 h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-foreground/[0.07]"}`}>
           <div className="h-full rounded-full bg-gradient-to-r from-brand to-[#ffb199]" style={{ width: `${done}%` }} />
         </div>
       </div>
@@ -66,12 +66,12 @@ export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", lig
   return (
     <div>
       <div className="flex items-baseline justify-between text-xs">
-        <span className={light ? "text-foreground" : "text-white"}><strong className="text-sm">{eur(left)}</strong> {label}</span>
+        <span className={light ? "text-foreground" : "text-foreground"}><strong className="text-sm">{eur(left)}</strong> {label}</span>
         <span className={light ? "text-muted" : "text-dim"}>de {eur(total)}</span>
       </div>
-      <div className={`mt-1 flex h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-white/10"}`}>
+      <div className={`mt-1 flex h-1.5 overflow-hidden rounded-full ${light ? "bg-border" : "bg-foreground/[0.07]"}`}>
         <div className={`h-full rounded-full ${over ? "bg-danger" : "bg-gradient-to-r from-brand to-[#ffb199]"}`} style={{ width: `${over ? 100 : usedWidth}%` }} />
-        {!over && prizeWidth > 0 && <div className={`ml-auto h-full ${light ? "bg-muted/40" : "bg-white/25"}`} style={{ width: `${prizeWidth}%` }} />}
+        {!over && prizeWidth > 0 && <div className={`ml-auto h-full ${light ? "bg-muted/40" : "bg-foreground/10"}`} style={{ width: `${prizeWidth}%` }} />}
       </div>
       <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-dim"}`}>
         {over ? `${usedLabel} por encima de la bolsa: +${eur(over)}` : reserved > 0 ? `${usedLabel} ${pct} % de lo que paga vídeos · ${eur(reserved)} para premios (top 3)` : `${usedLabel} ${pct} %`}

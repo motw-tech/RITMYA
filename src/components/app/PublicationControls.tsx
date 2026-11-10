@@ -52,7 +52,7 @@ export function PublicationControls({ videoId, by, canDecide, canRecheck, canMea
               {reviewOk && moneyOk && <button className="btn-primary text-xs" disabled={pending} onClick={() => setMode("approve")}>Publicación correcta</button>}
               {reviewOk && <button className="btn-ghost text-xs text-danger" disabled={pending} onClick={() => setMode("reject")}>No cumple</button>}
               {canRecheck && <button className="btn-ghost text-xs" disabled={pending} onClick={recheck}>{pending ? "Comprobando…" : "Comprobar ahora"}</button>}
-              {!reviewOk && <span className="w-full text-white/60">{VIDEO_PERMISSION_HINT}</span>}
+              {!reviewOk && <span className="w-full text-muted">{VIDEO_PERMISSION_HINT}</span>}
             </>
           )}
           {by === "admin" && canMoney && canMeasure && <button className="btn-ghost text-xs" onClick={() => setMode("views")}>Anotar views</button>}

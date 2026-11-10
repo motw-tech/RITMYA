@@ -5,7 +5,7 @@ import { campaignServices, contentTypeInfo, SERVICE_INFO, SERVICE_KEYS } from "@
  * Tipo de campaña con su icono (trend de fotos, de baile, lipsync u otro). `tone`: clases de color de la etiqueta
  * (por defecto, la del panel oscuro).
  */
-export function CampaignTypeBadge({ type, tone = "bg-white/10 text-white/80", size = 12 }: { type: string | null | undefined; tone?: string; size?: number }) {
+export function CampaignTypeBadge({ type, tone = "bg-foreground/[0.07] text-foreground/80", size = 12 }: { type: string | null | undefined; tone?: string; size?: number }) {
   const t = contentTypeInfo(type);
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>

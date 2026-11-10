@@ -26,16 +26,16 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
     byCreator.set(v.creator_id, r);
   }
   const top = [...measured].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 3);
-  const muted = light ? "text-muted" : "text-white/50";
-  const line = light ? "divide-border" : "divide-white/10";
-  const tile = light ? "rounded-lg border border-border px-3 py-2" : "rounded-xl bg-white/[.04] px-3 py-2";
+  const muted = light ? "text-muted" : "text-muted";
+  const line = light ? "divide-border" : "divide-border";
+  const tile = light ? "rounded-lg border border-border px-3 py-2" : "rounded-xl bg-foreground/[0.03] px-3 py-2";
 
   return (
     <div className="text-sm">
       <div className="grid grid-cols-3 gap-2">
-        <div className={tile}><p className={`text-[11px] uppercase tracking-wide ${muted}`}>Views</p><p className="font-display text-xl font-extrabold">{formatNumber(views)}</p></div>
-        <div className={tile}><p className={`text-[11px] uppercase tracking-wide ${muted}`}>CPM real</p><p className="font-display text-xl font-extrabold">{cpm != null ? formatMoney(cpm) : "—"}</p></div>
-        <div className={tile}><p className={`text-[11px] uppercase tracking-wide ${muted}`}>Publicados</p><p className="font-display text-xl font-extrabold">{published}/{approved.length}</p></div>
+        <div className={tile}><p className={`text-xs font-medium ${muted}`}>Views</p><p className=" text-xl font-semibold">{formatNumber(views)}</p></div>
+        <div className={tile}><p className={`text-xs font-medium ${muted}`}>CPM real</p><p className=" text-xl font-semibold">{cpm != null ? formatMoney(cpm) : "—"}</p></div>
+        <div className={tile}><p className={`text-xs font-medium ${muted}`}>Publicados</p><p className=" text-xl font-semibold">{published}/{approved.length}</p></div>
       </div>
       <p className={`mt-2 text-xs ${muted}`}>
         {measured.length
@@ -62,7 +62,7 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
       )}
       {top.length > 0 && (
         <div className="mt-3">
-          <p className={`text-[11px] uppercase tracking-wide ${muted}`}>Mejores vídeos</p>
+          <p className={`text-xs font-medium ${muted}`}>Mejores vídeos</p>
           <ol className="mt-1 space-y-1 text-xs">
             {top.map((v, i) => (
               <li key={v.id} className="flex items-center gap-2">

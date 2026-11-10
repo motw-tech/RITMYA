@@ -55,7 +55,7 @@ export function CoverUpload({ defaultValue }: { defaultValue: string | null | un
       <div className="flex flex-wrap items-center gap-3">
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="Portada de la campaña" className="aspect-[16/10] h-24 shrink-0 rounded-xl border border-white/10 object-cover" />
+          <img src={url} alt="Portada de la campaña" className="aspect-[16/10] h-24 shrink-0 rounded-xl border border-border object-cover" />
         ) : (
           <div className="flex aspect-[16/10] h-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-current/30 text-3xl opacity-60" aria-hidden="true">🎵</div>
         )}

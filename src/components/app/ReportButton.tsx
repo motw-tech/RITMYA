@@ -18,13 +18,13 @@ export function ReportButton({ target, id, label = "Denunciar" }: { target: Repo
   if (msg?.ok) return <p className="text-xs text-subtle" role="status">{msg.text}</p>;
   if (!open) {
     return (
-      <button type="button" className="text-xs text-subtle underline-offset-2 hover:text-white hover:underline" onClick={() => setOpen(true)}>
+      <button type="button" className="text-xs text-subtle underline-offset-2 hover:text-foreground hover:underline" onClick={() => setOpen(true)}>
         {label}
       </button>
     );
   }
   return (
-    <div className="space-y-2 rounded-xl border border-white/15 bg-black/30 p-3 text-xs" role="group" aria-labelledby={`${uid}-t`}>
+    <div className="space-y-2 rounded-xl border border-border bg-black/30 p-3 text-xs" role="group" aria-labelledby={`${uid}-t`}>
       <p id={`${uid}-t`} className="font-semibold">{target === "campaign" ? "Denunciar esta campaña" : "Denunciar a este creador"}</p>
       <label className="sr-only" htmlFor={`${uid}-r`}>Motivo</label>
       <select id={`${uid}-r`} className="input text-xs" value={reason} onChange={(e) => setReason(e.target.value)}>

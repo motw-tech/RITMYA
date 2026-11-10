@@ -32,11 +32,11 @@ export default async function ArtistOrganization() {
         </Panel>
         <Panel>
           <SectionTitle icon="referrals">Equipo</SectionTitle>
-          <p className="mb-3 text-xs text-white/60">El <strong className="text-white/80">responsable</strong> gestiona el equipo y el dinero. Los <strong className="text-white/80">miembros</strong> crean campañas y deciden propuestas; aprueban vídeos solo si el responsable se lo permite.</p>
+          <p className="mb-3 text-xs text-muted">El <strong className="text-foreground/80">responsable</strong> gestiona el equipo y el dinero. Los <strong className="text-foreground/80">miembros</strong> crean campañas y deciden propuestas; aprueban vídeos solo si el responsable se lo permite.</p>
           <TeamList orgId={org.id} canManage={isOwner} members={members.map((m) => ({ id: m.id, email: m.email, full_name: m.full_name, role: m.role, status: m.status, can_review_videos: m.can_review_videos, isMe: m.id === membership.id }))} />
-          <div className="mt-4 border-t border-white/10 pt-4">
+          <div className="mt-4 border-t border-border pt-4">
             <p className="mb-2 text-sm font-semibold">{isOwner ? "Dar acceso a alguien más" : "¿Alguien más de tu equipo necesita entrar?"}</p>
-            <p className="mb-3 text-xs text-white/60">{isOwner ? "Le enviamos un enlace para entrar con su propia cuenta." : "Avisamos al responsable para que le dé acceso."}</p>
+            <p className="mb-3 text-xs text-muted">{isOwner ? "Le enviamos un enlace para entrar con su propia cuenta." : "Avisamos al responsable para que le dé acceso."}</p>
             <AddTeammate orgId={org.id} canInvite={isOwner} />
           </div>
         </Panel>

@@ -60,15 +60,15 @@ export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boole
         {field("spotify_url", "Spotify", LIMITS.url, "text", "open.spotify.com/…")}
         {field("instagram_url", "Instagram", LIMITS.url, "text", "instagram.com/…")}
         {field("tiktok_url", "TikTok", LIMITS.url, "text", "tiktok.com/@…")}
-        <div className="mt-2 border-t border-white/10 pt-3 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-white/60">Facturación</p></div>
+        <div className="mt-2 border-t border-border pt-3 sm:col-span-2"><p className="text-xs font-medium text-muted">Facturación</p></div>
         {field("fiscal_name", "Razón social", LIMITS.fiscal_name)}
         {field("fiscal_id", "CIF / NIF", LIMITS.fiscal_id, "text", "B12345678", "Sale en las facturas de Ritmya. Si no es español, con el código del país delante (p. ej. FR12345678901).")}
         <div className="sm:col-span-2">{field("fiscal_address", "Dirección", LIMITS.fiscal_address)}</div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         {canEdit && !readOnly && <button className="btn-primary min-h-11" disabled={disabled} aria-busy={pending}>{pending ? "Guardando…" : "Guardar"}</button>}
-        {!canEdit && <p className="text-xs text-white/60">Solo el responsable de la organización cambia estos datos.</p>}
-        {readOnly && <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>}
+        {!canEdit && <p className="text-xs text-muted">Solo el responsable de la organización cambia estos datos.</p>}
+        {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         <ResultMsg msg={msg} />
       </div>
     </form>
@@ -104,20 +104,20 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
   const manage = canManage && !readOnly;
   return (
     <>
-      <ul className="divide-y divide-white/10 text-sm">
+      <ul className="divide-y divide-border text-sm">
         {members.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(m.full_name ?? m.email)[0]?.toUpperCase()}</span>
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{m.full_name ?? m.email}{m.isMe ? <span className="ml-1 text-xs text-white/60">(tú)</span> : null}</p>
-              <p className="truncate text-xs text-white/60">{m.email}</p>
+              <p className="font-medium">{m.full_name ?? m.email}{m.isMe ? <span className="ml-1 text-xs text-muted">(tú)</span> : null}</p>
+              <p className="truncate text-xs text-muted">{m.email}</p>
               {m.role === "member" && (manage && !m.isMe ? (
-                <label className="mt-1 flex min-h-11 items-center gap-2 text-xs text-white/80">
+                <label className="mt-1 flex min-h-11 items-center gap-2 text-xs text-foreground/80">
                   <input type="checkbox" className="accent-[var(--brand)]" checked={m.can_review_videos} disabled={pending} onChange={(e) => { const on = e.target.checked; run(() => setTeammateVideoPermission({ org_id: orgId, member_id: m.id, can_review_videos: on })); }} />
                   Puede aprobar vídeos<span className="sr-only"> ({m.full_name ?? m.email})</span>
                 </label>
               ) : (
-                <p className="mt-0.5 text-xs text-white/60">{m.can_review_videos ? "Puede aprobar vídeos" : "No aprueba vídeos"}</p>
+                <p className="mt-0.5 text-xs text-muted">{m.can_review_videos ? "Puede aprobar vídeos" : "No aprueba vídeos"}</p>
               ))}
             </div>
             {m.status === "invited" && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn">Invitación pendiente</span>}
@@ -138,7 +138,7 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
                 )}
               </>
             ) : (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/80">{m.role === "owner" ? "Responsable" : "Miembro"}</span>
+              <span className="rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[11px] font-semibold text-foreground/80">{m.role === "owner" ? "Responsable" : "Miembro"}</span>
             )}
           </li>
         ))}
@@ -158,7 +158,7 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
   const [canReviewVideos, setCanReviewVideos] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
   return (
     <form
       className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
@@ -191,7 +191,7 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
             <option value="owner">Responsable: además vídeos, equipo, datos y dinero</option>
           </select>
           {role === "member" && (
-            <label className="mt-2 flex min-h-11 items-center gap-2 text-xs text-white/80">
+            <label className="mt-2 flex min-h-11 items-center gap-2 text-xs text-foreground/80">
               <input type="checkbox" className="accent-[var(--brand)]" checked={canReviewVideos} onChange={(e) => setCanReviewVideos(e.target.checked)} />
               Puede aprobar vídeos (aprobar un vídeo paga al creador con la bolsa)
             </label>
