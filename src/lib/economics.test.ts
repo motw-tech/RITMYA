@@ -117,3 +117,13 @@ describe("vista del artista en bruto (reunión 06/11/2026)", () => {
     expect(orgTxShownCents({ kind: "service_fee", amount_cents: -24000 }, null, 20)).toBe(-30000);
   });
 });
+
+describe("premios sobre el total (10/11/2026)", () => {
+  it("campaña de 1.000 € al 20 %: 200 € de servicio y 50 € de premios", async () => {
+    const { estimateCampaign } = await import("./site-economics");
+    const e = estimateCampaign(1000, 20, 50, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
+    expect(e.feeEur).toBe(200);
+    expect(e.prizeReservedEur).toBe(50);
+    expect(e.prizesEur).toEqual([25, 15, 10]);
+  });
+});
