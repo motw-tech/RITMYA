@@ -11,7 +11,7 @@ import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { formatNumber } from "@/lib/pricing";
 import { mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
-import { LeadActions, OutreachConfigForm, RunButtons, SearchForm, SearchRowActions, SuppressionForm } from "./OutreachForms";
+import { LeadActions, OutreachConfigForm, RunButtons, SearchForm, SearchRowActions, SeedForm, SeedRowActions, SuppressionForm } from "./OutreachForms";
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   new: { label: "En cola", tone: "bg-brand-soft text-brand" },
@@ -24,6 +24,8 @@ const STATUS: Record<string, { label: string; tone: string }> = {
   bounced: { label: "Rebotó", tone: "bg-danger/15 text-danger" },
   excluded: { label: "Excluido", tone: "bg-background text-muted" },
 };
+
+const SOURCE: Record<string, string> = { following: "Seguido", related: "Relacionado", mention: "Mencionado", search: "Búsqueda", manual: "A mano" };
 
 const filters = z.object({
   estado: z.enum(["all", "new", "sent", "followed_up", "replied", "signed_up", "unsubscribed", "bounced", "no_email", "excluded"]).catch("all"),
@@ -39,11 +41,12 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina, 25);
   const admin = createAdminClient();
-  const [cfg, fromStatus, today, { data: searches }, counts] = await Promise.all([
+  const [cfg, fromStatus, today, { data: searches }, { data: seeds }, counts] = await Promise.all([
     readOutreach(),
     Promise.resolve(outreachFromStatus()),
     sentToday().catch(() => 0),
     admin.from("outreach_searches").select("*").order("created_at"),
+    admin.from("outreach_seeds").select("*").order("created_at"),
     admin.rpc("outreach_mark_signups").then(() => admin.from("outreach_leads").select("status")),
   ]);
   const byStatus: Record<string, number> = {};
@@ -51,6 +54,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
   const n = (k: string) => byStatus[k] ?? 0;
   const contacted = n("sent") + n("followed_up") + n("replied") + n("signed_up") + n("unsubscribed");
   const outreach = cfg.ok ? cfg.outreach : DEFAULT_OUTREACH;
+  const seedHandle = (id: string) => seeds?.find((x) => x.id === id)?.handle ?? "?";
 
   let q = admin.from("outreach_leads").select("*", { count: "exact" }).order("followers", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).range(from, to);
   if (f.estado !== "all") q = q.eq("status", f.estado);
@@ -68,7 +72,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
     <>
       <PageTitle
         title="Captación de creadores"
-        intro="Un agente busca creadores en TikTok por hashtags y búsquedas, guarda a los que publican un email de contacto y les escribe cada mañana hasta el límite del día, con un recordatorio y enlace de baja."
+        intro="Un agente parte de creadores semilla (a quién siguen, a quién mencionan, vídeos relacionados y sus hashtags) y de búsquedas en TikTok, guarda a los que publican un email de contacto y les escribe cada mañana hasta el límite del día, con un recordatorio y enlace de baja."
         meta={[
           { label: "Agente", value: outreach.enabled ? <span className="text-ok">Encendido</span> : <span className="text-muted">Apagado</span> },
           { label: "Hoy", value: `${today} / ${outreach.daily_limit} correos` },
@@ -95,7 +99,38 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
 
       <Card title="Acciones" className="mb-6">
         <RunButtons canManage={canManage} enabled={outreach.enabled} />
-        <p className="mt-2 text-xs text-muted">La tarea programada hace lo mismo cada día a las 10:15 (hora de Madrid): cruza registros, lanza las búsquedas activas y envía los correos del día.</p>
+        <p className="mt-2 text-xs text-muted">La tarea programada hace lo mismo cada día a las 10:15 (hora de Madrid): cruza registros, envía los correos del día, explora una semilla pendiente y lanza las búsquedas activas.</p>
+      </Card>
+
+      <Card title="Creadores semilla" className="mb-6">
+        <p className="mb-3 text-xs text-muted">Añade creadores que encajen (los tuyos, los que ya trabajan con artistas, los que te gustaría tener). De cada uno se explora a quién sigue, a quién menciona en sus vídeos, los creadores de los vídeos que TikTok relaciona con los suyos y sus hashtags más usados. Los que se registran pasan a ser semilla solos.</p>
+        <SeedForm canManage={canManage} />
+        {seeds?.length ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-2">Semilla</th><th className="py-2 text-right">Seguidores</th><th className="py-2">Última exploración</th><th className="py-2 text-right">Contactos</th><th className="py-2" /></tr></thead>
+              <tbody className="divide-y divide-border">
+                {seeds.map((x) => (
+                  <tr key={x.id} className={x.active ? "" : "opacity-60"}>
+                    <td className="py-2">
+                      <a href={`https://www.tiktok.com/@${x.handle}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">@{x.handle}</a>
+                      {x.source === "signup" && <span className="badge ml-2 bg-ok/15 text-ok">Registrado</span>}
+                      {!x.active && <span className="badge ml-2">Pausada</span>}
+                      <span className="block text-xs text-muted">{x.display_name ?? ""}</span>
+                      {x.last_error && <span className="block text-xs text-danger">{x.last_error}</span>}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{formatNumber(x.followers)}</td>
+                    <td className="py-2 text-xs text-muted">{x.last_run_at ? `${formatDateTimeEs(x.last_run_at)} · ${x.last_found} perfiles relacionados` : "Pendiente"}</td>
+                    <td className="py-2 text-right tabular-nums">{x.total_found}</td>
+                    <td className="py-2"><SeedRowActions id={x.id} active={x.active} canManage={canManage} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-muted">Todavía no hay semillas. Empieza por 3–5 creadores que sean justo el perfil que buscas.</p>
+        )}
       </Card>
 
       <Card title="Búsquedas en TikTok" className="mb-6">
@@ -108,7 +143,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
               <tbody className="divide-y divide-border">
                 {searches.map((x) => (
                   <tr key={x.id} className={x.active ? "" : "opacity-60"}>
-                    <td className="py-2"><span className="font-medium">{x.kind === "hashtag" ? `#${x.query}` : `«${x.query}»`}</span>{!x.active && <span className="badge ml-2">Pausada</span>}{x.last_error && <span className="block text-xs text-danger">{x.last_error}</span>}</td>
+                    <td className="py-2"><span className="font-medium">{x.kind === "hashtag" ? `#${x.query}` : `«${x.query}»`}</span>{x.seed_id && <span className="badge ml-2" title="Añadida al explorar una semilla">de semilla</span>}{!x.active && <span className="badge ml-2">Pausada</span>}{x.last_error && <span className="block text-xs text-danger">{x.last_error}</span>}</td>
                     <td className="py-2 text-xs text-muted">{x.results_per_run} vídeos</td>
                     <td className="py-2 text-xs text-muted">{x.last_run_at ? `${formatDateTimeEs(x.last_run_at)} · ${x.last_found} en resultados` : "Nunca"}</td>
                     <td className="py-2 text-right tabular-nums">{x.total_found}</td>
@@ -147,6 +182,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
                       <td className="py-2">
                         <a href={`https://www.tiktok.com/@${l.handle}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">@{l.handle}</a>
                         <span className="block max-w-72 truncate text-xs text-muted" title={l.bio ?? ""}>{l.display_name ?? ""}{l.region ? ` · ${l.region}` : ""}{l.bio ? ` · ${l.bio.replace(/\s+/g, " ").slice(0, 80)}` : ""}</span>
+                        {l.seed_id && <span className="block text-[11px] text-muted">{SOURCE[l.source] ?? l.source} de @{seedHandle(l.seed_id)}</span>}
                       </td>
                       <td className="py-2 text-xs">{l.email ?? <span className="text-muted">—</span>}</td>
                       <td className="py-2 text-right tabular-nums">{formatNumber(l.followers)}</td>

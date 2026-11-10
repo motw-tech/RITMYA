@@ -5,17 +5,18 @@ import { ConfirmButton } from "@/components/app/ConfirmButton";
 import type { ActionState } from "@/lib/action-state";
 import { EMPTY_STATE } from "@/lib/action-state";
 import { renderOutreach, type OutreachConfig } from "@/lib/outreach-defaults";
-import { addSearch, addSuppressions, deleteSearch, runOutreachNow, runSearchNow, saveOutreachConfig, sendToLead, setLeadStatus, toggleSearch, type SaveResult } from "./actions";
+import { addSearch, addSeeds, addSuppressions, deleteSearch, deleteSeed, expandSeedNow, runOutreachNow, runSearchNow, saveOutreachConfig, sendToLead, setLeadStatus, toggleSearch, toggleSeed, type SaveResult } from "./actions";
 
-type Draft = Omit<OutreachConfig, "daily_limit" | "follow_up_days" | "min_followers" | "max_followers" | "regions"> & { daily_limit: string; follow_up_days: string; min_followers: string; max_followers: string; regions: string };
+type Draft = Omit<OutreachConfig, "daily_limit" | "follow_up_days" | "min_followers" | "max_followers" | "regions" | "following_per_seed"> & { daily_limit: string; follow_up_days: string; min_followers: string; max_followers: string; regions: string; following_per_seed: string };
 
-const toDraft = (c: OutreachConfig): Draft => ({ ...c, daily_limit: String(c.daily_limit), follow_up_days: String(c.follow_up_days), min_followers: String(c.min_followers), max_followers: String(c.max_followers), regions: c.regions.join(", ") });
+const toDraft = (c: OutreachConfig): Draft => ({ ...c, daily_limit: String(c.daily_limit), follow_up_days: String(c.follow_up_days), min_followers: String(c.min_followers), max_followers: String(c.max_followers), regions: c.regions.join(", "), following_per_seed: String(c.following_per_seed) });
 const fromDraft = (d: Draft) => ({
   ...d,
   daily_limit: Number(d.daily_limit),
   follow_up_days: Number(d.follow_up_days),
   min_followers: Number(d.min_followers),
   max_followers: Number(d.max_followers),
+  following_per_seed: Number(d.following_per_seed),
   regions: d.regions.split(/[\s,;]+/).map((r) => r.trim().toUpperCase()).filter(Boolean),
 });
 
@@ -67,6 +68,17 @@ export function OutreachConfigForm({ initial, version, canEdit }: { initial: Out
         <Field label="Responder a" help="Dónde llegan las respuestas. Vacío = al remitente." error={err("reply_to")}>{(id) => <input id={id} type="email" className="input" value={v.reply_to} onChange={(e) => set({ reply_to: e.target.value })} placeholder="martin@ritmya.com" />}</Field>
         <Field label="Texto del botón" error={err("cta_label")}>{(id) => <input id={id} className="input" value={v.cta_label} onChange={(e) => set({ cta_label: e.target.value })} />}</Field>
       </div>
+      <div className="rounded-[var(--radius-card)] border border-border bg-background p-4">
+        <p className="mb-2 text-sm font-semibold">Qué se explora de cada creador semilla</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.expand_following} onChange={(e) => set({ expand_following: e.target.checked })} /> A quién sigue (si su lista es pública)</label>
+          <Field label="Seguidos por semilla (máx.)" error={err("following_per_seed")}>{(id) => <input id={id} type="number" className="input" value={v.following_per_seed} onChange={(e) => set({ following_per_seed: e.target.value })} />}</Field>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.expand_related} onChange={(e) => set({ expand_related: e.target.checked })} /> Creadores de los vídeos relacionados con los suyos</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.expand_hashtags} onChange={(e) => set({ expand_hashtags: e.target.checked })} /> Sus hashtags más usados pasan a ser búsquedas</label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={v.auto_seed_signups} onChange={(e) => set({ auto_seed_signups: e.target.checked })} /> Bola de nieve: cada contacto que se registra pasa a ser semilla</label>
+        </div>
+        <p className="help">Las menciones en sus vídeos se exploran siempre. Cada semilla se vuelve a explorar cada 14 días.</p>
+      </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-4">
           <p className="text-xs text-muted">Marcadores: <code>{"{nombre}"}</code> (primer nombre o usuario), <code>{"{handle}"}</code>, <code>{"{seguidores}"}</code>, <code>{"{enlace}"}</code> (registro), <code>{"{baja}"}</code>. El botón de registro y el enlace de baja van siempre al final aunque no los pongas.</p>
@@ -116,6 +128,33 @@ export function SearchForm({ canManage }: { canManage: boolean }) {
   );
 }
 
+export function SeedForm({ canManage }: { canManage: boolean }) {
+  const [state, action, pending] = useActionState(addSeeds, EMPTY_STATE);
+  return (
+    <form action={action} className="space-y-2">
+      <textarea name="handles" className="input min-h-20" placeholder="@laura.canta&#10;https://www.tiktok.com/@otro.creador&#10;un usuario por línea" required disabled={!canManage} />
+      <div className="flex items-center gap-3">
+        <button className="btn-secondary text-xs" disabled={!canManage || pending}>{pending ? "…" : "+ Añadir semillas"}</button>
+        <FormMsg state={state} okText="Añadidas." />
+      </div>
+    </form>
+  );
+}
+
+export function SeedRowActions({ id, active, canManage }: { id: string; active: boolean; canManage: boolean }) {
+  const [state, setState] = useState<ActionState>({});
+  const [pending, start] = useTransition();
+  const run = (fn: () => Promise<ActionState>) => start(async () => setState(await fn()));
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      <button type="button" className="btn-secondary text-xs" disabled={!canManage || pending} onClick={() => run(() => expandSeedNow(id))}>{pending ? "Explorando… (2–4 min)" : "Explorar ya"}</button>
+      <button type="button" className="btn-ghost text-xs" disabled={!canManage || pending} onClick={() => run(() => toggleSeed(id, !active))}>{active ? "Pausar" : "Activar"}</button>
+      <ConfirmButton label="Borrar" effect="Se borra la semilla; los contactos ya encontrados se quedan." confirmLabel="Sí, borrar" danger popover className="btn-ghost text-xs" disabled={!canManage || pending} onConfirm={() => run(() => deleteSeed(id))} />
+      {(state.error || state.info) && <p className={`basis-full text-right text-xs ${state.error ? "text-danger" : "text-muted"}`}>{state.error ?? state.info}</p>}
+    </div>
+  );
+}
+
 export function SearchRowActions({ id, active, canManage }: { id: string; active: boolean; canManage: boolean }) {
   const [state, setState] = useState<ActionState>({});
   const [pending, start] = useTransition();
@@ -133,10 +172,11 @@ export function SearchRowActions({ id, active, canManage }: { id: string; active
 export function RunButtons({ canManage, enabled }: { canManage: boolean; enabled: boolean }) {
   const [state, setState] = useState<ActionState>({});
   const [pending, start] = useTransition();
-  const run = (what: "discover" | "send" | "signups") => start(async () => setState(await runOutreachNow(what)));
+  const run = (what: "discover" | "send" | "signups" | "seeds") => start(async () => setState(await runOutreachNow(what)));
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="btn-secondary text-xs" disabled={!canManage || pending} onClick={() => run("discover")}>Buscar creadores ahora</button>
+      <button type="button" className="btn-secondary text-xs" disabled={!canManage || pending} onClick={() => run("seeds")}>Explorar una semilla pendiente</button>
+      <button type="button" className="btn-secondary text-xs" disabled={!canManage || pending} onClick={() => run("discover")}>Lanzar las búsquedas</button>
       <ConfirmButton label="Enviar los correos de hoy" effect={enabled ? "Se escribe a los contactos nuevos (y recordatorios vencidos) hasta el límite diario." : "El agente está apagado: no se enviará nada. Enciéndelo y guarda."} confirmLabel="Enviar" popover className="btn-primary text-xs" disabled={!canManage || pending || !enabled} onConfirm={() => run("send")} />
       <button type="button" className="btn-ghost text-xs" disabled={!canManage || pending} onClick={() => run("signups")}>Cruzar con registros</button>
       {pending && <span className="text-xs text-muted">Trabajando… (una búsqueda tarda 1–3 min)</span>}

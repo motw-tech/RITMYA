@@ -24,3 +24,12 @@ describe("renderOutreach (marcadores)", () => {
     expect(renderOutreach("Hola {nombre} (@{handle}), {seguidores} · {otro}", { nombre: "Laura", handle: "laura" })).toBe("Hola Laura (@laura),  · {otro}");
   });
 });
+
+describe("normalizeTikTokHandle", () => {
+  it("acepta @usuario, URL y mayúsculas", async () => {
+    const { normalizeTikTokHandle } = await import("@/lib/outreach-defaults");
+    expect(normalizeTikTokHandle("@Laura.Canta")).toBe("laura.canta");
+    expect(normalizeTikTokHandle("https://www.tiktok.com/@laura.canta?lang=es")).toBe("laura.canta");
+    expect(normalizeTikTokHandle("laura canta")).toBeNull();
+  });
+});

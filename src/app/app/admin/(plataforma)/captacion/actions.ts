@@ -7,7 +7,8 @@ import { getOutreach } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
-import { discover, markSignups, runSearch, send, sendStep } from "@/lib/outreach";
+import { discover, expandDueSeeds, expandSeed, markSignups, runSearch, send, sendStep } from "@/lib/outreach";
+import { normalizeTikTokHandle } from "@/lib/outreach-defaults";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -23,6 +24,11 @@ const configSchema = z.object({
   daily_limit: z.number("Escribe un número.").int().min(0).max(500, "Más de 500 al día quema el dominio."),
   follow_up_days: z.number("Escribe un número.").int().min(0).max(30),
   min_followers: z.number("Escribe un número.").int().min(0).max(100_000_000),
+  expand_following: z.boolean(),
+  following_per_seed: z.number("Escribe un número.").int().min(0).max(1000),
+  expand_related: z.boolean(),
+  expand_hashtags: z.boolean(),
+  auto_seed_signups: z.boolean(),
   max_followers: z.number("Escribe un número.").int().min(0).max(100_000_000),
   regions: z.array(z.string().trim().toUpperCase().length(2, "Código de dos letras (ES, MX…).")).max(30),
   reply_to: z.union([z.literal(""), z.string().trim().email("Email no válido.").max(254)]),
@@ -106,8 +112,68 @@ export async function runSearchNow(id: string): Promise<ActionState> {
   }
 }
 
+/** Semillas: uno o varios usuarios de TikTok (uno por línea, con o sin @ o URL). */
+export async function addSeeds(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  const raw = String(formData.get("handles") ?? "");
+  const handles = [...new Set(raw.split(/[\s,;]+/).map((h) => normalizeTikTokHandle(h)).filter((h): h is string => !!h))];
+  if (!handles.length) return { error: "Escribe al menos un usuario de TikTok (p. ej. @laura.canta)." };
+  if (handles.length > 50) return { error: "Como mucho 50 de golpe." };
+  const admin = createAdminClient();
+  let n = 0;
+  for (const handle of handles) {
+    const { error } = await admin.from("outreach_seeds").insert({ handle, source: "manual", created_by: s.userId });
+    if (!error) n += 1;
+    else if (error.code !== "23505") return { error: dbErrorMessage(error) };
+  }
+  await audit(s.userId, "outreach.seed.add", "config", "outreach", { handles });
+  revalidatePath(PATH);
+  return { ok: true, info: n === handles.length ? `${n} semilla(s) añadidas: se exploran en la próxima pasada o ahora con «Explorar ya».` : `${n} añadidas; ${handles.length - n} ya estaban.` };
+}
+
+export async function toggleSeed(id: string, active: boolean): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Identificador no válido." };
+  const { error } = await createAdminClient().from("outreach_seeds").update({ active }).eq("id", id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, active ? "outreach.seed.activate" : "outreach.seed.pause", "outreach_seed", id);
+  revalidatePath(PATH);
+  return { ok: true };
+}
+
+export async function deleteSeed(id: string): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Identificador no válido." };
+  const { error } = await createAdminClient().from("outreach_seeds").delete().eq("id", id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "outreach.seed.delete", "outreach_seed", id);
+  revalidatePath(PATH);
+  return { ok: true };
+}
+
+/** Explora una semilla ahora (Apify, hasta ~4 min). */
+export async function expandSeedNow(id: string): Promise<ActionState> {
+  const { s, denied } = await guard();
+  if (denied) return { error: denied };
+  if (!uuid().safeParse(id).success) return { error: "Identificador no válido." };
+  const { data: seed } = await createAdminClient().from("outreach_seeds").select("*").eq("id", id).maybeSingle();
+  if (!seed) return { error: "Esa semilla ya no existe." };
+  try {
+    const r = await expandSeed(seed, undefined, { deadline: Date.now() + 270_000 });
+    await audit(s.userId, "outreach.seed.run", "outreach_seed", id, r);
+    revalidatePath(PATH);
+    return { ok: true, info: `${r.candidates} perfiles relacionados · ${r.added} contactos nuevos (${r.withEmail} con email)${r.searches ? ` · ${r.searches} hashtag(s) añadidos como búsqueda` : ""}.` };
+  } catch (e) {
+    revalidatePath(PATH);
+    return { error: e instanceof Error ? e.message : "La exploración ha fallado." };
+  }
+}
+
 /** Ejecuta la tarea diaria a mano: búsquedas y envíos (respeta el interruptor y el límite). */
-export async function runOutreachNow(what: "discover" | "send" | "signups"): Promise<ActionState> {
+export async function runOutreachNow(what: "discover" | "send" | "signups" | "seeds"): Promise<ActionState> {
   const { s, denied } = await guard();
   if (denied) return { error: denied };
   try {
@@ -116,7 +182,7 @@ export async function runOutreachNow(what: "discover" | "send" | "signups"): Pro
       revalidatePath(PATH);
       return { ok: true, info: `${n} contacto(s) nuevos con cuenta en Ritmya.` };
     }
-    const r = what === "discover" ? await discover({ deadline: Date.now() + 170_000 }) : await send({ deadline: Date.now() + 170_000 });
+    const r = what === "discover" ? await discover({ deadline: Date.now() + 270_000 }) : what === "seeds" ? await expandDueSeeds({ deadline: Date.now() + 270_000, max: 1 }) : await send({ deadline: Date.now() + 170_000 });
     await audit(s.userId, `outreach.run.${what}`, "config", "outreach", r);
     revalidatePath(PATH);
     if ("skipped" in r) return { info: String(r.skipped) };
@@ -125,7 +191,11 @@ export async function runOutreachNow(what: "discover" | "send" | "signups"): Pro
       info:
         what === "discover"
           ? `${r.searches} búsqueda(s) lanzadas · ${r.added} creadores nuevos (${r.with_email} con email)${Number(r.errors) ? ` · ${r.errors} con error` : ""}.`
-          : `${r.first} primeros correos y ${r.follow_ups} recordatorios enviados (hoy ya iban ${r.already_today})${Number(r.errors) ? ` · ${r.errors} con error` : ""}.`,
+          : what === "seeds"
+            ? r.seeds
+              ? `${r.seeds} semilla explorada · ${r.added} contactos nuevos (${r.with_email} con email)${Number(r.errors) ? ` · con error` : ""}.`
+              : "No hay semillas pendientes (se exploran cada 14 días)."
+            : `${r.first} primeros correos y ${r.follow_ups} recordatorios enviados (hoy ya iban ${r.already_today})${Number(r.errors) ? ` · ${r.errors} con error` : ""}.`,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "No se pudo ejecutar." };

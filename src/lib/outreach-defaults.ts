@@ -16,6 +16,15 @@ export interface OutreachConfig {
   regions: string[];
   /** Dirección a la que responden (por defecto, la del remitente). */
   reply_to: string;
+  /** Semillas: explorar a quién sigue cada creador semilla (lista de seguidos pública) y cuántos como máximo. */
+  expand_following: boolean;
+  following_per_seed: number;
+  /** Semillas: vídeos que TikTok relaciona con los suyos (otros creadores del mismo estilo). */
+  expand_related: boolean;
+  /** Semillas: sus hashtags más usados pasan a ser búsquedas (máx. 3 por semilla). */
+  expand_hashtags: boolean;
+  /** Bola de nieve: cada contacto que se registra pasa a ser semilla. */
+  auto_seed_signups: boolean;
   subject_1: string;
   body_1: string;
   subject_2: string;
@@ -31,6 +40,11 @@ export const DEFAULT_OUTREACH: OutreachConfig = {
   max_followers: 2_000_000,
   regions: ["ES"],
   reply_to: "",
+  expand_following: true,
+  following_per_seed: 150,
+  expand_related: true,
+  expand_hashtags: true,
+  auto_seed_signups: true,
   subject_1: "{nombre}, artistas que pagan por vídeos con tu cara",
   body_1:
     "Hola {nombre},\n\nSoy Martín, de Ritmya. He visto tus vídeos en TikTok (@{handle}) y encajan con lo que buscan los artistas y sellos con los que trabajamos: creadores que salen a cámara y hacen vídeos con sus canciones.\n\nFunciona así: tú eliges la campaña, propones tu precio por vídeo dentro de un rango según tus views, grabas y, cuando el artista lo aprueba, cobras ese precio íntegro. Sin exclusividad y sin mínimos.\n\nRegistrarte lleva dos minutos y revisamos tu perfil en menos de 24 h.",
@@ -55,4 +69,13 @@ export function emailInText(text: string | null | undefined): string | null {
   const email = m[0].toLowerCase().replace(/\.+$/, "");
   if (email.length > 254 || /@(example|test)\./.test(email)) return null;
   return email;
+}
+
+/** Hashtags demasiado genéricos para servir de búsqueda (no definen un nicho). */
+export const GENERIC_HASHTAGS = new Set(["fyp", "fy", "fypage", "fypシ", "foryou", "foryoupage", "parati", "parati", "viral", "viralvideo", "tiktok", "trend", "trending", "xyzbca", "capcut", "humor", "lol", "follow", "like", "love", "video", "videoviral", "explore", "reels", "shorts", "duet", "stitch"]);
+
+/** Usuario de TikTok normalizado: sin @, minúsculas; null si no parece un usuario. */
+export function normalizeTikTokHandle(raw: string): string | null {
+  const h = raw.trim().replace(/^https?:\/\/(www\.)?tiktok\.com\//i, "").replace(/[?#].*$/, "").replace(/\/.*$/, "").replace(/^@/, "").toLowerCase();
+  return /^[a-z0-9._]{2,80}$/.test(h) ? h : null;
 }

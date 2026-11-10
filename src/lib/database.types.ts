@@ -97,6 +97,7 @@ export type Profile = Row<"profiles">;
 export type OutreachLead = Row<"outreach_leads">;
 export type OutreachSearch = Row<"outreach_searches">;
 export type OutreachMessage = Row<"outreach_messages">;
+export type OutreachSeed = Row<"outreach_seeds">;
 export type Creator = Row<"creators">;
 export type CreatorPrivate = Row<"creator_private">;
 export type CreatorAccount = Row<"creator_accounts">;

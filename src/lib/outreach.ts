@@ -6,8 +6,8 @@ import { siteUrl } from "@/lib/env";
 import { reportError } from "@/lib/db";
 import { runActor, ScrapeError } from "@/lib/scraping/apify";
 import { todayMadrid } from "@/lib/creator/rules";
-import { emailInText, renderOutreach, type OutreachConfig } from "@/lib/outreach-defaults";
-import type { OutreachLead, OutreachSearch } from "@/lib/database.types";
+import { emailInText, GENERIC_HASHTAGS, normalizeTikTokHandle, renderOutreach, type OutreachConfig } from "@/lib/outreach-defaults";
+import type { OutreachLead, OutreachSearch, OutreachSeed } from "@/lib/database.types";
 
 /**
  * Agente de captación de creadores (Admin → Creadores → Captación).
@@ -83,22 +83,15 @@ function passesFilters(c: FoundCreator, cfg: OutreachConfig): boolean {
   return true;
 }
 
-/** Lanza una búsqueda y guarda los creadores nuevos. Devuelve cuántos se han añadido. */
-export async function runSearch(search: OutreachSearch, cfg?: OutreachConfig): Promise<{ found: number; added: number; withEmail: number }> {
+type LeadOrigin = { search_id?: string | null; seed_id?: string | null; source: "search" | "following" | "related" | "mention" | "manual" };
+
+/** Guarda creadores nuevos (o completa el email de los que no lo tenían). Devuelve cuántos se han añadido. */
+export async function saveCreators(creators: FoundCreator[], origin: LeadOrigin, cfg: OutreachConfig): Promise<{ added: number; withEmail: number }> {
   const admin = db();
-  const conf = cfg ?? (await getOutreach());
-  let items: unknown[];
-  try {
-    items = await runActor(SEARCH_ACTOR(), searchInput(search), 180);
-  } catch (e) {
-    const msg = e instanceof ScrapeError ? e.message : e instanceof Error ? e.message : String(e);
-    await admin.from("outreach_searches").update({ last_run_at: new Date().toISOString(), last_error: msg.slice(0, 500) }).eq("id", search.id);
-    throw e;
-  }
-  const creators = parseCreators(items).filter((c) => passesFilters(c, conf));
   let added = 0;
   let withEmail = 0;
   for (const c of creators) {
+    if (!passesFilters(c, cfg)) continue;
     const { data: existing } = await admin.from("outreach_leads").select("id, email, status").eq("platform", "tiktok").eq("handle", c.handle).maybeSingle();
     if (existing) {
       // Si antes no tenía email y ahora sí, pasa a la cola.
@@ -120,7 +113,9 @@ export async function runSearch(search: OutreachSearch, cfg?: OutreachConfig): P
       posts_seen: c.posts_seen,
       region: c.region,
       avatar_url: c.avatar_url,
-      search_id: search.id,
+      search_id: origin.search_id ?? null,
+      seed_id: origin.seed_id ?? null,
+      source: origin.source,
       status: !c.email ? "no_email" : sup ? "excluded" : "new",
       note: sup ? "Email en la lista de exclusión" : null,
     });
@@ -131,11 +126,213 @@ export async function runSearch(search: OutreachSearch, cfg?: OutreachConfig): P
     added += 1;
     if (c.email && !sup) withEmail += 1;
   }
+  return { added, withEmail };
+}
+
+/** Lanza una búsqueda y guarda los creadores nuevos. */
+export async function runSearch(search: OutreachSearch, cfg?: OutreachConfig, timeoutSecs = 180): Promise<{ found: number; added: number; withEmail: number }> {
+  const admin = db();
+  const conf = cfg ?? (await getOutreach());
+  let items: unknown[];
+  try {
+    items = await runActor(SEARCH_ACTOR(), searchInput(search), Math.max(45, timeoutSecs));
+  } catch (e) {
+    const msg = e instanceof ScrapeError ? e.message : e instanceof Error ? e.message : String(e);
+    await admin.from("outreach_searches").update({ last_run_at: new Date().toISOString(), last_error: msg.slice(0, 500) }).eq("id", search.id);
+    throw e;
+  }
+  const creators = parseCreators(items);
+  const { added, withEmail } = await saveCreators(creators, { search_id: search.id, seed_id: search.seed_id, source: "search" }, conf);
   await admin
     .from("outreach_searches")
     .update({ last_run_at: new Date().toISOString(), last_found: creators.length, total_found: search.total_found + added, last_error: null })
     .eq("id", search.id);
   return { found: creators.length, added, withEmail };
+}
+
+/* ---------- Semillas: seguidos, menciones, relacionados y hashtags de un creador ---------- */
+
+const str80 = (v: unknown) => (typeof v === "string" ? normalizeTikTokHandle(v) : null);
+
+/** Datos de un vídeo del actor que sirven para explorar: menciones, hashtags y la URL del vídeo. */
+export function parseSeedVideos(items: unknown[]): { mentions: string[]; hashtags: Map<string, number>; urls: string[]; followDatasetUrl: string | null } {
+  const mentions = new Set<string>();
+  const hashtags = new Map<string, number>();
+  const urls: string[] = [];
+  let followDatasetUrl: string | null = null;
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    followDatasetUrl ??= typeof get(item, "followDatasetUrl") === "string" ? (get(item, "followDatasetUrl") as string) : null;
+    const url = get(item, "webVideoUrl");
+    if (typeof url === "string" && /tiktok\.com\/@[^/]+\/video\/\d+/.test(url)) urls.push(url);
+    for (const m of (Array.isArray(get(item, "mentions")) ? (get(item, "mentions") as unknown[]) : [])) {
+      const h = str80(typeof m === "string" ? m : get(m, "uniqueId") ?? get(m, "name"));
+      if (h) mentions.add(h);
+    }
+    for (const m of (Array.isArray(get(item, "detailedMentions")) ? (get(item, "detailedMentions") as unknown[]) : [])) {
+      const h = str80(get(m, "name") ?? get(m, "uniqueId"));
+      if (h) mentions.add(h);
+    }
+    for (const t of (Array.isArray(get(item, "hashtags")) ? (get(item, "hashtags") as unknown[]) : [])) {
+      const name = String(get(t, "name") ?? (typeof t === "string" ? t : "")).toLowerCase().replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "");
+      if (name.length < 3 || GENERIC_HASHTAGS.has(name)) continue;
+      hashtags.set(name, (hashtags.get(name) ?? 0) + 1);
+    }
+  }
+  return { mentions: [...mentions], hashtags, urls, followDatasetUrl };
+}
+
+/** Usuarios de la lista de seguidos (dataset aparte del actor). Acepta varios formatos de salida. */
+export function parseFollowing(items: unknown[]): string[] {
+  const out = new Set<string>();
+  for (const it of items) {
+    const h = str80(get(it, "uniqueId") ?? get(it, "unique_id") ?? get(it, "username") ?? get(it, "user.uniqueId") ?? get(it, "user.unique_id") ?? get(it, "authorMeta.name"));
+    if (h) out.add(h);
+  }
+  return [...out];
+}
+
+async function fetchDataset(url: string): Promise<unknown[]> {
+  const token = process.env.APIFY_TOKEN;
+  const id = url.match(/datasets\/([A-Za-z0-9]+)/)?.[1];
+  if (!token || !id) return [];
+  const res = await fetch(`https://api.apify.com/v2/datasets/${id}/items?clean=true&limit=1000`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) return [];
+  const data = (await res.json()) as unknown;
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Explora un creador semilla: sus últimos vídeos (menciones, hashtags, URLs), a quién sigue (si la lista es pública),
+ * los vídeos relacionados con los suyos y, por último, completa bio y seguidores de los candidatos en un solo run.
+ */
+export async function expandSeed(seed: OutreachSeed, cfg?: OutreachConfig, opts: { deadline?: number } = {}): Promise<{ candidates: number; added: number; withEmail: number; searches: number }> {
+  const admin = db();
+  const conf = cfg ?? (await getOutreach());
+  const deadline = opts.deadline ?? Date.now() + 280_000;
+  const left = () => Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+  const fail = async (e: unknown) => {
+    const msg = e instanceof Error ? e.message : String(e);
+    await admin.from("outreach_seeds").update({ last_run_at: new Date().toISOString(), last_error: msg.slice(0, 500) }).eq("id", seed.id);
+  };
+  // 1. Vídeos de la semilla (+ lista de seguidos en un dataset aparte).
+  let items: unknown[];
+  try {
+    const input: Record<string, unknown> = { profiles: [seed.handle], resultsPerPage: 15, profileSorting: "popular", shouldDownloadVideos: false, shouldDownloadCovers: false };
+    if (conf.expand_following && conf.following_per_seed > 0) input.maxFollowingPerProfile = conf.following_per_seed;
+    items = await runActor(SEARCH_ACTOR(), input, Math.min(200, Math.max(60, left() - 60)));
+  } catch (e) {
+    await fail(e);
+    throw e;
+  }
+  const own = parseCreators(items).find((c) => c.handle === seed.handle);
+  const seedVideos = parseSeedVideos(items);
+  const candidates = new Map<string, { source: LeadOrigin["source"]; creator?: FoundCreator }>();
+  for (const h of seedVideos.mentions) candidates.set(h, { source: "mention" });
+  // 2. Seguidos.
+  if (seedVideos.followDatasetUrl && left() > 70) {
+    try {
+      for (const h of parseFollowing(await fetchDataset(seedVideos.followDatasetUrl))) if (!candidates.has(h)) candidates.set(h, { source: "following" });
+    } catch (e) {
+      reportError("captación: seguidos", e, { seed: seed.handle });
+    }
+  }
+  // 3. Vídeos relacionados con sus vídeos más vistos (lo que TikTok recomienda junto a ellos).
+  if (conf.expand_related && seedVideos.urls.length && left() > 120) {
+    try {
+      const rel = await runActor(SEARCH_ACTOR(), { postURLs: seedVideos.urls.slice(0, 3), scrapeRelatedVideos: true, resultsPerPage: 20, shouldDownloadVideos: false, shouldDownloadCovers: false }, Math.min(150, left() - 70));
+      for (const c of parseCreators(rel)) if (c.handle !== seed.handle && !candidates.has(c.handle)) candidates.set(c.handle, { source: "related", creator: c });
+    } catch (e) {
+      reportError("captación: relacionados", e, { seed: seed.handle });
+    }
+  }
+  candidates.delete(seed.handle);
+  // Fuera los que ya conocemos (contactos o semillas).
+  const handles = [...candidates.keys()];
+  const known = new Set<string>();
+  for (let i = 0; i < handles.length; i += 200) {
+    const chunk = handles.slice(i, i + 200);
+    const [{ data: a }, { data: b }] = await Promise.all([admin.from("outreach_leads").select("handle").in("handle", chunk), admin.from("outreach_seeds").select("handle").in("handle", chunk)]);
+    for (const r of [...(a ?? []), ...(b ?? [])]) known.add(r.handle);
+  }
+  for (const h of known) candidates.delete(h);
+  // 4. Bio y seguidores de los que aún no tienen datos (un run con varios perfiles; los de más allá quedan para la próxima).
+  const missing = [...candidates.entries()].filter(([, v]) => !v.creator || v.creator.bio == null).map(([h]) => h).slice(0, 80);
+  if (missing.length && left() > 90) {
+    try {
+      const prof = await runActor(SEARCH_ACTOR(), { profiles: missing, resultsPerPage: 1, shouldDownloadVideos: false, shouldDownloadCovers: false }, Math.min(170, left() - 20));
+      for (const c of parseCreators(prof)) {
+        const cur = candidates.get(c.handle);
+        if (cur) cur.creator = c;
+      }
+    } catch (e) {
+      reportError("captación: perfiles de candidatos", e, { seed: seed.handle, n: missing.length });
+    }
+  }
+  let added = 0;
+  let withEmail = 0;
+  for (const source of ["mention", "following", "related"] as const) {
+    const list = [...candidates.values()].filter((v) => v.source === source && v.creator).map((v) => v.creator!);
+    if (!list.length) continue;
+    const r = await saveCreators(list, { seed_id: seed.id, source }, conf);
+    added += r.added;
+    withEmail += r.withEmail;
+  }
+  // 5. Sus hashtags más usados pasan a ser búsquedas (máx. 3 por semilla, sin repetir las que ya existen).
+  let searches = 0;
+  if (conf.expand_hashtags) {
+    const top = [...seedVideos.hashtags.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => h);
+    for (const q of top) {
+      const { data: exists } = await admin.from("outreach_searches").select("id").eq("kind", "hashtag").ilike("query", q).maybeSingle();
+      if (exists) continue;
+      const { error } = await admin.from("outreach_searches").insert({ kind: "hashtag", query: q, results_per_run: 100, seed_id: seed.id, created_by: seed.created_by });
+      if (!error) searches += 1;
+    }
+  }
+  await admin
+    .from("outreach_seeds")
+    .update({ last_run_at: new Date().toISOString(), last_found: candidates.size, total_found: seed.total_found + added, last_error: null, display_name: own?.display_name ?? seed.display_name, followers: own?.followers ?? seed.followers })
+    .eq("id", seed.id);
+  return { candidates: candidates.size, added, withEmail, searches };
+}
+
+/** Semillas pendientes de explorar (nunca, o hace más de 14 días): dos por pasada, que cada una tarda minutos. */
+export async function expandDueSeeds(opts: { deadline?: number; max?: number } = {}): Promise<Record<string, unknown>> {
+  const deadline = opts.deadline ?? Date.now() + 250_000;
+  const cfg = await getOutreach();
+  const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  const { data: seeds, error } = await db().from("outreach_seeds").select("*").eq("active", true).or(`last_run_at.is.null,last_run_at.lt.${cutoff}`).order("last_run_at", { ascending: true, nullsFirst: true }).limit(opts.max ?? 2);
+  if (error) throw new Error(error.message);
+  const out = { seeds: 0, added: 0, with_email: 0, searches: 0, errors: 0, deferred: 0 };
+  for (const seed of seeds ?? []) {
+    if (deadline - Date.now() < 150_000) {
+      out.deferred += 1;
+      continue;
+    }
+    try {
+      const r = await expandSeed(seed, cfg, { deadline });
+      out.seeds += 1;
+      out.added += r.added;
+      out.with_email += r.withEmail;
+      out.searches += r.searches;
+    } catch (e) {
+      out.errors += 1;
+      reportError("captación: semilla", e, { seed: seed.handle });
+    }
+  }
+  return out;
+}
+
+/** Bola de nieve: los contactos registrados pasan a ser semilla. */
+export async function seedFromSignups(): Promise<number> {
+  const admin = db();
+  const { data: leads } = await admin.from("outreach_leads").select("handle, display_name, followers").eq("status", "signed_up").eq("platform", "tiktok").limit(500);
+  let n = 0;
+  for (const l of leads ?? []) {
+    const { error } = await admin.from("outreach_seeds").insert({ handle: l.handle, display_name: l.display_name, followers: l.followers, source: "signup" });
+    if (!error) n += 1;
+  }
+  return n;
 }
 
 async function isSuppressed(email: string): Promise<boolean> {
@@ -155,12 +352,13 @@ export async function discover(opts: { deadline?: number } = {}): Promise<Record
   let errors = 0;
   let deferred = 0;
   for (const s of searches ?? []) {
-    if (Date.now() > deadline - 190_000) {
+    const left = Math.floor((deadline - Date.now()) / 1000);
+    if (left < 90) {
       deferred += 1;
       continue;
     }
     try {
-      const r = await runSearch(s, cfg);
+      const r = await runSearch(s, cfg, Math.min(180, left - 20));
       run += 1;
       added += r.added;
       withEmail += r.withEmail;
@@ -321,8 +519,12 @@ export async function outreachJob(): Promise<Record<string, unknown>> {
     reportError("captación: registros", e);
     return -1;
   });
-  const found = await discover({ deadline: deadline - 60_000 });
-  const sent = await send({ deadline });
-  const errors = Number(found.errors ?? 0) + Number((sent as { errors?: number }).errors ?? 0);
-  return { signups, found, sent, errors };
+  const cfg = await getOutreach();
+  const newSeeds = cfg.auto_seed_signups ? await seedFromSignups().catch(() => 0) : 0;
+  // Los correos primero (son lo que tiene hora); después semillas y búsquedas con el tiempo que quede.
+  const sent = await send({ deadline: Date.now() + 60_000 });
+  const seeds = await expandDueSeeds({ deadline: deadline - 100_000, max: 1 });
+  const found = await discover({ deadline });
+  const errors = Number(found.errors ?? 0) + Number(seeds.errors ?? 0) + Number((sent as { errors?: number }).errors ?? 0);
+  return { signups, new_seeds: newSeeds, sent, seeds, found, errors };
 }
