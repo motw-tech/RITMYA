@@ -17,8 +17,9 @@ export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
  * verificación (Apify) se lanza después de responder.
  */
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
-  const { parseVideoUrl } = await import("@/lib/scraping/urls");
-  const link = parseVideoUrl(url);
+  const [{ parseVideoUrl }, { expandShortVideoUrl }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links")]);
+  // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
+  const link = parseVideoUrl(await expandShortVideoUrl(url));
   if (!link.ok) return { ok: false, error: link.error };
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();

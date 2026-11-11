@@ -66,7 +66,7 @@ export async function measureAccount(input: { platform: string; handle: string }
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Indica la red y tu usuario.", "handle");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
-  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Introduce tus cifras a mano o vuelve mañana.");
+  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {
     const { account } = await measureAndStoreAccount(s.userId, p.data.platform, p.data.handle);
     return ok({ account });
@@ -81,6 +81,9 @@ export async function measureAccount(input: { platform: string; handle: string }
  */
 export async function saveManualAccount(input: { platform: string; handle: string; followers: number | null; median_views: number | null }): Promise<ActionResult<{ account: CreatorAccount; warning?: string }>> {
   const s = await requireRole("creator");
+  // Sin cifras a mano cuando se puede leer la cuenta (11/11/2026): solo en desarrollo sin Apify.
+  const { scrapingEnabled } = await import("@/lib/scraping/apify");
+  if (scrapingEnabled()) return fail("Escribe tu usuario y pulsa «Leer y añadir»: leemos tus cifras de TikTok.", "handle");
   const p = z
     .object({
       platform: platformSchema,

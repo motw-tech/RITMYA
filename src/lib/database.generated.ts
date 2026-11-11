@@ -990,6 +990,7 @@ export type Database = {
           measured_at: string | null
           median_views_30d: number | null
           platform: Database["public"]["Enums"]["platform"]
+          profile_summary: Json | null
           raw: Json | null
           url: string | null
           verified: boolean
@@ -1010,6 +1011,7 @@ export type Database = {
           measured_at?: string | null
           median_views_30d?: number | null
           platform: Database["public"]["Enums"]["platform"]
+          profile_summary?: Json | null
           raw?: Json | null
           url?: string | null
           verified?: boolean
@@ -1030,6 +1032,7 @@ export type Database = {
           measured_at?: string | null
           median_views_30d?: number | null
           platform?: Database["public"]["Enums"]["platform"]
+          profile_summary?: Json | null
           raw?: Json | null
           url?: string | null
           verified?: boolean

@@ -16,7 +16,9 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
   const id = useId();
   const [platform, setPlatform] = useState<ProductPlatform>("tiktok");
   const [handle, setHandle] = useState("");
-  const [manual, setManual] = useState(!scrapingEnabled);
+  // Sin cifras a mano (11/11/2026): la cuenta se lee siempre con Apify. Solo sin Apify configurado (desarrollo local)
+  // se escriben las cifras.
+  const manual = !scrapingEnabled;
   const [followers, setFollowers] = useState("");
   const [medianViews, setMedianViews] = useState("");
   const [warning, setWarning] = useState<string | null>(null);
@@ -96,11 +98,6 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
           <button type="button" className="vz-auth-btn !w-auto px-5" disabled={pending || handle.trim().length < 1} onClick={add}>
             {pending ? (manual ? "Guardando…" : "Leyendo perfil… (hasta 1 min y medio)") : manual ? "Añadir cuenta" : "Leer y añadir"}
           </button>
-          {scrapingEnabled && (
-            <button type="button" className="vz-text-btn text-xs text-subtle underline" onClick={() => setManual((m) => !m)}>
-              {manual ? "Volver a la lectura automática" : "No funciona, introducir cifras a mano"}
-            </button>
-          )}
         </div>
         {warning && <p role="status" className="mt-2 text-xs text-warn">{warning}</p>}
       </div>

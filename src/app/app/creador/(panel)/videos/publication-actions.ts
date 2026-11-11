@@ -22,7 +22,8 @@ export async function submitPublication(input: { video_id: string; url: string }
   const s = await requireRole("creator");
   const p = z.object({ video_id: z.string().uuid(), url: z.string().trim().min(10).max(400) }).safeParse(input);
   if (!p.success) return { ok: false, error: "Pega el enlace completo del vídeo publicado." };
-  const link = parseVideoUrl(p.data.url);
+  const { expandShortVideoUrl } = await import("@/lib/scraping/short-links");
+  const link = parseVideoUrl(await expandShortVideoUrl(p.data.url));
   if (!link.ok) return { ok: false, error: link.error };
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("application_id").eq("id", p.data.video_id).eq("creator_id", s.userId).maybeSingle();

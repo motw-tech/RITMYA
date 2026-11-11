@@ -115,7 +115,7 @@ export function parseVideoUrl(raw: string): VideoLink {
   const parts = u.pathname.split("/").filter(Boolean);
 
   if (HOSTS.tiktok.test(host)) {
-    if (/^(vm|vt)\./.test(host) || parts[0] === "t") return { ok: false, error: "Es un enlace corto de TikTok. Ábrelo en el navegador y copia la dirección completa (tiktok.com/@usuario/video/…)." };
+    if (/^(vm|vt)\./.test(host) || parts[0] === "t") return { ok: false, error: "No hemos podido abrir ese enlace corto de TikTok. Vuelve a intentarlo o pega la dirección completa (tiktok.com/@usuario/video/…)." };
     const at = parts[0] ?? "";
     if (!at.startsWith("@") || parts[1] !== "video" || !/^\d{6,25}$/.test(parts[2] ?? "")) return { ok: false, error: "Pega el enlace de un vídeo de TikTok (tiktok.com/@usuario/video/…)." };
     const handle = at.slice(1).toLowerCase();

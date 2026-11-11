@@ -1,4 +1,5 @@
 import "server-only";
+import { summarizeTikTokProfile } from "@/lib/profile-summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams, getPricingVersion } from "@/lib/config";
 import { measureProfile, normalizeHandle, profileUrl, ScrapeError } from "@/lib/scraping/apify";
@@ -58,6 +59,8 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
     measured_at: new Date().toISOString(),
     verified: m.verified,
     raw: JSON.parse(JSON.stringify(m.raw)),
+    // Resumen anónimo para el artista (frecuencia, engagement, temas…): se calcula aquí para no leer raw en cada página.
+    profile_summary: platform === "tiktok" ? JSON.parse(JSON.stringify(summarizeTikTokProfile(m.raw, m.handle))) : null,
   });
 
   // El historial guarda el sugerido con el factor de audiencia del creador, como el que se le enseña (#112).
