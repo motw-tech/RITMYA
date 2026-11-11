@@ -15,7 +15,6 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
   const [kind, setKind] = useState("deposit");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [pct, setPct] = useState(String(servicePct));
   const uid = useId();
   // Mismo request_id para todos los envíos de este movimiento (doble clic, reintento) hasta que se guarda.
   const requestId = useRef<string | null>(null);
@@ -32,7 +31,9 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
     return r;
   }, {} as ActionState);
   const cents = Math.round((Number(amount) || 0) * 100);
-  const fee = Math.round((cents * (Number(pct) || 0)) / 100);
+  // El servicio del ingreso es siempre el de la organización (el que se usa para enseñarle el total): si fuera otro, su
+  // saldo no cuadraría con lo que pagó (docs/precios-y-comisiones.md). No se edita aquí: se cambia en la organización.
+  const fee = Math.round((cents * servicePct) / 100);
   const wrongSign = (kind === "deposit" && cents < 0) || (kind === "refund" && cents > 0);
   const what = kind === "deposit" ? "un ingreso" : kind === "refund" ? "una devolución" : "un ajuste";
   return (
@@ -59,9 +60,7 @@ export function OrgTransactionForm({ orgId, orgName, servicePct }: { orgId: stri
       {wrongSign && <p className="text-xs text-danger sm:col-span-4">{kind === "deposit" ? "Un ingreso es positivo. Para quitar saldo usa una devolución o un ajuste." : "Una devolución resta saldo: escribe el importe en negativo."}</p>}
       {kind === "deposit" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:col-span-4">
-          <label htmlFor={`${uid}-pct`}>Servicio Ritmya</label>
-          <input id={`${uid}-pct`} name="service_pct" type="number" step="any" min="0" max="90" className="input max-w-20 text-xs" value={pct} onChange={(e) => setPct(e.target.value)} />
-          <span>%{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
+          <span>Servicio Ritmya: {Number(servicePct.toFixed(2))} %{cents > 0 ? <> → se descuentan <strong className="text-foreground">{formatMoney(fee)}</strong> y quedan <strong className="text-foreground">{formatMoney(cents - fee)}</strong> de saldo para campañas.</> : " · se crea un movimiento aparte que la organización ve en su saldo."}</span>
         </div>
       )}
       <FormMsg state={state} okText="" className="sm:col-span-4" />
