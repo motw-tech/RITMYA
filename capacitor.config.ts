@@ -21,7 +21,7 @@ const config: CapacitorConfig = {
     errorPath: "index.html",
   },
   ios: {
-    appendUserAgent: "RitmyaApp",
+    appendUserAgent: "RitmyaApp/2",
     contentInset: "automatic",
     backgroundColor: "#0c0c0e",
     limitsNavigationsToAppBoundDomains: false,
