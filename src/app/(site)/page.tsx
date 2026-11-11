@@ -45,7 +45,6 @@ export default async function HomePage() {
     stats.views > 0 && `${formatCompact(stats.views)} views`,
   ].filter(Boolean) as string[];
   const rules = [`Mínimo ${formatInt(minimum.min_avg_views)} views de mediana`, "Pago por vídeo verificado", `Cobro gratis a ${commissions.payout_wait_days} días`];
-  const fee = Number(commissions.creator_fee_pct) || 0;
   const cpm = Number(pricing.cpm_eur) || 1;
   const accentWord = hero.words[0] ?? "";
 
@@ -105,14 +104,14 @@ export default async function HomePage() {
             {
               tag: "Artistas, sellos y managers",
               title: "Tu canción en decenas de cuentas reales.",
-              points: ["Pones el presupuesto de la campaña: lo que ves es lo que pagas.", "Eliges a los creadores por sus métricas, o lo hacemos por ti.", "Solo se pagan los vídeos publicados que cumplen tu brief.", `El ${formatPct(commissions.prize_pool_pct)} premia a los 3 vídeos que más rinden.`],
+              points: ["Eliges a los creadores por sus métricas, o lo hacemos por ti.", "Solo se pagan los vídeos publicados que cumplen tu brief.", `El ${formatPct(commissions.prize_pool_pct)} premia a los 3 vídeos que más rinden.`],
               href: "/artistas",
               cta: "Lanzar una campaña",
             },
             {
               tag: "Creadores de contenido",
               title: "Cobra por vídeo, haga las views que haga.",
-              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Recibes tu precio menos un ${formatPct(fee)} de comisión.`, `Cobro gratis a los ${commissions.payout_wait_days} días, por PayPal o transferencia.`],
+              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Cobro gratis a los ${commissions.payout_wait_days} días, por PayPal o transferencia.`],
               href: "/creadores",
               cta: "Crear mi perfil",
             },
