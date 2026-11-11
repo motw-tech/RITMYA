@@ -649,7 +649,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             )}
             {c.rules && (
               <ul className="mt-3 space-y-1 text-xs text-white/70">
-                {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" />{r}</li>)}
+                {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>)}
               </ul>
             )}
           </Panel>
