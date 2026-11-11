@@ -1,5 +1,5 @@
 import { Icon } from "@/components/app/icons";
-import { VIDEO_STATUS, creatorNetCents } from "@/lib/economics";
+import { VIDEO_STATUS, creatorNetCents, creatorShareCents } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import type { CampaignVideo } from "@/lib/database.types";
 import { VideoSubmit } from "@/app/app/creador/(panel)/videos/VideoSubmit";
@@ -36,7 +36,13 @@ export function VideoList({ videos, campaignId, userId, platform, canResubmit, s
               </p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${vs.tone}`}>{vs.label}</span>
-            {v.status === "approved" && (v.earning_id ? <span className="text-xs font-semibold text-ok">+{formatMoney(creatorNetCents(v.price_cents, fee?.markupPct, fee?.feePct))}</span> : v.payment_pending_at ? <span className="text-xs text-warn">{formatMoney(creatorNetCents(v.price_cents, fee?.markupPct, fee?.feePct))} pendiente de pago</span> : <span className="text-xs text-subtle">{formatMoney(creatorNetCents(v.price_cents, fee?.markupPct, fee?.feePct))} al verificar la publicación</span>)}
+            {v.status === "approved" && (
+              <span className="text-right">
+                {v.earning_id ? <span className="text-xs font-semibold text-ok">{formatMoney(creatorShareCents(v.price_cents, fee?.markupPct))}</span> : v.payment_pending_at ? <span className="text-xs text-warn">{formatMoney(creatorShareCents(v.price_cents, fee?.markupPct))} pendiente de pago</span> : <span className="text-xs text-subtle">{formatMoney(creatorShareCents(v.price_cents, fee?.markupPct))} al verificar la publicación</span>}
+                {/* Como en el resto del panel (11/11/2026): su precio y, debajo en pequeño, lo que le llega. */}
+                {fee?.feePct ? <span className="block text-[11px] text-subtle">Recibirás {formatMoney(creatorNetCents(v.price_cents, fee.markupPct, fee.feePct))}</span> : null}
+              </span>
+            )}
             {v.status === "changes_requested" && canResubmit && <VideoSubmit campaignId={campaignId} userId={userId} platform={platform} resubmitOf={v.id} compact />}
             <VideoProgress v={v} bonusDay={bonusDay} startDate={startDate} publishBlock={publishBlock} />
           </li>
