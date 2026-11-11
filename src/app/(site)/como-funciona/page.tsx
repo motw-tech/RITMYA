@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CtaBand, Hero, Section } from "@/components/site/ui";
+import { Arrow, CtaBand, Features, Hero, NumberedRows, Section } from "@/components/site/ui";
 import { getCommissions, getPageMeta } from "@/lib/config";
 import { formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
@@ -35,42 +35,26 @@ export default async function ComoFuncionaPage() {
         title={meta.title || "Del brief al cobro, sin esperas."}
         intro={meta.intro || "Del brief al cobro, cada paso tiene un responsable y queda registrado en la plataforma."}
       >
-        <Link href="/precios" className="btn-secondary">
-          Ver precios
+        <Link href="/precios" className="btn-secondary btn-lg">
+          Ver precios <Arrow />
         </Link>
       </Hero>
 
-      <Section>
-        <ol className="space-y-4">
-          {steps.map((s) => (
-            <li key={s.n} className="card flex gap-5">
-              <span className="font-display shrink-0 text-3xl font-bold text-brand-display" aria-hidden>
-                {String(s.n).padStart(2, "0")}
-              </span>
-              <div className="flex-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-lg font-semibold">
-                    <span className="sr-only">Paso {s.n}: </span>
-                    {s.title}
-                  </h2>
-                  <span className="text-xs text-muted">{s.who}</span>
-                </div>
-                <p className="mt-1 text-sm text-muted">{s.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <div className="card mt-8 bg-brand-soft">
-          <h3 className="font-semibold">Lo que protege a los dos lados</h3>
-          <ul className="mt-2 space-y-1 text-sm text-muted">
-            <li>• El artista elige qué creadores entran y solo paga los vídeos publicados que cumplen el brief.</li>
-            <li>• El creador sabe lo que cobra antes de grabar: el precio se acuerda en la propuesta.</li>
-            <li>• Los vídeos se pagan con el presupuesto que el artista ya ha ingresado.</li>
-          </ul>
-        </div>
+      <Section n={1} eyebrow="El proceso" title="Siete pasos," accent="un responsable en cada uno." intro="Lo que pasa desde que el artista crea su campaña hasta que el creador cobra su vídeo.">
+        <NumberedRows items={steps.map((s) => ({ title: s.title, tag: s.who, text: s.text }))} />
       </Section>
 
-      <CtaBand title="¿Listo para probarlo?" primary={{ href: "/registro", label: "Soy creador" }} secondary={{ href: "/registro?tipo=artista", label: "Soy artista o sello" }} />
+      <Section n={2} eyebrow="Garantías" title="Lo que protege" accent="a los dos lados.">
+        <Features
+          items={[
+            { title: "El artista elige", text: "Decide qué creadores entran y solo paga los vídeos publicados que cumplen el brief." },
+            { title: "El creador sabe lo que cobra", text: "El precio se acuerda en la propuesta, antes de grabar. Debajo de su precio ve lo que recibirá." },
+            { title: "El dinero ya está", text: "Los vídeos se pagan con el presupuesto que el artista ya ha ingresado. Nadie trabaja a riesgo." },
+          ]}
+        />
+      </Section>
+
+      <CtaBand title="¿Listo para" accent="probarlo?" primary={{ href: "/registro", label: "Soy creador" }} secondary={{ href: "/registro?tipo=artista", label: "Soy artista o sello" }} />
     </>
   );
 }

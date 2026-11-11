@@ -19,11 +19,12 @@ export default async function ContactoPage() {
         intro={meta.intro || (call ? "Para sellos y marcas con varias campañas, lo mejor es una llamada. Para todo lo demás, este formulario." : "Cuéntanos qué necesitas: creadores, artistas, sellos y marcas. Te respondemos por email.")}
       />
       <Section>
-        <div className="grid gap-8 md:grid-cols-3">
-          <div className="md:col-span-2">
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="r-card p-6 sm:p-9 lg:col-span-8">
             <ContactForm responsible={legal.holder_name || theme.site_name} email={legal.holder_email || nav.footer_email} />
           </div>
-          <aside className="card h-fit text-sm text-muted" aria-label="Otras formas de contacto">
+          <aside className="r-card h-fit space-y-3 p-7 text-base text-muted lg:col-span-4" aria-label="Otras formas de contacto">
+            <p className="r-mono text-[11px] text-brand-ink">Otras formas</p>
             {nav.footer_email && (
               <p>
                 <a className="font-medium text-foreground hover:underline" href={`mailto:${nav.footer_email}`}>
@@ -45,7 +46,7 @@ export default async function ContactoPage() {
                 </a>
               </p>
             )}
-            <p className="mt-2">Respondemos en 24 horas laborables.</p>
+            <p className="r-mono border-t border-[var(--rule)] pt-4 text-[11px]">Respondemos en 24 horas laborables</p>
           </aside>
         </div>
       </Section>
