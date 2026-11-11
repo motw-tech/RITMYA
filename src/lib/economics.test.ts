@@ -83,7 +83,9 @@ describe("sobreprecio al creador (reunión 06/11/2026)", () => {
     expect(creatorShareCents(null, 10)).toBeNull();
   });
   it("toCreatorView convierte los tres importes de la propuesta", () => {
-    expect(toCreatorView({ proposed_cents: 11000, counter_cents: 9900, agreed_cents: 9900, markup_pct: 10 })).toEqual({ proposed_cents: 10000, counter_cents: 9000, agreed_cents: 9000, markup_pct: 10 });
+    expect(toCreatorView({ proposed_cents: 11000, counter_cents: 9900, agreed_cents: 9900, markup_pct: 10 })).toEqual({ proposed_cents: 10000, counter_cents: 9000, agreed_cents: 9000, markup_pct: 10, net_cents: 9000 });
+    // Comisión del 10 % al creador (11/11/2026): propone 100 €, la bolsa paga 100 € y le llegan 90 €.
+    expect(toCreatorView({ proposed_cents: 10000, counter_cents: null, agreed_cents: 10000, markup_pct: 0, creator_fee_pct: 10 }).net_cents).toBe(9000);
   });
 });
 
@@ -125,6 +127,14 @@ describe("premios sobre el total (10/11/2026)", () => {
     expect(e.feeEur).toBe(200);
     expect(e.prizeReservedEur).toBe(50);
     expect(e.prizesEur).toEqual([25, 15, 10]);
+  });
+  it("el ejemplo de la web va como lo ve el artista: 1.500 € y 80 € por vídeo → 17 vídeos (11/11/2026)", async () => {
+    const { estimateCampaign } = await import("./site-economics");
+    const e = estimateCampaign(1500, 16.6667, 80, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
+    expect(e.prizeReservedEur).toBe(75);
+    expect(e.videos).toBe(17);
+    // 80 € para el artista son 66,67 € del creador → ~66.667 views por vídeo a CPM 1.
+    expect(Math.round(e.views / 1000)).toBe(1133);
   });
 });
 

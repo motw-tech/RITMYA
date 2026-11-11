@@ -37,8 +37,10 @@ export default async function CreatorVideos() {
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
   const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
-  const creatorApps = (apps ?? []).map(toCreatorView);
+  const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
+  // Para comprobar la bolsa, la propuesta tal como la guarda la base de datos (con su sobreprecio), como la ficha.
+  const rawAppOf = (id: string) => (apps ?? []).find((a) => a.campaign_id === id) ?? null;
   // Propuestas enviadas o con contraoferta, para no decir solo «no estás en ninguna campaña» (#438).
   const waiting = (apps ?? []).filter((a) => a.status === "requested" || a.status === "countered").length;
   const videosOf = (id: string) => (videos ?? []).filter((v) => v.campaign_id === id);
@@ -48,7 +50,7 @@ export default async function CreatorVideos() {
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
-    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, appOf(c.id), review?.review_status === "approved"), orgPaused: !!a?.orgPaused };
+    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved"), orgPaused: !!a?.orgPaused };
   };
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
   const publishBlock = publishBlockText(review?.review_status);
@@ -97,7 +99,7 @@ export default async function CreatorVideos() {
 
 const CLOSED: Record<string, string> = { paused: "En pausa", finished: "Terminada", cancelled: "Cancelada" };
 
-function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock, publishBlock }: { c: Campaign; app: CampaignApplication | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean; orgPaused?: boolean }; profileBlock?: string; publishBlock?: string | null }) {
+function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock, publishBlock }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean; orgPaused?: boolean }; profileBlock?: string; publishBlock?: string | null }) {
   const platform = app?.platform ?? "tiktok";
   const used = videos.filter((v) => countsForMax(v.status)).length;
   const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
@@ -113,7 +115,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           </SectionTitle>
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
-            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</> : null}
+            {app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? <> · tu precio <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado <span className="text-[11px]">(recibirás {formatMoney(app.net_cents)})</span></> : <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</>) : null}
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
@@ -128,7 +130,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
       {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
       {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes enviar más vídeos hasta que el artista amplíe la bolsa o se libere dinero.</p>}
       {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
-      {videos.length > 0 && <VideoList videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
+      {videos.length > 0 && <VideoList fee={app ? { markupPct: app.markup_pct, feePct: app.creator_fee_pct } : null} videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
     </Panel>
   );
 }

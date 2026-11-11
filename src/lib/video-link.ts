@@ -17,11 +17,12 @@ export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
  * verificación (Apify) se lanza después de responder.
  */
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
-  const { parseVideoUrl } = await import("@/lib/scraping/urls");
-  const link = parseVideoUrl(url);
+  const [{ parseVideoUrl }, { expandShortVideoUrl }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links")]);
+  // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
+  const link = parseVideoUrl(await expandShortVideoUrl(url));
   if (!link.ok) return { ok: false, error: link.error };
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
   if (!app || app.status !== "accepted") return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
   if (link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
@@ -35,6 +36,8 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
     .eq("creator_id", creatorId)
     .eq("status", "approved")
     .eq("publication_status", "failed")
+    // Solo de su participación actual: si salió y volvió a entrar con otro precio, el vídeo antiguo no se reutiliza.
+    .eq("application_id", app.id)
     .is("earning_id", null)
     .order("created_at")
     .limit(1)
@@ -60,7 +63,25 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
     p_video_key: link.key,
     p_handle: link.handle,
   });
-  if (error) return { ok: false, error: toUserError(error, "sendVideoLink") };
+  if (error) {
+    // Sin bolsa o sin saldo de la organización (11/11/2026): el mensaje de la base de datos es para el artista (su saldo,
+    // «amplía la bolsa»…). Al creador se le dice qué pasa en su idioma y se avisa a la organización.
+    if (by.kind === "creator" && (error.hint === "budget_exceeded" || error.hint === "insufficient_balance")) {
+      after(async () => {
+        try {
+          const { data: c } = await admin.from("campaigns").select("org_id, name").eq("id", campaignId).maybeSingle();
+          if (!c) return;
+          const { notifyOrg } = await import("@/lib/notify");
+          const what = error.hint === "budget_exceeded" ? "la campaña no tiene presupuesto libre" : "vuestro saldo no cubre";
+          await notifyOrg(c.org_id, `Un creador no puede enviar su vídeo · ${c.name}`, `Un creador de «${c.name}» ha intentado enviar su vídeo publicado, pero ${what} su precio. Añade saldo o amplía el presupuesto para que pueda enviarlo.`, `${siteUrl()}/app/artista/campanas/${campaignId}`, { label: "Ver la campaña" });
+        } catch (e) {
+          reportError("sendVideoLink: aviso sin saldo", e, { campaign: campaignId });
+        }
+      });
+      return { ok: false, error: "Ahora mismo la campaña no tiene presupuesto para pagar tu vídeo. Ya hemos avisado al artista: guarda tu enlace y vuelve a enviarlo en unas horas." };
+    }
+    return { ok: false, error: toUserError(error, "sendVideoLink") };
+  }
   const videoId = (data as { video_id?: string } | null)?.video_id;
   if (videoId && by.kind === "admin") {
     const { error: e } = await admin.from("campaign_videos").update({ org_comment: SENT_BY_RITMYA }).eq("id", videoId);

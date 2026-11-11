@@ -51,7 +51,7 @@ function availabilityFrom(campaigns: Pick<Campaign, "id" | "status" | "end_date"
 
 export interface CreatorCampaignView {
   c: Campaign;
-  app: CampaignApplication | null;
+  app: (CampaignApplication & { net_cents: number | null }) | null;
   videos: CampaignVideo[];
   availability: Availability;
   /** En pausa: la campaña o su organización (los plazos no corren y no se puede subir). */
@@ -122,7 +122,9 @@ export async function creatorCampaignView<T = undefined>(
   const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
-  const ranges: CreatorCampaignView["ranges"] = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
+  // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.
+  const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
+  const ranges: CreatorCampaignView["ranges"] = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
   // Con CPM (audios del 10/11/2026), su rango general se acota a la banda de la campaña: CPM ±0,20 sobre su media.
   const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
   if (cpm) {

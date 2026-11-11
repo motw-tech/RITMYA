@@ -22,47 +22,58 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
     return () => clearTimeout(t);
   }, [summary]);
 
+  const pct = (v: number, min: number, max: number) => `${((v - min) / Math.max(max - min, 1)) * 100}%`;
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <div className="card space-y-6">
+    <div className="grid gap-4 lg:grid-cols-12">
+      <div className="r-card space-y-10 p-7 lg:col-span-6 sm:p-9">
         <div>
-          <label className="label" htmlFor="budget">
-            Presupuesto de la campaña: <strong>{formatEur(budget)}</strong>
+          <label className="flex items-baseline justify-between gap-4" htmlFor="budget">
+            <span className="r-mono text-[11px] text-muted">Presupuesto de la campaña</span>
+            <span className="font-display text-4xl font-semibold tracking-tight">{formatEur(budget)}</span>
           </label>
-          <input id="budget" type="range" min={500} max={15000} step={100} value={budget} onChange={(ev) => setBudget(Number(ev.target.value))} className="w-full accent-brand" aria-valuetext={formatEur(budget)} />
-          <div className="flex justify-between text-xs text-muted" aria-hidden>
+          <input id="budget" type="range" min={500} max={15000} step={100} value={budget} onChange={(ev) => setBudget(Number(ev.target.value))} className="vz-range mt-5 w-full" style={{ "--pct": pct(budget, 500, 15000) } as React.CSSProperties} aria-valuetext={formatEur(budget)} />
+          <div className="r-mono mt-2 flex justify-between text-[10px] text-muted" aria-hidden>
             <span>{formatEur(500)}</span>
             <span>{formatEur(15000)}</span>
           </div>
         </div>
         <div>
-          <label className="label" htmlFor="avg">
-            Precio medio por vídeo: <strong>{formatEur(avgPrice)}</strong>
+          <label className="flex items-baseline justify-between gap-4" htmlFor="avg">
+            <span className="r-mono text-[11px] text-muted">Precio medio por vídeo</span>
+            <span className="font-display text-4xl font-semibold tracking-tight">{formatEur(avgPrice)}</span>
           </label>
-          <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="w-full accent-brand" aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
-          <p id="avg-help" className="help">
-            Cada creador fija su precio a partir de la mediana de sus views (unos {formatEur(cpmEur, cpmEur % 1 ? 2 : 0)} por cada 1.000 views).
+          <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="vz-range mt-5 w-full" style={{ "--pct": pct(avgPrice, minPriceEur, priceMax) } as React.CSSProperties} aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
+          <p id="avg-help" className="mt-3 text-sm text-muted">
+            El precio de cada creador sale de la mediana de sus views: unos {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
           </p>
         </div>
       </div>
-      <div className="card">
+      <div className="r-card relative overflow-hidden p-7 lg:col-span-6 sm:p-9">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_100%_0%,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_70%)]" />
         <p className="sr-only" role="status">
           {announced}
         </p>
-        <table className="w-full text-sm">
+        <table className="relative w-full">
           <caption className="sr-only">Estimación de la campaña</caption>
-          <tbody className="divide-y divide-border">
-            <tr><th scope="row" className="py-2 text-left font-normal text-muted">Presupuesto, todo incluido</th><td className="py-2 text-right">{formatEur(budget)}</td></tr>
-            {prizes && e.prizeReservedEur > 0 && <tr><th scope="row" className="py-2 text-left font-normal text-muted">Premios para los 3 mejores vídeos</th><td className="py-2 text-right">{formatEur(e.prizeReservedEur)}</td></tr>}
-            <tr><th scope="row" className="py-2 text-left font-semibold">Vídeos estimados</th><td className="py-2 text-right font-semibold">{formatInt(e.videos)}</td></tr>
-            <tr><th scope="row" className="py-2 text-left font-semibold">Views estimadas</th><td className="py-2 text-right font-semibold">{formatInt(e.views)}</td></tr>
-            <tr><th scope="row" className="py-2 text-left font-semibold">CPM previsto</th><td className="py-2 text-right font-semibold">{e.videos > 0 ? `${formatDecimal(e.cpmEur, 1)} €` : "—"}</td></tr>
+          <tbody>
+            {[
+              ["Presupuesto, todo incluido", formatEur(budget), false],
+              ...(prizes && e.prizeReservedEur > 0 ? [["Premios para los 3 mejores vídeos", formatEur(e.prizeReservedEur), false] as const] : []),
+              ["Vídeos estimados", formatInt(e.videos), true],
+              ["Views estimadas", formatInt(e.views), true],
+              ["CPM previsto", e.videos > 0 ? `${formatDecimal(e.cpmEur, 1)} €` : "—", false],
+            ].map(([k, v, big]) => (
+              <tr key={String(k)} className="border-b border-[var(--rule)] last:border-0">
+                <th scope="row" className="r-mono py-4 text-left text-[11px] font-normal text-muted">{k}</th>
+                <td className={`font-display py-4 text-right tracking-tight ${big ? "text-4xl font-semibold text-foreground" : "text-xl"}`}>{v}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
         {e.videos === 0 ? (
-          <p className="mt-3 text-sm text-danger" role="status">Con este presupuesto no llega para un vídeo a ese precio. Sube el presupuesto o baja el precio medio.</p>
+          <p className="relative mt-4 text-sm text-danger" role="status">Con este presupuesto no llega para un vídeo a ese precio. Sube el presupuesto o baja el precio medio.</p>
         ) : (
-          <p className="help mt-3">Estimación orientativa: las views reales dependen de cada creador y cada vídeo.{prizes && e.prizeReservedEur > 0 ? ` Los premios se reparten al cerrar la campaña entre los 3 creadores con mejor resultado frente a su media de views (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
+          <p className="relative mt-4 text-sm text-muted">Estimación orientativa: las views reales dependen de cada creador y cada vídeo.{prizes && e.prizeReservedEur > 0 ? ` Los premios se reparten al cerrar la campaña entre los 3 creadores con mejor resultado frente a su media de views (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
         )}
       </div>
     </div>

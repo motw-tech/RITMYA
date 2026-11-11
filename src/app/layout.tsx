@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
-import { jakarta, outfit } from "./fonts";
+import { interTight, jakarta, jetbrainsMono, outfit } from "./fonts";
 import { getTheme, themeCss } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { defaultTitle, SITE_DESCRIPTION } from "@/lib/seo";
@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = await getTheme();
   return (
-    <html lang="es" className={`h-full antialiased ${outfit.variable} ${jakarta.variable}`} suppressHydrationWarning>
+    <html lang="es" className={`h-full antialiased ${outfit.variable} ${jakarta.variable} ${interTight.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         {/* Marca <html class="js"> antes del primer pintado: las animaciones de aparición solo ocultan contenido si hay JS. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />

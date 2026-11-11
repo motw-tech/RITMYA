@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Logo, type LogoImage } from "@/components/Logo";
+import type { LogoImage } from "@/components/Logo";
+import { SiteLogo } from "@/components/site/SiteLogo";
 import type { NavContent } from "@/lib/site-content";
 
 /**
@@ -53,10 +54,10 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Logo image={logo} />
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+    <header className="sticky top-0 z-40 border-b border-[var(--rule)] bg-[color-mix(in_srgb,var(--background)_82%,transparent)] backdrop-blur-md">
+      <div className="mx-auto flex h-[72px] w-full max-w-[1240px] items-center justify-between gap-6 px-4 sm:px-8">
+        <SiteLogo image={logo} />
+        <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Principal">
           {nav.header.map((n) => {
             const current = !n.href.includes("#") && pathname === n.href;
             return (
@@ -64,14 +65,14 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
                 key={n.href + n.label}
                 href={n.href}
                 aria-current={current ? "page" : undefined}
-                className={`rounded-full px-3 py-1.5 text-sm font-semibold transition hover:bg-foreground/5 ${current ? "text-brand-ink" : "text-foreground"}`}
+                className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-[15px] transition hover:text-foreground ${current ? "text-foreground underline decoration-brand decoration-2 underline-offset-[10px]" : "text-foreground/75"}`}
               >
                 {n.label}
               </Link>
             );
           })}
         </nav>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden shrink-0 items-center gap-2 xl:flex">
           {signedIn ? (
             <Link href="/app" className="btn-primary">
               Ir a mi panel
@@ -81,7 +82,7 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
               <Link href="/entrar" className="btn-ghost">
                 {nav.login_label}
               </Link>
-              <Link href="/registro" className="btn-secondary" title="Registro para creadores de contenido">
+              <Link href="/registro" className="btn-primary" title="Registro para creadores, artistas y sellos">
                 {nav.signup_label}
               </Link>
             </>
@@ -90,42 +91,43 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
         <button
           id="menu-movil-boton"
           type="button"
-          className="md:hidden rounded-lg p-2 hover:bg-foreground/5"
+          className="rounded-lg border border-[var(--rule)] p-2 xl:hidden"
           aria-label={open ? "Cerrar menú" : "Abrir menú"}
           aria-expanded={open}
           aria-controls="menu-movil"
           onClick={() => setOpenAt(open ? null : pathname)}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+            {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 8h16M4 16h16" />}
           </svg>
         </button>
       </div>
-      <div id="menu-movil" hidden={!open} className="border-t border-border bg-background px-4 py-3 md:hidden">
-        <nav className="flex flex-col gap-1" aria-label="Principal móvil">
-          {nav.header.map((n) => (
-            <Link key={n.href + n.label} href={n.href} onClick={() => setOpenAt(null)} className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-foreground/5">
+      <div id="menu-movil" hidden={!open} className="border-t border-[var(--rule)] bg-[var(--background)] px-4 pb-6 pt-2 xl:hidden">
+        <nav className="flex flex-col" aria-label="Principal móvil">
+          {nav.header.map((n, i) => (
+            <Link key={n.href + n.label} href={n.href} onClick={() => setOpenAt(null)} className="flex items-baseline gap-4 border-b border-[var(--rule)] py-4 text-2xl font-semibold tracking-tight">
+              <span className="r-mono text-xs text-brand-ink">{String(i + 1).padStart(2, "0")}</span>
               {n.label}
             </Link>
           ))}
-          <div className="mt-2 flex gap-2">
+          <div className="mt-5 grid grid-cols-2 gap-2">
             {signedIn ? (
-              <Link href="/app" className="btn-primary flex-1">
+              <Link href="/app" className="btn-primary col-span-2">
                 Ir a mi panel
               </Link>
             ) : (
               <>
-                <Link href="/entrar" className="btn-primary flex-1">
+                <Link href="/entrar" className="btn-secondary">
                   {nav.login_label}
                 </Link>
-                <Link href="/registro" className="btn-secondary flex-1">
+                <Link href="/registro" className="btn-primary">
                   {nav.signup_label}
                 </Link>
               </>
             )}
           </div>
           {!signedIn && (
-            <Link href="/contacto" onClick={() => setOpenAt(null)} className="mt-1 rounded-lg px-3 py-2 text-center text-sm text-muted hover:text-foreground">
+            <Link href="/contacto" onClick={() => setOpenAt(null)} className="mt-4 text-center text-sm text-muted hover:text-foreground">
               ¿Eres artista o sello? Habla con nosotros
             </Link>
           )}

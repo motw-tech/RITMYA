@@ -12,7 +12,7 @@ type DbError = { code?: string; message: string; details?: string | null; hint?:
 /** Deja constancia en los logs del servidor (Vercel) de un fallo que no se enseña al usuario. */
 export function reportError(context: string, error: unknown, extra?: Record<string, unknown>) {
   const e = error as DbError;
-  console.error(`[viralizamos] ${context}`, { message: e?.message ?? String(error), code: e?.code, details: e?.details, hint: e?.hint, ...extra });
+  console.error(`[ritmya] ${context}`, { message: e?.message ?? String(error), code: e?.code, details: e?.details, hint: e?.hint, ...extra });
 }
 
 /**

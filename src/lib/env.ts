@@ -86,7 +86,7 @@ export function serverEnv(): ServerEnv {
     throw new Error(`Configuración incompleta (revisa .env.local o las variables de Vercel):\n${lines}`);
   }
   if (process.env.NODE_ENV === "production" && !parsed.data.NEXT_PUBLIC_SITE_URL && !process.env.VERCEL_URL) {
-    console.warn("[viralizamos] Falta NEXT_PUBLIC_SITE_URL: los enlaces de los correos usarán " + siteUrl());
+    console.warn("[ritmya] Falta NEXT_PUBLIC_SITE_URL: los enlaces de los correos usarán " + siteUrl());
   }
   cached = parsed.data;
   return cached;

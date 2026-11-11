@@ -61,7 +61,12 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     if (b.min_cents == null || b.max_cents == null) return fail(`Esta campaña va por CPM: tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
     if (cents < b.min_cents || cents > b.max_cents) return fail(`En esta campaña tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views y el CPM de la campaña).`);
   } else {
-    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, c, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
+    // Tope: el máximo por vídeo y lo que queda libre en la campaña (11/11/2026); la base de datos lo vuelve a comprobar.
+    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+    const free = freeData == null ? null : Number(freeData);
+    const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
+    if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
+    const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
     if (cents < range.minCents || cents > range.maxCents) {
       return fail(`Tu precio en esta campaña tiene que estar entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}${range.confirmed ? " (según las views de tu cuenta vinculada y lo que busca la campaña)" : " (rango por defecto mientras no tengamos tus views medidas en una cuenta vinculada)"}.`);
     }
@@ -72,7 +77,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
   if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
   const fromCounter = false;
-  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: p.data.message || null, p_platform: p.data.platform });
+  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
   // Como mucho un correo por creador y campaña cada 10 minutos: cambiar el precio varias veces no inunda al artista (#101).
@@ -89,7 +94,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
+      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", dentro de la banda de su media de views y el CPM de la campaña. Acéptala, haz una contraoferta o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );
