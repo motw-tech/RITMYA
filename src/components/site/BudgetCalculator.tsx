@@ -41,7 +41,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
           </label>
           <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="w-full accent-brand" aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
           <p id="avg-help" className="help">
-            Cada creador fija su precio a partir de la mediana de sus views (unos {formatEur(cpmEur, cpmEur % 1 ? 2 : 0)} por cada 1.000 views).
+            El precio de cada creador sale de la mediana de sus views: unos {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
           </p>
         </div>
       </div>

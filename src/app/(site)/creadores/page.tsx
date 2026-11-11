@@ -55,7 +55,7 @@ export default async function CreadoresPage() {
             `Cuenta activa en ${platformsSentence()}, con vídeos publicados recientemente.`,
             "Contenido con cara: tú delante de la cámara, no edits anónimos.",
             // Mínimo de Admin → Parámetros (el mismo que comprueba el alta). Por ahora solo cuenta TikTok.
-            `Al menos ${formatInt(minimum.min_followers)} seguidores y una mediana de ${formatInt(minimum.min_avg_views)} views por vídeo en TikTok (últimos 30 días). Lo comprobamos al leer tu cuenta.`,
+            `Al menos ${formatInt(minimum.min_followers)} seguidores y una mediana de ${formatInt(minimum.min_avg_views)} views por vídeo en TikTok (últimos 6 meses). Lo comprobamos al leer tu cuenta.`,
           ].map((t) => (
             <li key={t} className="card text-sm text-muted">
               {t}
@@ -68,10 +68,10 @@ export default async function CreadoresPage() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="card">
             <p className="text-muted">
-              Leemos las views de tus vídeos de los últimos 30 días (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
+              Leemos las views de tus vídeos de los últimos 6 meses (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
             </p>
             <p className="mt-3 text-muted">
-              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos {pricing.round_to_eur === 1 ? "al euro" : <>a múltiplos de {formatEur(pricing.round_to_eur)}</>} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y en cada campaña propones tu precio entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
+              Precio sugerido = mediana de views × {cpm} por cada 1.000. Lo redondeamos {pricing.round_to_eur === 1 ? "al euro" : <>a múltiplos de {formatEur(pricing.round_to_eur)}</>} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y en cada campaña propones tu precio entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido. Ritmya se queda una comisión del {formatPct(commissions.creator_fee_pct)}: si propones 100 €, recibes 90 €, y lo ves antes de enviar la propuesta.
             </p>
           </div>
           <div className="card bg-brand-soft">
@@ -79,12 +79,12 @@ export default async function CreadoresPage() {
             <p className="mt-2 text-3xl font-bold">
               {formatInt(EXAMPLE_VIEWS)} views → {formatEur(example)} por vídeo
             </p>
-            <p className="mt-2 text-sm text-muted">Con audiencia principal en España. Además, si tu vídeo es de los 3 que más rinden frente a su media, ganas un premio de la bolsa de la campaña.</p>
+            <p className="mt-2 text-sm text-muted">Si propones ese precio, recibes el 90 %. Además, si tu vídeo es de los 3 que más rinden frente a su media, ganas un premio de la bolsa de la campaña.</p>
           </div>
         </div>
       </Section>
 
-      <CtaBand title="Crea tu perfil en pocos minutos" text="Conecta tu cuenta, elige tu nicho y fija tu precio. Revisamos tu perfil antes de activarlo." primary={{ href: "/registro", label: "Crear mi perfil" }} />
+      <CtaBand title="Crea tu perfil en pocos minutos" text="Conecta tu TikTok y elige tu nicho: tu precio sale de tus views. Revisamos tu perfil antes de activarlo." primary={{ href: "/registro", label: "Crear mi perfil" }} />
     </>
   );
 }

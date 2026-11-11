@@ -7,7 +7,7 @@ import { formatCompact, formatEur } from "@/lib/format";
 import { suggestedPriceEur } from "@/lib/site-economics";
 
 /**
- * Ilustración interactiva: mediana de views de los últimos 30 días → precio fijo por vídeo.
+ * Ilustración interactiva: mediana de views de los últimos 6 meses → precio fijo por vídeo.
  * Misma regla y mismos parámetros que el alta del creador (Admin → Parámetros: CPM, redondeo, mínimo y máximo).
  * El CPM es orientación para fijar el precio; el artista paga el precio, no las views.
  */
@@ -34,7 +34,7 @@ export function EarningsSlider({ creator_name, creator_avatar, creator_avatar_al
       <p className="mt-4 text-xs font-medium uppercase tracking-wide text-muted">Tu precio por vídeo</p>
       <p className="text-3xl font-bold leading-none" aria-live="polite">{formatEur(price)}</p>
       <label className="mt-4 block">
-        <span className="sr-only">Mediana de views de tus vídeos de los últimos 30 días</span>
+        <span className="sr-only">Mediana de views de tus vídeos de los últimos 6 meses</span>
         <input
           type="range"
           min={0}

@@ -32,7 +32,7 @@ export default async function PreciosPage() {
           <div className="card">
             <p className="eyebrow">Creadores</p>
             <p className="mt-2 text-3xl font-bold">Gratis para empezar</p>
-            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo publicado y verificado. A los {commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
+            <p className="mt-2 text-sm text-muted">Cobras tu precio por cada vídeo publicado y verificado, menos la comisión de Ritmya ({formatPct(commissions.creator_fee_pct)}): si propones 100 €, recibes 90 €. A los {commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un {withdraw} de gestión, y lo ves antes de pedir el cobro. Sin cuotas ni exclusividad.</p>
             <Link href="/registro" className="btn-secondary mt-6 w-full">
               Crear mi perfil
             </Link>

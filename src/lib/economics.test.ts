@@ -128,6 +128,14 @@ describe("premios sobre el total (10/11/2026)", () => {
     expect(e.prizeReservedEur).toBe(50);
     expect(e.prizesEur).toEqual([25, 15, 10]);
   });
+  it("el ejemplo de la web va como lo ve el artista: 1.500 € y 80 € por vídeo → 17 vídeos (11/11/2026)", async () => {
+    const { estimateCampaign } = await import("./site-economics");
+    const e = estimateCampaign(1500, 16.6667, 80, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
+    expect(e.prizeReservedEur).toBe(75);
+    expect(e.videos).toBe(17);
+    // 80 € para el artista son 66,67 € del creador → ~66.667 views por vídeo a CPM 1.
+    expect(Math.round(e.views / 1000)).toBe(1133);
+  });
 });
 
 describe("Comisiones del 11/11/2026: +20 % al artista y 10 % al creador", () => {

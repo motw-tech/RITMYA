@@ -36,12 +36,15 @@ export interface PrizeReserve {
 export function estimateCampaign(budgetEur: number, servicePct: number, avgPriceEur: number, referenceCpmEur: number, prizes?: PrizeReserve): CampaignEstimate {
   const { fee_cents, net_cents } = serviceFee(Math.round(budgetEur * 100), servicePct);
   const balanceEur = net_cents / 100;
+  // Todo como lo ve el artista (11/11/2026): el presupuesto total y el precio por vídeo con el servicio dentro.
   const price = Math.round(avgPriceEur * 100);
-  // Premios: % del presupuesto total, con el servicio dentro (10/11/2026); se pagan del saldo de la campaña.
+  // Premios: % del presupuesto total (10/11/2026).
   const gross = Math.round(budgetEur * 100);
-  const reserved = prizes ? Math.min(net_cents, prizePoolCents(gross, prizes.poolPct) ?? 0) : 0;
-  const videos = price > 0 ? Math.max(0, Math.floor((net_cents - reserved) / price)) : 0;
-  const views = referenceCpmEur > 0 ? videos * (avgPriceEur / referenceCpmEur) * 1000 : 0;
+  const reserved = prizes ? Math.min(gross, prizePoolCents(gross, prizes.poolPct) ?? 0) : 0;
+  const videos = price > 0 ? Math.max(0, Math.floor((gross - reserved) / price)) : 0;
+  // Las views salen del precio del creador (sin el servicio): su mediana de views × CPM de referencia.
+  const creatorPriceEur = avgPriceEur * (1 - Math.min(Math.max(servicePct, 0), 90) / 100);
+  const views = referenceCpmEur > 0 ? videos * (creatorPriceEur / referenceCpmEur) * 1000 : 0;
   return {
     budgetEur,
     feeEur: fee_cents / 100,

@@ -115,7 +115,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           </SectionTitle>
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
-            {app?.agreed_cents ? <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado{app.net_cents != null && app.net_cents < app.agreed_cents ? <span className="text-[11px]"> (recibirás {formatMoney(app.net_cents)})</span> : null}</> : null}
+            {app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? <> · tu precio <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado <span className="text-[11px]">(recibirás {formatMoney(app.net_cents)})</span></> : <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</>) : null}
             {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
