@@ -95,10 +95,16 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             const k = countsOf(c.id);
             const b = budgetOf(c.id);
             const spent = b?.spent_cents ?? 0;
-            // Usado = bolsa − libre (gastado + en revisión + comprometido): lo que queda es «Libre» en la ficha.
-            const used = b?.budget_cents != null && b.free_cents != null ? b.budget_cents - b.free_cents : spent;
+            // Mismo criterio que la barra de la ficha (BudgetProgress): lo usado en vídeos (gastado + en curso) frente a lo
+            // que va a vídeos, sin contar la reserva de premios como «usado». Antes la lista la contaba y salía un 6 %
+            // con la campaña sin empezar mientras la ficha decía 0 %.
+            const prizes = b?.prize_reserved_cents ?? 0;
+            const forVideos = c.budget_cents != null ? c.budget_cents - prizes : 0;
+            const usedVideos = b?.budget_cents != null && b.free_cents != null ? Math.max(0, b.budget_cents - b.free_cents - prizes) : spent;
+            const ratio = forVideos > 0 ? Math.min(1, usedVideos / forVideos) : 0;
             // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
             const pct = bundle?.org.service_pct;
+            const totalShown = toOrgGross(c.budget_cents, pct);
             return (
               <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}
@@ -113,7 +119,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                   </div>
                   <div className="flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} /><CampaignServiceBadges c={c} /></div>
                   <p className="text-xs text-white/70"><strong className="text-white">{k.accepted}</strong> creadores · <strong className="text-white">{k.approved}</strong> vídeos aprobados{k.requested ? <> · <span className="text-warn">{k.requested} propuestas</span></> : null}{k.submitted ? <> · <span className="text-warn">{k.submitted} vídeos por revisar</span></> : null}</p>
-                  <BudgetBar total={toOrgGross(c.budget_cents, pct)} spent={toOrgGross(used, pct)} label="quedan en la bolsa" usedLabel="Usado" />
+                  <BudgetBar total={totalShown} spent={totalShown != null ? Math.round(totalShown * ratio) : 0} label="quedan en la bolsa" usedLabel="Usado" />
                   {c.budget_cents == null && <p className="text-xs text-white/60">Sin bolsa definida{spent ? ` · gastado ${formatMoney(toOrgGross(spent, pct))}` : ""}</p>}
                 </Link>
                 <nav aria-label={`Accesos de ${c.name}`} className="grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 text-[11px] font-semibold text-white/70">
