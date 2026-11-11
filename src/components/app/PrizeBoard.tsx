@@ -28,7 +28,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
       {/* Reunión del 09/11/2026: el creador ve euros (no %); el artista, solo el texto informativo. */}
       <p className={muted}>
         {audience === "org"
-          ? `Para el óptimo rendimiento de los creadores, destinamos un ${formatPct(info.poolPct)} de la campaña a los vídeos con mejor rendimiento.`
+          ? `Para el óptimo rendimiento de los creadores, destinamos un ${formatPct(Math.round(info.poolPct * (100 - (servicePct ?? 0))) / 100)} de la campaña a los vídeos con mejor rendimiento.`
           : audience === "creator"
             ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views al terminarla frente a la media de views de cada creador.`
             : `${formatPct(info.poolPct)} de la bolsa para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.`}
