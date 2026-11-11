@@ -47,8 +47,6 @@ export default async function HomePage() {
   const rules = [`Mínimo ${formatInt(minimum.min_avg_views)} views de mediana`, "Pago por vídeo verificado", `Cobro gratis a ${commissions.payout_wait_days} días`];
   const fee = Number(commissions.creator_fee_pct) || 0;
   const cpm = Number(pricing.cpm_eur) || 1;
-  const exampleViews = Math.max(minimum.min_avg_views, 10_000);
-  const examplePrice = Math.max(pricing.min_eur, Math.round((exampleViews / 1000) * cpm));
   const accentWord = hero.words[0] ?? "";
 
   return (
@@ -152,33 +150,10 @@ export default async function HomePage() {
         </Section>
       )}
 
-      {/* 03 · El dinero, claro */}
-      <Section n={3} eyebrow="El dinero" title="Cuentas claras," accent="sin letra pequeña." intro="Las mismas cifras que verás en tu panel. Sin cuotas de alta ni exclusividad.">
-        <div className="grid gap-4 lg:grid-cols-3">
-          {[
-            { tag: "Si eres artista", big: formatEur(1500), small: "de presupuesto → ves 1.500 €", text: "Pones el total de tu campaña y trabajas con esa cifra. Creadores, verificación de cada vídeo y premios: todo incluido." },
-            { tag: "Precio del creador", big: formatInt(exampleViews), small: `views de mediana → ${formatEur(examplePrice)} por vídeo`, text: `${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 views de mediana de los últimos 6 meses. En cada campaña, el creador propone entre la mitad y el doble.` },
-            { tag: "Lo que recibe el creador", big: formatEur(100 - fee), small: `de cada 100 € que propone (comisión del ${formatPct(fee)})`, text: `Lo ve antes de enviar su propuesta. Cobra gratis a los ${commissions.payout_wait_days} días o al momento con un ${formatPct(commissions.early_payout_pct)} de gestión.` },
-          ].map((c, i) => (
-            <article key={c.tag} className="r-card flex flex-col p-7" data-reveal data-reveal-delay={String(i * 90)}>
-              <p className="r-mono text-[11px] text-brand-ink">{c.tag}</p>
-              <p className="font-display mt-8 whitespace-nowrap text-5xl font-semibold tracking-tight">{c.big}</p>
-              <p className="r-mono mt-3 text-[11px] text-muted">{c.small}</p>
-              <p className="mt-8 border-t border-[var(--rule)] pt-5 text-base leading-relaxed text-muted">{c.text}</p>
-            </article>
-          ))}
-        </div>
-        <div className="mt-8 flex flex-wrap gap-3" data-reveal>
-          <Link href="/precios" className="btn-secondary">
-            Calcular mi campaña <Arrow />
-          </Link>
-        </div>
-      </Section>
-
       {/* Historias y testimonios: solo con contenido real (Admin → Web). */}
       {stories.enabled && stories.cards.length > 0 && <Stories content={stories} />}
       {testimonials.enabled && testimonials.items.length > 0 && (
-        <Section n={stories.enabled && stories.cards.length > 0 ? 5 : 4} eyebrow={testimonials.eyebrow || "Opiniones"} title={testimonials.title}>
+        <Section n={3} eyebrow={testimonials.eyebrow || "Opiniones"} title={testimonials.title}>
           <Testimonials items={testimonials.items} />
         </Section>
       )}

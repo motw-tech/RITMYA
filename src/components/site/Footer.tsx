@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { LogoImage } from "@/components/Logo";
 import { CookiePrefsButton } from "@/components/site/CookieBanner";
-import { SiteLogo } from "@/components/site/SiteLogo";
+import { SiteLogo, Wordmark } from "@/components/site/SiteLogo";
 import { Arrow, SiteLink } from "@/components/site/ui";
 import type { NavContent, NavLink } from "@/lib/site-content";
 
@@ -69,9 +69,8 @@ export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoIma
             </Col>
           </div>
         </div>
-        <p aria-hidden className="font-display mt-20 select-none whitespace-nowrap text-[22vw] font-bold leading-[0.8] tracking-[-0.07em] text-foreground/[0.06] lg:text-[16.5rem]">
-          {siteName.toLowerCase()}
-          <span className="text-brand/40">.</span>
+        <p aria-hidden className="mt-20 select-none overflow-hidden whitespace-nowrap pb-4 text-[24vw] leading-[0.8] text-foreground/[0.07] lg:text-[17rem]">
+          <Wordmark name={siteName} faint />
         </p>
         <div className="flex flex-col gap-2 border-t border-[var(--rule)] py-6 sm:flex-row sm:items-center sm:justify-between">
           <span className="r-mono text-[11px] text-muted">© {new Date().getFullYear()} {siteName} · Hecho en Barcelona</span>
