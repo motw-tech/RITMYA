@@ -344,6 +344,10 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
   :where(.overflow-x-auto, .overflow-auto, .overflow-x-scroll) {
     position: relative;
   }
+  /* Textos libres (brief, normas, notas, mensajes): un enlace largo sin espacios parte la línea en vez de salirse. */
+  :where(.whitespace-pre-wrap, .whitespace-pre-line) {
+    overflow-wrap: anywhere;
+  }
 }
 
 /*
