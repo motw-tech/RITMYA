@@ -30,7 +30,7 @@ insert into public.organization_members (org_id, user_id, email, role, status) v
   ('cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cf333333-3333-3333-3333-333333333333', 'ciclo-org@test.local', 'owner', 'active');
 create temp table hoy as select (now() at time zone 'Europe/Madrid')::date as d;
 insert into public.campaigns (id, org_id, name, status, budget_cents, delivery_days, end_date) values
-  ('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ciclo bolsa pequeña', 'active', 10000, 7, null),
+  ('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ciclo bolsa pequeña', 'active', 30000, 7, null),
   ('cfcccccc-cccc-cccc-cccc-cccccccccc02', 'cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ciclo terminada ayer', 'active', null, 7, (select d - 1 from hoy)),
   ('cfcccccc-cccc-cccc-cccc-cccccccccc03', 'cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ciclo acaba pronto', 'active', null, 7, (select d + 2 from hoy)),
   ('cfcccccc-cccc-cccc-cccc-cccccccccc04', 'cfaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ciclo grande', 'active', 100000, 7, null);
@@ -41,6 +41,9 @@ insert into public.campaign_applications (campaign_id, creator_id, proposed_cent
   ('cfcccccc-cccc-cccc-cccc-cccccccccc02', 'cf111111-1111-1111-1111-111111111111', 1000, 'requested', 'tiktok'),
   ('cfcccccc-cccc-cccc-cccc-cccccccccc03', 'cf111111-1111-1111-1111-111111111111', 1000, 'requested', 'tiktok'),
   ('cfcccccc-cccc-cccc-cccc-cccccccccc04', 'cf111111-1111-1111-1111-111111111111', 5000, 'requested', 'tiktok');
+-- Desde el 11/11/2026 una propuesta no puede superar lo libre de la campaña (campaign_applications_max_price): la de
+-- 200 € entra con una bolsa de 300 € y la bolsa baja después a 100 €, para comprobar que tampoco se puede aceptar.
+update public.campaigns set budget_cents = 10000 where id = 'cfcccccc-cccc-cccc-cccc-cccccccccc01';
 create or replace function pg_temp.app(p_campaign text, p_creator text) returns uuid language sql as $$
   select id from public.campaign_applications where campaign_id = p_campaign::uuid and creator_id = p_creator::uuid;
 $$;
