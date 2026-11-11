@@ -15,6 +15,7 @@ import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
 import { creatorCampaignView } from "@/lib/creator/campaign";
+import { getCommissions } from "@/lib/config";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
@@ -43,7 +44,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes] = await Promise.all([flowP, v.extra.prizes]);
+  const [flow, prizes, commissions] = await Promise.all([flowP, v.extra.prizes, getCommissions()]);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
@@ -93,7 +94,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
               <p className="text-sm text-subtle">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
             ) : (
-              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} />
+              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} feePct={commissions.creator_fee_pct} />
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}

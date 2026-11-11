@@ -1,0 +1,13 @@
+# SQL para pegar en el SQL editor de Supabase (producción)
+
+Copias de las migraciones de `supabase/migrations/`, juntas y en una transacción, tal como se aplicaron a mano en producción.
+Se pueden ejecutar más de una vez. **No** se aplican solas.
+
+- `migraciones-10-11.sql`: creadores de baja fuera de la lista y premios sobre el total.
+- `migraciones-audios-10-11.sql`: banda de CPM ±0,20 y servicios en tres opciones.
+- `migracion-propuestas.sql`: propuestas comerciales del admin.
+- `migracion-propuestas-enlace-solo-nombre.sql`: **no se llegó a aplicar** (a 11/11 `proposals.previous_token` no existía en producción). Va dentro de `integracion-11-11.sql`.
+- `integracion-11-11.sql`: enlace de propuestas solo con el nombre, pack completo a 150 € y precio fiel a las views (mínimo 10 €, redondeo al euro) y comisiones del 11/11 (+20 % al artista, 10 % al creador). Pegar justo después de desplegar la PR de integración del 11/11 y luego pulsar Admin → Parámetros → «Recalcular todos».
+- `cuentas-revision-apple.sql`: deja listas las cuentas de demo para la revisión de Apple (`revision-creador@ritmya.com` y `revision-artista@ritmya.com`). Sin contraseñas.
+- `maximo-por-video.sql`: el máximo por vídeo de la campaña pasa a ser un tope real (también para las propuestas presentadas desde el admin).
+- `contraoferta-siempre.sql`: el artista (o Ritmya) puede hacer contraoferta también en las campañas con CPM.

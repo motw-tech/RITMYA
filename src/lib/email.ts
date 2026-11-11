@@ -26,6 +26,10 @@ export interface Mail {
   replyTo?: string;
   /** Nombre de la plantilla (para el registro de envíos). */
   template?: string;
+  /** Remitente distinto del de la plataforma (captación: EMAIL_OUTREACH_FROM, con su propio subdominio). */
+  from?: string;
+  /** Cabeceras extra (List-Unsubscribe…). */
+  headers?: Record<string, string>;
 }
 
 export interface MailResult {
@@ -114,7 +118,7 @@ async function deliverNow(mail: Mail, key: string): Promise<MailResult & { id?: 
       res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo }),
+        body: JSON.stringify({ from: mail.from ?? from(), to: Array.isArray(mail.to) ? mail.to : [mail.to], subject: mail.subject, html: mail.html, text: mail.text, reply_to: mail.replyTo, headers: mail.headers }),
         signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
       });
       if (res.status !== 429 || attempt >= MAX_429_RETRIES) break;
@@ -217,8 +221,22 @@ const safeHref = (href: string) => (/^https?:\/\//i.test(href) ? href : siteUrl(
 
 type Cta = { label: string; href: string };
 
+/**
+ * Aviso de confidencialidad y protección de datos al pie de todos los correos (10/11/2026). Los derechos se
+ * ejercen como dice la política de privacidad (Web → Legal, con el titular y el email de contacto editables).
+ * Igual en las plantillas de Supabase Auth (supabase/templates/*.html).
+ */
+export function legalNotice(site = siteUrl()): { confidentiality: string; privacy: string; privacyUrl: string } {
+  return {
+    confidentiality: "Confidencialidad: este mensaje y sus adjuntos son confidenciales y solo para su destinatario. Si te ha llegado por error, avísanos y bórralo, sin copiarlo ni reenviarlo.",
+    privacy: "Protección de datos: Ritmya trata tus datos para gestionar tu relación con nosotros y responderte. Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad como se explica en nuestra política de privacidad:",
+    privacyUrl: `${site}/legal#privacidad`,
+  };
+}
+
 function layout(opts: { title: string; paragraphs: string[]; cta?: Cta; footer?: string }) {
   const brand = "#ff5a36";
+  const legal = legalNotice();
   const body = opts.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#2b3347">${p}</p>`).join("");
   const cta = opts.cta
     ? `<p style="margin:22px 0 6px"><a href="${esc(safeHref(opts.cta.href))}" style="display:inline-block;background:${brand};color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px;font-size:15px">${esc(opts.cta.label)}</a></p>`
@@ -231,12 +249,16 @@ function layout(opts: { title: string; paragraphs: string[]; cta?: Cta; footer?:
       ${body}${cta}
     </div>
     <p style="margin:18px 4px 0;font-size:12px;color:#5b6475">${opts.footer ?? `Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`}</p>
+    <p style="margin:14px 4px 0;font-size:11px;line-height:1.5;color:#8a91a0">${esc(legal.confidentiality)}</p>
+    <p style="margin:6px 4px 0;font-size:11px;line-height:1.5;color:#8a91a0">${esc(legal.privacy)} <a href="${esc(legal.privacyUrl)}" style="color:#8a91a0">${esc(legal.privacyUrl.replace(/^https?:\/\//, ""))}</a>.</p>
   </div></body></html>`;
 }
 
 /** Versión en texto plano: sin etiquetas y sin entidades HTML («5 € & bonus», no «5 € &amp; bonus») (#266). */
-const plain = (title: string, paragraphs: string[], cta?: Cta) =>
-  [title, "", ...paragraphs.map((p) => unesc(p.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))), cta ? `\n${cta.label}: ${safeHref(cta.href)}` : "", "", "Ritmya"].join("\n");
+const plain = (title: string, paragraphs: string[], cta?: Cta) => {
+  const legal = legalNotice();
+  return [title, "", ...paragraphs.map((p) => unesc(p.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))), cta ? `\n${cta.label}: ${safeHref(cta.href)}` : "", "", "Ritmya", "", "--", legal.confidentiality, `${legal.privacy} ${legal.privacyUrl}`].join("\n");
+};
 
 function build(template: string, to: string | string[], subject: string, title: string, ps: string[], cta?: Cta, replyTo?: string): Mail {
   return { to, subject, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo, template };
@@ -397,4 +419,33 @@ export const adminRecipients = cache(async (): Promise<string[]> => {
 /** Correo sencillo con la plantilla de la marca y un botón al panel. */
 export function simpleMail(to: string, title: string, text: string, cta: Cta = { label: "Ir a mi panel", href: `${siteUrl()}/app/creador` }, template = "simple"): Mail {
   return build(template, to, title, title, [esc(text)], cta);
+}
+
+/**
+ * Correo de captación de creadores (Admin → Creadores → Captación): texto libre ya personalizado, botón de registro,
+ * pie con el enlace de baja y cabeceras List-Unsubscribe (un clic en Gmail/Apple Mail). Sale desde EMAIL_OUTREACH_FROM
+ * si está configurado (subdominio aparte: una tanda marcada como spam no afecta a los correos de la plataforma).
+ */
+export function outreachMail(opts: { to: string; subject: string; title: string; paragraphs: string[]; cta: Cta; unsubscribeUrl: string; replyTo?: string; from?: string }): Mail {
+  const ps = opts.paragraphs.map((p) => esc(p).replace(/\n/g, "<br>"));
+  const footer = `Te escribimos porque publicas este email como contacto profesional en tu perfil. Si no quieres recibir más correos de Ritmya, <a href="${esc(opts.unsubscribeUrl)}" style="color:#5b6475">date de baja aquí</a> (un clic, sin preguntas).<br>Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`;
+  const text = [...plain(opts.title, ps, opts.cta).split("\n").slice(0, -1), "", `Si no quieres más correos de Ritmya: ${opts.unsubscribeUrl}`, "Ritmya"].join("\n");
+  return {
+    to: opts.to,
+    subject: opts.subject,
+    html: layout({ title: opts.title, paragraphs: ps, cta: opts.cta, footer }),
+    text,
+    replyTo: opts.replyTo,
+    template: "captacion",
+    from: opts.from,
+    headers: { "List-Unsubscribe": `<${opts.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  };
+}
+
+/** Remitente de captación: EMAIL_OUTREACH_FROM ("Martín de Ritmya <martin@contacto.ritmya.com>") o, si no está, el de la plataforma. */
+export function outreachFromStatus(): { ok: boolean; from: string; detail: string } {
+  const f = process.env.EMAIL_OUTREACH_FROM?.trim();
+  if (f) return { ok: true, from: f, detail: "Remitente de captación propio (EMAIL_OUTREACH_FROM)." };
+  const base = emailFromStatus();
+  return { ok: base.ok, from: base.from, detail: "Sin EMAIL_OUTREACH_FROM: los correos de captación salen desde el remitente de la plataforma. Mejor un subdominio aparte verificado en Resend." };
 }

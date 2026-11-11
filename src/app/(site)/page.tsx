@@ -44,7 +44,7 @@ export default async function HomePage() {
     stats.videos > 0 && { n: formatInt(stats.videos), t: "vídeos publicados" },
     stats.views > 0 && { n: formatCompact(stats.views), t: "views conseguidas" },
   ].filter(Boolean) as { n: string; t: string }[];
-  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
+  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }

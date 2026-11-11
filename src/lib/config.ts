@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_OUTREACH, type OutreachConfig } from "@/lib/outreach-defaults";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { draftMode } from "next/headers";
@@ -219,12 +220,17 @@ function numericObject<T extends object>(stored: unknown, fallback: T): T {
 }
 
 export interface Commissions {
-  /** % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo). */
+  /**
+   * % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo).
+   * Es un % del total: +20 % sobre el precio del creador (propone 100 → el artista ve 120) = 16,6667 % (11/11/2026).
+   */
   artist_pct: number;
   /** Sistema anterior: % de gestión al retirar. Ya no se aplica (ver early_payout_pct); se conserva por los cobros antiguos. */
   creator_withdraw_pct: number;
-  /** Sobreprecio de Ritmya sobre lo que pide el creador: la bolsa paga el precio + este %, el creador recibe su precio (reunión 06/11/2026). */
+  /** Sistema del 06/11/2026: sobreprecio sobre lo que pide el creador (la bolsa paga el precio + este %). Desde el 11/11 es 0. */
   creator_markup_pct: number;
+  /** Comisión de Ritmya que se descuenta al creador (11/11/2026): propone 100, la bolsa paga 100 y le llegan 90. */
+  creator_fee_pct: number;
   /** Días que espera el dinero del creador para cobrarlo sin comisión. */
   payout_wait_days: number;
   /** % que se descuenta del dinero que el creador cobra antes de payout_wait_days (cobro anticipado). */
@@ -246,9 +252,10 @@ export interface Commissions {
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
-  artist_pct: 20,
+  artist_pct: 16.6667,
   creator_withdraw_pct: 10,
-  creator_markup_pct: 10,
+  creator_markup_pct: 0,
+  creator_fee_pct: 10,
   payout_wait_days: 30,
   early_payout_pct: 7.5,
   prize_pool_pct: 5,
@@ -286,6 +293,24 @@ export async function readMoneyConfig(): Promise<
       pricingAt: p.updatedAt,
       commissionsAt: c.updatedAt,
     };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
+/* ---------- Captación de creadores ---------- */
+
+/** Límites y plantillas del agente de captación (clave privada `outreach`); con los valores por defecto donde falte algo. */
+export async function getOutreach(): Promise<OutreachConfig> {
+  const v = numericObject<OutreachConfig>(await getPrivate("outreach"), DEFAULT_OUTREACH);
+  return { ...v, regions: Array.isArray(v.regions) ? v.regions.filter((r): r is string => typeof r === "string") : DEFAULT_OUTREACH.regions };
+}
+
+export async function readOutreach(): Promise<{ ok: true; outreach: OutreachConfig; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("outreach");
+    const v = numericObject<OutreachConfig>(r.value, DEFAULT_OUTREACH);
+    return { ok: true, outreach: { ...v, regions: Array.isArray(v.regions) ? v.regions.filter((x): x is string => typeof x === "string") : DEFAULT_OUTREACH.regions }, updatedAt: r.updatedAt };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
   }

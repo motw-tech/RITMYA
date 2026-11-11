@@ -39,7 +39,7 @@ export default async function CreadoresPage() {
       <Section eyebrow="Qué ganas" title="Lo que cambia respecto al clipping">
         <Features
           items={[
-            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, es lo que cobras por cada vídeo que publicas siguiendo el brief." },
+            { title: "Precio fijo por vídeo", text: "Nada de cobrar por views. Propones tu precio y, si el artista lo acepta, lo cobras por cada vídeo que publicas siguiendo el brief, menos la comisión de Ritmya." },
             { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando verificamos que está publicado. Si eres particular, te pagamos por PayPal sin factura; si eres autónomo o empresa, por transferencia con tu factura. A los ${commissions.payout_wait_days} días lo cobras entero; si lo quieres antes, se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión, y lo ves antes de pedirlo.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras. Sigues trabajando con quien quieras." },
             { title: "Bolsa de premios", text: `En cada campaña con bolsa, los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views al terminar la campaña se reparten el ${formatPct(commissions.prize_pool_pct)} de la campaña. Compites contigo mismo, no con cuentas más grandes; y si no ganas, cobras lo pactado igual.` },
@@ -71,7 +71,7 @@ export default async function CreadoresPage() {
               Leemos las views de tus vídeos de los últimos 30 días (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
             </p>
             <p className="mt-3 text-muted">
-              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos a múltiplos de {formatEur(pricing.round_to_eur)} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y tú puedes dejarlo entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
+              Precio sugerido = mediana de views × {cpm} por cada 1.000, ajustado según el país principal de tu audiencia. Lo redondeamos {pricing.round_to_eur === 1 ? "al euro" : <>a múltiplos de {formatEur(pricing.round_to_eur)}</>} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}) y en cada campaña propones tu precio entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} del sugerido.
             </p>
           </div>
           <div className="card bg-brand-soft">

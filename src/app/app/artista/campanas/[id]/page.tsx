@@ -355,7 +355,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           <div className="p-5">
             {tab === "propuestas" && (
               <>
-                <p className="mb-4 text-xs text-muted">{cpmFixed ? `Esta campaña paga ${money(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma) y no se negocia.${ritmyaPicks ? "" : " Acepta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                <p className="mb-4 text-xs text-muted">{cpmFixed ? `Esta campaña paga ${money(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
@@ -591,11 +591,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 ) : (
                   <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
                 )}
-                <p className="mt-4 text-xs text-muted">
-                  {legacyCharges
-                    ? "Los vídeos aprobados antes del cambio de modelo se cargaron con la comisión de entonces (por eso el cargo es mayor que lo que descuenta la bolsa). Desde el cambio, dentro de la campaña no hay ninguna comisión más."
-                    : "Importes con todo incluido: dentro de la campaña no hay ninguna comisión más."}
-                </p>
+                {legacyCharges && (
+                  <p className="mt-4 text-xs text-muted">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
+                )}
               </>
             )}
           </div>

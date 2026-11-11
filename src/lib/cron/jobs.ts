@@ -14,6 +14,7 @@ import { PUBLISH_GRACE_DAYS, publishCutoff, todayMadrid } from "@/lib/creator/ru
 import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
 import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
+import { outreachJob } from "@/lib/outreach";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -226,6 +227,8 @@ async function runParts(parts: [string, () => Promise<Record<string, unknown>>][
 }
 
 export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> = {
+  /** Diario (mañana): captación de creadores — registros, búsquedas en TikTok y correos hasta el límite del día. */
+  captacion: () => outreachJob(),
   /** Diario: views de los vídeos publicados (Apify). */
   views: () => measurePublishedVideos(),
   /**

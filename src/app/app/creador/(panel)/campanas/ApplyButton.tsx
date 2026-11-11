@@ -21,7 +21,9 @@ export interface ProposalRange {
 
 interface Props {
   campaignId: string;
-  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string; message?: string | null } | null;
+  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string; message?: string | null; creator_fee_pct?: number | null } | null;
+  /** Comisión de Ritmya para las propuestas nuevas (las ya hechas conservan la suya, app.creator_fee_pct). */
+  feePct?: number;
   canApply: boolean;
   reason?: string;
   /** Redes de la campaña y si el creador tiene cuenta vinculada en cada una. */
@@ -38,7 +40,12 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null }: Props) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0 }: Props) {
+  // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
+  // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
+  const fee = app ? Number(app.creator_fee_pct) || 0 : Number(feePct) || 0;
+  const net = (cents: number | null | undefined) => (cents == null ? null : Math.round((cents * (100 - fee)) / 100));
+  const netNote = (cents: number | null | undefined) => (fee > 0 && cents != null ? ` · recibirás ${formatMoney(net(cents))}` : "");
   const router = useRouter();
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
@@ -74,7 +81,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · cobras {formatMoney(app.agreed_cents)} por vídeo publicado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · {formatMoney(app.agreed_cents)} por vídeo publicado</p>
+        {fee > 0 && <p className="mt-0.5 text-[11px] text-subtle">Recibirás {formatMoney(net(app.agreed_cents))} por vídeo</p>}
       </div>
     );
   // El motivo, si el artista o Ritmya lo escribieron, se enseña junto al estado (#149).
@@ -93,7 +101,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "countered" && !open)
     return (
       <div className="space-y-2 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
-        <p className="font-semibold text-brand">Contraoferta: {formatMoney(app.counter_cents)} por vídeo</p>
+        <p className="font-semibold text-brand">Contraoferta: {formatMoney(app.counter_cents)} por vídeo{netNote(app.counter_cents)}</p>
         <p className="text-subtle">Tú pediste {formatMoney(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
@@ -110,6 +118,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
+        {fee > 0 && <span className="text-[11px] text-subtle">Recibirás {formatMoney(net(app.proposed_cents))}</span>}
         {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-foreground" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
         <FormMessage msg={msg} className="text-xs" />
       </div>
@@ -148,10 +157,11 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             <label htmlFor={`${id}-price`} className="font-semibold">Tu precio por vídeo</label>
             <p className=" text-2xl font-semibold text-brand" aria-hidden>{formatEur(price * 100)}</p>
           </div>
+          {fee > 0 && <p className="-mt-1 text-right text-[11px] text-subtle">Recibirás {formatMoney(net(Math.round(price * 100)))}</p>}
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">
             {cpm && cpmBand?.median
-              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista acepta o rechaza.`
+              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>

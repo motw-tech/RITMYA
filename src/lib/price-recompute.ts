@@ -88,8 +88,11 @@ export async function runRecompute(actorId: string): Promise<{ updated: number; 
       for (const c of creators) {
         total++;
         const { computed, effective } = evaluate(c, accounts.get(c.user_id) ?? [], params);
-        if (computed === c.suggested_computed_cents && effective === c.suggested_price_cents && c.suggested_pricing_at === version) continue;
-        const { error } = await admin.from("creators").update({ suggested_computed_cents: computed, suggested_price_cents: effective, suggested_pricing_at: version }).eq("user_id", c.user_id);
+        // Desde el 09/11 el creador no fija su precio: el del perfil es siempre el de referencia, así que sigue al
+        // sugerido (11/11/2026: mínimo de 10 € y sin redondear a 5 €). Sin sugerido, se deja el que tenía.
+        const price = effective ?? c.price_cents;
+        if (computed === c.suggested_computed_cents && effective === c.suggested_price_cents && price === c.price_cents && c.suggested_pricing_at === version) continue;
+        const { error } = await admin.from("creators").update({ suggested_computed_cents: computed, suggested_price_cents: effective, price_cents: price, suggested_pricing_at: version }).eq("user_id", c.user_id);
         if (error) throw new Error(`Creador ${c.user_id}: ${error.message}`);
         updated++;
       }

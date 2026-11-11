@@ -6,6 +6,7 @@
     { "path": "/api/cron/limpieza", "schedule": "30 4 * * *" },
     { "path": "/api/cron/bonus", "schedule": "30 5 * * *" },
     { "path": "/api/cron/plazos", "schedule": "0 8 * * *" },
-    { "path": "/api/cron/conciliacion", "schedule": "0 6 * * *" }
+    { "path": "/api/cron/conciliacion", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/captacion", "schedule": "15 9 * * *" }
   ]
 }

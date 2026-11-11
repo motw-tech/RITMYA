@@ -5,7 +5,7 @@ import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, creatorShareCents, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
@@ -13,7 +13,7 @@ import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
-import { budgetUsedCents, canRequestChanges, isOverdue, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
+import { budgetUsedCents, canRequestChanges, isOverdue } from "@/lib/campaign-rules";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
@@ -91,7 +91,6 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const overdue = (a: (typeof apps)[number]) => !orgPaused && cr(a.creator_id)?.review_status === "approved" && isOverdue(a, videos.filter((v) => v.application_id === a.id), now, c.status);
   // Comprometido: aprobados aún sin pagar (abono al publicar), bonus reservados y la reserva de la bolsa de premios.
   // Bolsa − gastado − pendiente − comprometido = libre.
-  const committed = (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0);
   // Mínimo de la bolsa al editarla (admin_set_campaign_budget): gastado + comprometido + vídeos en revisión, sin la
   // reserva de premios (la bolsa nueva reserva su propio % de premios, lo comprueba la base de datos).
   const usedCents = budgetUsedCents({ ...budget, prize_reserved_cents: 0 }) + budget.pending_cents;
@@ -129,15 +128,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
       {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       {orgPaused && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm text-warn">La organización está en pausa: mientras lo esté, sus campañas no admiten creadores ni corren sus plazos.</p>}
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* Cifras como las ve el artista (11/11/2026): todo en total, sin bolsa neta, servicio, comprometido ni libre. */}
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {[
-          ["Presupuesto total (con servicio)", c.budget_cents != null ? `${formatMoney(toOrgGross(c.budget_cents, org?.service_pct ?? 0))} · bolsa ${formatMoney(c.budget_cents)}` : "Sin tope"],
-          ["Gastado (neto, vídeos aprobados)", formatMoney(budget.spent_cents)],
-          ["Pendiente de aprobar", `${formatMoney(budget.pending_cents)} · ${budget.pending_videos} vídeo(s)`],
-          [budget.prize_reserved_cents ? `Comprometido (sin pagar y ${formatMoney(budget.prize_reserved_cents)} de premios)` : "Comprometido (vídeos sin pagar y bonus por vídeo)", `${formatMoney(committed)}${budget.unpaid_videos ? ` · ${budget.unpaid_videos} vídeo(s)` : ""}`],
-          // Antes de publicarla, sin la parte de premios que se reservará al publicar (#424).
-          ["Libre", budget.free_cents != null ? `${formatMoney(budget.free_cents - upcomingPrizeReserveCents(c.status, budget))}${upcomingPrizeReserveCents(c.status, budget) ? ` (${formatMoney(upcomingPrizeReserveCents(c.status, budget))} de premios se reservan al publicarla)` : ""}` : "—"],
-          ["Servicio a la organización", org ? `${Number(org.service_pct)} % por ingreso` : "—"],
+          ["Presupuesto total", c.budget_cents != null ? formatMoney(toOrgGross(c.budget_cents, org?.service_pct ?? 0)) : "Sin tope"],
+          ["Gastado", formatMoney(toOrgGross(budget.spent_cents, org?.service_pct ?? 0))],
+          ["Pendiente de aprobar", `${formatMoney(toOrgGross(budget.pending_cents, org?.service_pct ?? 0))} · ${budget.pending_videos} vídeo(s)`],
         ].map(([l, v]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
         ))}
@@ -204,13 +200,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           )}
 
           <Card title={`Propuestas de creadores (${apps.length})`}>
-            <p className="mb-3 text-xs text-muted">{services.select ? "Ritmya elige los creadores de esta campaña: tú aceptas, contraofertas o rechazas (la organización solo las ve)." : "Cada creador propone su precio por vídeo. Tú o el equipo del artista aceptáis, contraofertáis o rechazáis."} Al aceptar se fija el precio para todos sus vídeos.</p>
+            {services.select && <p className="mb-3 text-xs text-muted">Ritmya elige los creadores de esta campaña (la organización solo ve las propuestas).</p>}
             {apps.length ? (
               <div className="divide-y divide-border">
                 {apps.map((a) => {
                   const x = cr(a.creator_id);
                   const main = primaryAccount(accByCreator.get(a.creator_id) ?? []);
-                  const price = a.agreed_cents ?? (a.status === "countered" ? a.counter_cents : a.proposed_cents) ?? 0;
                   const as = applicationStatusOf(a);
                   return (
                     <div key={a.id} className="py-3 text-sm">
@@ -220,10 +215,9 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
                       </div>
                       <div className="mt-1 grid gap-x-4 gap-y-0.5 text-xs text-muted sm:grid-cols-4">
-                        <span>Propone: <strong className="text-foreground">{formatEur(a.proposed_cents)}</strong></span>
-                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatEur(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
-                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatEur(a.agreed_cents)}</strong></span>}
-                        {price > 0 && <span>{formatMoney(price)} por vídeo descontado de la bolsa: {formatMoney(creatorShareCents(price, a.markup_pct))} al creador{Number(a.markup_pct) ? ` y ${formatMoney(price - creatorShareCents(price, a.markup_pct))} de sobreprecio (${a.markup_pct} %)` : ""}</span>}
+                        <span>Propone: <strong className="text-foreground">{formatMoney(a.proposed_cents)}</strong></span>
+                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatMoney(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
+                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatMoney(a.agreed_cents)}</strong></span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -263,7 +257,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} de la bolsa: ${formatMoney(creatorShareCents(price, app?.markup_pct))} al creador` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} por vídeo` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                       {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
                       {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}

@@ -1,9 +1,13 @@
--- Propuestas comerciales (20261110160000 y 20261110170000): solo los admins las ven y las tocan; el enlace no se puede adivinar.
+-- Propuestas comerciales (20261110160000, 20261110170000 y 20261110180000): solo los admins las ven y las tocan; el enlace no se puede adivinar.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
+-- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
+alter table public.organizations alter column service_pct set default 20;
 
-select plan(9);
+select plan(10);
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('45111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'prop-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin P"}', now(), now()),
@@ -15,7 +19,8 @@ insert into public.proposals (recipient_name, total_cents) values ('Sello A', 10
 
 select ok((select bool_and(token ~ '^[0-9a-f]{36}$') from public.proposals), 'por defecto, un enlace de 36 caracteres hexadecimales');
 select is((select count(distinct token)::int from public.proposals), 2, 'enlaces distintos');
-select lives_ok($$ insert into public.proposals (recipient_name, token) values ('Sello C', 'sello-c-k7f3q9x2') $$, 'enlace con el nombre y código corto');
+select lives_ok($$ insert into public.proposals (recipient_name, token) values ('Sello C', 'sello-c') $$, 'enlace con solo el nombre');
+select throws_ok($$ insert into public.proposals (recipient_name, token) values ('Sello C', 'sello-c') $$, '23505', null, 'dos propuestas no comparten enlace');
 select throws_ok($$ insert into public.proposals (recipient_name, token) values ('Sello D', '../x') $$, '23514', null, 'enlace con caracteres raros: no');
 select is((select valid_until from public.proposals limit 1), current_date + 30, 'validez por defecto: 30 días');
 

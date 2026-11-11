@@ -86,3 +86,16 @@ describe("plantillas", () => {
     expect(accountLinkMail("a@b.es", "Ana", "ana", "linked").text).toContain("/app/creador/cuentas-vinculadas");
   });
 });
+
+describe("pie legal (10/11/2026)", () => {
+  it("todos los correos llevan confidencialidad y protección de datos, en HTML y en texto", async () => {
+    const { creatorApprovedMail, memberRemovedMail } = await import("@/lib/email");
+    for (const m of [creatorApprovedMail("a@b.es", "Ana", "approval"), memberRemovedMail("a@b.es", "", "Org")]) {
+      expect(m.html).toContain("Confidencialidad:");
+      expect(m.html).toContain("Protección de datos:");
+      expect(m.html).toContain("/legal#privacidad");
+      expect(m.text).toContain("Confidencialidad:");
+      expect(m.text).toContain("/legal#privacidad");
+    }
+  });
+});

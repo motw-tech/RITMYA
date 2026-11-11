@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, audienceFactor, creatorPriceBounds, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
+import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -44,6 +44,16 @@ describe("precios", () => {
     expect(r.minCents).toBeGreaterThanOrEqual(6000);
     expect(r.maxCents).toBeLessThanOrEqual(8000);
   });
+  it("el máximo de la campaña es un tope real aunque las views del creador den más (Secret Novio, 11/11/2026)", () => {
+    // Sugerido de 600 € (rango propio 300–1.200 €) en una campaña con máximo de 100 € por vídeo.
+    const r = proposalRange(60_000, null, 10_000, DEFAULT_PRICING);
+    expect(r.maxCents).toBe(10_000);
+    expect(r.minCents).toBeLessThanOrEqual(10_000);
+    expect(r.suggestedCents).toBeLessThanOrEqual(10_000);
+  });
+  it("el máximo se redondea hacia abajo: 96,67 € de tope → como mucho 96 €", () => {
+    expect(proposalRange(10_000, null, 9_667, DEFAULT_PRICING).maxCents).toBe(9_600);
+  });
 });
 
 describe("textos del panel (#106)", () => {
@@ -82,5 +92,25 @@ describe("precio con 6 meses de vídeos y audiencia España / resto (reunión de
     const cents = suggestedPriceCents(80_000, true, DEFAULT_PRICING, audienceFactor("ES"))!;
     expect(cents).toBe(8_000);
     expect(creatorPriceBounds(cents)).toEqual({ minCents: 4_000, maxCents: 16_000 });
+  });
+});
+
+describe("Precio fiel a las views (11/11/2026): mínimo 10 €, sin redondear a 5 €, rango CPM 0,5–2", () => {
+  const tiktok = (views: number) => [{ platform: "tiktok", median_views_30d: views, verified: true, link_status: "linked" }];
+  it("con la mediana mínima para entrar (10.000) el precio es 10 € y el rango 5–20 €", () => {
+    const p = creatorPricing(tiktok(10_000), "ES");
+    expect(p.confirmed?.cents).toBe(1_000);
+    expect(p.bounds).toEqual({ min: 5, max: 20 });
+  });
+  it("15.000 views: 15 € (antes subía a 30 €) y rango 8–30 € (7,50 € se redondea al euro)", () => {
+    const p = creatorPricing(tiktok(15_000), "ES");
+    expect(p.confirmed?.cents).toBe(1_500);
+    expect(p.bounds).toEqual({ min: 8, max: 30 });
+  });
+  it("redondea al euro, no a 5 €: 17.000 views son 17 €", () => {
+    expect(suggestedPriceCents(17_000, true)).toBe(1_700);
+  });
+  it("por debajo de 10 € se queda en el mínimo", () => {
+    expect(suggestedPriceCents(6_000, true)).toBe(1_000);
   });
 });

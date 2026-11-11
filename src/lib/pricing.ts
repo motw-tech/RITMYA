@@ -51,11 +51,16 @@ export const audienceFactor = (country: string | null | undefined, params: Prici
   return typeof f === "number" && f > 0 ? f : 1;
 };
 
+/**
+ * Precio fiel a las views (11/11/2026): mediana × 1 € por cada 1.000 views, redondeado al euro, con un mínimo de 10 €
+ * (lo que da la mediana mínima para entrar, 10.000 views). El rango del creador es ×0,5 y ×2 de ese precio: CPM 0,5–2
+ * (con 10.000 views, de 5 a 20 €).
+ */
 export const DEFAULT_PRICING: PricingParams = {
   cpm_eur: 1,
-  min_eur: 30,
+  min_eur: 10,
   max_eur: 1500,
-  round_to_eur: 5,
+  round_to_eur: 1,
   min_videos: 8,
   creator_min_pct: 50,
   creator_max_pct: 200,
@@ -234,12 +239,19 @@ export function proposalRange(suggestedCents: number | null, campaignMin: number
     suggested = suggestedCents;
   }
   if (campaignMin != null) min = Math.max(min, campaignMin);
-  if (campaignMax != null) max = Math.max(min, Math.min(max, campaignMax));
   if (max < min) max = min;
+  // El máximo por vídeo de la campaña es un tope real (11/11/2026): manda aunque las views del creador den un rango más
+  // alto; entonces su rango se queda en ese máximo. La base de datos lo comprueba igual (campaign_applications_max_price).
+  if (campaignMax != null) {
+    max = Math.min(max, campaignMax);
+    if (min > max) min = max;
+  }
   suggested = Math.min(max, Math.max(min, suggested));
-  // Redondeo a 1 €
+  // Redondeo a 1 €; el máximo, hacia abajo, para no pasarse del tope de la campaña por el redondeo.
   const r = (c: number) => Math.round(c / 100) * 100;
-  return { minCents: r(min), maxCents: r(max), suggestedCents: r(suggested) };
+  const maxCents = campaignMax != null ? Math.floor(max / 100) * 100 : r(max);
+  const minCents = Math.min(r(min), maxCents);
+  return { minCents, maxCents, suggestedCents: Math.min(maxCents, Math.max(minCents, r(suggested))) };
 }
 
 /**
