@@ -220,6 +220,59 @@ export function orgInputToNet(grossCents: number | null, currentNetCents: number
   return fromOrgGross(grossCents, servicePct);
 }
 
+/**
+ * Precio por vídeo tal como lo ve el artista (12/11/2026, docs/precios-y-comisiones.md): el precio del creador + el % de
+ * servicio de su organización (propone 100 € → el artista ve 120 € con un 20 %). Distinto del presupuesto y el saldo, que
+ * son «el % del total» (toOrgGross: 800 € de campaña se ven como 1.000 €). Para propuestas, contraofertas, precio
+ * acordado, máximo por vídeo y CPM.
+ */
+export function toOrgPrice(netCents: number, servicePct: number | null | undefined): number;
+export function toOrgPrice(netCents: number | null | undefined, servicePct: number | null | undefined): number | null;
+export function toOrgPrice(netCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netCents == null) return null;
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((netCents * (100 + pct)) / 100);
+}
+export function fromOrgPrice(grossCents: number, servicePct: number | null | undefined): number {
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  return Math.round((grossCents * 100) / (100 + pct));
+}
+/** Precio que escribe el artista pasado a neto; reenviar sin tocarlo no lo cambia por el redondeo (como orgInputToNet). */
+export function orgPriceInputToNet(grossCents: number | null, currentNetCents: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossCents == null) return null;
+  if (currentNetCents != null && toOrgPrice(currentNetCents, servicePct) === grossCents) return currentNetCents;
+  return fromOrgPrice(grossCents, servicePct);
+}
+/** CPM tal como lo ve el artista: como un precio, + su % de servicio. */
+export function toOrgPriceCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (netEur == null) return null;
+  return toOrgPrice(Math.round(Number(netEur) * 100), servicePct) / 100;
+}
+/** CPM que escribe el artista pasado a neto. */
+export function orgPriceCpmToNet(grossEur: number | null, currentNetEur: number | null | undefined, servicePct: number | null | undefined): number | null {
+  if (grossEur == null) return null;
+  const net = orgPriceInputToNet(Math.round(grossEur * 100), currentNetEur == null ? null : Math.round(Number(currentNetEur) * 100), servicePct);
+  return net == null ? null : net / 100;
+}
+
+/**
+ * Barra del presupuesto de una campaña (12/11/2026), igual para el artista y el creador: el total que ve el artista,
+ * la bolsa de premios ya «completada» desde el inicio (su % del total) y el resto, lo que va a vídeos, que se llena en
+ * proporción a lo usado de verdad. Cuando se usa todo lo libre para vídeos, «quedan 0» y la barra está al 100 %.
+ * Todo en céntimos; `budgetNet` y lo usado, en neto (como en la base de datos).
+ */
+export function campaignBar(budgetNet: number | null | undefined, prizesNet: number, usedVideosNet: number, servicePct: number | null | undefined) {
+  if (budgetNet == null || budgetNet <= 0) return null;
+  const total = toOrgGross(budgetNet, servicePct);
+  // Los premios son euros reales del total (el 5 % de 1.000 € = 50 €): se enseñan tal cual.
+  const prizes = Math.min(total, Math.max(0, prizesNet));
+  const forVideosNet = Math.max(0, budgetNet - Math.max(0, prizesNet));
+  const ratio = forVideosNet > 0 ? Math.min(1, Math.max(0, usedVideosNet) / forVideosNet) : 1;
+  const videos = total - prizes;
+  const used = prizes + Math.round(videos * ratio);
+  return { total, prizes, used, left: Math.max(0, total - used), pct: total > 0 ? Math.round((used / total) * 100) : 0, prizesPct: total > 0 ? Math.round((prizes / total) * 100) : 0 };
+}
+
 /** CPM (€ por 1.000 views, dos decimales) tal como lo ve el artista: con el % de servicio dentro. */
 export function toOrgGrossCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
   if (netEur == null) return null;

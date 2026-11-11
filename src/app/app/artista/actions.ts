@@ -12,7 +12,7 @@ import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, 
 import { campaignEditMode, canApproveCampaign, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
-import { fromOrgGross, orgInputToNet, toOrgGross, toOrgGrossCpm } from "@/lib/economics";
+import { fromOrgGross, fromOrgPrice, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { spanishTaxIdError } from "@/lib/creator/fiscal";
@@ -72,11 +72,12 @@ function campaignMoneyToNet<T extends CampaignMoney>(row: T, pct: number, curren
     budget_cents: orgInputToNet(row.budget_cents, current?.budget_cents, pct),
     // El CPM no lo elige el artista (reunión del 07/11/2026): lo fija Ritmya al revisar la campaña. Se conserva el guardado.
     cpm_eur: current?.cpm_eur ?? null,
-    suggested_min_cents: orgInputToNet(row.suggested_min_cents, current?.suggested_min_cents, pct),
-    suggested_max_cents: orgInputToNet(row.suggested_max_cents, current?.suggested_max_cents, pct),
+    // Mínimo y máximo por vídeo son precios: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+    suggested_min_cents: orgPriceInputToNet(row.suggested_min_cents, current?.suggested_min_cents, pct),
+    suggested_max_cents: orgPriceInputToNet(row.suggested_max_cents, current?.suggested_max_cents, pct),
   };
   if (net.cpm_eur != null && net.cpm_eur < CAMPAIGN_CPM_LIMITS.min) {
-    const min = toOrgGrossCpm(CAMPAIGN_CPM_LIMITS.min, pct) ?? CAMPAIGN_CPM_LIMITS.min;
+    const min = toOrgPriceCpm(CAMPAIGN_CPM_LIMITS.min, pct) ?? CAMPAIGN_CPM_LIMITS.min;
     return { error: `CPM: mínimo ${formatMoney(Math.ceil(min * 100))} por 1.000 views`, field: "cpm_eur" };
   }
   return { row: net };
@@ -650,7 +651,8 @@ export async function decideProposal(input: ProposalInput): Promise<Result> {
   if (d.action === "counter") {
     const pct = await orgServicePct(g.orgId);
     if (pct == null) return fail(NO_PCT);
-    counterNet = fromOrgGross(d.counter_eur * 100, pct);
+    // La contraoferta es un precio: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+    counterNet = fromOrgPrice(d.counter_eur * 100, pct);
   }
   const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: d.counter_eur * 100, note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
   if (!r.ok) return fail(r.error ?? "Error");

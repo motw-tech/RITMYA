@@ -86,11 +86,11 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const email = fromCounter || (await allowed("proposalMail", `${c.id}:${s.userId}`));
     // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel) y sin decir quién
     // es el creador hasta que acepte la propuesta (reunión del 07/11/2026).
-    const [{ orgMoney }, { data: saved }] = await Promise.all([
+    const [{ orgPriceMoney }, { data: saved }] = await Promise.all([
       import("@/lib/campaign-flow"),
       admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
     ]);
-    const orgFmt = await orgMoney(c.org_id);
+    const orgFmt = await orgPriceMoney(c.org_id);
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,

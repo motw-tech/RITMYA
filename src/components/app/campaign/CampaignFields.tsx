@@ -5,7 +5,7 @@ import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-for
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
-import { fromOrgGross, orgCpmToNet, toOrgGross } from "@/lib/economics";
+import { fromOrgGross, orgPriceCpmToNet, toOrgPrice } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
 /**
@@ -87,8 +87,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
   const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
   const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
-  const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
-  const cpmExample = cpmNet != null ? toOrgGross(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
+  const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgPriceCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
+  const cpmExample = cpmNet != null ? toOrgPrice(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
   const eurStep = servicePct ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);

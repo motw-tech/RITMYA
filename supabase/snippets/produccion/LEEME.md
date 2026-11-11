@@ -11,3 +11,4 @@ Se pueden ejecutar más de una vez. **No** se aplican solas.
 - `cuentas-revision-apple.sql`: deja listas las cuentas de demo para la revisión de Apple (`revision-creador@ritmya.com` y `revision-artista@ritmya.com`). Sin contraseñas.
 - `maximo-por-video.sql`: el máximo por vídeo de la campaña pasa a ser un tope real (también para las propuestas presentadas desde el admin).
 - `contraoferta-siempre.sql`: el artista (o Ritmya) puede hacer contraoferta también en las campañas con CPM.
+- `servicio-20-total.sql`: servicio al 20 % del total y precio de los avisos al artista (+20 %). Ver docs/precios-y-comisiones.md.

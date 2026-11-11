@@ -7,7 +7,7 @@ import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
-import { toOrgGross, toOrgGrossCpm } from "@/lib/economics";
+import { toOrgGross, toOrgPrice, toOrgPriceCpm } from "@/lib/economics";
 import type { PricingParams } from "@/lib/pricing";
 import type { ServicePrices } from "@/lib/campaign-services";
 
@@ -22,7 +22,7 @@ import type { ServicePrices } from "@/lib/campaign-services";
 export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; servicePct: number; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
   const { readOnly } = usePanel();
   // La campaña como la ve el artista: los importes con el servicio dentro.
-  const campaign = stored && { ...stored, budget_cents: toOrgGross(stored.budget_cents, servicePct), cpm_eur: toOrgGrossCpm(stored.cpm_eur, servicePct), suggested_min_cents: toOrgGross(stored.suggested_min_cents, servicePct), suggested_max_cents: toOrgGross(stored.suggested_max_cents, servicePct) };
+  const campaign = stored && { ...stored, budget_cents: toOrgGross(stored.budget_cents, servicePct), cpm_eur: toOrgPriceCpm(stored.cpm_eur, servicePct), suggested_min_cents: toOrgPrice(stored.suggested_min_cents, servicePct), suggested_max_cents: toOrgPrice(stored.suggested_max_cents, servicePct) };
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
   const back = campaign ? `/app/artista/campanas/${campaign.id}` : "/app/artista/campanas";

@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross } from "@/lib/economics";
+import { creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -81,10 +81,16 @@ async function orgServicePct(orgId: string): Promise<number> {
 }
 
 /** Formato de importes (guardados en neto) para la organización: en bruto, con su % de servicio dentro. */
-/** Importes como los ve la organización: en bruto, con su % de servicio dentro. */
+/** Presupuesto, saldo y ampliaciones como los ve la organización: el % de servicio es del total (800 € → 1.000 €). */
 export async function orgMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
   const pct = await orgServicePct(orgId);
   return (cents) => formatMoney(toOrgGross(cents, pct));
+}
+
+/** Precios por vídeo como los ve la organización: el del creador + su % de servicio (100 € → 120 €). docs/precios-y-comisiones.md */
+export async function orgPriceMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
+  const pct = await orgServicePct(orgId);
+  return (cents) => formatMoney(toOrgPrice(cents, pct));
 }
 
 /* ---------- Propuestas ---------- */
@@ -113,9 +119,10 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const who = cr?.display_name ?? "un creador";
   // Importes para la organización (avisos y, si decide ella, el mensaje de vuelta) en bruto.
   const pct = await orgServicePct(c.org_id);
-  const orgFmt = (cents: number | null | undefined) => formatMoney(toOrgGross(cents, pct));
+  // Son precios por vídeo: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+  const orgFmt = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents, pct));
   const fmt = by === "org" ? orgFmt : formatMoney;
-  const view = (cents: number | null) => (by === "org" ? toOrgGross(cents, pct) : cents);
+  const view = (cents: number | null) => (by === "org" ? toOrgPrice(cents, pct) : cents);
   let expected = expectedCents ?? null;
   if (by === "org" && expected != null) {
     if (view(app.proposed_cents) !== expected) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -198,7 +205,7 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
   const who = cr?.display_name ?? "Un creador";
   const name = c?.name ?? "la campaña";
   mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}»${feeNote(r.price_cents, own.markup_pct, own.creator_fee_pct)}. Tienes ${term} para subir el borrador de tu vídeo.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
-  if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${(await orgMoney(c.org_id))(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo para entregar el vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
+  if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${(await orgPriceMoney(c.org_id))(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo para entregar el vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
   return { ok: true, price_cents: r.price_cents };
 }
 
@@ -245,11 +252,13 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     const left = r.budget_cents != null ? r.budget_cents - usedAfter : null;
     // La organización ve los importes en bruto (con su % de servicio dentro): sus avisos y, si aprueba ella, el mensaje.
     const orgFmt = c ? await orgMoney(c.org_id) : formatMoney;
-    const fmt = by === "org" ? orgFmt : formatMoney;
+    // El precio del vídeo, como precio (+ % de servicio); el saldo y lo que queda en la bolsa, como presupuesto.
+    const orgPrice = c ? await orgPriceMoney(c.org_id) : formatMoney;
+    const fmt = by === "org" ? orgPrice : formatMoney;
     if (c && paid) {
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
-      await notifyOrg(c.org_id, `Cargo de ${orgFmt(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${orgFmt(r.price_cents)} cargados a vuestro saldo (queda ${orgFmt(r.balance_cents)})${left != null ? ` y ${orgFmt(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
+      await notifyOrg(c.org_id, `Cargo de ${orgPrice(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${orgPrice(r.price_cents)} cargados a vuestro saldo (queda ${orgFmt(r.balance_cents)})${left != null ? ` y ${orgFmt(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
     }
     if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
@@ -260,7 +269,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${fmt(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
+        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" ? orgFmt : formatMoney)(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
         : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
     };
   }
@@ -308,8 +317,9 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   const [budget, balance] = totals;
   const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
   const who = by === "admin" ? "Ritmya ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
-  const fmt = await orgMoney(c.org_id);
-  await notifyOrg(c.org_id, `Cargo de ${fmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${fmt(priceCents)} cargados a vuestro saldo (queda ${fmt(balance)})${left != null ? ` y ${fmt(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
+  const fmt = await orgPriceMoney(c.org_id);
+  const bfmt = await orgMoney(c.org_id);
+  await notifyOrg(c.org_id, `Cargo de ${fmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${fmt(priceCents)} cargados a vuestro saldo (queda ${bfmt(balance)})${left != null ? ` y ${bfmt(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
   // Sin aviso del 80/100 %: este importe ya ocupaba la bolsa desde la aprobación del borrador, y el aviso salió entonces (reviewVideo).
 }
 
@@ -346,7 +356,7 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
   mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@ritmya.com" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`, `/app/admin/campanas/${r.campaign_id}`);
   // Mensaje para la organización: en bruto.
   const { data: co } = await admin.from("campaigns").select("org_id").eq("id", r.campaign_id).maybeSingle();
-  const fmt = co ? await orgMoney(co.org_id) : formatMoney;
+  const fmt = co ? await orgPriceMoney(co.org_id) : formatMoney;
   return { ok: true, info: paid ? `Aprobación anulada: ${fmt(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${fmt(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
 }
 
@@ -560,7 +570,7 @@ async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "s
     once ? `${once}:creator` : null,
   );
   const subject = `Vídeo aprobado sin publicar liberado · ${r.campaign_name}`;
-  const text = `${(await orgMoney(r.org_id))(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Ritmya"}. Motivo: ${why}`;
+  const text = `${(await orgPriceMoney(r.org_id))(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Ritmya"}. Motivo: ${why}`;
   const href = `/app/artista/campanas/${r.campaign_id}?t=videos`;
   if (!once) {
     await notifyOrg(r.org_id, subject, text, href, { kind: "video_released" });

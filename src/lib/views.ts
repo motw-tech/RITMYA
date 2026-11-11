@@ -503,7 +503,7 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
         // A la organización, el importe como lo ve ella (con su servicio dentro), como el resto de avisos.
-        const orgFmt = await (await import("@/lib/campaign-flow")).orgMoney(c.org_id);
+        const orgFmt = await (await import("@/lib/campaign-flow")).orgPriceMoney(c.org_id);
         const orgText = text.replace(`(${formatMoney(v.price_cents)})`, `(${orgFmt(v.price_cents)})`);
         await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${orgText} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
         return true;
