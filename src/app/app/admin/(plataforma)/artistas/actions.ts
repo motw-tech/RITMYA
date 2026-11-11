@@ -479,7 +479,8 @@ export async function addOrgTransaction(_prev: ActionState, formData: FormData):
   const d = p.data;
   const cents = Math.round(d.amount_eur * 100);
   if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
-  const input = { org_id: d.org_id, kind: d.kind, cents, reason: d.reason, service_pct: d.kind === "deposit" ? d.service_pct ?? null : null, request_id: d.request_id ?? null };
+  // El ingreso usa siempre el % de servicio de la organización (service_pct: null → org_transaction toma el suyo).
+  const input = { org_id: d.org_id, kind: d.kind, cents, reason: d.reason, service_pct: null, request_id: d.request_id ?? null };
   const { data: org } = await createAdminClient().from("organizations").select("name").eq("id", d.org_id).maybeSingle();
   const pending = await maybeRequireApproval(s.userId, "org_transaction", cents, input, `${d.kind === "deposit" ? "Ingreso" : d.kind === "refund" ? "Devolución" : "Ajuste"} de ${formatMoney(cents)} a ${org?.name ?? "la organización"} (${d.reason})`, d.request_id);
   if (pending) return pending;
