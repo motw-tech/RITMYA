@@ -3,7 +3,8 @@
 -- 2. Saldos: el servicio de cada ingreso pasa a ser el de su organización, para que el saldo que ve el artista sea lo
 --    que pagó (p. ej. Grupo Mundo: ingresó 1.000 € con un 10 % → veía 1.080 €; ahora 20 % → ve 1.000 €).
 -- 3. Secret Novio: su bolsa de 1.000 € de total queda en 800 € netos (si aún no ha gastado nada).
--- Se puede ejecutar más de una vez. Al final enseña los ingresos corregidos.
+-- Se puede ejecutar más de una vez (sin tablas temporales: el editor de Supabase confirma cada sentencia por separado).
+-- Al final enseña el saldo de cada organización tal como lo verá el artista.
 begin;
 
 -- 1 ---------------------------------------------------------------------------------------------------------------
@@ -38,23 +39,29 @@ begin
 end $$;
 
 -- 2 ---------------------------------------------------------------------------------------------------------------
-create temp table _ingresos on commit drop as
-select d.id as deposit_id, f.id as fee_id, o.name as org, d.amount_cents as ingreso_cents,
-       -f.amount_cents as servicio_antes_cents, round(d.amount_cents * o.service_pct / 100.0)::int as servicio_ahora_cents,
-       o.service_pct
-  from public.org_transactions d
-  join public.organizations o on o.id = d.org_id
-  join public.org_transactions f on f.parent_id = d.id and f.kind = 'fee'
- where d.kind = 'deposit'
-   and not exists (select 1 from public.org_transactions x where x.reversal_of in (d.id, f.id))
-   and -f.amount_cents <> round(d.amount_cents * o.service_pct / 100.0)::int;
-
-update public.org_transactions t
-   set amount_cents = -i.servicio_ahora_cents,
-       service_pct = i.service_pct,
-       reason = format('%s %% de servicio sobre el ingreso de %s', trim(to_char(i.service_pct, 'FM990.##')), public.fmt_eur(i.ingreso_cents))
-  from _ingresos i where t.id = i.fee_id;
-update public.org_transactions t set service_pct = i.service_pct from _ingresos i where t.id = i.deposit_id;
+with i as (
+  select d.id as deposit_id, f.id as fee_id, o.name as org, d.amount_cents as ingreso_cents,
+         -f.amount_cents as servicio_antes_cents, round(d.amount_cents * o.service_pct / 100.0)::int as servicio_ahora_cents,
+         o.service_pct
+    from public.org_transactions d
+    join public.organizations o on o.id = d.org_id
+    join public.org_transactions f on f.parent_id = d.id and f.kind = 'fee'
+   where d.kind = 'deposit'
+     and not exists (select 1 from public.org_transactions x where x.reversal_of in (d.id, f.id))
+     and -f.amount_cents <> round(d.amount_cents * o.service_pct / 100.0)::int
+), fees as (
+  update public.org_transactions t
+     set amount_cents = -i.servicio_ahora_cents,
+         service_pct = i.service_pct,
+         reason = format('%s %% de servicio sobre el ingreso de %s', trim(to_char(i.service_pct, 'FM990.##')), public.fmt_eur(i.ingreso_cents))
+    from i where t.id = i.fee_id
+  returning t.id
+), deposits as (
+  update public.org_transactions t set service_pct = i.service_pct from i where t.id = i.deposit_id returning t.id
+)
+select i.org, i.ingreso_cents / 100.0 as ingreso, i.servicio_antes_cents / 100.0 as servicio_antes,
+       i.servicio_ahora_cents / 100.0 as servicio_ahora
+  from i;
 
 -- 3 ---------------------------------------------------------------------------------------------------------------
 update public.campaigns c
@@ -64,11 +71,11 @@ update public.campaigns c
  where c.name ilike '%secret novio%' and c.budget_cents = 83333
    and c.status not in ('finished', 'cancelled') and c.prizes_settled_at is null and public.campaign_spent(c.id) = 0;
 
--- Resultado ---------------------------------------------------------------------------------------------------------
-select i.org, i.ingreso_cents / 100.0 as ingreso, i.servicio_antes_cents / 100.0 as servicio_antes,
-       i.servicio_ahora_cents / 100.0 as servicio_ahora,
-       public.org_balance(o.id) / 100.0 as saldo_neto_ahora,
-       public.org_balance(o.id) * 100 / (100 - o.service_pct) / 100.0 as saldo_que_ve_el_artista
-  from _ingresos i join public.organizations o on o.name = i.org;
+-- Resultado: saldo de cada organización (lo que ve el artista = neto ÷ 0,80) ---------------------------------------
+select o.name as org, o.service_pct, public.org_balance(o.id) / 100.0 as saldo_neto,
+       round(public.org_balance(o.id) * 100 / (100 - o.service_pct)) / 100.0 as saldo_que_ve_el_artista
+  from public.organizations o
+ where exists (select 1 from public.org_transactions t where t.org_id = o.id)
+ order by o.name;
 
 commit;
