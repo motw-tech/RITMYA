@@ -10,13 +10,53 @@
     h1 { font-size: 22px; margin: 0; }
     p { margin: 0; color: rgba(255,255,255,.7); max-width: 300px; line-height: 1.4; }
     a { margin-top: 8px; background: #ff5a36; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-weight: 600; }
+    .spinner { width: 28px; height: 28px; border: 3px solid rgba(255,255,255,.15); border-top-color: #ff5a36; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <main>
+  <!--
+    Capacitor abre esta página cuando falla la carga de www.ritmya.com (errorPath), también por fallos pasajeros
+    del primer arranque (navegación cancelada, red aún no lista). Antes de enseñar «Sin conexión» reintenta sola
+    unas veces; los intentos de los últimos 30 s se cuentan en sessionStorage.
+  -->
+  <main id="loading">
+    <div class="spinner" aria-label="Cargando"></div>
+  </main>
+  <main id="offline" hidden>
     <h1>Sin conexión</h1>
     <p>No hemos podido abrir Ritmya. Comprueba tu conexión a internet y vuelve a intentarlo.</p>
-    <a href="https://www.ritmya.com/app">Reintentar</a>
+    <a id="retry" href="https://www.ritmya.com/app">Reintentar</a>
   </main>
+  <script>
+    (function () {
+      var APP_URL = "https://www.ritmya.com/app";
+      var KEY = "ritmya-retries";
+      var MAX = 3;
+      var now = Date.now();
+      var tries = [];
+      try { tries = JSON.parse(sessionStorage.getItem(KEY) || "[]").filter(function (t) { return now - t < 30000; }); } catch (e) {}
+
+      function go() {
+        tries.push(Date.now());
+        try { sessionStorage.setItem(KEY, JSON.stringify(tries)); } catch (e) {}
+        location.replace(APP_URL);
+      }
+      function showOffline() {
+        document.getElementById("loading").hidden = true;
+        document.getElementById("offline").hidden = false;
+      }
+
+      document.getElementById("retry").addEventListener("click", function (ev) { ev.preventDefault(); tries = []; go(); });
+      window.addEventListener("online", function () { tries = []; go(); });
+
+      if (tries.length < MAX && navigator.onLine !== false) {
+        setTimeout(go, 600 * (tries.length + 1));
+      } else {
+        showOffline();
+      }
+    })();
+  </script>
 </body>
 </html>
