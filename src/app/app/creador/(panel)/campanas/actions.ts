@@ -89,7 +89,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", según su media de views y el CPM de la campaña. Acéptala o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
+      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", dentro de la banda de su media de views y el CPM de la campaña. Acéptala, haz una contraoferta o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );

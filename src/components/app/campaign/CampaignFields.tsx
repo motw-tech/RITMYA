@@ -4,6 +4,7 @@ import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
+import { formatPct } from "@/lib/format";
 import { fromOrgGross, orgCpmToNet, toOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 
@@ -213,7 +214,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         )}
         <Err errors={errors} name="budget_eur" />
         {/* En el panel del artista, solo el saldo libre como dato (reunión del 09/11/2026); en el admin, la explicación. */}
-        {budget.grossPct != null && budgetCents != null && budgetCents > 0 && <p className="help">Servicio de Ritmya ({budget.grossPct} %): {formatMoney(budgetCents - fromOrgGross(budgetCents, budget.grossPct))} · para creadores: {formatMoney(fromOrgGross(budgetCents, budget.grossPct))}.</p>}
+        {budget.grossPct != null && budgetCents != null && budgetCents > 0 && <p className="help">Servicio de Ritmya ({formatPct(budget.grossPct)}): {formatMoney(budgetCents - fromOrgGross(budgetCents, budget.grossPct))} · para creadores: {formatMoney(fromOrgGross(budgetCents, budget.grossPct))}.</p>}
         {servicePct != null ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (

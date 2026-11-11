@@ -138,10 +138,13 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
           )}
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm text-white/75 sm:col-span-2">
-        <input type="checkbox" className="accent-[var(--brand)]" checked={!!v.vat_registered} onChange={(e) => set({ vat_registered: e.target.checked })} />
-        Estoy dado de alta y mis facturas llevan IVA o retención
-      </label>
+      {/* La casilla manda (11/11/2026): un particular nunca factura con IVA; autónomos y empresas lo eligen. */}
+      {v.kind !== "particular" && (
+        <label className="flex items-center gap-2 text-sm text-white/75 sm:col-span-2">
+          <input type="checkbox" className="accent-[var(--brand)]" checked={!!v.vat_registered} onChange={(e) => set({ vat_registered: e.target.checked })} />
+          Estoy dado de alta y mis facturas llevan IVA o retención
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar datos"}</button>
         {initial?.tax_id && <button type="button" className="btn-ghost text-xs" onClick={() => { setV(saved); setPassword(""); setMsg(null); setField(null); setEditing(false); }}>Cancelar</button>}

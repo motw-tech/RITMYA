@@ -51,7 +51,7 @@ function availabilityFrom(campaigns: Pick<Campaign, "id" | "status" | "end_date"
 
 export interface CreatorCampaignView {
   c: Campaign;
-  app: CampaignApplication | null;
+  app: (CampaignApplication & { net_cents: number | null }) | null;
   videos: CampaignVideo[];
   availability: Availability;
   /** En pausa: la campaña o su organización (los plazos no corren y no se puede subir). */

@@ -155,7 +155,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
-    mailCreator(app.creator_id, () => ({ subject: `Contraoferta en ${c.name}`, text: `Te proponen ${formatMoney(creatorShareCents(d.counter_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(d.counter_cents, app.markup_pct, app.creator_fee_pct)}${d.note ? `. Nota: ${d.note}` : ""}. Entra para aceptarla o enviar otra propuesta.`, cta: { label: "Responder", href: creatorHref } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `Contraoferta en ${c.name}`, text: `Te proponen ${formatMoney(creatorShareCents(d.counter_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(d.counter_cents, app.markup_pct, app.creator_fee_pct)}${d.note ? `. Nota: ${d.note}` : ""}. Entra para aceptarla o retirarte de la campaña.`, cta: { label: "Responder", href: creatorHref } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha hecho una contraoferta a ${who}`, `Ritmya ha ofrecido ${orgFmt(d.counter_cents)} por vídeo a ${who} en «${c.name}».`, `${orgHref}?t=propuestas`, { kind: "admin_decision" });
     return { ok: true, info: `Contraoferta de ${fmt(d.counter_cents)} enviada. Te avisamos cuando responda.` };
   }
