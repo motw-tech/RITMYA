@@ -13,13 +13,22 @@ import { ProviderIcon } from "./ProviderIcon";
  */
 const noSubscribe = () => () => {};
 
+/** "web" en el navegador; "app" en la app de iOS desde la build 2; "app-v1" en la build 1 (sin Apple). */
+function appClient(ua: string): "web" | "app" | "app-v1" {
+  if (!/RitmyaApp/.test(ua)) return "web";
+  const build = Number(/RitmyaApp\/(\d+)/.exec(ua)?.[1] ?? 1);
+  return build >= 2 ? "app" : "app-v1";
+}
+
 export function SocialButtons({ auth, next = "/app", refCode, legalNote = false }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // En la app de iOS (Capacitor, user agent «RitmyaApp») solo Apple: Google, Facebook y el resto bloquean el inicio
-  // de sesión dentro de una app. En el servidor es false y en el navegador se lee al hidratar (sin desajustes).
-  const inApp = useSyncExternalStore(noSubscribe, () => /RitmyaApp/.test(navigator.userAgent), () => false);
-  const providers = inApp ? auth.providers.filter((p) => p === "apple") : auth.providers;
+  // de sesión dentro de una app. La build 1 de la app («RitmyaApp» sin versión) corta el inicio de sesión con Apple en
+  // iPhones reales (lo toma como «Sin conexión»): ahí no se ofrece y se entra con el email. Desde la build 2
+  // («RitmyaApp/2») vuelve a salir. En el servidor es "web" y en el navegador se lee al hidratar (sin desajustes).
+  const client = useSyncExternalStore(noSubscribe, () => appClient(navigator.userAgent), () => "web" as const);
+  const providers = client === "web" ? auth.providers : client === "app" ? auth.providers.filter((p) => p === "apple") : [];
   if (providers.length === 0) return null;
 
   const go = async (provider: OAuthProvider) => {

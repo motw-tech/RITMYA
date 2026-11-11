@@ -11,10 +11,22 @@ class MainViewController: CAPBridgeViewController {
     private var urlObservation: NSKeyValueObservation?
     private let cancelButton = UIButton(type: .system)
 
+    private var navigationProxy: NavigationDelegateProxy?
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         guard let webView = webView else { return }
         webView.allowsBackForwardNavigationGestures = true
+
+        // Capacitor abre la página de «Sin conexión» con cualquier fallo de navegación, también con las cancelaciones.
+        // En un iPhone con Apple ID, iOS toma el inicio de sesión de Apple (appleid.apple.com) y lo muestra en su hoja
+        // nativa: cancela la navegación de la web (NSURLErrorCancelled, -999) y luego la continúa él. Si aquí se carga
+        // la página de error, se corta el inicio de sesión. Las cancelaciones no son errores de red: se ignoran.
+        if let original = webView.navigationDelegate {
+            let proxy = NavigationDelegateProxy(target: original)
+            navigationProxy = proxy
+            webView.navigationDelegate = proxy
+        }
 
         var config = UIButton.Configuration.filled()
         config.title = "Cancelar"
@@ -43,5 +55,39 @@ class MainViewController: CAPBridgeViewController {
     @objc private func cancelSignIn() {
         cancelButton.isHidden = true
         webView?.load(URLRequest(url: Self.signInURL))
+    }
+}
+
+/// Reenvía todo al delegado de navegación de Capacitor salvo los fallos que son cancelaciones (ver capacitorDidLoad).
+final class NavigationDelegateProxy: NSObject, WKNavigationDelegate {
+    private weak var target: WKNavigationDelegate?
+
+    init(target: WKNavigationDelegate) {
+        self.target = target
+    }
+
+    static func isCancellation(_ error: Error) -> Bool {
+        let e = error as NSError
+        // -999: navegación cancelada. WebKitErrorDomain 102: carga del marco interrumpida (la toma el sistema).
+        return (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if Self.isCancellation(error) { return }
+        target?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if Self.isCancellation(error) { return }
+        target?.webView?(webView, didFail: navigation, withError: error)
+    }
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        super.responds(to: aSelector) || (target?.responds(to: aSelector) ?? false)
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        if let target = target, target.responds(to: aSelector) { return target }
+        return super.forwardingTarget(for: aSelector)
     }
 }
