@@ -16,5 +16,5 @@ export async function register() {
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   const message = err instanceof Error ? err.message : String(err);
   const digest = typeof err === "object" && err !== null && "digest" in err ? String(err.digest) : undefined;
-  console.error("[viralizamos] error de servidor", JSON.stringify({ digest, message, method: request.method, path: request.path, route: context.routePath, type: context.routeType }));
+  console.error("[ritmya] error de servidor", JSON.stringify({ digest, message, method: request.method, path: request.path, route: context.routePath, type: context.routeType }));
 };

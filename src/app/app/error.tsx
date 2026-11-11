@@ -8,7 +8,7 @@ import { useEffect } from "react";
  */
 export default function PanelError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[viralizamos] error en el panel", error.digest ?? "", error.message);
+    console.error("[ritmya] error en el panel", error.digest ?? "", error.message);
   }, [error]);
   const viewMode = error.message?.includes("modo vista");
   return (

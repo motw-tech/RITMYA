@@ -145,90 +145,92 @@ h3,
 .vz-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 999px; background: var(--brand); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 .vz-range:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent); }
 
-/* ---------- Botones del sitio público: relleno que se expande desde el círculo de la flecha ---------- */
-[data-site] .btn-primary,
-[data-site] .btn-secondary {
-  --btn-circle: 2.25rem;
-  --btn-pad: 0.3rem;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  gap: 0;
-  padding: var(--btn-pad) calc(var(--btn-circle) + var(--btn-pad) + 0.75rem) var(--btn-pad) 1.35rem;
-  min-height: calc(var(--btn-circle) + var(--btn-pad) * 2);
-  border: 0;
-  box-shadow: 0 6px 18px rgba(20, 33, 61, 0.08);
-  transition: color 0.35s ease, box-shadow 0.35s ease, transform 0.2s ease;
+/* ==========================================================================================================
+   Web pública de Ritmya (rediseño del 11/11/2026): editorial y oscura. Fondo tinta cálida con rejilla de puntos,
+   titulares grandes y apretados en Inter Tight con la parte clave en cursiva naranja, etiquetas numeradas en JetBrains
+   Mono y bordes finos. Todo va dentro de [data-site]: los paneles, el admin y las pantallas de acceso no cambian.
+   El naranja de marca sale del tema (Admin → Diseño); fondo y textos son fijos para que el contraste no dependa del tema.
+   ========================================================================================================== */
+html:has([data-site]) body,
+html body [data-site][data-site] {
+  --background: #0d0b0a;
+  --surface: #161311;
+  --surface-2: #1e1916;
+  --foreground: #f4efe7;
+  --muted: #b5ab9f;
+  --border: #2b2420;
+  --rule: rgba(244, 239, 231, 0.12);
+  --rule-strong: rgba(244, 239, 231, 0.28);
+  --brand-strong: color-mix(in srgb, var(--brand) 82%, #fff);
+  --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+  --brand-ink: color-mix(in srgb, var(--brand) 78%, #fff);
+  --brand-display: var(--brand);
+  --text-subtle: #b5ab9f;
+  --text-dim: #9d9388;
+  --radius-card: 6px;
+  /* Tipografías: las utilidades font-display / font-sans apuntan a estas variables. */
+  --font-outfit: var(--font-inter-tight);
+  --font-jakarta: var(--font-inter-tight);
+  color-scheme: dark;
 }
-[data-site] .btn-primary.btn-lg,
-[data-site] .btn-secondary.btn-lg {
-  --btn-circle: 2.9rem;
-  --btn-pad: 0.35rem;
-  padding-left: 1.9rem;
-}
-[data-site] .btn-primary::before,
-[data-site] .btn-secondary::before,
-[data-site] .btn-primary::after,
-[data-site] .btn-secondary::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: var(--btn-pad);
-  width: var(--btn-circle);
-  height: var(--btn-circle);
-  margin-top: calc(var(--btn-circle) / -2);
-  border-radius: 999px;
-}
-/* ::before = círculo que crece hasta cubrir el botón */
-[data-site] .btn-primary::before,
-[data-site] .btn-secondary::before {
-  z-index: -1;
-  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-/* ::after = flecha; en hover pasa a ser círculo claro con la flecha recortada */
-[data-site] .btn-primary::after,
-[data-site] .btn-secondary::after {
-  z-index: 1;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 50% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 50% no-repeat;
-  transition: background-color 0.35s ease, transform 0.35s ease;
-}
-[data-site] .btn-primary:hover::before,
-[data-site] .btn-secondary:hover::before,
-[data-site] .btn-primary:focus-visible::before,
-[data-site] .btn-secondary:focus-visible::before {
-  transform: scale(24);
-}
-[data-site] .btn-primary:hover::after,
-[data-site] .btn-secondary:hover::after,
-[data-site] .btn-primary:focus-visible::after,
-[data-site] .btn-secondary:focus-visible::after {
-  -webkit-mask:
-    radial-gradient(circle, #000 68%, transparent 70%) center / 100% 100% no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 50% no-repeat;
-  mask:
-    radial-gradient(circle, #000 68%, transparent 70%) center / 100% 100% no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 50% no-repeat;
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  transform: translateX(2px);
-}
-[data-site] .btn-primary:active,
-[data-site] .btn-secondary:active { transform: scale(0.98); }
+html:has([data-site]) { background: #0d0b0a; }
+html:has([data-site]) body { background: var(--background); color: var(--foreground); font-size: 1.0625rem; font-family: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif; }
+[data-site] h1, [data-site] h2, [data-site] h3, [data-site] .font-display { font-family: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.035em; font-weight: 600; }
+[data-site] h1 { letter-spacing: -0.055em; line-height: 0.94; }
+[data-site] h2 { letter-spacing: -0.045em; line-height: 0.98; }
+[data-site] ::selection { background: var(--brand); color: #140804; }
 
-/* Primario: blanco con círculo de marca → se rellena de marca */
-[data-site] .btn-primary { background: var(--surface); color: var(--foreground); }
-[data-site] .btn-primary::before { background: var(--brand-ink); }
-[data-site] .btn-primary::after { background-color: #fff; }
-[data-site] .btn-primary:hover, [data-site] .btn-primary:focus-visible { color: #fff; box-shadow: 0 10px 26px rgba(20, 33, 61, 0.16); }
-/* Secundario: marca con círculo oscuro → se rellena de oscuro */
-[data-site] .btn-secondary { background: var(--brand-ink); color: #fff; }
-[data-site] .btn-secondary::before { background: var(--foreground); }
-[data-site] .btn-secondary::after { background-color: #fff; }
-[data-site] .btn-secondary:hover, [data-site] .btn-secondary:focus-visible { color: #fff; }
-@media (prefers-reduced-motion: reduce) {
-  [data-site] .btn-primary::before, [data-site] .btn-secondary::before, [data-site] .btn-primary::after, [data-site] .btn-secondary::after { transition: none; }
+/* Etiqueta monoespaciada («01 · PARA QUIÉN ES») y texto mono pequeño. */
+.r-mono { font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.r-kicker {
+  display: inline-flex; align-items: center; gap: .5rem; border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand-ink); border-radius: 4px;
+  padding: .35rem .55rem; font-size: .7rem; line-height: 1.35;
 }
+/* Palabra clave del titular: cursiva, más gruesa y en naranja. */
+.r-accent { font-style: italic; font-weight: 700; color: var(--brand-display); letter-spacing: -0.05em; padding-right: .04em; }
+
+/* Fondos: rejilla de puntos y halo de marca. */
+.r-dots { background-image: radial-gradient(rgba(244, 239, 231, 0.07) 1px, transparent 1px); background-size: 22px 22px; }
+.r-glow { background: radial-gradient(ellipse 60% 55% at 70% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%); }
+.r-rule { border-top: 1px solid var(--rule); }
+
+/* Tarjetas finas. */
+[data-site] .card, .r-card { border-radius: var(--radius-card); border: 1px solid var(--rule); background: color-mix(in srgb, var(--surface) 70%, transparent); padding: 1.5rem; }
+.r-card-hover { transition: border-color .25s ease, transform .25s ease, background .25s ease; }
+.r-card-hover:hover { border-color: color-mix(in srgb, var(--brand) 55%, transparent); background: var(--surface); }
+
+/* Chips («Siempre incluido»). */
+.r-chip { display: inline-flex; align-items: center; gap: .55rem; border: 1px solid var(--rule); border-radius: 999px; padding: .45rem .9rem; font-size: .9rem; color: var(--foreground); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.r-chip::before { content: ""; width: .45rem; height: .45rem; border-radius: 2px; background: var(--brand); }
+
+/* Botones de la web: rectángulo redondeado, naranja con texto oscuro (≥ 4,5:1) y contorno claro. */
+[data-site] .btn-primary,
+[data-site] .btn-secondary,
+[data-site] .btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: .6rem; border-radius: 12px; padding: .8rem 1.25rem;
+  font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; transition: background .2s ease, color .2s ease, border-color .2s ease, transform .1s ease;
+}
+[data-site] .btn-primary { background: var(--brand); color: #160804; border: 1px solid var(--brand); }
+[data-site] .btn-primary:hover, [data-site] .btn-primary:focus-visible { background: var(--brand-strong); border-color: var(--brand-strong); }
+[data-site] .btn-secondary { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--foreground); border: 1px solid var(--rule-strong); }
+[data-site] .btn-secondary:hover, [data-site] .btn-secondary:focus-visible { border-color: var(--foreground); background: var(--surface); }
+[data-site] .btn-ghost { background: transparent; color: var(--foreground); border: 1px solid transparent; }
+[data-site] .btn-ghost:hover { background: rgba(244, 239, 231, .06); }
+[data-site] .btn-primary:active, [data-site] .btn-secondary:active { transform: scale(.98); }
+[data-site] .btn-lg { padding: 1rem 1.5rem; font-size: 1.0625rem; }
+[data-site] :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+[data-site] .input { background: rgba(244, 239, 231, .04); border-color: var(--rule-strong); color: var(--foreground); border-radius: 10px; }
+[data-site] .input::placeholder { color: rgba(244, 239, 231, .45); }
+[data-site] .input option { color: #111; }
+[data-site] .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), var(--rule-strong) var(--pct, 50%)); }
+[data-site] .vz-range::-webkit-slider-thumb { border-color: var(--background); }
+[data-site] .vz-range::-moz-range-thumb { border-color: var(--background); }
+
+/* Ecualizador del hero: barras que suben y bajan a ritmos distintos (decorativo). */
+@keyframes r-eq { 0%, 100% { transform: scaleY(var(--lo, .18)); } 50% { transform: scaleY(var(--hi, 1)); } }
+.r-eq > span { display: block; flex: 1; transform-origin: bottom; border-radius: 2px 2px 0 0; animation: r-eq var(--d, 1.6s) ease-in-out var(--delay, 0s) infinite; }
+@media (prefers-reduced-motion: reduce) { .r-eq > span { animation: none; transform: scaleY(var(--mid, .5)); } }
 
 /* ---------- Aparición al hacer scroll ----------
    Solo se oculta si hay JavaScript (clase "js" en <html>, puesta por un script inline antes del primer pintado):

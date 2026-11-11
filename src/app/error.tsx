@@ -6,7 +6,7 @@ import { Logo } from "@/components/Logo";
 /** Error de servidor o de renderizado en la web pública (#286). El detalle queda en los logs (digest). */
 export default function SiteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[viralizamos] error de página", error.digest ?? "", error.message);
+    console.error("[ritmya] error de página", error.digest ?? "", error.message);
   }, [error]);
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 py-20 text-center">

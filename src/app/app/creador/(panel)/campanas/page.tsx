@@ -43,7 +43,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const list = typeFilter ? all.filter((c) => contentTypeInfo(c.content_type).key === typeFilter) : all;
   const avail = await availabilityOf(list);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
-  const creatorApps = (apps ?? []).map(toCreatorView);
+  const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
   const running = (c: Campaign) => c.status === "approved" || c.status === "active";
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
@@ -108,7 +108,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   );
 }
 
-function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app: CampaignApplication | null; net: number | null; spent: number; status: { label: string; tone: string } | null; state: string | null }) {
+function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; status: { label: string; tone: string } | null; state: string | null }) {
   return (
     <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
       <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
@@ -125,7 +125,7 @@ function CampaignCard({ c, app, net, spent, status, state }: { c: Campaign; app:
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}
-            <span>{app?.agreed_cents ? `Cobras ${formatMoney(app.agreed_cents)} por vídeo` : state ?? "Tú propones tu precio"}</span>
+            <span>{app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? `Tu precio ${formatMoney(app.agreed_cents)} · recibirás ${formatMoney(app.net_cents)}` : `Cobras ${formatMoney(app.agreed_cents)} por vídeo`) : state ?? "Tú propones tu precio"}</span>
           </span>
           <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
         </div>

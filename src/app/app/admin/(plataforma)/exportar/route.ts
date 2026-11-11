@@ -144,7 +144,7 @@ export async function GET(req: Request) {
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="viralizamos-${tipo}-${desde}_${hasta}.csv"`,
+      "Content-Disposition": `attachment; filename="ritmya-${tipo}-${desde}_${hasta}.csv"`,
       "Cache-Control": "no-store",
     },
   });

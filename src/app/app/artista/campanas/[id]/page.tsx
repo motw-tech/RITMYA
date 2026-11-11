@@ -33,6 +33,9 @@ import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { videoStage, type PublicationStatus } from "@/lib/publication";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
+import { after } from "next/server";
+import { reportError } from "@/lib/db";
+import { profileSummaryText, summarizeTikTokProfile, type ProfileSummary } from "@/lib/profile-summary";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 /** % del bonus por vídeo de las campañas del sistema anterior (el de siempre: ya no está en Parámetros). */
@@ -140,10 +143,25 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const [creators, accounts, earningRows] = await Promise.all([
     inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
-    inChunks(ids, (x) => admin.from("creator_accounts").select("creator_id, platform, handle, url, verified, median_views_30d, followers").in("creator_id", x)),
+    inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
+  // Resumen anónimo del perfil (11/11/2026): las cuentas medidas antes de existir se rellenan ahora, una vez, desde raw.
+  const summaries = new Map<string, ProfileSummary | null>(accounts.map((a) => [a.id, (a.profile_summary as ProfileSummary | null) ?? null]));
+  const missing = accounts.filter((a) => a.platform === "tiktok" && a.profile_summary == null).map((a) => a.id);
+  if (missing.length) {
+    const raws = await inChunks(missing, (x) => admin.from("creator_accounts").select("id, handle, raw").in("id", x).not("raw", "is", null));
+    for (const r of raws) {
+      const sum = summarizeTikTokProfile(r.raw, r.handle);
+      summaries.set(r.id, sum);
+      if (sum) after(async () => { const { error } = await admin.from("creator_accounts").update({ profile_summary: JSON.parse(JSON.stringify(sum)) }).eq("id", r.id); if (error) reportError("resumen de perfil", error, { account: r.id }); });
+    }
+  }
+  const summaryOf = (uid: string) => {
+    const m = main(uid) as (CreatorAccount & { id?: string }) | null;
+    return m?.id ? profileSummaryText(summaries.get(m.id)) : null;
+  };
   const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
@@ -245,6 +263,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
       </p>
     );
+  };
+  /** Descripción breve del perfil, sin decir quién es (para las propuestas). */
+  const summaryLine = (uid: string) => {
+    const t = summaryOf(uid);
+    return t ? <p className="mt-0.5 text-xs text-foreground/80">{t}</p> : null;
   };
   const creatorLine = (uid: string) => {
     const m = main(uid);
@@ -380,6 +403,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <div className="min-w-0 flex-1">
                               <p className="font-semibold"><span className="select-none tracking-wider" title="Verás quién es al aceptar su propuesta">{maskedName(a.creator_id)}</span> {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
                               {statsLine(a.creator_id)}
+                              {summaryLine(a.creator_id)}
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
@@ -389,7 +413,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                           </div>
                           <p className="mt-2 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">
-                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-foreground">{money(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, gn(perVideo))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.{a.message ? ` · «${a.message}»` : ""}
+                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-foreground">{money(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, gn(perVideo))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>

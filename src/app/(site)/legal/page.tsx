@@ -55,15 +55,21 @@ export default async function LegalPage() {
   return (
     <>
       <Hero eyebrow={meta.eyebrow || "Legal"} title={meta.title || "Aviso legal, privacidad y términos."} intro={meta.intro || undefined} />
-      <Container className="max-w-3xl py-12 text-muted [&_h2]:mt-10 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
-        <p className="text-sm">Última actualización: {updated}</p>
-        <nav aria-label="Secciones" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {LEGAL_SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`} className="text-brand-ink underline-offset-2 hover:underline">
-              {s.title}
-            </a>
-          ))}
-        </nav>
+      <Container className="r-rule grid gap-10 py-14 lg:grid-cols-12">
+        <aside className="lg:col-span-3">
+          <div className="lg:sticky lg:top-28">
+            <p className="r-mono text-[11px] text-muted">Última actualización · {updated}</p>
+            <nav aria-label="Secciones" className="mt-6 flex flex-col gap-1 border-l border-[var(--rule)]">
+              {LEGAL_SECTIONS.map((s, i) => (
+                <a key={s.id} href={`#${s.id}`} className="-ml-px flex gap-3 border-l border-transparent py-1.5 pl-4 text-[15px] text-muted hover:border-brand hover:text-foreground">
+                  <span className="r-mono pt-0.5 text-[10px] text-brand-ink">{String(i + 1).padStart(2, "0")}</span>
+                  {s.title}
+                </a>
+              ))}
+            </nav>
+          </div>
+        </aside>
+        <div className="max-w-3xl text-muted lg:col-span-9 [&_h2]:mt-12 [&_h2]:first:mt-0 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
         {LEGAL_SECTIONS.map((s) => (
           <section key={s.id} aria-labelledby={s.id}>
             <h2 id={s.id}>{s.title}</h2>
@@ -81,6 +87,7 @@ export default async function LegalPage() {
             <MiniMarkdown text={fillVars(legal.sections[s.id] || LEGAL_DEFAULTS[s.id], vars)} />
           </section>
         ))}
+        </div>
       </Container>
     </>
   );

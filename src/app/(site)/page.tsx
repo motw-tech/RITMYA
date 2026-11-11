@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
-import { CtaBand, Faq, Section, SiteLink } from "@/components/site/ui";
-import { RotatingWord } from "@/components/site/RotatingWord";
+import Link from "next/link";
+import { Arrow, Container, CtaBand, Faq, Kicker, NumberedRows, Section, SiteLink } from "@/components/site/ui";
+import { Equalizer } from "@/components/site/Equalizer";
 import { Testimonials } from "@/components/site/Testimonials";
-import { PhoneFeed, type FeedItem } from "@/components/site/PhoneFeed";
-import { Showcase } from "@/components/site/Showcase";
-import { Steps } from "@/components/site/Steps";
 import { Stories } from "@/components/site/Stories";
 import { GoodbyeNotice } from "@/components/site/GoodbyeNotice";
-import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getHeroVideos, getHomeStats, getPricingParams, getShowcase, getSteps, getStories, getTestimonials } from "@/lib/config";
-import { formatCompact, formatInt, formatPct } from "@/lib/format";
+import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getHomeStats, getPricingParams, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { formatCompact, formatEur, formatInt, formatPct } from "@/lib/format";
 import { jsonLd, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,21 +14,17 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("home", { description: hero.subtitle || SITE_DESCRIPTION, path: "/" });
 }
 
-/** Tarjetas ilustrativas del móvil cuando aún no hay vídeos: sin cifras inventadas y marcadas como ejemplo. */
-const EXAMPLE_FEED: FeedItem[] = [
-  { handle: "@tu_creadora", caption: "Así se verá tu canción en cuentas reales", sound: "Tu single · sonido original" },
-  { handle: "@tu_creador", caption: "Solo pagas los vídeos publicados que cumplen tu brief", sound: "Tu single · sonido original" },
-  { handle: "@creadores_con_cara", caption: "Humor, baile, lifestyle… con tu sound", sound: "Tu single · sonido original" },
-];
-
+/*
+  Portada (rediseño del 11/11/2026). Textos editables desde Admin → Web: hero (titular, entradilla y botones), pasos,
+  historias, testimonios, preguntas frecuentes y cierre. Las cifras (precio por views, comisiones, plazos, premios)
+  salen de Parámetros, así que nunca se quedan desfasadas.
+*/
 export default async function HomePage() {
-  const [stats, faq, testimonials, heroVideos, hero, showcase, steps, stories, closing, commissions, pricing, minimum] = await Promise.all([
+  const [stats, faq, testimonials, hero, steps, stories, closing, commissions, pricing, minimum] = await Promise.all([
     getHomeStats(),
     getFaq(),
     getTestimonials(),
-    getHeroVideos(),
     getHero(),
-    getShowcase(),
     getSteps(),
     getStories(),
     getClosing(),
@@ -38,109 +32,141 @@ export default async function HomePage() {
     getPricingParams(),
     getCreatorMinimum(),
   ]);
-  // Píldora de cifras: solo las que son mayores que 0 (nunca "+0").
-  const pill = [
-    stats.creators > 0 && { n: formatInt(stats.creators), t: stats.creators === 1 ? "creador ya se ha unido" : "creadores ya se han unido" },
-    stats.videos > 0 && { n: formatInt(stats.videos), t: "vídeos publicados" },
-    stats.views > 0 && { n: formatCompact(stats.views), t: "views conseguidas" },
-  ].filter(Boolean) as { n: string; t: string }[];
   const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
     : null;
 
+  // Línea en mono bajo los botones: cifras reales si las hay; si no, las reglas del juego.
+  const proof = [
+    stats.creators > 0 && `${formatInt(stats.creators)} creadores`,
+    stats.videos > 0 && `${formatInt(stats.videos)} vídeos publicados`,
+    stats.views > 0 && `${formatCompact(stats.views)} views`,
+  ].filter(Boolean) as string[];
+  const rules = [`Mínimo ${formatInt(minimum.min_avg_views)} views de mediana`, "Pago por vídeo verificado", `Cobro gratis a ${commissions.payout_wait_days} días`];
+  const cpm = Number(pricing.cpm_eur) || 1;
+  const accentWord = hero.words[0] ?? "";
+
   return (
     <>
       <GoodbyeNotice />
-      {/* 1 · Hero (Admin → Web → 1 · Hero): texto + móvil con los vídeos (2 · Vídeos del móvil).
-          El texto no lleva animación de aparición: es lo primero que se pinta (LCP) y se ve sin JavaScript. */}
-      <section className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_60%)] pt-10 pb-6 sm:pt-16 sm:pb-10">
-        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:28px_28px]" />
-        <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
-          <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
-            <div>
-              {pill.length > 0 ? (
-                <p className="inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-base shadow-sm">
-                  <span className="flex -space-x-1.5" aria-hidden>
-                    {["bg-brand", "bg-accent", "bg-foreground"].map((c) => (
-                      <span key={c} className={`h-5 w-5 rounded-full border-2 border-surface ${c}`} />
-                    ))}
-                  </span>
-                  {pill.map((p, i) => (
-                    <span key={p.t}>
-                      {i > 0 && <span className="mr-2 text-muted" aria-hidden>·</span>}
-                      <strong>+{p.n}</strong> {p.t}
-                    </span>
-                  ))}
-                </p>
-              ) : (
-                hero.eyebrow && <p className="eyebrow text-sm sm:text-base">{hero.eyebrow}</p>
-              )}
-              <h1 className="mt-6 text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl lg:text-[5.6rem]">
-                {hero.words.length > 1 ? (
-                  <>
-                    {/* Texto accesible estable (una sola lectura, con todas las frases); la parte animada es decorativa. */}
-                    <span className="sr-only">
-                      {hero.title} {hero.words.join(", ")}
-                    </span>
-                    <span aria-hidden>
-                      {hero.title}
-                      <br />
-                      <RotatingWord className="text-brand-display" words={hero.words} interval={hero.word_interval_ms} />
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {hero.title}
-                    <br />
-                    <span className="text-brand-display">{hero.words[0]}</span>
-                  </>
-                )}
-              </h1>
-              {hero.subtitle && <p className="mt-7 max-w-2xl text-xl text-muted sm:text-2xl sm:leading-snug">{hero.subtitle}</p>}
-              <div className="mt-10 flex flex-wrap gap-4">
-                <SiteLink href={hero.primary_href} className="btn-primary btn-lg">
-                  {hero.primary_label}
-                </SiteLink>
-                {hero.secondary_label && hero.secondary_href && (
-                  <SiteLink href={hero.secondary_href} className="btn-secondary btn-lg">
-                    {hero.secondary_label}
-                  </SiteLink>
-                )}
-              </div>
-            </div>
-            <div className="flex justify-center pb-6 md:justify-end" data-reveal="scale" data-reveal-delay="200">
-              <PhoneFeed items={heroVideos.length ? heroVideos : EXAMPLE_FEED} example={heroVideos.length === 0} interval={hero.phone_interval_ms} />
-            </div>
+
+      {/* Hero: sin animación de aparición en el texto (es lo primero que se pinta y se ve sin JavaScript). */}
+      <section className="relative overflow-hidden">
+        <div aria-hidden className="r-dots absolute inset-0" />
+        <div aria-hidden className="r-glow absolute inset-0" />
+        <Equalizer className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] opacity-70 [mask-image:linear-gradient(to_top,black,transparent)] sm:h-[42%]" />
+        <Container className="relative pb-28 pt-14 sm:pb-40 sm:pt-24">
+          <Kicker>{hero.eyebrow || "Marketplace de creadores para música"}</Kicker>
+          <h1 className="mt-7 max-w-5xl text-[3.2rem] sm:text-[5.5rem] lg:text-[7rem]">
+            {hero.title}
+            {accentWord && (
+              <>
+                <br />
+                <em className="r-accent">{accentWord.replace(/\.?$/, ".")}</em>
+              </>
+            )}
+          </h1>
+          {hero.subtitle && <p className="mt-8 max-w-2xl text-lg leading-relaxed text-muted sm:text-xl">{hero.subtitle}</p>}
+          <div className="mt-10 flex flex-wrap gap-3">
+            <SiteLink href={hero.primary_href} className="btn-primary btn-lg">
+              {hero.primary_label} <Arrow dir="up-right" />
+            </SiteLink>
+            {hero.secondary_label && hero.secondary_href && (
+              <SiteLink href={hero.secondary_href} className="btn-secondary btn-lg">
+                {hero.secondary_label} <Arrow dir="down" />
+              </SiteLink>
+            )}
           </div>
-        </div>
+          <p className="r-mono mt-8 text-[11px] leading-relaxed text-muted">{(proof.length ? proof : rules).join(" · ")}</p>
+        </Container>
       </section>
 
-      {/* 3 · Presentación (solo con tarjetas reales) */}
-      <Showcase content={showcase} />
+      {/* Siempre incluido */}
+      <section className="r-rule">
+        <Container className="flex flex-col gap-5 py-8 lg:flex-row lg:items-center lg:gap-10">
+          <p className="r-mono shrink-0 text-[11px] text-brand-ink">En cada campaña</p>
+          <ul className="flex flex-wrap gap-2.5">
+            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}`, "Sin exclusividad"].map((t) => (
+              <li key={t} className="r-chip">
+                {t}
+              </li>
+            ))}
+          </ul>
+        </Container>
+      </section>
 
-      {/* 4 · Pasos */}
-      <Steps content={steps} pricing={pricing} />
+      {/* 01 · Para quién */}
+      <Section n={1} eyebrow="Para quién es" title="Dos lados," accent="un mismo ritmo." intro="Artistas y sellos que quieren su canción en cuentas reales, y creadores con audiencia propia que quieren cobrar por lo que ya hacen.">
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[
+            {
+              tag: "Artistas, sellos y managers",
+              title: "Tu canción en decenas de cuentas reales.",
+              points: ["Eliges a los creadores por sus métricas, o lo hacemos por ti.", "Solo se pagan los vídeos publicados que cumplen tu brief.", `El ${formatPct(commissions.prize_pool_pct)} premia a los 3 vídeos que más rinden.`],
+              href: "/artistas",
+              cta: "Lanzar una campaña",
+            },
+            {
+              tag: "Creadores de contenido",
+              title: "Cobra por vídeo, haga las views que haga.",
+              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Cobro gratis a los ${commissions.payout_wait_days} días, por PayPal o transferencia.`],
+              href: "/creadores",
+              cta: "Crear mi perfil",
+            },
+          ].map((c, i) => (
+            <article key={c.tag} className="r-card r-card-hover flex flex-col p-7 sm:p-10" data-reveal data-reveal-delay={String(i * 100)}>
+              <p className="r-mono text-[11px] text-brand-ink">{c.tag}</p>
+              <h3 className="mt-6 text-3xl leading-tight sm:text-4xl">{c.title}</h3>
+              <ul className="mt-8 space-y-4 border-t border-[var(--rule)] pt-6">
+                {c.points.map((p) => (
+                  <li key={p} className="flex gap-3 text-base leading-relaxed text-muted sm:text-[17px]">
+                    <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-[1px] bg-brand" aria-hidden />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <Link href={c.href} className="mt-10 inline-flex items-center gap-2 self-start font-semibold text-foreground hover:text-brand-ink">
+                {c.cta} <Arrow />
+              </Link>
+            </article>
+          ))}
+        </div>
+      </Section>
 
-      {/* 5 · Historias: resultados de campañas y reseñas (solo con tarjetas reales) */}
-      <Stories content={stories} />
+      {/* 02 · Cómo funciona (Admin → Web → Pasos) */}
+      {steps.enabled && steps.steps.length > 0 && (
+        <Section n={2} id="como-funciona" eyebrow={steps.eyebrow || "Cómo funciona"} title={steps.title} accent={steps.highlight} intro={<>Del brief al cobro, cada paso queda registrado en la plataforma. <Link href="/como-funciona" className="text-foreground underline decoration-brand underline-offset-4">Ver el proceso completo</Link>.</>}>
+          <NumberedRows items={steps.steps.map((s) => ({ title: s.title, text: s.text }))} />
+          {steps.cta_label && steps.cta_href && (
+            <div className="mt-10" data-reveal>
+              <SiteLink href={steps.cta_href} className="btn-primary btn-lg">
+                {steps.cta_label} <Arrow />
+              </SiteLink>
+            </div>
+          )}
+        </Section>
+      )}
 
-      {/* 6 · Testimonios */}
+      {/* Historias y testimonios: solo con contenido real (Admin → Web). */}
+      {stories.enabled && stories.cards.length > 0 && <Stories content={stories} />}
       {testimonials.enabled && testimonials.items.length > 0 && (
-        <Section eyebrow={testimonials.eyebrow} title={testimonials.title}>
+        <Section n={3} eyebrow={testimonials.eyebrow || "Opiniones"} title={testimonials.title}>
           <Testimonials items={testimonials.items} />
         </Section>
       )}
 
-      {/* 7 · Preguntas frecuentes */}
+      {/* Preguntas frecuentes */}
       {faqItems.length > 0 && (
-        <Section id="faq">
-          <Faq items={faqItems} eyebrow={faq.eyebrow} title={faq.title} highlight={faq.highlight} />
-        </Section>
+        <section id="faq" className="r-rule scroll-mt-20 py-16 sm:py-24">
+          <Container>
+            <Faq items={faqItems} eyebrow={faq.eyebrow} title={faq.title} highlight={faq.highlight} />
+          </Container>
+        </section>
       )}
 
-      {/* 8 · Cierre */}
+      {/* Cierre */}
       {closing.enabled && (
         <CtaBand
           title={closing.title}

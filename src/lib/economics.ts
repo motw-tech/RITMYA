@@ -177,13 +177,17 @@ export function creatorNetCents(priceCents: number | null | undefined, markupPct
   return Math.round((share * (100 - (Number(feePct) || 0))) / 100);
 }
 
-/** Propuesta tal como la ve el creador: importes sin el sobreprecio de Ritmya (su parte). */
-export function toCreatorView<T extends { proposed_cents?: number | null; counter_cents?: number | null; agreed_cents?: number | null; markup_pct?: number | null }>(a: T): T {
+/**
+ * Propuesta tal como la ve el creador: importes sin el sobreprecio de Ritmya (su parte). `net_cents`: lo que le llega por
+ * vídeo con el precio pactado (o, si aún no lo hay, el propuesto), ya sin la comisión de Ritmya (creator_fee_pct).
+ */
+export function toCreatorView<T extends { proposed_cents?: number | null; counter_cents?: number | null; agreed_cents?: number | null; markup_pct?: number | null; creator_fee_pct?: number | null }>(a: T): T & { net_cents: number | null } {
   return {
     ...a,
     proposed_cents: creatorShareCents(a.proposed_cents, a.markup_pct),
     counter_cents: creatorShareCents(a.counter_cents, a.markup_pct),
     agreed_cents: creatorShareCents(a.agreed_cents, a.markup_pct),
+    net_cents: creatorNetCents(a.agreed_cents ?? a.proposed_cents ?? null, a.markup_pct, a.creator_fee_pct),
   };
 }
 

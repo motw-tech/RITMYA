@@ -8,7 +8,7 @@ import { useEffect } from "react";
  */
 export default function AdminError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[viralizamos] error en el admin", error.digest ?? "", error.message);
+    console.error("[ritmya] error en el admin", error.digest ?? "", error.message);
   }, [error]);
   const dev = process.env.NODE_ENV !== "production";
   return (

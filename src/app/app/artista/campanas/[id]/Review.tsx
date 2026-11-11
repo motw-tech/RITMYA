@@ -96,7 +96,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-muted"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o proponer otro precio.")}</p>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-muted"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o retirarse.")}</p>
         </form>
       )}
       {mode === "reject" && (

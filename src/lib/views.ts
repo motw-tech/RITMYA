@@ -502,7 +502,10 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       // Ritmya y la organización por separado: al reintentar, la parte que ya salió no se repite.
       const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
-        await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${text} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
+        // A la organización, el importe como lo ve ella (con su servicio dentro), como el resto de avisos.
+        const orgFmt = await (await import("@/lib/campaign-flow")).orgMoney(c.org_id);
+        const orgText = text.replace(`(${formatMoney(v.price_cents)})`, `(${orgFmt(v.price_cents)})`);
+        await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${orgText} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
         return true;
       });
       return admins && org;
@@ -559,7 +562,10 @@ export async function payPendingPublications(opts: { limit?: number; deadline?: 
       await notifyPublicationCharge(v.campaign_id, res.price_cents ?? 0, "system", { wait: true });
       const email = await userEmail(v.creator_id);
       const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
-      if (email) await sendEmail(simpleMail(email, `Pago recibido · ${c?.name ?? "campaña"}`, `Ya tienes en tu saldo el pago de tu vídeo publicado en «${c?.name ?? "la campaña"}» (${formatMoney(res.price_cents ?? 0)}).`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
+      // Lo que le ha llegado (11/11/2026): el movimiento de su saldo, ya sin la comisión de Ritmya.
+      const { data: earned } = await admin.from("campaign_videos").select("earnings:earning_id(amount_cents)").eq("id", v.id).maybeSingle();
+      const got = (earned?.earnings as { amount_cents?: number } | null)?.amount_cents ?? res.price_cents ?? 0;
+      if (email) await sendEmail(simpleMail(email, `Pago recibido · ${c?.name ?? "campaña"}`, `Ya tienes en tu saldo el pago de tu vídeo publicado en «${c?.name ?? "la campaña"}» (${formatMoney(got)}).`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
     } catch (e2) {
       reportError("payPendingPublications: avisos", e2, { video: v.id });
     }

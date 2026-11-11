@@ -119,7 +119,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para entregar tu vídeo. Entrégalo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {!v.overdue && v.firstVideoDue && app?.deadline_at && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para entregar tu vídeo`}>Cobras {formatMoney(app.agreed_cents)} cuando se apruebe.</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para entregar tu vídeo`}>{app.net_cents != null && app.agreed_cents != null && app.net_cents < app.agreed_cents ? `Tu precio es ${formatMoney(app.agreed_cents)}: recibirás ${formatMoney(app.net_cents)} cuando verifiquemos que está publicado.` : `Cobras ${formatMoney(app.agreed_cents)} cuando verifiquemos que está publicado.`}</Notice></div>
       )}
       {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
         <div className="mt-6"><Notice tone="info" title="Tu plazo para entregar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>
@@ -150,7 +150,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               </div>
               {v.isIn && v.maxReached && <p className="mb-3 text-xs text-subtle">Has llegado al máximo de vídeos de esta campaña.</p>}
               {!v.canUpload && noUploadText && <p className="mb-3 text-xs text-subtle">{noUploadText}</p>}
-              <VideoList videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlockText(review)} />
+              <VideoList fee={app ? { markupPct: app.markup_pct, feePct: app.creator_fee_pct } : null} videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlockText(review)} />
             </Panel>
           )}
         </div>

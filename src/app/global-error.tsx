@@ -5,7 +5,7 @@ import "./globals.css";
 /** Fallo del layout raíz (#286): sustituye a todo el documento, así que lleva su propio <html>. */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[viralizamos] error global", error.digest ?? "", error.message);
+    console.error("[ritmya] error global", error.digest ?? "", error.message);
   }, [error]);
   return (
     <html lang="es" className="h-full antialiased">

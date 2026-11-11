@@ -56,7 +56,6 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [open, setOpen] = useState(false);
   const [eur, setEur] = useState<number>(range.startCents / 100);
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
-  const [message, setMessage] = useState(app?.message ?? "");
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   // Con CPM, la banda de la red elegida (sin media medida no puede proponer).
@@ -71,7 +70,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   };
   const submit = () =>
     start(async () => {
-      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, message, platform });
+      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, platform });
       if (r.ok) {
         setOpen(false);
         setMsg({ ok: true, text: "Propuesta enviada. Te avisamos por email cuando el artista responda." });
@@ -166,10 +165,6 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </p>
         </>
       )}
-      <div>
-        <label className="label" htmlFor={`${id}-msg`}>Mensaje para el artista (opcional)</label>
-        <textarea id={`${id}-msg`} className="input text-xs" rows={2} placeholder="Por qué encajas, qué idea tienes…" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} />
-      </div>
       <div className="flex gap-2">
         <button type="button" className="btn-primary text-xs" disabled={pending || cpmMissing} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
         <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>

@@ -71,7 +71,7 @@ export function CookieBanner() {
 
   if (!show) return null;
   return (
-    <section aria-label="Aviso de cookies" aria-describedby="vz-cookies-texto" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-xl rounded-xl border border-border bg-surface p-4 shadow-lg">
+    <section aria-label="Aviso de cookies" aria-describedby="vz-cookies-texto" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-xl rounded-[10px] border border-[var(--rule-strong)] bg-[var(--surface)] p-5 shadow-2xl">
       <p id="vz-cookies-texto" className="text-sm text-foreground">
         Solo usamos cookies técnicas, imprescindibles para iniciar sesión y que la web funcione. No usamos analítica ni publicidad.{" "}
         <Link href="/legal#cookies" className="underline">
@@ -80,7 +80,7 @@ export function CookieBanner() {
         {seenAt && <span className="mt-1 block text-xs text-muted">Aviso visto el {new Date(seenAt).toLocaleDateString("es-ES")}.</span>}
       </p>
       <div className="mt-3 flex gap-2">
-        <button ref={button} type="button" className="flex-1 rounded-full bg-brand-ink px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-foreground" onClick={close}>
+        <button ref={button} type="button" className="btn-primary flex-1" onClick={close}>
           Entendido
         </button>
       </div>
