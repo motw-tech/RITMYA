@@ -190,3 +190,17 @@ async function cpmPrices(userId: string, campaignId: string, platforms: string[]
   );
   return Object.fromEntries(rows);
 }
+
+
+/**
+ * % de servicio de cada organización (solo servidor): el creador ve la barra de la campaña con el total que puso el
+ * artista (docs/precios-y-comisiones.md), que se calcula con ese %. Sin dato, 20.
+ */
+export async function orgServicePcts(orgIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(orgIds.filter(Boolean))];
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const { data } = await createAdminClient().from("organizations").select("id, service_pct").in("id", ids);
+  for (const o of data ?? []) out.set(o.id, Number(o.service_pct ?? 20));
+  return out;
+}

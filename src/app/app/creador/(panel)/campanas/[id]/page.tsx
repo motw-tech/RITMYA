@@ -3,18 +3,19 @@ import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
-import { BudgetBar, CampaignCover } from "@/components/app/creator/CampaignCover";
+import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
+import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
-import { creatorCampaignView } from "@/lib/creator/campaign";
+import { creatorCampaignView, orgServicePcts } from "@/lib/creator/campaign";
+import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { getCommissions } from "@/lib/config";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
@@ -44,7 +45,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions] = await Promise.all([flowP, v.extra.prizes, getCommissions()]);
+  const [flow, prizes, commissions, pcts] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id])]);
+  // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
+  const prizesNet = prizeReservedCents(c);
+  const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
@@ -85,9 +89,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <p className="mt-1 text-sm text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           <div>
-            {/* Sin el presupuesto en euros: el creador ve cuánto se ha completado la campaña (reunión del 06/11/2026). */}
+            {/* El creador ve el total de la campaña y cuánto queda, con la bolsa de premios desde el inicio (12/11/2026). */}
             <p className="text-[11px] uppercase tracking-wide text-dim">Estado de la campaña</p>
-            {net != null ? <div className="mt-2"><BudgetBar total={net} spent={v.spent} prizes={prizeReservedCents(c)} percentOnly /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
+            {net != null && bar ? <div className="mt-2"><BudgetProgress compact bar={bar} /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo para entregar el vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan</p>
           </div>
           <div className="mt-auto space-y-3">

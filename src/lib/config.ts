@@ -222,7 +222,8 @@ function numericObject<T extends object>(stored: unknown, fallback: T): T {
 export interface Commissions {
   /**
    * % de servicio al artista sobre cada ingreso (valor por defecto para organizaciones nuevas; cada una tiene el suyo).
-   * Es un % del total: +20 % sobre el precio del creador (propone 100 → el artista ve 120) = 16,6667 % (11/11/2026).
+   * Es un % del total (12/11/2026): de 1.000 € del artista, 200 € son de Ritmya. Los precios por vídeo los ve el artista con
+   * este mismo % encima (propone 100 → ve 120). docs/precios-y-comisiones.md
    */
   artist_pct: number;
   /** Sistema anterior: % de gestión al retirar. Ya no se aplica (ver early_payout_pct); se conserva por los cobros antiguos. */
@@ -252,7 +253,7 @@ export interface Commissions {
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
-  artist_pct: 16.6667,
+  artist_pct: 20,
   creator_withdraw_pct: 10,
   creator_markup_pct: 0,
   creator_fee_pct: 10,

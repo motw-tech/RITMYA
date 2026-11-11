@@ -128,28 +128,37 @@ describe("premios sobre el total (10/11/2026)", () => {
     expect(e.prizeReservedEur).toBe(50);
     expect(e.prizesEur).toEqual([25, 15, 10]);
   });
-  it("el ejemplo de la web va como lo ve el artista: 1.500 € y 80 € por vídeo → 17 vídeos (11/11/2026)", async () => {
+  it("el ejemplo de la web: 1.500 € y 80 € por vídeo (lo que ve el artista) → 16 vídeos (12/11/2026)", async () => {
     const { estimateCampaign } = await import("./site-economics");
-    const e = estimateCampaign(1500, 16.6667, 80, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
+    const e = estimateCampaign(1500, 20, 80, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
+    expect(e.feeEur).toBe(300);
     expect(e.prizeReservedEur).toBe(75);
-    expect(e.videos).toBe(17);
-    // 80 € para el artista son 66,67 € del creador → ~66.667 views por vídeo a CPM 1.
-    expect(Math.round(e.views / 1000)).toBe(1133);
+    // Libre para vídeos: 1.500 − 300 − 75 = 1.125 €; 80 € del artista son 66,67 € del creador → 16 vídeos.
+    expect(e.videos).toBe(16);
+    expect(Math.round(e.views / 1000)).toBe(1067);
   });
 });
 
-describe("Comisiones del 11/11/2026: +20 % al artista y 10 % al creador", () => {
-  it("el creador propone 100 €: la bolsa paga 100 €, le llegan 90 € y el artista lo ve a 120 €", async () => {
-    const { creatorNetCents, toOrgGross } = await import("@/lib/economics");
-    expect(creatorNetCents(10_000, 0, 10)).toBe(9_000);
-    expect(toOrgGross(10_000, 16.6667)).toBe(12_000);
+describe("Precios y comisiones del 12/11/2026 (docs/precios-y-comisiones.md)", () => {
+  it("presupuesto: 1.000 € del artista → 800 € de campaña (20 % del total para Ritmya), y se ven 1.000 €", async () => {
+    const { fromOrgGross, toOrgGross } = await import("@/lib/economics");
+    expect(fromOrgGross(100_000, 20)).toBe(80_000);
+    expect(toOrgGross(80_000, 20)).toBe(100_000);
   });
-  it("Secret Novio: 295 € → el artista ve 354 € y al creador le llegan 265,50 €", async () => {
-    const { creatorNetCents, toOrgGross, fromOrgGross } = await import("@/lib/economics");
-    expect(toOrgGross(29_500, 16.6667)).toBe(35_400);
-    expect(creatorNetCents(29_500, 0, 10)).toBe(26_550);
-    // El artista mete un presupuesto de 1.000 € y lo ve como 1.000 €.
-    expect(toOrgGross(fromOrgGross(100_000, 16.6667), 16.6667)).toBe(100_000);
+  it("precio: el creador propone 100 € → el artista ve 120 € y al creador le llegan 90 €", async () => {
+    const { creatorNetCents, toOrgPrice, fromOrgPrice } = await import("@/lib/economics");
+    expect(toOrgPrice(10_000, 20)).toBe(12_000);
+    expect(fromOrgPrice(12_000, 20)).toBe(10_000);
+    expect(creatorNetCents(10_000, 0, 10)).toBe(9_000);
+    expect(toOrgPrice(29_500, 20)).toBe(35_400);
+  });
+  it("barra: 1.000 € → empieza al 5 % (50 € de premios), quedan 950 €; con los 750 € libres usados, 100 %", async () => {
+    const { campaignBar } = await import("@/lib/economics");
+    expect(campaignBar(80_000, 5_000, 0, 20)).toEqual({ total: 100_000, prizes: 5_000, used: 5_000, left: 95_000, pct: 5, prizesPct: 5 });
+    expect(campaignBar(80_000, 5_000, 75_000, 20)).toMatchObject({ used: 100_000, left: 0, pct: 100 });
+    // Cualquier importe: 2.500 € → 125 € de premios, quedan 2.375 €.
+    expect(campaignBar(200_000, 12_500, 0, 20)).toMatchObject({ total: 250_000, prizes: 12_500, left: 237_500, pct: 5 });
+    expect(campaignBar(null, 0, 0, 20)).toBeNull();
   });
   it("las propuestas anteriores conservan lo pactado: sobreprecio del 10 % y sin comisión", async () => {
     const { creatorNetCents } = await import("@/lib/economics");
