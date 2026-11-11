@@ -301,7 +301,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
               <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - Number(org?.service_pct ?? 0))) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
-              <li>Al creador se le descuenta el <strong>% de gestión al retirar</strong> (Configuración → Parámetros), no por vídeo.</li>
+              <li>Al creador le llega ese precio <strong>menos su comisión</strong> (10 % en Parámetros: propone 100 € → recibe 90 €), al cobrarse cada vídeo. Si retira antes del plazo, se le descuenta además el % de cobro anticipado.</li>
             </ol>
           </details>
           <Card title="Datos de la campaña">

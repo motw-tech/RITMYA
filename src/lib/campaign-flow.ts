@@ -2,7 +2,8 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { prizePoolCents } from "@/lib/prizes";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -91,6 +92,20 @@ export async function orgMoney(orgId: string): Promise<(cents: number | null | u
 export async function orgPriceMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
   const pct = await orgServicePct(orgId);
   return (cents) => formatMoney(toOrgPrice(cents, pct));
+}
+
+/**
+ * «Quedan X» de una campaña como lo ve la organización: la misma cifra que la barra (campaignBar), el total menos los
+ * premios y menos lo usado en vídeos. `freeNet`: lo libre para vídeos en neto (bolsa − premios − usado).
+ */
+export async function orgLeftMoney(campaignId: string): Promise<(freeNet: number | null | undefined) => string> {
+  const admin = createAdminClient();
+  const { data: c } = await admin.from("campaigns").select("org_id, budget_cents, prize_pool_pct").eq("id", campaignId).maybeSingle();
+  if (!c || c.budget_cents == null) return (cents) => formatMoney(cents ?? 0);
+  const pct = await orgServicePct(c.org_id);
+  const budget = Number(c.budget_cents);
+  const prizes = prizePoolCents(budget, Number(c.prize_pool_pct)) ?? 0;
+  return (freeNet) => formatMoney(campaignBar(budget, prizes, Math.max(0, budget - prizes - Math.max(0, Number(freeNet ?? 0))), pct)?.left ?? 0);
 }
 
 /* ---------- Propuestas ---------- */
@@ -254,22 +269,23 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     const orgFmt = c ? await orgMoney(c.org_id) : formatMoney;
     // El precio del vídeo, como precio (+ % de servicio); el saldo y lo que queda en la bolsa, como presupuesto.
     const orgPrice = c ? await orgPriceMoney(c.org_id) : formatMoney;
+    const orgLeft = c ? await orgLeftMoney(v.campaign_id) : formatMoney;
     const fmt = by === "org" ? orgPrice : formatMoney;
     if (c && paid) {
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
-      await notifyOrg(c.org_id, `Cargo de ${orgPrice(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${orgPrice(r.price_cents)} cargados a vuestro saldo (queda ${orgFmt(r.balance_cents)})${left != null ? ` y ${orgFmt(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
+      await notifyOrg(c.org_id, `Cargo de ${orgPrice(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${orgPrice(r.price_cents)} cargados a vuestro saldo (queda ${orgFmt(r.balance_cents)})${left != null ? ` y ${orgLeft(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
     }
     if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
       if (crossed) {
-        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}», contando la reserva de la bolsa de premios (quedan ${orgFmt(left)} libres para vídeos). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
+        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}», contando la reserva de la bolsa de premios (quedan ${orgLeft(left)} en la bolsa). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
       }
     }
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" ? orgFmt : formatMoney)(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
+        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
         : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
     };
   }
@@ -315,20 +331,21 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   });
   if (!totals) return;
   const [budget, balance] = totals;
-  const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
+  const left = budget.budget_cents != null ? (budget.free_cents ?? budget.budget_cents - budget.spent_cents) : null;
   const who = by === "admin" ? "Ritmya ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
   const fmt = await orgPriceMoney(c.org_id);
   const bfmt = await orgMoney(c.org_id);
-  await notifyOrg(c.org_id, `Cargo de ${fmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${fmt(priceCents)} cargados a vuestro saldo (queda ${bfmt(balance)})${left != null ? ` y ${bfmt(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
+  const lfmt = await orgLeftMoney(campaignId);
+  await notifyOrg(c.org_id, `Cargo de ${fmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${fmt(priceCents)} cargados a vuestro saldo (queda ${bfmt(balance)})${left != null ? ` y ${lfmt(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
   // Sin aviso del 80/100 %: este importe ya ocupaba la bolsa desde la aprobación del borrador, y el aviso salió entonces (reviewVideo).
 }
 
 /** Aviso de umbral de la bolsa (80 % y 100 %) tras un cargo de `chargedCents` ya incluido en `budget` (también el del bonus). */
-export async function notifyBudgetThreshold(campaignId: string, orgId: string, name: string, budget: Pick<CampaignBudget, "budget_cents" | "spent_cents">, chargedCents: number, opts: { wait?: boolean } = {}): Promise<void> {
-  const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
+export async function notifyBudgetThreshold(campaignId: string, orgId: string, name: string, budget: Pick<CampaignBudget, "budget_cents" | "spent_cents"> & { free_cents?: number | null }, chargedCents: number, opts: { wait?: boolean } = {}): Promise<void> {
+  const left = budget.budget_cents != null ? (budget.free_cents ?? budget.budget_cents - budget.spent_cents) : null;
   const crossed = budgetThresholdCrossed(budget.budget_cents, budget.spent_cents - chargedCents, budget.spent_cents);
   if (crossed) {
-    const fmt = await orgMoney(orgId);
+    const fmt = await orgLeftMoney(campaignId);
     await notifyOrg(orgId, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${name}» (quedan ${fmt(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${campaignId}`, { kind: "budget", onlyOwners: true, wait: opts.wait });
   }
 }

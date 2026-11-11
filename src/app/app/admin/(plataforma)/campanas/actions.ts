@@ -106,8 +106,10 @@ const clean = (d: z.infer<typeof fieldsSchema>) => ({
  * bolsa en neto que se guarda (10/11/2026): 1.000 € al 20 % = 800 €. Si coincide con el guardado en total, se conserva.
  */
 async function budgetToNet(orgId: string, grossCents: number, currentNetCents: number | null): Promise<number> {
-  const { data } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
-  return orgInputToNet(grossCents, currentNetCents, data?.service_pct ?? 20) ?? grossCents;
+  // Sin el % de la organización no se convierte con uno por defecto (una con el 10 % se guardaría al 20 %): error.
+  const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
+  if (error || data?.service_pct == null) throw new Error("No se ha podido leer el % de servicio de la organización. Inténtalo de nuevo.");
+  return orgInputToNet(grossCents, currentNetCents, data.service_pct) ?? grossCents;
 }
 
 const orgHref = (campaignId: string) => `${siteUrl()}/app/artista/campanas/${campaignId}`;
@@ -136,7 +138,13 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   const admin = createAdminClient();
   const row = { ...clean(p.data), status: p.data.status };
   // El presupuesto se escribe en total (con el servicio de la organización dentro) y se guarda en neto.
-  if (row.budget_cents != null) row.budget_cents = await budgetToNet(row.org_id, row.budget_cents, null);
+  if (row.budget_cents != null) {
+    try {
+      row.budget_cents = await budgetToNet(row.org_id, row.budget_cents, null);
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }
   const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear") };
   await audit(s.userId, "campaign.create", "campaign", data.id, { after: row });
@@ -163,7 +171,13 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Campaña no encontrada." };
   const next = clean(p.data);
-  if (next.budget_cents != null) next.budget_cents = await budgetToNet(next.org_id, next.budget_cents, before.budget_cents);
+  if (next.budget_cents != null) {
+    try {
+      next.budget_cents = await budgetToNet(next.org_id, next.budget_cents, before.budget_cents);
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }
   // Con creadores aceptados o cargos, la campaña no cambia de organización (los cargos quedarían repartidos) (#163).
   if (next.org_id !== before.org_id) {
     const [{ count: acceptedApps }, { count: charges }] = await Promise.all([

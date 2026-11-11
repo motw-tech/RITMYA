@@ -1,7 +1,6 @@
 import type { CampaignPrizeInfo } from "@/lib/prize-data";
 import { PRIZE_WAIT_TEXT, placeLabel, prizeUnmeasured, ratioText } from "@/lib/prizes";
-import { formatMoney as formatNet, formatNumber } from "@/lib/pricing";
-import { toOrgGross } from "@/lib/economics";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { formatDateEs } from "@/lib/dates";
 
@@ -9,10 +8,10 @@ import { formatDateEs } from "@/lib/dates";
  * Bolsa de premios de una campaña (top 3 por views al cerrar la campaña frente a la media de cada creador): importes, estado del
  * reparto y ranking (provisional mientras no se reparte; los premiados, después). La usan la ficha del creador (con
  * `meId`: su posición), la de la organización y la del admin (`light`, con los vídeos sin medir marcados).
- * `servicePct` (organización): sus importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
+ * Los premios son euros reales del total de la campaña (5 % de 1.000 € = 50 €: 25, 15 y 10 €) y se enseñan igual a
+ * todos: ni el servicio de Ritmya ni la comisión del creador los tocan (docs/precios-y-comisiones.md).
  */
-export function PrizeBoard({ info, light = false, meId, limit = 10, audience, servicePct }: { info: CampaignPrizeInfo; light?: boolean; meId?: string; limit?: number; audience: "creator" | "org" | "admin"; servicePct?: number }) {
-  const formatMoney = (cents: number | null | undefined) => formatNet(audience === "org" ? toOrgGross(cents, servicePct) : cents);
+export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: { info: CampaignPrizeInfo; light?: boolean; meId?: string; limit?: number; audience: "creator" | "org" | "admin" }) {
   const muted = light ? "text-muted" : "text-white/60";
   const strong = light ? "font-semibold" : "font-semibold text-white";
   const row = light ? "border-border" : "border-white/10";
@@ -25,15 +24,15 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
 
   return (
     <div className="space-y-3 text-sm">
-      {/* Reunión del 09/11/2026: el creador ve euros (no %); el artista, solo el texto informativo. */}
+      {/* Artista y creador ven los premios en euros: el total y lo de cada puesto. */}
       <p className={muted}>
         {audience === "org"
-          ? `Para el óptimo rendimiento de los creadores, destinamos un ${formatPct(Math.round(info.poolPct * (100 - (servicePct ?? 0))) / 100)} de la campaña a los vídeos con mejor rendimiento.`
+          ? `${info.poolCents != null ? `${formatMoney(info.poolCents)} de la campaña` : "Parte de la campaña"} se reparte${info.poolCents != null ? "n" : ""} entre los ${info.split.length || 3} vídeos con mejor rendimiento, para que los creadores den lo mejor.`
           : audience === "creator"
             ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views al terminarla frente a la media de views de cada creador.`
             : `${formatPct(info.poolPct)} de la bolsa para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.`}
       </p>
-      {audience === "org" ? null : places.length > 0 ? (
+      {places.length > 0 ? (
         <ul className="grid gap-2 sm:grid-cols-3">
           {places.map((p) => (
             <li key={p.rank} className={`rounded-xl border px-3 py-2 ${row}`}>

@@ -178,6 +178,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
+  // La barra («quedan») manda: el aviso al aprobar un vídeo enseña la misma cifra (docs/precios-y-comisiones.md).
+  const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0), pct);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   // Rendimiento de la campaña: views de los vídeos aprobados (la última medida) y cuántos están publicados.
   const totalViews = approvedFull.reduce((n, v) => n + (Number(v.views) || 0), 0);
@@ -327,7 +329,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"} />
           </div>
           {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
-          <BudgetProgress bar={campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0), pct)} />
+          <BudgetProgress bar={bar} />
           <details className="rounded-xl border border-white/10 px-4 py-3 text-sm">
             <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
             <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-white/75">
@@ -553,7 +555,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos && !ritmyaReviews} />
                           {!ritmyaReviews && (v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
                             </div>
                           )}
                           {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={gp(price)} paid={!unpaid} /></div>}
@@ -594,7 +596,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{price$(app?.agreed_cents ?? null)}</td>
                               <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
-                              <td className="text-right font-semibold text-ok">{price$(total)}{bonus ? <span className="block text-[11px] font-normal text-white/60">incl. {price$(bonus)} de premios o bonus</span> : null}</td>
+                              <td className="text-right font-semibold text-ok">{formatMoney((gp(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-white/60">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
                               <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
@@ -610,7 +612,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       <tfoot className="border-t border-white/20 text-sm font-semibold">
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
-                          <td className="text-right text-ok">{price$([...charged.values()].reduce((x, n) => x + n, 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0) + otherCharges)}</td>
+                          {/* Vídeos y otros cargos, como precios (+ %); premios y bonus, euros reales. */}
+                          <td className="text-right text-ok">{formatMoney((gp([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
                           <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
                         </tr>
                       </tfoot>
@@ -631,7 +634,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           {prizes && (
             <Panel>
               <SectionTitle icon="money">Bolsa de premios</SectionTitle>
-              {prizes === "error" ? <p className="text-sm text-white/60">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" servicePct={pct} />}
+              {prizes === "error" ? <p className="text-sm text-white/60">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
             </Panel>
           )}
           <Panel>

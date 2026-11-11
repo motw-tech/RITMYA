@@ -6,7 +6,7 @@ import { getMyOrg, pendingInvitations } from "@/lib/orgs";
 import { must } from "@/lib/must";
 import { CAMPAIGN_STATUS, orgTypeLabel } from "@/lib/org-types";
 import { formatMoney } from "@/lib/pricing";
-import { toOrgGross } from "@/lib/economics";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { orgBalance } from "@/lib/campaign-flow";
 import { ageEs } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
@@ -46,6 +46,8 @@ export default async function ArtistHome() {
   const { org } = bundle;
   // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
   const money = (cents: number | null | undefined) => formatMoney(toOrgGross(cents, org.service_pct));
+  // Precios por vídeo (propuestas, contraofertas): el del creador + el % de servicio (docs/precios-y-comisiones.md).
+  const price = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents, org.service_pct));
   // Solo lo necesario (#auditoría I6): PostgREST corta a 1000 filas, así que nada de «todas las campañas y todos sus
   // vídeos». Totales con count (head), listas de pendientes (más recientes primero) y «fuera de plazo» en SQL.
   const supabase = await createClient();
@@ -128,7 +130,7 @@ export default async function ArtistHome() {
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-[12rem] flex-1"><strong>Un creador</strong> pide {money(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
+                <span className="min-w-[12rem] flex-1"><strong>Un creador</strong> pide {price(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
@@ -165,7 +167,7 @@ export default async function ArtistHome() {
             {counters.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Contraoferta")}
-                <span className="min-w-0 flex-1">Ofreciste {money(a.counter_cents)} a <strong>un creador</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
+                <span className="min-w-0 flex-1">Ofreciste {price(a.counter_cents)} a <strong>un creador</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${a.campaign_id}?t=propuestas`} className="btn-ghost min-h-11 text-xs">Ver</Link>
               </li>
             ))}

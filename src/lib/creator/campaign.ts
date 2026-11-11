@@ -129,7 +129,11 @@ export async function creatorCampaignView<T = undefined>(
   const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
   if (cpm) {
     for (const [k, b] of Object.entries(cpm.prices)) {
-      if (b.minCents != null && b.maxCents != null) ranges[k] = { minCents: b.minCents, maxCents: b.maxCents, startCents: b.midCents ?? b.minCents, confirmed: true };
+      if (b.minCents == null || b.maxCents == null) continue;
+      // También con CPM, nunca más de lo que queda libre en la campaña (la base de datos lo rechazaría).
+      const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
+      const min = Math.min(b.minCents, max);
+      ranges[k] = { minCents: min, maxCents: max, startCents: Math.min(Math.max(b.midCents ?? min, min), max), confirmed: true };
     }
   }
 

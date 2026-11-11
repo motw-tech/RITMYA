@@ -8,6 +8,7 @@ import { sendOnce } from "@/lib/cron/run";
 import { notifyOrg, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
 import { placeLabel } from "@/lib/prizes";
+import { orgMoney } from "@/lib/campaign-flow";
 
 /**
  * Reparto de la bolsa de premios (tarea diaria «bonus», después de medir). El dinero lo mueve SQL
@@ -113,7 +114,10 @@ async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boo
   const text = `Los premios de la bolsa de «${name}» suman ${formatMoney(r.cents ?? 0)}, pero el saldo de la organización (${formatMoney(r.balance_cents ?? 0)}) no llega. Se reparten en cuanto haya saldo.`;
   const admins = await sendOnce(`prizes-no-balance:${campaignId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Premios sin saldo · ${name}`, text, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${campaignId}` })))));
   const org = !r.org_id || (await sendOnce(`prizes-no-balance:${campaignId}:org`, async () => {
-    await notifyOrg(r.org_id!, `Premios pendientes de saldo · ${name}`, `${text} Añade saldo para que los creadores los reciban.`, `/app/artista/dinero?org=${r.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
+    // A la organización, su saldo como lo ve en el panel (con su % de servicio dentro); los premios, euros reales.
+    const orgBalance = (await orgMoney(r.org_id!))(r.balance_cents ?? 0);
+    const orgText = `Los premios de la bolsa de «${name}» suman ${formatMoney(r.cents ?? 0)}, pero vuestro saldo (${orgBalance}) no llega. Se reparten en cuanto haya saldo.`;
+    await notifyOrg(r.org_id!, `Premios pendientes de saldo · ${name}`, `${orgText} Añade saldo para que los creadores los reciban.`, `/app/artista/dinero?org=${r.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
     return true;
   }));
   return admins && org;

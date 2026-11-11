@@ -16,6 +16,7 @@ import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
 import { AdyenRejectedError, adyenPayoutsConfig, adyenTransferKey, startAdyenPayout } from "@/lib/payments/adyen-payouts";
 import { issueStrike } from "@/lib/campaign-flow";
+import { toOrgGross } from "@/lib/economics";
 import { sendOnce } from "@/lib/cron/run";
 
 /**
@@ -423,17 +424,25 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
-  // Aviso a la organización (panel y correo; los ajustes, solo en el panel).
-  const amount = formatMoney(Math.abs(d.cents));
-  const balance = formatMoney(r.balance_cents);
+  // Aviso a la organización (panel y correo; los ajustes, solo en el panel). Como en Saldo y facturas: el ingreso, tal
+  // cual lo pagó; el resto y el saldo, con su % de servicio dentro (toOrgGross). Sin hablar de comisiones.
+  const pct = await orgServicePct(d.org_id);
+  const amount = formatMoney(Math.abs(d.kind === "deposit" ? d.cents : toOrgGross(d.cents, pct)));
+  const balance = formatMoney(toOrgGross(r.balance_cents, pct));
   if (d.kind === "deposit") {
-    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason})${r.fee_cents ? `; servicio de Ritmya (${r.service_pct} %): ${formatMoney(r.fee_cents)}` : ""}. Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
+    await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
   } else if (d.kind === "refund") {
     await notifyOrg(d.org_id, `Devolución de ${amount}`, `Ritmya os ha devuelto ${amount} de vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "refund", label: "Ver mi saldo" });
   } else {
     await notifyOrg(d.org_id, `Ajuste de saldo: ${d.cents > 0 ? "+" : "−"}${amount}`, `Ritmya ha hecho un ajuste de ${d.cents > 0 ? "+" : "−"}${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", email: false });
   }
   return { ok: true, info: `Guardado.${r.fee_cents ? ` Servicio ${r.service_pct} %: ${formatMoney(r.fee_cents)}.` : ""} Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
+}
+
+/** % de servicio de la organización, para enseñarle importes como los ve en su panel. */
+async function orgServicePct(orgId: string): Promise<number> {
+  const { data } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
+  return Number(data?.service_pct ?? 0);
 }
 
 /** Anulación de un ingreso, devolución o ajuste con contra-asiento (función reverse_org_transaction). */
@@ -451,8 +460,7 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
-  const delta = `${r.delta_cents > 0 ? "+" : "−"}${formatMoney(Math.abs(r.delta_cents))}`;
-  await notifyOrg(d.org_id, `Movimiento anulado: ${delta}`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}): ${delta}. Saldo actual: ${formatMoney(r.balance_cents)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  await notifyOrg(d.org_id, `Movimiento anulado`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}). Saldo actual: ${formatMoney(toOrgGross(r.balance_cents, await orgServicePct(d.org_id)))}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
   return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 
