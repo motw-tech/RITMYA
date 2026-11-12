@@ -20,12 +20,16 @@ export default async function OnboardingLayout({ children }: { children: React.R
       )}
       {/* En el asistente no se reproducen vídeos de fondo: solo las portadas. */}
       <AuthShell videos={videos} logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }} ageNote={auth.age_note} motion={false}>
-        {children}
-        {!session?.viewingAs && (
-          <form action={signOut} className="mt-6 text-center">
-            <button className="text-xs text-white/70 hover:text-white hover:underline">Cerrar sesión</button>
-          </form>
-        )}
+        {/* Tarjeta y «Cerrar sesión» uno debajo del otro, a todo el ancho en móvil (antes iban en fila y en móvil la
+            tarjeta se estrechaba y el enlace quedaba flotando a la derecha). */}
+        <div className="w-full max-w-xl">
+          {children}
+          {!session?.viewingAs && (
+            <form action={signOut} className="mt-6 text-center">
+              <button className="min-h-11 px-3 text-xs text-white/70 hover:text-white hover:underline">Cerrar sesión</button>
+            </form>
+          )}
+        </div>
       </AuthShell>
       {session?.viewingAs && (
         <Suspense>
