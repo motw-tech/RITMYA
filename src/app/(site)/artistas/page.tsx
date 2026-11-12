@@ -21,7 +21,7 @@ const EXAMPLE_PRICE = 80;
 
 export default async function ArtistasPage() {
   const [commissions, pricing, meta] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("artistas")]);
-  const e = estimateCampaign(EXAMPLE_BUDGET, commissions.artist_pct, EXAMPLE_PRICE, pricing.cpm_eur, { poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions) });
+  const e = estimateCampaign(EXAMPLE_BUDGET, commissions.artist_pct, EXAMPLE_PRICE, pricing.cpm_eur, { poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions), maxEur: commissions.prize_pool_max_eur });
   return (
     <>
       <Hero

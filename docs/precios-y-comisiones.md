@@ -8,7 +8,7 @@ son ejemplos: las reglas valen para cualquier cantidad y cualquier % de servicio
 | Regla | Valor | Dónde se cambia |
 | --- | --- | --- |
 | **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. |
-| **Bolsa de premios** | **5 % del total**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º | Admin → Ajustes → Precios y comisiones |
+| **Bolsa de premios** | **5 % del total**, como mucho **150 €**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º (con el tope, 75 / 45 / 30 €) | Admin → Ajustes → Precios y comisiones |
 | **Comisión del creador** | **10 %** de su precio, al cobrar cada vídeo | Admin → Ajustes → Precios y comisiones |
 | **Precio que ve el artista** | El del creador **+ el % de servicio** de su organización | Se calcula al enseñarlo |
 | **Cobro anticipado del creador** | Gratis pasados los días de espera; antes, un % de lo que aún no los cumple | Admin → Ajustes → Precios y comisiones |
@@ -28,6 +28,8 @@ El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
 | **Premios** (siempre sobre el total) | T × 5 % | **50 €** (25 / 15 / 10) | 125 € (62,50 / 37,50 / 25) | **50 €** (25 / 15 / 10) |
 | **Libre para vídeos** (precios de los creadores) | bolsa − premios | **750 €** | **1.875 €** | 850 € |
 
+- **Tope de 150 €** (12/11/2026): desde 3.000 € de total, los premios son 150 € (75 / 45 / 30 €) y el resto va a vídeos.
+  Se recalcula al cambiar el presupuesto de una campaña sin repartir.
 - **Premios exactos:** son siempre el 5 % del total (y 2,5 / 1,5 / 1 % por puesto), al céntimo, con cualquier % de
   servicio. Como la bolsa se guarda en neto, cada campaña guarda sus % pasados a neto con ocho decimales
   (`prize_settings_for_org`): 5 % al 20 % → 6,25 % de 800 € = 50 €. Ese 6,25 no lo ve nadie.

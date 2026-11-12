@@ -39,6 +39,7 @@ const commissionsSchema = z
     payout_wait_days: num("Días para cobrar sin comisión").int().min(0).max(120),
     early_payout_pct: num("Cobro anticipado").min(0).max(50),
     prize_pool_pct: num("Bolsa de premios").min(0).max(50),
+    prize_pool_max_eur: num("Tope de la bolsa de premios").min(0).max(100000),
     prize_first_pct: num("Premio del 1.º").min(0).max(50),
     prize_second_pct: num("Premio del 2.º").min(0).max(50),
     prize_third_pct: num("Premio del 3.º").min(0).max(50),

@@ -239,6 +239,8 @@ export interface Commissions {
   early_payout_pct: number;
   /** Bolsa de premios: % de la bolsa de cada campaña reservado para premiar al top 3 del ranking (el resto paga los vídeos). */
   prize_pool_pct: number;
+  /** Tope de la bolsa de premios por campaña, en euros (12/11/2026: 150 €); 0 = sin tope. */
+  prize_pool_max_eur: number;
   /** Reparto de la bolsa de premios: % de la bolsa para el 1.º, 2.º y 3.º (suman prize_pool_pct). */
   prize_first_pct: number;
   prize_second_pct: number;
@@ -261,6 +263,7 @@ const DEFAULT_COMMISSIONS: Commissions = {
   payout_wait_days: 30,
   early_payout_pct: 7.5,
   prize_pool_pct: 5,
+  prize_pool_max_eur: 150,
   prize_first_pct: 2.5,
   prize_second_pct: 1.5,
   prize_third_pct: 1,

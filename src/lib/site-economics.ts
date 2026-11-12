@@ -26,6 +26,8 @@ export interface CampaignEstimate {
 export interface PrizeReserve {
   poolPct: number;
   split: number[];
+  /** Tope en euros de la bolsa de premios (Parámetros, 150 €); 0 o sin dar = sin tope. */
+  maxEur?: number;
 }
 
 /**
@@ -41,7 +43,11 @@ export function estimateCampaign(budgetEur: number, servicePct: number, avgPrice
   // servicio (% del total) y los premios (% del total), en precios del creador.
   const pct = Math.min(Math.max(servicePct, 0), 90);
   const gross = Math.round(budgetEur * 100);
-  const reserved = prizes ? Math.min(gross, prizePoolCents(gross, prizes.poolPct) ?? 0) : 0;
+  // Premios: el % del total, como mucho el tope (150 €); con el tope, cada puesto en la misma proporción.
+  const uncapped = prizes ? Math.min(gross, prizePoolCents(gross, prizes.poolPct) ?? 0) : 0;
+  const cap = prizes?.maxEur && prizes.maxEur > 0 ? Math.round(prizes.maxEur * 100) : Infinity;
+  const reserved = Math.min(uncapped, cap);
+  const scale = uncapped > 0 ? reserved / uncapped : 1;
   const creatorPriceEur = avgPriceEur * 100 / (100 + pct);
   const forVideos = Math.max(0, net_cents - reserved);
   const creatorPrice = Math.round(creatorPriceEur * 100);
@@ -54,7 +60,7 @@ export function estimateCampaign(budgetEur: number, servicePct: number, avgPrice
     balanceEur,
     videos,
     prizeReservedEur: reserved / 100,
-    prizesEur: prizes ? prizeAmounts(gross, prizes.split).map((c) => c / 100) : [],
+    prizesEur: prizes ? prizeAmounts(gross, prizes.split).map((c) => Math.floor(c * scale) / 100) : [],
     views,
     cpmEur: views > 0 ? (budgetEur / views) * 1000 : 0,
   };
