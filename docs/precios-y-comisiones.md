@@ -84,7 +84,9 @@ Ritmya, que el creador no ve como tal. Los premios (50 €) ya están fuera de e
    organización (800 € al 20 %; 900 € al 10 %). Si no se puede leer su %, da error en vez de usar uno por defecto.
 3. **Premios:** se ponen solos al crearla (5 % del total, 50 € en 1.000 €). Si antes de publicarse cambia de
    organización, se recalculan con el % de la nueva.
-4. **Máximo por vídeo y CPM** (opcionales): precios internos del creador.
+4. **Máximo por vídeo** (opcional): se escribe **como lo ve el artista**, igual que en su panel. Un máximo de 100 € al
+   20 % se guarda como 83,33 € (precio del creador): el creador propone como mucho 83 € y el artista lo ve a 99,60 €,
+   nunca por encima de su máximo. El CPM, opcional, es un precio interno del creador.
 5. El artista la ve con 1.000 € y su barra empezando en el 5 %.
 
 ## 5. Ingresos de la organización (saldo)
