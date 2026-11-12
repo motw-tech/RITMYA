@@ -14,8 +14,8 @@ export function TermsForm({ next, role }: { next: string; role?: string }) {
   return (
     <form action={action} className="mt-5 space-y-4">
       <input type="hidden" name="next" value={next} />
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name="consent" required className="mt-1 accent-[var(--brand)]" />
+      <label className="flex items-start gap-3 text-sm text-white/85">
+        <input type="checkbox" name="consent" required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
         <span>
           Acepto los{" "}
           <Link href={role === "artist" ? "/legal#terminos-artistas" : "/legal#terminos"} className="underline" target="_blank">
@@ -29,11 +29,11 @@ export function TermsForm({ next, role }: { next: string; role?: string }) {
         </span>
       </label>
       {state.error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-[#ff9a86]">
           {state.error}
         </p>
       )}
-      <button className="btn-primary" disabled={leaving}>
+      <button className="vz-auth-primary" disabled={leaving}>
         {leaving ? "Guardando…" : "Aceptar y continuar"}
       </button>
     </form>

@@ -512,8 +512,8 @@ revoke all on function public.next_invoice_number(int) from public, anon, authen
 -- ---------- 3. Emitir una factura ----------
 /**
  * Emite una factura generada: número correlativo del año de la fecha de emisión, IVA sobre la base (redondeo al
- * céntimo, mitad hacia arriba) y copia de los datos fiscales del emisor (p_issuer, Admin → Parámetros → «Datos de
- * facturación») y del cliente (los de la organización ahora). Sin NIF o dirección del emisor o sin datos fiscales del
+ * céntimo, mitad hacia arriba) y copia de los datos fiscales del emisor (p_issuer, los del titular del aviso legal:
+ * Admin → Web → Legal) y del cliente (los de la organización ahora). Sin NIF o dirección del emisor o sin datos fiscales del
  * cliente no se emite.
  */
 create or replace function public.issue_org_invoice(
@@ -533,7 +533,7 @@ begin
   if coalesce(btrim(p_concept), '') = '' then raise exception 'Escribe el concepto de la factura.' using errcode = '22023'; end if;
   if coalesce(p_status, 'pending') not in ('pending', 'paid') then raise exception 'Estado no válido.' using errcode = '22023'; end if;
   if coalesce(btrim(p_issuer ->> 'legal_name'), '') = '' or coalesce(btrim(p_issuer ->> 'tax_id'), '') = '' or coalesce(btrim(p_issuer ->> 'address'), '') = '' then
-    raise exception 'Faltan los datos fiscales del emisor (razón social, NIF y dirección): complétalos en Admin → Parámetros → Datos de facturación.' using errcode = '22023';
+    raise exception 'Faltan los datos fiscales del emisor (razón social, NIF y dirección): complétalos en Admin → Web → Legal (datos del titular).' using errcode = '22023';
   end if;
   select id, name, fiscal_name, fiscal_id, fiscal_address into o from public.organizations where id = p_org;
   if not found then raise exception 'Organización no encontrada.' using errcode = 'P0002'; end if;
