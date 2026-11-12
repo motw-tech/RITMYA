@@ -98,10 +98,13 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const fees = services?.prices ? serviceFeesCents(services.prices, chosen, budgetCents) : null;
   // «Creadme el trend» en el panel del artista: el brief lo escribe Ritmya (en el admin, Ritmya lo escribe antes de publicarla).
   const briefOptional = chosen.trend && !!services?.prices;
-  // Panel del artista (audios del 10/11/2026): crear campaña más sencillo. La descripción y los hashtags van en un solo
-  // campo; 15 segundos y 3 días para entregar son fijos; sin máximo de creadores ni orientación de precio.
+  // Panel del artista (audios del 10/11/2026, ampliado el 12/11): crear campaña más sencillo. 15 segundos, un vídeo por
+  // creador y 3 días para entregar son fijos; sí elige hashtags, máximo € por vídeo y máximo de creadores.
   const simple = servicePct != null;
   const [briefText, setBriefText] = useState(v?.brief ?? "");
+  const [tagText, setTagText] = useState((v?.hashtags ?? []).map((h) => `#${h}`).join(" "));
+  // Artista: los del campo de hashtags más los que escriba en la descripción, sin repetir.
+  const allTags = [...new Set(`${hashtagsIn(tagText.replace(/(^|\s)([^#\s])/g, "$1#$2"))} ${hashtagsIn(briefText)}`.split(/\s+/).filter(Boolean))].slice(0, 10).join(" ");
   return (
     <>
       <div className="sm:col-span-2">
@@ -140,14 +143,19 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {/* Solo TikTok por ahora (reunión del 09/11/2026). */}
       <input type="hidden" name="platforms" value="tiktok" />
       <Err errors={errors} name="platforms" />
-      {simple ? (
-        <input type="hidden" name="hashtags" value={briefText === (v?.brief ?? "") && v?.hashtags?.length ? v.hashtags.map((h) => `#${h}`).join(" ") : hashtagsIn(briefText)} />
-      ) : (
+      {(
       <div className="sm:col-span-2">
         <label className="label" htmlFor="hashtags">Hashtags obligatorios</label>
-        <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
+        {simple ? (
+          <>
+            <input type="hidden" name="hashtags" value={allTags} />
+            <input className="input" id="hashtags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
+          </>
+        ) : (
+          <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
+        )}
         <Err errors={errors} name="hashtags" />
-        <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.</p>
+        <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.{simple ? " Si los escribes también en la descripción, cuentan igual." : ""}</p>
       </div>
       )}
       {services && (
@@ -201,7 +209,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         </fieldset>
       )}
       {simple ? (
-        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Obligaciones de la descripción del vídeo (opcional)" : "Obligaciones de la descripción del vídeo"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
+        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción y requisitos de la campaña (opcional)" : "Descripción y requisitos de la campaña"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
       ) : (
         <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción para los creadores (opcional)" : "Descripción para los creadores (obligatoria)"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       )}
@@ -250,10 +258,13 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       )}
       {simple ? (
-        <>
+        <div>
           <input type="hidden" name="suggested_min_eur" value={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
-          <input type="hidden" name="suggested_max_eur" value={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
-        </>
+          <label className="label" htmlFor="suggested_max_eur">Máximo € por vídeo (opcional)</label>
+          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} placeholder="Sin máximo" />
+          <Err errors={errors} name="suggested_max_eur" />
+          <p className="help">Ningún creador podrá proponer por encima. Con CPM no se usa.</p>
+        </div>
       ) : (
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -272,11 +283,15 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {simple ? (
         <div className="sm:col-span-2">
           <input type="hidden" name="rules" value={v ? (v.rules ?? FIXED_RULE) : FIXED_RULE} />
-          <input type="hidden" name="max_creators" value={v?.max_creators ?? ""} />
           <input type="hidden" name="max_videos_per_creator" value="1" />
           <input type="hidden" name="delivery_days" value={v?.delivery_days ?? 3} />
+          <div className="mb-3 max-w-xs">
+            <label className="label" htmlFor="max_creators">Máximo de creadores (opcional)</label>
+            <input className="input" id="max_creators" name="max_creators" type="number" min="1" step="1" defaultValue={v?.max_creators ?? ""} placeholder="Los que permita el presupuesto" />
+            <Err errors={errors} name="max_creators" />
+          </div>
           <p className="label">Condiciones de todas las campañas</p>
-          <p className="help">Un vídeo por creador, de mínimo 15 segundos, entregado en {v?.delivery_days && v.delivery_days !== 3 ? `${v.delivery_days} días` : "3 días"} desde que se le acepta. Entran tantos creadores como permita el presupuesto.</p>
+          <p className="help">Un vídeo por creador, de mínimo 15 segundos, entregado en {v?.delivery_days && v.delivery_days !== 3 ? `${v.delivery_days} días` : "3 días"} desde que se le acepta.</p>
         </div>
       ) : (
         <>
