@@ -62,12 +62,12 @@ neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 
 | Dónde | Qué ve |
 | --- | --- |
-| La campaña | **Ni el presupuesto ni la barra** (12/11/2026): solo si está abierta, los creadores dentro y el plazo |
+| La campaña | **Sin euros** (12/11/2026): la barra en % («Campaña completada · 5 %» al empezar, con el tramo de premios), los creadores dentro y el plazo |
 | Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
 | Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
 | Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
 
-El creador no ve el presupuesto de la campaña: solo su precio, lo que recibe y los premios.
+El creador no ve el presupuesto de la campaña en euros: solo el % completado, su precio, lo que recibe y los premios.
 
 ### Admin
 
