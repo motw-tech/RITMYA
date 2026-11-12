@@ -37,7 +37,7 @@ insert into public.organization_members (org_id, user_id, email, role, status) v
 insert into public.campaigns (id, org_id, name, status, budget_cents) values
   ('e5eeeeee-cccc-cccc-cccc-cccccccccc01', 'e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña libro', 'active', 100000),
   ('e5eeeeee-cccc-cccc-cccc-cccccccccc02', 'e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña libro 2', 'active', null);
-update public.config set value = value || '{"bonus_multiplier": 2, "bonus_pct_of_price": 30, "bonus_pool_pct": 20, "referral_first_pct": 5, "referral_lifetime_pct": 2.5}' where key = 'commissions';
+update public.config set value = value || '{"bonus_multiplier": 2, "bonus_pct_of_price": 30, "bonus_pool_pct": 20, "referral_first_pct": 5, "referral_lifetime_pct": 2.5, "referral_creator_pct": 5}' where key = 'commissions';
 update public.config set value = value || '{"pay_on": "approval", "bonus_day": 30, "publish_days": 3}' where key = 'campaigns';
 select public.org_transaction('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 300000, 'Transferencia', 0, 'e5444444-4444-4444-4444-444444444444', null);
 select public.apply_to_campaign('e5111111-1111-1111-1111-111111111111', 'e5eeeeee-cccc-cccc-cccc-cccccccccc01', 10000, null);

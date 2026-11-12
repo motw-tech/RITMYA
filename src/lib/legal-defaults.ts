@@ -19,7 +19,7 @@ export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sec
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
  * Se pueden sustituir desde Admin → Web → Legal. Variables disponibles (se rellenan al mostrar):
- *   {titular} {email} {comision_servicio} {comision_creador} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_primera} {referidos_vida} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
+ *   {titular} {email} {comision_servicio} {comision_creador} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_creador} {referidos_creador_top} {referidos_artista_1} {referidos_artista_2} {referidos_artista_3} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
  * Describen lo que hace hoy la plataforma; revisarlos con un asesor antes de lanzar.
  */
 export const LEGAL_DEFAULTS: Record<LegalSectionId, string> = {
@@ -90,7 +90,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Cada campaña dura un mes desde que se publica.
 - Para cobrar añades tus datos fiscales (solo hacen falta para cobrar). Si eres particular te pagamos por PayPal, sin factura; si eres autónomo o empresa, por transferencia a tu IBAN y con tu factura. Puedes pedir el cobro cuando tu saldo disponible llega al mínimo que ves en tu panel (actualmente, {cobro_minimo}). Lo que lleva {plazo_cobro} días en tu saldo se cobra entero; si lo pides antes, se descuenta un {comision_retirada} % de gestión solo de lo que aún no los ha cumplido, y lo ves antes de confirmarlo.
 - Bolsa de premios: en cada campaña, el {bonus_bolsa} % del presupuesto total (lo que paga el artista, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado en relación con su media habitual. El 1.º recibe el {premio_1} %, el 2.º el {premio_2} % y el 3.º el {premio_3} % de ese presupuesto total. Solo cuentan los vídeos verificados. Se reparte al cerrar la campaña y se suma a tu saldo. Las cuentas suspendidas o dadas de baja no reciben premio.
-- Si invitas a otros creadores, puedes recibir un {referidos_primera} % de lo que ganen durante su primer mes desde que se registran y un {referidos_vida} % durante los 3 meses siguientes; después, nada. Lo paga Ritmya, no tu invitado.
+- Si invitas a otros creadores, recibes un {referidos_creador} % de lo que cobren tus 5 primeros invitados en sus 3 primeras campañas y, del 6.º invitado en adelante, un {referidos_creador_top} % de lo que cobren. Lo paga Ritmya, no tu invitado.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Te pagamos el saldo que tengas; los vídeos sin verificar y los premios aún no repartidos ya no se pagan.
 - No hay exclusividad: puedes trabajar con quien quieras.
 - No se permite contenido ilegal, ofensivo, discriminatorio, violento, sexual explícito o que infrinja derechos de terceros, ni inflar métricas con bots o compras de seguidores o views. Puedes denunciar una campaña o un usuario con el botón «Denunciar»; lo revisamos y podemos suspender cuentas o retirar campañas.

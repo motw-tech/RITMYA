@@ -31,8 +31,14 @@ export default async function LegalPage() {
     // {comision_retirada}: % de cobro anticipado (el nombre se conserva por los textos guardados); {plazo_cobro}: días sin comisión.
     comision_retirada: num(commissions.early_payout_pct),
     plazo_cobro: num(commissions.payout_wait_days),
-    referidos_primera: num(commissions.referral_first_pct),
-    referidos_vida: num(commissions.referral_lifetime_pct),
+    // Referidos (12/11/2026). Los nombres antiguos siguen funcionando en textos ya escritos.
+    referidos_primera: num(commissions.referral_creator_pct),
+    referidos_vida: num(commissions.referral_creator_top_pct),
+    referidos_creador: num(commissions.referral_creator_pct),
+    referidos_creador_top: num(commissions.referral_creator_top_pct),
+    referidos_artista_1: num(commissions.referral_artist_pct_1),
+    referidos_artista_2: num(commissions.referral_artist_pct_2),
+    referidos_artista_3: num(commissions.referral_artist_pct_3),
     // {bonus_bolsa}: % de la bolsa de cada campaña reservado para premios (el nombre se conserva por los textos guardados).
     bonus_bolsa: num(commissions.prize_pool_pct),
     premio_1: num(commissions.prize_first_pct),

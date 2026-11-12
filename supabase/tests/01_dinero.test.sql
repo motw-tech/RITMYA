@@ -9,6 +9,8 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(53);
+-- Referidos con el 5 % que comprueba #159 (desde el 12/11/2026 el valor por defecto es 2,5 %).
+update public.config set value = value || '{"referral_creator_pct": 5}'::jsonb where key = 'commissions';
 -- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
 update public.config set value = value || '{"pay_on": "approval"}'::jsonb where key = 'campaigns';
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
