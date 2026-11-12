@@ -22,6 +22,7 @@ begin
   pct := greatest(ceil(s.pct * f * 100000000) / 100000000, (select coalesce(sum(x), 0) from unnest(split) as x));
 end $$;
 revoke all on function public.prize_settings_for_org(uuid) from public, anon, authenticated;
+grant execute on function public.prize_settings_for_org(uuid) to service_role;
 
 -- Una campaña que cambia de organización antes de publicarse toma las cifras de premios de la nueva (otro % de servicio).
 create or replace function public.campaigns_prize_on_org_change()
@@ -37,6 +38,7 @@ begin
   return new;
 end $$;
 revoke all on function public.campaigns_prize_on_org_change() from public, anon, authenticated;
+grant execute on function public.campaigns_prize_on_org_change() to service_role;
 drop trigger if exists campaigns_prize_on_org_change on public.campaigns;
 create trigger campaigns_prize_on_org_change before update of org_id on public.campaigns
   for each row execute function public.campaigns_prize_on_org_change();

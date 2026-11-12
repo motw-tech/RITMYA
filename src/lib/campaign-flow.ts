@@ -246,6 +246,20 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     // Borrador aprobado (#291): el creador ya puede publicarlo y pegar el enlace. Con pay_on = 'publication' el pago
     // llega al verificar la publicación.
     const r = data as { price_cents: number; paid?: boolean; publish_deadline_at?: string | null; budget_cents: number | null; spent_before_cents: number; spent_cents: number; committed_before_cents?: number; committed_cents?: number; balance_cents: number };
+    // Vídeo enviado con su enlace (12/11/2026, sin aprobación automática): con el visto bueno empieza la comprobación de
+    // la publicación (Apify) y, verificada, el pago. Los borradores aún no tienen enlace: no hay nada que comprobar.
+    after(async () => {
+      try {
+        const { data: pv } = await admin.from("campaign_videos").select("publication_status").eq("id", videoId).maybeSingle();
+        if (pv?.publication_status !== "submitted") return;
+        const { publicationCheckBlocked } = await import("@/lib/publication-review");
+        if (await publicationCheckBlocked(videoId)) return;
+        const { verifyPublication } = await import("@/lib/views");
+        await verifyPublication(videoId);
+      } catch (e) {
+        reportError("reviewVideo: verificación tras aprobar", e, { video: videoId });
+      }
+    });
     const paid = r.paid !== false;
     // Lo que recibe el creador: el precio sin el sobreprecio y menos su comisión (el artista solo ve el cargo a la bolsa).
     const { data: va } = v.application_id ? await admin.from("campaign_applications").select("markup_pct, creator_fee_pct").eq("id", v.application_id).maybeSingle() : { data: null };

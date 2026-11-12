@@ -179,7 +179,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
   // La barra («quedan») manda: el aviso al aprobar un vídeo enseña la misma cifra (docs/precios-y-comisiones.md).
-  const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0), pct);
+  const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.agreed_reserved_cents ?? 0), pct);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   // Rendimiento de la campaña: views de los vídeos aprobados (la última medida) y cuántos están publicados.
   const totalViews = approvedFull.reduce((n, v) => n + (Number(v.views) || 0), 0);

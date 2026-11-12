@@ -99,7 +99,8 @@ export async function GET(req: Request) {
   } else if (tipo === "organizaciones") {
     const list = await fetchAll((a, b) => admin.from("org_transactions").select("*").gte("created_at", fromTs).lt("created_at", toTs).order("created_at").order("id").range(a, b));
     const orgs = await orgInfo();
-    rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Campaña", "Anula a"]);
+    // «Margen Ritmya»: lo que se queda Ritmya de cada vídeo pagado (el precio menos lo que recibe el creador, su 10 %).
+    rows.push(["Id", "Fecha", "Organización", "Razón social", "CIF", "Tipo", "Motivo", "% servicio", "Importe (€)", "Margen Ritmya (€)", "Campaña", "Anula a"]);
     // Tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta, como en el panel de la organización.
     const kinds = await earningKinds(list.map((x) => x.earning_id));
     // Cada anulación suma en el tipo del movimiento que anula (un ingreso anulado resta de ingresos), como
@@ -118,7 +119,7 @@ export async function GET(req: Request) {
     };
     for (const x of list) {
       const o = orgs.get(x.org_id);
-      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.campaign_id ? campName.get(x.campaign_id) ?? x.campaign_id : "", reversed(x.reversal_of)]);
+      rows.push([x.id, date(x.created_at), o?.name, o?.fiscal_name, o?.fiscal_id, orgTxLabel(x, x.earning_id ? kinds.get(x.earning_id) : null), x.reason, x.service_pct != null ? String(x.service_pct).replace(".", ",") : "", eur(x.amount_cents), x.margin_cents ? eur(x.margin_cents) : "", x.campaign_id ? campName.get(x.campaign_id) ?? x.campaign_id : "", reversed(x.reversal_of)]);
     }
     rows.push([]);
     const totalKind = (x: { kind: OrgTxKind; reversal_of: string | null }) => (x.reversal_of ? kindOf.get(x.reversal_of) ?? x.kind : x.kind);
@@ -126,6 +127,9 @@ export async function GET(req: Request) {
       const xs = list.filter((x) => totalKind(x) === k);
       if (xs.length) rows.push([`TOTAL ${ORG_TX_LABEL[k]}`, "", "", "", "", `${xs.length}`, k === "fee" ? "Comisión de servicio cobrada (en positivo)" : "", "", eur(k === "fee" ? -xs.reduce((a, x) => a + x.amount_cents, 0) : xs.reduce((a, x) => a + x.amount_cents, 0))]);
     }
+    // Margen de Ritmya en los vídeos pagados (las anulaciones lo devuelven con el signo contrario).
+    const margins = list.filter((x) => x.margin_cents);
+    if (margins.length) rows.push(["TOTAL Margen Ritmya en vídeos", "", "", "", "", `${margins.length}`, "Lo que se queda Ritmya de cada vídeo pagado", "", "", eur(margins.reduce((a, x) => a + Number(x.margin_cents), 0))]);
   } else {
     const list = await fetchAll((a, b) => admin.from("org_invoices").select("*").gte("issued_at", desde).lte("issued_at", hasta).order("issued_at").order("id").range(a, b));
     const orgs = await orgInfo();

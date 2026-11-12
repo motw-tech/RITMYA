@@ -100,7 +100,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             // Misma barra que la ficha (docs/precios-y-comisiones.md): premios desde el inicio y lo usado en vídeos.
             // Igual que en la ficha: los premios también en borrador o en revisión, y lo usado = gastado + pendiente.
             const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
-            const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) : spent;
+            const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) + (b.agreed_reserved_cents ?? 0) : spent;
             // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
             const pct = bundle?.org.service_pct;
             return (

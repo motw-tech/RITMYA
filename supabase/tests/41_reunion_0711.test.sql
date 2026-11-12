@@ -45,16 +45,18 @@ select ok((select prize_pool_pct = 6.25 and prize_split = '{3.125,1.875,1.25}'::
              from public.campaigns where id = '41dddddd-dddd-dddd-dddd-dddddddddddd'),
   'premios: el 5 % del total (2,5 / 1,5 / 1 %), guardado en % del neto');
 
--- ---------- 2. Vídeo con enlace, sin borrador ----------
+-- ---------- 2. Vídeo con enlace, sin borrador (en revisión hasta que la organización lo aprueba, 12/11/2026) ----------
 select isnt(public.apply_to_campaign('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc', 10000, null), null, 'la creadora propone 100 €');
 select is((public.accept_application((select id from public.campaign_applications where creator_id = '41111111-1111-1111-1111-111111111111'),
   '41333333-3333-3333-3333-333333333333', 'org') ->> 'price_cents')::int, 11000, 'la organización la acepta a 110 € (con el 10 % de sobreprecio)');
 create temp table r as
   select public.submit_video_link('41111111-1111-1111-1111-111111111111', '41cccccc-cccc-cccc-cccc-cccccccccccc',
     'https://www.tiktok.com/@creadora.l/video/7400000000000000001', 'tiktok', '7400000000000000001', 'tiktok:7400000000000000001', 'creadora.l') as j;
-select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'approved', 'el vídeo queda aceptado al pegar el enlace');
+select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'submitted', 'al pegar el enlace el vídeo queda en revisión (sin aprobación automática)');
 select is((select publication_status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'submitted', 'y la publicación, pendiente de comprobar');
 select is((select earning_id from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), null, 'todavía no se paga');
+-- La organización le da el visto bueno; después se verifica la publicación y se paga.
+do $$ begin perform public.approve_video((select (j ->> 'video_id')::uuid from r), '41333333-3333-3333-3333-333333333333', 'org', null); end $$;
 select is((public.verify_publication((select (j ->> 'video_id')::uuid from r), null, 'system', true, '{"owner":"ok"}', null, now()) ->> 'ok')::boolean, true,
   'se verifica la publicación');
 select isnt((select earning_id from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), null, 'y entonces se paga');

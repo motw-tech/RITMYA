@@ -116,14 +116,16 @@ Ritmya, que el creador no ve como tal. Los premios (50 €) ya están fuera de e
 
 Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisión al creador (`creator_fee_pct` vacío).
 
-## 9. Pendiente de decidir
+## 9. Decisiones del 12/11/2026
 
-- **Aceptadas sin vídeo:** lo libre no descuenta los acuerdos aceptados que aún no tienen vídeo. Cada aceptación cabe
-  por sí sola, pero varias juntas pueden pasarse; se nota al aprobar el vídeo («No queda bolsa»). ¿Reservar el precio
-  al aceptar?
-- **Pago al aprobar con el creador pegando su enlace:** si la campaña cobra al aprobar (`pay_on = 'approval'`) y la
-  organización no tiene saldo, la aprobación automática falla. Con cobro al publicar (lo habitual) no pasa.
-- **Exportación contable:** el margen de Ritmya por vídeo (10 %) no sale en el CSV de contabilidad.
+- **Reserva al aceptar:** al aceptar a un creador, su precio queda reservado en la bolsa hasta que envía su vídeo; luego
+  cuenta como vídeo en revisión y, aprobado, como comprometido hasta pagarse. Así varias aceptaciones nunca pasan de lo
+  libre. La barra lo cuenta como usado. El creador con la reserva puede enviar su vídeo aunque la bolsa esté llena.
+- **Sin aprobación automática:** el creador pega el enlace de su vídeo publicado y queda **en revisión**. El artista (o
+  Ritmya, si revisa ella) lo da por **bueno** (se compromete y, al verificarse la publicación, se paga) o pide que lo
+  **rehaga** (el enlace nuevo sustituye al anterior). Para darlo por bueno hace falta saldo.
+- **Contabilidad:** el CSV de movimientos de organizaciones lleva la columna «Margen Ritmya» (el 10 % de cada vídeo) y su
+  total.
 
 ## 10. Dónde está en el código
 
@@ -139,4 +141,6 @@ Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisi�
   - `20261111170000_enviar_video_y_tope_libre.sql`: tope por lo libre.
   - `20261112100000_servicio_20_total.sql`: servicio al 20 % del total.
   - `20261112110000_premios_exactos.sql`: premios al céntimo sobre el total con cualquier %.
+  - `20261112120000_reserva_al_aceptar.sql`: reserva al aceptar.
+  - `20261112125000_sin_aprobacion_automatica.sql`: el enlace queda en revisión.
   - Producción: `supabase/snippets/produccion/servicio-20-y-saldos.sql` (aplicado el 11/11/2026).

@@ -163,6 +163,9 @@ export interface CampaignBudget {
   prize_pool_cents?: number | null;
   /** Lo que aún está reservado (0 tras repartir o si la campaña no está publicada). Ya descontado de free_cents. */
   prize_reserved_cents?: number;
+  /** Precio de los creadores aceptados que aún no han enviado su vídeo: reservado desde que se les acepta (12/11/2026). */
+  agreed_reserved_cents?: number;
+  agreed_reserved_count?: number;
   prizes_settled_at?: string | null;
   prizes_awarded_cents?: number | null;
   prizes_released_cents?: number | null;

@@ -11,10 +11,10 @@ import { reportError } from "@/lib/db";
 export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
 
 /**
- * Envío de un vídeo con su enlace (reunión del 07/11/2026: sin borrador ni aprobación), por el creador o por el admin
- * en su nombre. submit_video_link crea el vídeo, lo acepta al precio pactado (con las comprobaciones de bolsa y saldo)
- * y deja la publicación pendiente de verificar con las comprobaciones de red, cuenta vinculada y enlace repetido. La
- * verificación (Apify) se lanza después de responder.
+ * Envío de un vídeo con su enlace (sin borrador), por el creador o por el admin en su nombre. submit_video_link crea el
+ * vídeo «en revisión» con su enlace (comprobaciones de red, cuenta vinculada y enlace repetido) y sustituye al que había
+ * que rehacer. Sin aprobación automática (12/11/2026): el artista (o Ritmya) lo da por bueno o pide rehacerlo; la
+ * verificación de la publicación (Apify) y el pago empiezan al aprobarlo (reviewVideo).
  */
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
   const [{ parseVideoUrl }, { expandShortVideoUrl }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links")]);
@@ -87,24 +87,33 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
     const { error: e } = await admin.from("campaign_videos").update({ org_comment: SENT_BY_RITMYA }).eq("id", videoId);
     if (e) reportError("sendVideoLink: nota de Ritmya", e, { video: videoId });
   }
-  after(async () => {
-    if (!videoId) return;
-    try {
-      const { publicationCheckBlocked } = await import("@/lib/publication-review");
-      if (await publicationCheckBlocked(videoId)) return;
-      const { verifyPublication } = await import("@/lib/views");
-      await verifyPublication(videoId);
-    } catch (e) {
-      reportError("sendVideoLink: verificación", e, { video: videoId });
-    }
-  });
+  // Un enlace de un vídeo ya aprobado («No cumple» → enlace nuevo) se comprueba al momento; uno nuevo espera al visto bueno.
+  if (failed) {
+    after(async () => {
+      if (!videoId) return;
+      try {
+        const { publicationCheckBlocked } = await import("@/lib/publication-review");
+        if (await publicationCheckBlocked(videoId)) return;
+        const { verifyPublication } = await import("@/lib/views");
+        await verifyPublication(videoId);
+      } catch (e) {
+        reportError("sendVideoLink: verificación", e, { video: videoId });
+      }
+    });
+  }
   notifyLater("sendVideoLink", async () => {
     const email = await allowed("videoMail", `${campaignId}:${creatorId}`);
     const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", campaignId).maybeSingle();
     if (!c) return;
     const name = await creatorDisplayName(creatorId, by.kind === "creator" ? by.name : null);
     const { notifyOrg } = await import("@/lib/campaign-flow");
-    await notifyOrg(c.org_id, `Nuevo vídeo en ${c.name}`, `${name} ha publicado un vídeo para «${c.name}».`, `${siteUrl()}/app/artista/campanas/${c.id}`, { wait: true, email });
+    await notifyOrg(
+      c.org_id,
+      failed ? `Nuevo enlace en ${c.name}` : `Vídeo por revisar en ${c.name}`,
+      failed ? `${name} ha enviado un enlace nuevo de su vídeo para «${c.name}».` : `${name} ha publicado su vídeo para «${c.name}». Revísalo: dale el visto bueno o pídele que lo rehaga.`,
+      `${siteUrl()}/app/artista/campanas/${c.id}?t=videos`,
+      { wait: true, email, onlyVideoReviewers: !failed },
+    );
   });
   revalidatePath("/app/creador/videos");
   revalidatePath(`/app/creador/campanas/${campaignId}`);
