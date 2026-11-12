@@ -10,15 +10,15 @@ Cada creador tiene su enlace en **Invita y gana** (`/registro?ref=<código>`).
 | Invitado (por orden de alta) | Comisión para quien invita | Sobre qué |
 | --- | --- | --- |
 | Del 1.º al 5.º | **2,5 %** | Lo que cobra el invitado (neto, ya sin su 10 %) en sus **3 primeras campañas** |
-| Del 6.º en adelante | **5 %** | Lo que cobra el invitado, **en todas sus campañas** |
+| Del 6.º en adelante | **5 %** | Lo que cobra el invitado en sus **3 primeras campañas** |
 
 - «Primeras campañas»: las primeras en las que el invitado cobra algo, por la fecha de su primer cobro en cada una.
   Todo lo que cobre en esas campañas cuenta (también un segundo vídeo de la primera).
 - La comisión aparece en **Mi dinero** de quien invita, con el concepto «2,5 % de Laura (campaña 1 de 3)» o «5 % de
-  Pedro (invitado n.º 6)», y sigue el mismo estado y plazo de cobro que el pago del invitado.
+  Pedro (campaña 2 de 3)», y sigue el mismo estado y plazo de cobro que el pago del invitado.
 - No hay comisión si las dos cuentas comparten IBAN, NIF o PayPal (autorreferido).
 - Parámetros: `referral_creator_pct` (2,5), `referral_creator_first_n` (5), `referral_creator_campaigns` (3),
-  `referral_creator_top_pct` (5), `referral_creator_top_campaigns` (0 = sin límite).
+  `referral_creator_top_pct` (5), `referral_creator_top_campaigns` (3; 0 = sin límite).
 
 ## Artistas y sellos que traen artistas y sellos
 

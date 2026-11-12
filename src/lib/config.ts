@@ -253,7 +253,7 @@ export interface Commissions {
   referral_creator_campaigns: number;
   /** Del invitado n.º referral_creator_first_n + 1 en adelante: % de lo que cobren (5)… */
   referral_creator_top_pct: number;
-  /** …en cuántas de sus primeras campañas (0 = sin límite). */
+  /** …en cuántas de sus primeras campañas (3; 0 = sin límite). */
   referral_creator_top_campaigns: number;
   /** Referidos de artistas: % de cada ingreso de la cuenta invitada en cada tramo (10 / 5 / 2,5)… */
   referral_artist_pct_1: number;
@@ -281,7 +281,7 @@ const DEFAULT_COMMISSIONS: Commissions = {
   referral_creator_first_n: 5,
   referral_creator_campaigns: 3,
   referral_creator_top_pct: 5,
-  referral_creator_top_campaigns: 0,
+  referral_creator_top_campaigns: 3,
   referral_artist_pct_1: 10,
   referral_artist_pct_2: 5,
   referral_artist_pct_3: 2.5,

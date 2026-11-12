@@ -3,8 +3,8 @@
 -- Creadores (sustituye al «5 % el primer mes y 2,5 % los 3 siguientes» del 09/11):
 --   · De sus 5 primeros invitados (referral_creator_first_n), quien invita cobra un 2,5 % (referral_creator_pct) de lo que
 --     cobra cada uno (neto, tras su comisión) en sus 3 primeras campañas (referral_creator_campaigns).
---   · Del 6.º invitado en adelante, un 5 % (referral_creator_top_pct) de lo que cobren, sin límite de campañas
---     (referral_creator_top_campaigns = 0; con un número, también tendría ese límite).
+--   · Del 6.º invitado en adelante, un 5 % (referral_creator_top_pct) de lo que cobren, también en sus 3 primeras
+--     campañas (referral_creator_top_campaigns; 0 = sin límite).
 --   · El orden de los invitados es el de su alta con el enlace (creators.referred_at).
 --
 -- Artistas (nuevo): cada organización tiene su enlace (organizations.referral_code). Quien trae a otra cuenta de
@@ -17,7 +17,7 @@
 update public.config
 set value = jsonb_build_object(
       'referral_creator_pct', 2.5, 'referral_creator_first_n', 5, 'referral_creator_campaigns', 3,
-      'referral_creator_top_pct', 5, 'referral_creator_top_campaigns', 0,
+      'referral_creator_top_pct', 5, 'referral_creator_top_campaigns', 3,
       'referral_artist_pct_1', 10, 'referral_artist_pct_2', 5, 'referral_artist_pct_3', 2.5,
       'referral_artist_months_1', 3, 'referral_artist_months_2', 6, 'referral_artist_months_3', 12) || value,
     updated_at = now()
@@ -71,7 +71,7 @@ begin
    where c.referred_by = v_sponsor and (coalesce(c.referred_at, c.created_at), c.user_id) <= (v_since, e.creator_id);
   v_top := v_rank > v_first_n;
   v_pct := case when v_top then public.commission_pct('referral_creator_top_pct', 5) else public.commission_pct('referral_creator_pct', 2.5) end;
-  v_limit := greatest(coalesce(case when v_top then public.commission_pct('referral_creator_top_campaigns', 0)
+  v_limit := greatest(coalesce(case when v_top then public.commission_pct('referral_creator_top_campaigns', 3)
                                     else public.commission_pct('referral_creator_campaigns', 3) end, 0), 0)::int;
   -- Número de esta campaña entre las campañas en las que el invitado ha cobrado (por su primer cobro en cada una).
   select n into v_campaign_n from (
@@ -87,7 +87,7 @@ begin
                                source_creator_id, source_earning_id, created_by)
   values (v_sponsor, 'referral', v_cents, e.campaign_name, e.campaign_id, e.video_id,
           format('%s %% de %s (%s)', replace(rtrim(rtrim(to_char(v_pct, 'FM990.00'), '0'), '.'), '.', ','), coalesce(v_name, 'tu invitado'),
-                 case when v_top then format('invitado n.º %s', v_rank) when v_limit > 0 and v_campaign_n is not null then format('campaña %s de %s', v_campaign_n, v_limit) else format('invitado n.º %s', v_rank) end),
+                 case when v_limit > 0 and v_campaign_n is not null then format('campaña %s de %s', v_campaign_n, v_limit) else format('invitado n.º %s', v_rank) end),
           e.status, e.available_at, e.creator_id, e.id, p_actor)
   on conflict (source_earning_id) where kind = 'referral' do nothing
   returning id into v_id;
