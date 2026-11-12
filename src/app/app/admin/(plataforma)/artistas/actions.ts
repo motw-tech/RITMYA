@@ -13,7 +13,8 @@ import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
-import { getCommissions } from "@/lib/config";
+import { getCommissions, getInvoiceIssuer } from "@/lib/config";
+import { DEFAULT_VAT_PCT, eurosToCents, issuerMissing } from "@/lib/invoices";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
@@ -559,7 +560,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     if (!dep || dep.org_id !== d.org_id || dep.kind !== "deposit") return { error: "El ingreso elegido no es de esta organización." };
   }
   const cents = Math.round(d.amount_eur * 100);
-  const { data: inv, error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, file_path: d.file_path, issued_at: d.issued_at || madridYmd(new Date()), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId }).select("id").single();
+  const { data: inv, error } = await admin.from("org_invoices").insert({ org_id: d.org_id, number: d.number, concept: d.concept || null, amount_cents: cents, total_cents: cents, file_path: d.file_path, issued_at: d.issued_at || madridYmd(new Date()), status: d.status, deposit_id: d.deposit_id || null, created_by: s.userId }).select("id").single();
   if (error) return { error: error.code === "23505" ? `Ya existe una factura con el número ${d.number}. Cada número se usa una sola vez.` : dbErrorMessage(error), fieldErrors: error.code === "23505" ? { number: "Número ya usado." } : undefined };
   await audit(s.userId, "org.invoice", "organization", d.org_id, { invoice: inv.id, number: d.number, cents, status: d.status, deposit_id: d.deposit_id || null });
   const [{ data: members }, { data: org }] = await Promise.all([
@@ -573,6 +574,60 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: `Factura guardada. ${mailsInfo(sent, "persona(s) del equipo")}` };
+}
+
+/**
+ * Emite una factura generada por la plataforma (PDF al descargarla): concepto y base imponible; el IVA (21 %) y el
+ * total los calcula issue_org_invoice, que también le da el siguiente número de la serie del año («2026-R01»…) y
+ * copia los datos fiscales del emisor (Admin → Parámetros) y de la organización. Avisa al equipo como las subidas.
+ */
+export async function issueOrgInvoice(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z
+    .object({
+      org_id: uuid(),
+      concept: z.string().trim().min(3, "Escribe el concepto de la factura.").max(200),
+      base_eur: z.string().trim().min(1, "Escribe la base imponible."),
+      issued_at: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
+      status: z.enum(["pending", "paid"]).default("pending"),
+      deposit_id: z.union([z.literal(""), uuid()]).optional(),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { ...LABELS, concept: "Concepto", base_eur: "Base imponible" });
+  const d = p.data;
+  const base = eurosToCents(d.base_eur);
+  if (base == null || base <= 0 || base > 100_000_000) return { error: "Revisa la base imponible.", fieldErrors: { base_eur: "Escribe un importe mayor que 0 (p. ej. 1.000,00)." } };
+  const issuer = await getInvoiceIssuer();
+  const missing = issuerMissing(issuer);
+  if (missing) return { error: missing };
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("issue_org_invoice", {
+    p_org: d.org_id,
+    p_concept: d.concept,
+    p_base_cents: base,
+    p_vat_pct: DEFAULT_VAT_PCT,
+    p_issuer: { ...issuer },
+    p_issued_at: d.issued_at || madridYmd(new Date()),
+    p_status: d.status,
+    p_deposit: d.deposit_id || undefined,
+    p_actor: s.userId,
+  });
+  if (error) return { error: error.code === "22023" || error.code === "P0002" ? error.message : dbErrorMessage(error) };
+  const inv = data as { id: string; number: string; total_cents: number; vat_cents: number };
+  await audit(s.userId, "org.invoice_issued", "organization", d.org_id, { invoice: inv.id, number: inv.number, base_cents: base, vat_cents: inv.vat_cents, total_cents: inv.total_cents, status: d.status, deposit_id: d.deposit_id || null });
+  const [{ data: members }, { data: org }] = await Promise.all([
+    admin.from("organization_members").select("email, full_name").eq("org_id", d.org_id).eq("status", "active"),
+    admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
+  ]);
+  const sent = await sendEmails(
+    (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${inv.number} de Ritmya`, hello(m.full_name, `hemos emitido la factura ${inv.number} (${formatMoney(inv.total_cents)}, IVA incluido) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
+    { org_id: d.org_id },
+  );
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/artista", "layout");
+  return { ok: true, id: inv.id, info: `Factura ${inv.number} emitida (${formatMoney(inv.total_cents)}). ${mailsInfo(sent, "persona(s) del equipo")}` };
 }
 
 /** Marca una factura como pagada o pendiente (de ESA organización). Al marcarla pagada se puede enlazar con su ingreso. */

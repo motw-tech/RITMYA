@@ -3,10 +3,11 @@ import { useActionState, useId, useRef, useState } from "react";
 import { useUpload } from "@/components/app/creator/useUpload";
 import { keepOnSubmit } from "@/lib/keep-form";
 import { formatMoney } from "@/lib/pricing";
+import { DEFAULT_VAT_PCT, computeVat, eurosToCents } from "@/lib/invoices";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { addOrgTransaction, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
+import { addOrgTransaction, issueOrgInvoice, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
 
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? "";
 
@@ -201,6 +202,98 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary text-xs" disabled={pending || !path}>{pending ? "Guardando…" : "Guardar factura"}</button>
         {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+        {state.error && <FormMsg state={state} />}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * «Emitir factura»: concepto y base imponible; el IVA y el total se ven al escribir. Al guardar, la plataforma le da el
+ * siguiente número de la serie («2026-R01»…) y el PDF queda disponible para el admin y para el equipo de la organización.
+ * `blocked`: lo que falta (datos del emisor o de la organización) para poder emitir.
+ */
+export function OrgInvoiceIssue({ orgId, orgName, deposits, blocked }: { orgId: string; orgName: string; deposits: DepositOption[]; blocked: string | null }) {
+  const [round, setRound] = useState(0);
+  const [saved, setSaved] = useState<{ info: string; id?: string } | null>(null);
+  return (
+    <>
+      <OrgInvoiceIssueForm key={round} orgId={orgId} orgName={orgName} deposits={deposits} blocked={blocked} onSaved={(info, id) => { setSaved({ info, id }); setRound((n) => n + 1); }} />
+      <div role="status" aria-live="polite">
+        {saved && (
+          <p className="mt-2 text-sm text-ok">
+            {saved.info}{" "}
+            {saved.id && <a href={`/app/admin/dinero/facturas/pdf?id=${saved.id}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">Ver PDF</a>}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function OrgInvoiceIssueForm({ orgId, orgName, deposits, blocked, onSaved }: { orgId: string; orgName: string; deposits: DepositOption[]; blocked: string | null; onSaved: (info: string, id?: string) => void }) {
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await issueOrgInvoice(prev, fd);
+    if (r.ok) onSaved(r.info ?? "Factura emitida.", r.id);
+    return r;
+  }, {} as ActionState);
+  const [base, setBase] = useState("");
+  const [concept, setConcept] = useState("");
+  const [status, setStatus] = useState("pending");
+  const uid = useId();
+  const id = (n: string) => `${uid}-${n}`;
+  const cents = eurosToCents(base);
+  const vat = cents != null && cents > 0 ? computeVat(cents, DEFAULT_VAT_PCT) : null;
+  return (
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2">
+      <input type="hidden" name="org_id" value={orgId} />
+      {blocked && <p role="alert" className="text-xs text-danger sm:col-span-2">{blocked}</p>}
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor={id("concept")}>Concepto</label>
+        <input id={id("concept")} name="concept" className="input text-xs" placeholder="Campaña «Me Encanta» · noviembre" required minLength={3} maxLength={200} value={concept} onChange={(e) => setConcept(e.target.value)} {...fieldA11y(state, "concept")} />
+        <FieldError state={state} name="concept" />
+      </div>
+      <div>
+        <label className="label" htmlFor={id("base")}>Base imponible (€)</label>
+        <input id={id("base")} name="base_eur" inputMode="decimal" className="input text-xs" placeholder="1.000,00" required value={base} onChange={(e) => setBase(e.target.value)} {...fieldA11y(state, "base_eur")} />
+        <FieldError state={state} name="base_eur" />
+      </div>
+      <div className="text-xs">
+        <p className="label">IVA {DEFAULT_VAT_PCT} % y total</p>
+        <p className="py-2">{vat ? <>IVA {formatMoney(vat.vat_cents)} · <strong>Total {formatMoney(vat.total_cents)}</strong></> : <span className="text-muted">Escribe la base imponible.</span>}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:col-span-2">
+        <div>
+          <label className="label" htmlFor={id("date")}>Fecha de emisión</label>
+          <input id={id("date")} name="issued_at" type="date" className="input text-xs" />
+        </div>
+        <div>
+          <label className="label" htmlFor={id("status")}>Estado</label>
+          <select id={id("status")} name="status" className="input text-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="pending">Pendiente de pago</option>
+            <option value="paid">Ya pagada</option>
+          </select>
+        </div>
+      </div>
+      {status === "paid" && (
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor={id("deposit")}>Ingreso que la cubre</label>
+          <select id={id("deposit")} name="deposit_id" className="input text-xs" defaultValue="">
+            <option value="">Ninguno (regístralo en «Saldo» si aún no está)</option>
+            {deposits.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <ConfirmButton
+          label="Emitir factura"
+          className="btn-primary text-xs"
+          pending={pending}
+          disabled={!!blocked || !vat || concept.trim().length < 3}
+          confirmLabel="Sí, emitir"
+          effect={vat ? <>Emite a <strong>{orgName}</strong> una factura de <strong>{formatMoney(vat.total_cents)}</strong> ({formatMoney(vat.base_cents)} + {formatMoney(vat.vat_cents)} de IVA) con el siguiente número de la serie. No se puede borrar: solo anular.</> : null}
+        />
+        <span className="text-xs text-muted">El número (p. ej. 2026-R01) se asigna al emitirla.</span>
         {state.error && <FormMsg state={state} />}
       </div>
     </form>

@@ -3,10 +3,11 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/db";
 import { isSafeFilePath } from "@/lib/campaign-rules";
+import { INVOICE_PDF_COLUMNS, invoicePdfResponse, isGeneratedInvoice } from "@/lib/invoice-download";
 
 /**
  * Abre un archivo privado de la organización: el vídeo subido por un creador a una de sus campañas o una factura
- * de Ritmya. Recibe ids (nunca rutas) y firma la ruta guardada solo si está dentro de la carpeta que le toca:
+ * de Ritmya (la subida, firmada; la generada por la plataforma, dibujada al momento). Recibe ids (nunca rutas) y firma la ruta guardada solo si está dentro de la carpeta que le toca:
  * `<creator_id>/videos/` para vídeos y `orgs/<org_id>/` para facturas (#131). Es un GET normal, así que funciona
  * con un enlace (sin ventanas emergentes bloqueadas, #141) y también en modo vista, donde queda registrado (#140).
  */
@@ -35,8 +36,18 @@ export async function GET(req: NextRequest) {
     path = v.file_path;
   } else if (invoiceId && UUID.test(invoiceId)) {
     kind = "invoice";
-    const { data: i } = await admin.from("org_invoices").select("org_id, file_path").eq("id", invoiceId).maybeSingle();
-    if (!i?.file_path) return deny(404, "Factura no encontrada.");
+    const { data: i } = await admin.from("org_invoices").select(`org_id, file_path, ${INVOICE_PDF_COLUMNS}`).eq("id", invoiceId).maybeSingle();
+    if (!i) return deny(404, "Factura no encontrada.");
+    // Factura generada por la plataforma (sin archivo): el PDF se dibuja al momento, con la misma comprobación de equipo.
+    if (isGeneratedInvoice(i)) {
+      const { data: m } = await admin.from("organization_members").select("id").eq("user_id", s.userId).eq("org_id", i.org_id).eq("status", "active").maybeSingle();
+      if (!m) return deny(403, "Sin permiso.");
+      const r = await invoicePdfResponse(i);
+      if (!r.ok) return deny(409, "No se ha podido generar el PDF de esta factura. Escríbenos y te la enviamos.");
+      await logActivity(s.viewingAs?.adminId ?? s.userId, "org.file_access", "org_invoice", invoiceId, { org_id: i.org_id, as: s.viewingAs ? s.userId : undefined });
+      return r.response;
+    }
+    if (!i.file_path) return deny(404, "Factura no encontrada.");
     if (!isSafeFilePath(i.file_path, `orgs/${i.org_id}/`)) return deny(403, "Sin permiso.");
     orgId = i.org_id;
     path = i.file_path;

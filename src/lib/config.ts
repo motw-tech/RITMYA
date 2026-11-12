@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
 import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
 import { DEFAULT_SERVICE_PRICES, type ServicePrices } from "@/lib/campaign-services";
+import { readInvoiceIssuer, type InvoiceIssuer } from "@/lib/invoices";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -347,6 +348,21 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
   try {
     const r = await readPrivate("creator_minimum");
     return { ok: true, minimum: numericObject<CreatorMinimum>(r.value, DEFAULT_CREATOR_MINIMUM), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
+/* ---------- Emisor de las facturas a organizaciones (20261112140000_facturas_pdf.sql) ---------- */
+
+/** Datos fiscales del emisor (Admin → Parámetros → «Datos de facturación»); se copian en cada factura al emitirla. */
+export const getInvoiceIssuer = async () => readInvoiceIssuer(await getPrivate("invoice_issuer"));
+
+/** Igual, con su versión, para el formulario: si la lectura falla, el error (no los valores por defecto). */
+export async function readInvoiceIssuerConfig(): Promise<{ ok: true; issuer: InvoiceIssuer; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("invoice_issuer");
+    return { ok: true, issuer: readInvoiceIssuer(r.value), updatedAt: r.updatedAt };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
   }

@@ -1761,6 +1761,24 @@ export type Database = {
           },
         ]
       }
+      invoice_counters: {
+        Row: {
+          last_number: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          last_number?: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          last_number?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
+      }
       invite_links: {
         Row: {
           active: boolean
@@ -1848,46 +1866,64 @@ export type Database = {
       org_invoices: {
         Row: {
           amount_cents: number
+          base_cents: number | null
+          client: Json | null
           concept: string | null
           created_at: string
           created_by: string | null
           deposit_id: string | null
-          file_path: string
+          file_path: string | null
           id: string
           issued_at: string
+          issuer: Json | null
           number: string
           org_id: string
           status: string
+          total_cents: number
+          vat_cents: number | null
+          vat_pct: number
           void_reason: string | null
           voided_at: string | null
         }
         Insert: {
           amount_cents: number
+          base_cents?: number | null
+          client?: Json | null
           concept?: string | null
           created_at?: string
           created_by?: string | null
           deposit_id?: string | null
-          file_path: string
+          file_path?: string | null
           id?: string
           issued_at?: string
+          issuer?: Json | null
           number: string
           org_id: string
           status?: string
+          total_cents: number
+          vat_cents?: number | null
+          vat_pct?: number
           void_reason?: string | null
           voided_at?: string | null
         }
         Update: {
           amount_cents?: number
+          base_cents?: number | null
+          client?: Json | null
           concept?: string | null
           created_at?: string
           created_by?: string | null
           deposit_id?: string | null
-          file_path?: string
+          file_path?: string | null
           id?: string
           issued_at?: string
+          issuer?: Json | null
           number?: string
           org_id?: string
           status?: string
+          total_cents?: number
+          vat_cents?: number | null
+          vat_pct?: number
           void_reason?: string | null
           voided_at?: string | null
         }
@@ -3793,11 +3829,29 @@ export type Database = {
       }
       fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
+      format_invoice_number: {
+        Args: { p_n: number; p_year: number }
+        Returns: string
+      }
       fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
       is_service: { Args: never; Returns: boolean }
+      issue_org_invoice: {
+        Args: {
+          p_actor: string
+          p_base_cents: number
+          p_concept: string
+          p_deposit?: string
+          p_issued_at: string
+          p_issuer: Json
+          p_org: string
+          p_status: string
+          p_vat_pct: number
+        }
+        Returns: Json
+      }
       issue_strike: {
         Args: {
           p_actor: string
@@ -3840,6 +3894,7 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      next_invoice_number: { Args: { p_year: number }; Returns: string }
       notify_org: {
         Args: {
           p_body: string
