@@ -41,6 +41,7 @@ export type MoneyApprovalStatus = "pending" | "approved" | "rejected" | "failed"
 export type EventKind = "recording" | "concert" | "other";
 export type EventStatus = "draft" | "pending_review" | "published" | "closed" | "cancelled";
 export type EventApplicationStatus = "pending" | "accepted" | "rejected" | "withdrawn";
+export type AdminTaskStatus = "backlog" | "doing" | "done" | "later";
 
 /** Columnas text con CHECK → uniones (la CLI las genera como string). */
 type Overrides = {

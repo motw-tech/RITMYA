@@ -35,6 +35,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
         { href: "/app/admin/artistas", label: "Artistas", icon: "mic", match: ["/app/admin/propuestas"] },
         { href: "/app/admin/campanas", label: "Campañas", icon: "campaigns", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.overdue + (c.bonus_unmeasured ?? 0) : undefined) },
         { href: "/app/admin/dinero", label: "Dinero", icon: "money", match: ["/app/admin/contabilidad"], badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },
+        { href: "/app/admin/tareas", label: "Tareas", icon: "check" },
         { href: "/app/admin/parametros", label: "Ajustes", icon: "settings", match: SETTINGS.map((t) => t.href) },
       ]}
       tabs={
