@@ -1,13 +1,13 @@
+import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
-import { readCreatorMinimum, readInvoiceIssuerConfig, readMoneyConfig, readServicePrices } from "@/lib/config";
+import { getInvoiceIssuer, readCreatorMinimum, readMoneyConfig, readServicePrices } from "@/lib/config";
 import { readCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
 import { MinimumForm } from "./MinimumForm";
 import { ServicesForm } from "./ServicesForm";
-import { InvoiceIssuerForm } from "./InvoiceIssuerForm";
 import { configVersion } from "@/lib/config-write";
 import { formatDateTimeEs } from "@/lib/dates";
 
@@ -16,7 +16,7 @@ export default async function AdminParams() {
   // Guardar exige «Cambiar parámetros» (config.edit): sin él se ven los valores con los controles desactivados.
   const canEdit = hasPermission(s.profile, "config.edit");
   // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
-  const [cfg, flow, flowVersion, minimum, services, issuer] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum(), readServicePrices(), readInvoiceIssuerConfig()]);
+  const [cfg, flow, flowVersion, minimum, services, issuer] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum(), readServicePrices(), getInvoiceIssuer()]);
   if (!cfg.ok) {
     return (
       <>
@@ -75,14 +75,14 @@ export default async function AdminParams() {
           )}
         </Card>
         <Card title="Datos de facturación (emisor)">
-          {issuer.ok ? (
-            <>
-              <InvoiceIssuerForm initial={issuer.issuer} version={issuer.updatedAt} />
-              {issuer.updatedAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(issuer.updatedAt)}.</p>}
-            </>
-          ) : (
-            <p role="alert" className="text-sm text-danger">No se han podido leer los datos actuales: recarga la página antes de cambiarlos. Detalle: {issuer.error}</p>
-          )}
+          {/* Una sola fuente: el titular del aviso legal. Se cambian en Admin → Web → Legal. */}
+          <dl className="grid gap-1 text-sm sm:grid-cols-[9rem_1fr]">
+            <dt className="text-muted">Razón social</dt><dd>{issuer.legal_name || "—"}</dd>
+            <dt className="text-muted">NIF</dt><dd>{issuer.tax_id || "—"}</dd>
+            <dt className="text-muted">Domicilio</dt><dd>{issuer.address || "—"}</dd>
+            <dt className="text-muted">Email</dt><dd>{issuer.email || "—"}</dd>
+          </dl>
+          <p className="help mt-3">Son los datos del titular del aviso legal: se cambian en <Link href="/app/admin/web/legal" className="underline">Web → Legal</Link>. Las facturas se numeran 2026-R01, 2026-R02… con IVA del 21 %.</p>
         </Card>
       </div>
       </fieldset>

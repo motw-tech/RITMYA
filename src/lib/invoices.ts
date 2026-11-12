@@ -53,7 +53,7 @@ export function eurosToCents(input: string): number | null {
   return Math.round(Number(s) * 100);
 }
 
-/* ---------- Emisor (clave privada de config `invoice_issuer`) ---------- */
+/* ---------- Emisor (el titular del aviso legal: Admin → Web → Legal) ---------- */
 
 export interface InvoiceIssuer {
   legal_name: string;
@@ -62,7 +62,7 @@ export interface InvoiceIssuer {
   email: string;
 }
 
-export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = { legal_name: "Algarete", tax_id: "", address: "", email: "" };
+export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = { legal_name: "", tax_id: "", address: "", email: "" };
 
 const LIMITS: Record<keyof InvoiceIssuer, number> = { legal_name: 200, tax_id: 30, address: 400, email: 200 };
 
@@ -87,7 +87,7 @@ export function parseInvoiceIssuer(input: unknown): { ok: true; value: InvoiceIs
 /** Qué falta para poder emitir (o generar el PDF de) una factura con este emisor; null si nada. */
 export function issuerMissing(issuer: Partial<InvoiceIssuer> | null | undefined): string | null {
   const missing = [!issuer?.legal_name?.trim() && "razón social", !issuer?.tax_id?.trim() && "NIF/CIF", !issuer?.address?.trim() && "dirección"].filter(Boolean);
-  return missing.length ? `Faltan datos del emisor de las facturas (${missing.join(", ")}): complétalos en Admin → Parámetros → Datos de facturación.` : null;
+  return missing.length ? `Faltan datos del emisor de las facturas (${missing.join(", ")}): complétalos en Admin → Web → Legal (datos del titular).` : null;
 }
 
 /** Datos del cliente copiados en la factura al emitirla. */

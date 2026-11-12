@@ -353,19 +353,15 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
   }
 }
 
-/* ---------- Emisor de las facturas a organizaciones (20261112140000_facturas_pdf.sql) ---------- */
+/* ---------- Emisor de las facturas a organizaciones ---------- */
 
-/** Datos fiscales del emisor (Admin → Parámetros → «Datos de facturación»); se copian en cada factura al emitirla. */
-export const getInvoiceIssuer = async () => readInvoiceIssuer(await getPrivate("invoice_issuer"));
-
-/** Igual, con su versión, para el formulario: si la lectura falla, el error (no los valores por defecto). */
-export async function readInvoiceIssuerConfig(): Promise<{ ok: true; issuer: InvoiceIssuer; updatedAt: string | null } | { ok: false; error: string }> {
-  try {
-    const r = await readPrivate("invoice_issuer");
-    return { ok: true, issuer: readInvoiceIssuer(r.value), updatedAt: r.updatedAt };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
-  }
+/**
+ * Datos fiscales del emisor: los del titular del aviso legal (Admin → Web → Legal: razón social, NIF, domicilio y email),
+ * una sola fuente para la web y las facturas. Se copian en cada factura al emitirla.
+ */
+export async function getInvoiceIssuer(): Promise<InvoiceIssuer> {
+  const [legal, nav] = await Promise.all([getLegal(), getNav()]);
+  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "" });
 }
 
 /* ---------- Panel de creador ---------- */

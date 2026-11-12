@@ -561,6 +561,4 @@ grant execute on function public.next_invoice_number(int) to service_role;
 grant execute on function public.format_invoice_number(int, int) to service_role;
 
 -- Datos del emisor por defecto (Admin → Parámetros los edita). Sin NIF ni dirección no se puede emitir.
-insert into public.config (key, value, description)
-values ('invoice_issuer', '{"legal_name": "Algarete", "tax_id": "", "address": "", "email": ""}'::jsonb, 'Datos fiscales del emisor de las facturas a organizaciones (serie R)')
-on conflict (key) do nothing;
+-- El emisor son los datos del titular del aviso legal (config public.legal): no hace falta una clave aparte.

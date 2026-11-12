@@ -63,10 +63,10 @@ describe("eurosToCents", () => {
 });
 
 describe("emisor", () => {
-  it("por defecto «Algarete» sin NIF: no se puede emitir", () => {
+  it("sin datos del titular: no se puede emitir", () => {
     const i = readInvoiceIssuer(undefined);
-    expect(i.legal_name).toBe("Algarete");
-    expect(issuerMissing(i)).toMatch(/NIF\/CIF, dirección/);
+    expect(i.legal_name).toBe("");
+    expect(issuerMissing(i)).toMatch(/razón social, NIF\/CIF, dirección/);
   });
   it("completo: nada que falte", () => {
     expect(issuerMissing({ legal_name: "Algarete SL", tax_id: "B12345678", address: "Calle Mayor 1, Madrid", email: "" })).toBeNull();
