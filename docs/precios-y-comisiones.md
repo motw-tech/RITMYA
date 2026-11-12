@@ -1,95 +1,146 @@
 # Precios y comisiones de Ritmya
 
-Definido el 12/11/2026. Es la referencia para el código, la base de datos y los textos. Los porcentajes salen de
-**Admin → Ajustes → Precios y comisiones**; los importes de esta página son ejemplos y la regla vale para cualquier
-cantidad.
+Referencia única para el código, la base de datos, los textos y el equipo. Revisado entero el 12/11/2026. Los importes
+son ejemplos: las reglas valen para cualquier cantidad y cualquier % de servicio.
 
-## Las cuatro reglas
+## 1. Las reglas
 
-| Regla | Valor | Dónde se guarda |
+| Regla | Valor | Dónde se cambia |
 | --- | --- | --- |
-| **Servicio de Ritmya** | **20 % del total** que pone el artista | `organizations.service_pct` (por organización; por defecto `commissions.artist_pct`) |
-| **Bolsa de premios** | **5 % del total** | `commissions.prize_pool_pct` (2,5 % / 1,5 % / 1 % para el 1.º, 2.º y 3.º) |
-| **Comisión al creador** | **10 %** de lo que propone, al cobrar cada vídeo | `commissions.creator_fee_pct` → `campaign_applications.creator_fee_pct` |
-| **Precio que ve el artista** | El del creador **+ 20 %** (el mismo % de servicio) | Se calcula al enseñarlo: `toOrgPrice` |
+| **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. |
+| **Bolsa de premios** | **5 % del total**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º | Admin → Ajustes → Precios y comisiones |
+| **Comisión del creador** | **10 %** de su precio, al cobrar cada vídeo | Admin → Ajustes → Precios y comisiones |
+| **Precio que ve el artista** | El del creador **+ el % de servicio** de su organización | Se calcula al enseñarlo |
+| **Cobro anticipado del creador** | Gratis pasados los días de espera; antes, un % de lo que aún no los cumple | Admin → Ajustes → Precios y comisiones |
 
-## El presupuesto de una campaña
+En la base de datos todo se guarda **en neto** (lo que es de verdad para campañas y creadores). Al artista se le enseña
+convertido; al creador, lo suyo; al admin, sobre todo lo interno.
 
-Con un total **T** que pone el artista:
+## 2. Una campaña, número a número
 
-| | Fórmula | Con T = 1.000 € | Con T = 2.500 € |
-| --- | --- | --- | --- |
-| Lo que pone y ve el artista | T | 1.000 € | 2.500 € |
-| Para Ritmya (servicio) | T × 20 % | 200 € | 500 € |
-| Campaña (`campaigns.budget_cents`) | T × 80 % | 800 € | 2.000 € |
-| Bolsa de premios | T × 5 % | 50 € | 125 € |
-| **Libre para vídeos** (precios del creador) | T × 75 % | **750 €** | **1.875 €** |
+El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
 
-- En la base de datos, la campaña guarda **T × 80 %**. El artista escribe T y la app lo convierte (`orgInputToNet`). Se
-  le enseña siempre T (`toOrgGross`).
-- **Nunca se puede proponer ni aceptar más de lo que queda libre.** Al empezar, T × 75 %. Lo comprueban la app
-  (`proposalRangeFor` con el tope) y la base de datos (`campaign_applications_max_price`, `accept_application`), venga la
-  propuesta del creador o del admin en su nombre.
-- Si el artista fija un **máximo por vídeo**, nadie propone por encima.
+| | Fórmula | T = 1.000 €, s = 20 % | T = 2.500 €, s = 20 % | T = 1.000 €, s = 10 % |
+| --- | --- | --- | --- | --- |
+| Lo que paga y ve el artista | T | 1.000 € | 2.500 € | 1.000 € |
+| Para Ritmya (servicio) | T × s | 200 € | 500 € | 100 € |
+| **Bolsa guardada** (`campaigns.budget_cents`) | T × (1 − s) | 800 € | 2.000 € | 900 € |
+| **Premios** (siempre sobre el total) | T × 5 % | **50 €** (25 / 15 / 10) | 125 € (62,50 / 37,50 / 25) | **50 €** (25 / 15 / 10) |
+| **Libre para vídeos** (precios de los creadores) | bolsa − premios | **750 €** | **1.875 €** | 850 € |
 
-## Lo que ve cada uno
+- **Premios exactos:** son siempre el 5 % del total (y 2,5 / 1,5 / 1 % por puesto), al céntimo, con cualquier % de
+  servicio. Como la bolsa se guarda en neto, cada campaña guarda sus % pasados a neto con ocho decimales
+  (`prize_settings_for_org`): 5 % al 20 % → 6,25 % de 800 € = 50 €. Ese 6,25 no lo ve nadie.
+- **Nunca se propone ni se acepta más de lo libre** (al empezar, bolsa − premios) **ni por encima del máximo por vídeo**
+  si la campaña lo tiene. Lo comprueban la app (rango del creador, también en campañas por CPM) y la base de datos
+  (`campaign_applications_max_price`, `accept_application`, `approve_video`), venga del creador, del artista o del admin.
+- Si el rango del creador queda por encima del de la campaña, **puede proponer igualmente**, con el tope de la campaña.
 
-Ejemplo: campaña de **1.000 €** y un creador que propone **100 €**.
+## 3. Lo que ve cada uno
 
-### Artista
-- **Presupuesto:** 1.000 €.
-- **Barra de la campaña:** empieza al **5 %** («quedan 950 €»), porque los premios ya forman parte de la campaña. El
-  resto se llena en proporción a lo usado de verdad. Cuando se han usado los 750 € libres, «quedan 0 €» y 100 %.
-- **Cada propuesta:** **120 €** (100 € + 20 %). Lo mismo en contraofertas, precio acordado, coste de cada vídeo, máximo
-  por vídeo y CPM: todo lo que es un precio por vídeo lleva el 20 % encima.
-- **Lo que escribe** (presupuesto, máximo por vídeo, contraoferta, ampliación) lo escribe como lo ve. Al guardarse se
-  pasa a lo interno: el presupuesto × 80 %; los precios ÷ 1,20.
-- **No ve** comisiones ni servicio en ningún sitio.
+Ejemplo: campaña de **1.000 €** al 20 % y un creador que propone **100 €**.
+
+### Artista (organización)
+
+| Dónde | Qué ve |
+| --- | --- |
+| Presupuesto de la campaña | **1.000 €** (lo que puso) |
+| Barra de la campaña (ficha y lista) | Empieza en el **5 %**: «quedan 950 €». Al pasar el ratón por ese tramo: «Bolsa de premios». El resto se llena en proporción a lo usado; con los 750 € libres gastados, «quedan 0 €» y 100 %. |
+| Premios | **50 €**: 25 € / 15 € / 10 € por puesto. Euros reales, sin servicio. |
+| Cada propuesta, contraoferta, precio acordado, coste de cada vídeo, máximo por vídeo, CPM | **120 €** (100 € + 20 %) |
+| «Quedarán X libres» al aprobar un vídeo, avisos «quedan X en la bolsa» | La misma cifra que la barra |
+| Saldo y facturas | El ingreso, tal como lo pagó (1.000 €). Su saldo y cada cargo, con el servicio dentro: cada vídeo de 100 € se ve a 125 € (100 ÷ 0,80), para que el saldo cuadre con lo pagado. |
+| Informe y CSV de la campaña | Precios a 120 €; premios en euros reales |
+| Comisiones / % de servicio | **Nunca** (ni en pantallas, ni en avisos, ni en correos) |
+
+Lo que escribe (presupuesto, máximo por vídeo, contraoferta, ampliación) lo escribe como lo ve; al guardarse se pasa a
+neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 
 ### Creador
-- **La campaña:** el mismo total que el artista (1.000 €). Su barra empieza al **5 %** («quedan 950 €»); al pasar el
-  ratón por ese tramo: «Bolsa de premios».
-- **Al proponer:** su precio (100 €) y debajo, en pequeño y gris, «Recibirás 90 €».
-- **Mi dinero:** lo que le llega de verdad (90 €). Lo cobra gratis a los 30 días o antes con un 7,5 % de lo que aún no
-  los ha cumplido.
+
+| Dónde | Qué ve |
+| --- | --- |
+| La campaña | El mismo total que el artista (**1.000 €**) y la misma barra: empieza en el 5 % («quedan 950 €», tramo «Bolsa de premios») |
+| Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
+| Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
+| Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
+
+«Quedan 950 €» en la barra y «máximo 750 €» al proponer no se contradicen: los 200 € de diferencia son el servicio de
+Ritmya, que el creador no ve como tal. Los premios (50 €) ya están fuera de esos 950 €.
 
 ### Admin
-- Las cifras internas: «Propone: 100 €», la campaña de 800 €, el servicio de cada organización.
 
-## Por dentro, cuando se paga un vídeo de 100 €
+| Dónde | Qué ve |
+| --- | --- |
+| Lista y ficha de campañas | **Presupuesto total** (1.000 €), gastado y pendiente, en totales |
+| Propuestas | «Propone: 100 €» (el precio del creador), sin desglose |
+| Aprobar un vídeo | «Se cargan 100 € a la bolsa; al creador le llega ese precio menos su comisión» |
+| Organización | Su % de servicio, su saldo y sus movimientos (ingreso, servicio, cargos, margen) |
+
+## 4. Cómo se crea una campaña desde admin
+
+1. **Organización:** se elige; su % de servicio es el que manda (no el de Parámetros).
+2. **Presupuesto:** se escribe el **total** que paga el artista (1.000 €). Se guarda la bolsa en neto con el % de esa
+   organización (800 € al 20 %; 900 € al 10 %). Si no se puede leer su %, da error en vez de usar uno por defecto.
+3. **Premios:** se ponen solos al crearla (5 % del total, 50 € en 1.000 €). Si antes de publicarse cambia de
+   organización, se recalculan con el % de la nueva.
+4. **Máximo por vídeo y CPM** (opcionales): precios internos del creador.
+5. El artista la ve con 1.000 € y su barra empezando en el 5 %.
+
+## 5. Ingresos de la organización (saldo)
+
+- Admin → Organización → «Ingreso recibido»: se escribe lo que pagó (1.000 €). El servicio es **siempre el % de la
+  organización** (no se edita al registrar el ingreso): 20 % → 200 € de servicio y 800 € de saldo; 10 % → 100 € y 900 €.
+- El artista ve su saldo como lo pagó: 800 € ÷ 0,80 = **1.000 €**; 900 € ÷ 0,90 = **1.000 €**.
+- **Cambiar el % de una organización** con dinero o campañas dentro cambia cómo se le enseña todo lo guardado: hacerlo
+  solo al acordarlo y, si ya tiene saldo, recalcularlo (como se hizo con Grupo Mundo el 11/11/2026).
+
+## 6. Por dentro, cuando se paga un vídeo de 100 €
 
 | | Importe |
 | --- | --- |
-| Sale de la campaña | 100 € (de los 750 € libres) |
+| Sale de la bolsa de la campaña | 100 € (de los 750 € libres) |
 | Le llega al creador | 90 € (`creator_net_cents`) |
-| Se queda Ritmya | 10 € (`org_transactions.margin_cents`) |
+| Se queda Ritmya (margen) | 10 € (`org_transactions.margin_cents`) |
+| Se queda Ritmya al ingresar el artista | 200 € de servicio por cada 1.000 € (`org_transactions`, tipo `fee`) |
 
-Más los 200 € del servicio, que Ritmya se queda al ingresar el artista (`org_transaction`, tipo `service`).
+## 7. Consecuencias conocidas (aceptadas)
 
-## Una consecuencia conocida
+- El precio que ve el artista (+20 %) y el reparto del total (20 % del total) son reglas distintas: una propuesta de
+  100 € se ve a **120 €**, pero baja el «quedan» de la barra en unos **127 €** (950 € ÷ 7,5 vídeos que caben) y se
+  carga en Saldo y facturas a **125 €**. La barra y «quedan» mandan: nunca dejan aceptar lo que no cabe.
+- Algunos mensajes de error que vienen de la base de datos (p. ej. «quedan X libres» al aceptar o aprobar si ya no
+  cabe) dan la cifra interna (lo libre para vídeos), no la de la barra.
 
-El precio que ve el artista (+20 %) y el reparto del total (20 % del total) son dos reglas distintas. Por eso un vídeo
-de un creador que propone 100 € se ve a **120 €** en la propuesta, pero baja el «quedan» de la barra en unos **127 €**
-(950 € ÷ 7,5 vídeos que caben). La barra y «quedan» son siempre los que mandan: nunca dejan aceptar algo que no cabe.
-
-En **Saldo y facturas** (el saldo de la organización, no la campaña), cada vídeo cargado se ve a **125 €** (100 € ÷ 0,80),
-para que el saldo cuadre con lo ingresado: si ingresó 1.000 € y se han cargado 6 vídeos, ve 1.000 − 6 × 125 = 250 €.
-
-## Propuestas anteriores al 11/11/2026
+## 8. Propuestas anteriores al 11/11/2026
 
 Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisión al creador (`creator_fee_pct` vacío).
 
-## Dónde está en el código
+## 9. Decisiones del 12/11/2026
+
+- **Reserva al aceptar:** al aceptar a un creador, su precio queda reservado en la bolsa hasta que envía su vídeo; luego
+  cuenta como vídeo en revisión y, aprobado, como comprometido hasta pagarse. Así varias aceptaciones nunca pasan de lo
+  libre. La barra lo cuenta como usado. El creador con la reserva puede enviar su vídeo aunque la bolsa esté llena.
+- **Sin aprobación automática:** el creador pega el enlace de su vídeo publicado y queda **en revisión**. El artista (o
+  Ritmya, si revisa ella) lo da por **bueno** (se compromete y, al verificarse la publicación, se paga) o pide que lo
+  **rehaga** (el enlace nuevo sustituye al anterior). Para darlo por bueno hace falta saldo.
+- **Contabilidad:** el CSV de movimientos de organizaciones lleva la columna «Margen Ritmya» (el 10 % de cada vídeo) y su
+  total.
+
+## 10. Dónde está en el código
 
 - `src/lib/economics.ts`:
-  - `toOrgGross` / `fromOrgGross` / `orgInputToNet`: presupuesto y saldo (20 % del total).
-  - `toOrgPrice` / `fromOrgPrice` / `orgPriceInputToNet`: precios por vídeo (+20 %).
-  - `campaignBar`: la barra.
-  - `creatorNetCents`: lo que recibe el creador.
+  - `toOrgGross` / `fromOrgGross` / `orgInputToNet`: presupuesto y saldo (% del total).
+  - `toOrgPrice` / `fromOrgPrice` / `orgPriceInputToNet`: precios por vídeo (+ %).
+  - `campaignBar`: la barra; `creatorNetCents`: lo que recibe el creador.
+- `src/lib/prizes.ts`: importes de premios. `src/components/app/PrizeBoard.tsx`: premios en euros reales para todos.
 - `src/components/app/campaign/BudgetProgress.tsx`: la barra del artista y del creador.
-- `src/lib/campaign-flow.ts`: avisos a la organización. `orgMoney` para presupuesto y saldo; `orgPriceMoney` para
-  precios.
+- `src/lib/campaign-flow.ts`: avisos a la organización (`orgMoney` saldo, `orgPriceMoney` precios, `orgLeftMoney` «quedan»).
 - Base de datos:
   - `20261111110000_comision_creador_servicio.sql`: comisión del creador y pago del vídeo.
   - `20261111170000_enviar_video_y_tope_libre.sql`: tope por lo libre.
-  - `20261112100000_servicio_20_total.sql`: servicio al 20 % del total y precio en los avisos.
+  - `20261112100000_servicio_20_total.sql`: servicio al 20 % del total.
+  - `20261112110000_premios_exactos.sql`: premios al céntimo sobre el total con cualquier %.
+  - `20261112120000_reserva_al_aceptar.sql`: reserva al aceptar.
+  - `20261112125000_sin_aprobacion_automatica.sql`: el enlace queda en revisión.
+  - Producción: `supabase/snippets/produccion/servicio-20-y-saldos.sql` (aplicado el 11/11/2026).

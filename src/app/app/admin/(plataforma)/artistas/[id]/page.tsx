@@ -13,13 +13,15 @@ import { formatEur, formatMoney } from "@/lib/pricing";
 import { must } from "@/lib/must";
 import { DeleteOrgButton, EditOrgForm, InviteMemberForm, MemberRow } from "../OrgForms";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { OrgCreditForm, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
+import { OrgCreditForm, OrgInvoiceIssue, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
 import { orgTxLabel } from "@/lib/economics";
 import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
+import { getInvoiceIssuer } from "@/lib/config";
+import { issuerMissing } from "@/lib/invoices";
 
 // Avisos de la URL con un código cerrado (los genera createOrganization): nunca se pinta texto libre de ?aviso=.
 const AVISOS = {
@@ -66,6 +68,10 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const campaigns = must(campaignsRes, "campañas") ?? [];
   const txs = must(txsRes, "movimientos") ?? [];
   const invoices = must(invoicesRes, "facturas") ?? [];
+  // Qué falta para poder emitir facturas: datos del emisor (Parámetros) y NIF y dirección fiscal de la organización.
+  const issueBlocked = canMoney
+    ? issuerMissing(await getInvoiceIssuer()) ?? (!org.fiscal_id?.trim() || !org.fiscal_address?.trim() ? "Faltan los datos fiscales de la organización (NIF y dirección): complétalos en los datos de la organización (NIF/CIF y dirección de facturación) antes de emitir una factura." : null)
+    : null;
   const depositRows = must(depositsRes, "ingresos") ?? [];
   // Saldo = suma de TODOS los movimientos, en SQL (#17, #52).
   const balance = money.balance_cents;
@@ -174,14 +180,23 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
           </Card>
 
           <Card title="Facturas a la organización">
-            <p className="mb-3 text-xs text-muted">Sube el PDF de cada factura que les emitas; la ven y descargan desde su panel y reciben un aviso por email.</p>
-            {/* Sin «Mover dinero» no se ofrece la subida: el PDF se sube antes de guardar y quedaría huérfano. */}
-            {canMoney ? <OrgInvoiceUpload orgId={org.id} deposits={deposits} /> : readOnlyNote("Mover dinero")}
+            <p className="mb-3 text-xs text-muted">Emite cada factura desde aquí (número correlativo de la serie R, IVA 21 % y PDF generado) o, si la emitiste fuera, sube su PDF. La ven y descargan desde su panel y reciben un aviso por email.</p>
+            {/* Sin «Mover dinero» no se ofrece emitir ni subir: el PDF se sube antes de guardar y quedaría huérfano. */}
+            {canMoney ? (
+              <>
+                <h3 className="mb-2 text-sm font-semibold">Emitir factura</h3>
+                <OrgInvoiceIssue orgId={org.id} orgName={org.name} deposits={deposits} blocked={issueBlocked} />
+                <details className="mt-4 border-t border-border pt-3">
+                  <summary className="cursor-pointer text-sm font-semibold">Subir una factura emitida fuera (PDF)</summary>
+                  <div className="mt-3"><OrgInvoiceUpload orgId={org.id} deposits={deposits} /></div>
+                </details>
+              </>
+            ) : readOnlyNote("Mover dinero")}
             {invoices.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
                 {invoices.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · <PrivateFileLink path={i.file_path} label="PDF" /></span>
+                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · {i.file_path ? <PrivateFileLink path={i.file_path} label="PDF" /> : <a href={`/app/admin/dinero/facturas/pdf?id=${i.id}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">PDF</a>}</span>
                     <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
                     {canMoney && <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} />}
                   </li>

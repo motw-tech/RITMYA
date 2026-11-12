@@ -152,7 +152,7 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
       ) : (
         <>
           <label className="sr-only" htmlFor={`${uid}-counter`}>Contraoferta en euros</label>
-          <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" max="100000" step="0.01" className="input max-w-24 text-xs" placeholder="€" required />
+          <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" max="100000" step="1" className="input max-w-24 text-xs" placeholder="€" required />
           <label className="sr-only" htmlFor={`${uid}-note`}>Nota para el creador</label>
           <input id={`${uid}-note`} name="note" className="input max-w-40 text-xs" placeholder="Nota (opcional)" maxLength={500} />
           <button name="action" value="counter" className="btn-primary px-3 text-xs" disabled={pending}>Enviar</button>
@@ -184,9 +184,9 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
         <button type="button" className="btn-primary px-3 text-xs" disabled title="Aprobar exige el permiso «Mover dinero»">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
       ) : priceLabel ? (
         payOn === "publication" ? (
-          <ConfirmButton label="Aprobar borrador" name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar borrador" effect={<><strong>{priceLabel}</strong> quedan comprometidos en la bolsa; se abonan a {creatorName ?? "el creador"} y se cargan a la organización cuando se verifique la publicación.</>} />
+          <ConfirmButton label="Aprobar borrador" name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar borrador" effect={<><strong>{priceLabel}</strong> quedan comprometidos en la bolsa; se cargan a la organización cuando se verifique la publicación y a {creatorName ?? "el creador"} le llega ese precio menos su comisión.</>} />
         ) : (
-          <ConfirmButton label={`Aprobar y pagar ${priceLabel}`} name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar y pagar" effect={<>Se abonan <strong>{priceLabel}</strong> a {creatorName ?? "el creador"} y se cargan a la bolsa y al saldo de la organización.</>} />
+          <ConfirmButton label={`Aprobar y pagar ${priceLabel}`} name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar y pagar" effect={<>Se cargan <strong>{priceLabel}</strong> a la bolsa y al saldo de la organización; a {creatorName ?? "el creador"} le llega ese precio menos su comisión.</>} />
         )
       ) : (
         <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>

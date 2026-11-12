@@ -120,7 +120,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
  * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
  */
 /** `canDecide`: el responsable o un miembro con el permiso de aprobar vídeos (S3-4); si no, se explica a quién pedirlo. */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, blocked, changesBlocked, canDecide = true }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, leftAfterCents = null, blocked, changesBlocked, canDecide = true }: { videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; leftAfterCents?: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -137,7 +137,8 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   const send = (st: "approved" | "changes_requested" | "rejected") => run(() => reviewVideoOrg({ video_id: videoId, status: st, comment }), undefined, () => setArm(null));
   // Al aprobar se reserva además su posible bonus (misma regla que approve_video): no queda libre.
   const reserve = freeCents != null && priceCents != null ? bonusReserveCents(bonus, bonusPoolLeftCents, freeCents - priceCents) : 0;
-  const leftAfter = freeCents != null && priceCents != null ? freeCents - priceCents - reserve : null;
+  // «Quedarán X libres»: la cifra de la barra de la campaña (leftAfterCents) si la hay; si no, la cuenta con lo libre.
+  const leftAfter = leftAfterCents != null ? Math.max(0, leftAfterCents - reserve) : freeCents != null && priceCents != null ? freeCents - priceCents - reserve : null;
   const reserveText = reserve > 0 ? ` (se reservan ${formatMoney(reserve)} para su posible bonus)` : "";
   return (
     <div className="space-y-2 text-xs">

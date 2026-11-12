@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
 import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
 import { DEFAULT_SERVICE_PRICES, type ServicePrices } from "@/lib/campaign-services";
+import { readInvoiceIssuer, type InvoiceIssuer } from "@/lib/invoices";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -350,6 +351,17 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
   }
+}
+
+/* ---------- Emisor de las facturas a organizaciones ---------- */
+
+/**
+ * Datos fiscales del emisor: los del titular del aviso legal (Admin → Web → Legal: razón social, NIF, domicilio y email),
+ * una sola fuente para la web y las facturas. Se copian en cada factura al emitirla.
+ */
+export async function getInvoiceIssuer(): Promise<InvoiceIssuer> {
+  const [legal, nav] = await Promise.all([getLegal(), getNav()]);
+  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "" });
 }
 
 /* ---------- Panel de creador ---------- */

@@ -31,12 +31,12 @@ select is((public.accept_application((select id from public.campaign_application
 create temp table r as
   select public.submit_video_link('48111111-1111-1111-1111-111111111111', '48cccccc-cccc-cccc-cccc-cccccccccccc',
     'https://www.tiktok.com/@creadora.q/video/7480000000000000001', 'tiktok', '7480000000000000001', 'tiktok:7480000000000000001', 'creadora.q') as j;
-select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'approved',
-  'con la organización a 0 € el enlace se acepta igual');
-select lives_ok($$ select public.verify_publication((select (j ->> 'video_id')::uuid from r), null, 'system', true, '{"owner":"ok"}', null, now()) $$,
-  'se verifica la publicación');
-select ok((select earning_id is null and payment_pending_at is not null from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)),
-  'sin saldo, queda pendiente de pago (no se le paga hasta que haya saldo)');
+select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'submitted',
+  'con la organización a 0 € el enlace se envía igual y queda en revisión');
+select throws_like($$ select public.approve_video((select (j ->> 'video_id')::uuid from r), '48333333-3333-3333-3333-333333333333', 'org', null) $$,
+  '%saldo suficiente%', 'para darle el visto bueno, la organización necesita saldo');
+select ok((select earning_id is null and publication_status = 'submitted' from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)),
+  'mientras, ni se verifica ni se paga');
 
 -- ---------- 2. Tope por lo libre ----------
 select throws_like($$ select public.apply_to_campaign('48111111-1111-1111-1111-111111111111', '48dddddd-dddd-dddd-dddd-dddddddddddd', 30000, null) $$,

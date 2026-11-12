@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatDateEs } from "@/lib/dates";
 import { formatEur } from "@/lib/pricing";
+import { toOrgGross } from "@/lib/economics";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
 import type { CampaignStatus } from "@/lib/database.types";
@@ -61,7 +62,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
   const filterParams = { estado: f.estado, org: f.org, q: f.q || undefined };
   const params = f.pendiente ? { pendiente: f.pendiente } : filterParams;
   // Todas las organizaciones (id y nombre) para el filtro y la columna, sin el corte silencioso de 1000 filas.
-  const [res, orgs] = await Promise.all([q, fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b))]);
+  const [res, orgs] = await Promise.all([q, fetchAll((a, b) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(a, b))]);
   if (pending) {
     // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
     if (!pending.length && page > 1) {
@@ -74,6 +75,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
   const campaigns = pending ? pending.flatMap((x) => listed.find((c) => c.id === x.id) ?? []) : listed;
   const count = pending ? Number(pending[0]?.total ?? 0) : listedCount;
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  const orgPct = new Map(orgs.map((o) => [o.id, Number(o.service_pct ?? 0)]));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
   // Lista vacía: el texto dice qué filtro la deja vacía.
@@ -116,7 +118,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2">Campaña</th><th className="px-4 py-2">Organización</th><th className="px-4 py-2 text-right">Presupuesto</th><th className="px-4 py-2 text-right">Apuntados</th><th className="px-4 py-2">Fechas</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2"><span className="sr-only">Acciones</span></th></tr>
+              <tr><th className="px-4 py-2">Campaña</th><th className="px-4 py-2">Organización</th><th className="px-4 py-2 text-right">Presupuesto total</th><th className="px-4 py-2 text-right">Apuntados</th><th className="px-4 py-2">Fechas</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2"><span className="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {campaigns.map((c) => {
@@ -129,7 +131,8 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                       <div className="mt-1 flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" /></div>
                     </td>
                     <td className="px-4 py-2"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
-                    <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(c.budget_cents) : "—"}</td>
+                    {/* Presupuesto total (lo que paga la organización), como en la ficha. */}
+                    <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(toOrgGross(c.budget_cents, orgPct.get(c.org_id) ?? 0)) : "—"}</td>
                     <td className="px-4 py-2 text-right">
                       {st?.accepted ?? 0} <span className="text-xs text-muted">/ {st?.applications ?? 0}</span>
                       {st?.requested ? <div className="text-[11px] text-warn">{st.requested} por decidir</div> : null}

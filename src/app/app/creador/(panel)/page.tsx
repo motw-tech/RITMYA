@@ -123,7 +123,7 @@ export default async function CreatorHome() {
         <Tile icon="money" label="Precio por vídeo" value={`${formatEur(range.min * 100)} – ${formatEur(range.max * 100)}`} hint="Según tus views y la popularidad del artista" tone="brand" />
         <Tile icon="stats" label="Views medias (6 meses)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados · ${totals.paid} vídeo${totals.paid === 1 ? "" : "s"} abonado${totals.paid === 1 ? "" : "s"} a tu saldo`} />
-        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Bruto: al cobrar se descuenta la gestión (lo ves en Mi dinero)" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
+        <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Ya con la comisión descontada: cuándo y cómo cobrarlo, en Mi dinero" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">

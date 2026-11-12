@@ -3,7 +3,8 @@ import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon } from "@/components/app/icons";
 import { PrintReportButton } from "@/components/app/PrintReportButton";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { toOrgGross } from "@/lib/economics";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
+import { cpmCents } from "@/lib/campaign-metrics";
 import { videoCost } from "@/lib/campaign-metrics";
 import { campaignReportKpis, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
 import { platformLabel } from "@/lib/platforms";
@@ -66,19 +67,24 @@ const shortUrl = (u: string) => {
 export function CampaignReport({ campaign: c, orgName, servicePct, videos, names, prizes, audience, logo, homeHref, backHref, spotifyUrl, measureDays = 30 }: CampaignReportProps) {
   const admin = audience === "admin";
   const pct = Number(servicePct) || 0;
+  // Como en el resto del panel (docs/precios-y-comisiones.md): la bolsa, con su % dentro (toOrgGross); los precios de
+  // los vídeos, el del creador + el % (toOrgPrice); los premios, euros reales del total, tal cual.
   const gross = (cents: number) => toOrgGross(cents, pct);
-  /** Importe para la organización (bruto); en la versión admin, también el neto debajo. */
-  const money = (cents: number | null | undefined, big = false) =>
+  const price = (cents: number) => toOrgPrice(cents, pct);
+  /** Precio para la organización; en la versión admin, también el neto debajo. `real`: premios, sin conversión. */
+  const money = (cents: number | null | undefined, big = false, real = false) =>
     cents == null ? (
       <>—</>
     ) : (
       <>
-        {formatMoney(gross(cents))}
+        {formatMoney(real ? cents : price(cents))}
         {admin && <span className={`block font-sans font-normal text-muted ${big ? "text-xs" : "text-[10px]"}`}>neto {formatMoney(cents)}</span>}
       </>
     );
 
   const kpis = campaignReportKpis(videos, { prizesAwardedCents: c.prizes_settled_at ? c.prizes_awarded_cents : 0 });
+  const shownInvestment = price(kpis.videosCents) + kpis.prizesCents;
+  const shownCpm = cpmCents(shownInvestment, kpis.views);
   const days = viewsByPublicationDay(videos);
   const platforms = viewsByPlatform(videos);
   const rows = reportVideoRows(videos);
@@ -97,8 +103,8 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     ...(kpis.likes != null ? [{ label: "Likes", value: formatNumber(kpis.likes) }] : []),
     ...(kpis.comments != null ? [{ label: "Comentarios", value: formatNumber(kpis.comments) }] : []),
     ...(kpis.shares != null ? [{ label: "Compartidos", value: formatNumber(kpis.shares) }] : []),
-    { label: "Inversión", value: money(kpis.investmentCents, true), hint: kpis.prizesCents ? `vídeos ${formatMoney(gross(kpis.videosCents))} + premios ${formatMoney(gross(kpis.prizesCents))}` : "pagado por los vídeos" },
-    { label: "CPM real", value: money(kpis.cpmCents, true), hint: "inversión / views × 1.000" },
+    { label: "Inversión", value: <>{formatMoney(shownInvestment)}{admin && <span className="block font-sans text-xs font-normal text-muted">neto {formatMoney(kpis.investmentCents)}</span>}</>, hint: kpis.prizesCents ? `vídeos ${formatMoney(price(kpis.videosCents))} + premios ${formatMoney(kpis.prizesCents)}` : "pagado por los vídeos" },
+    { label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" },
   ];
 
   const prizeTop =
@@ -160,8 +166,8 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
           </div>
           <p className="mt-2 text-[11px] text-muted">
             {admin
-              ? `Importes en bruto para la organización (con su ${pct} % de servicio dentro) y, debajo, en neto.`
-              : "Importes con el servicio de Ritmya incluido."}{" "}
+              ? `Importes como los ve la organización (servicio del ${pct} %) y, debajo, en neto.`
+              : ""}{" "}
             Bolsa de la campaña: {c.budget_cents != null ? formatMoney(gross(c.budget_cents)) : "sin tope"}
             {admin && c.budget_cents != null ? ` (neto ${formatMoney(c.budget_cents)})` : ""}. Las views se miden cada día durante {measureDays} días desde cada publicación.
           </p>
@@ -222,7 +228,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
                     <p className="font-display text-2xl font-extrabold text-brand-ink">{p.rank}.º</p>
                     <p className="font-semibold">{p.name}</p>
                     <p className="text-xs text-muted">{formatNumber(p.views)} views a 7 días</p>
-                    <p className="mt-1 text-sm font-semibold">{money(p.cents)}</p>
+                    <p className="mt-1 text-sm font-semibold">{money(p.cents, false, true)}</p>
                   </li>
                 ))}
               </ol>
@@ -231,7 +237,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
             )}
             {prizes !== "error" && prizes.poolCents != null && (
               <p className="mt-2 text-[11px] text-muted">
-                Bolsa de premios: {formatMoney(gross(prizes.poolCents))}
+                Bolsa de premios: {formatMoney(prizes.poolCents)}
                 {admin ? ` (neto ${formatMoney(prizes.poolCents)})` : ""}
                 {prizes.settledAt ? ` · repartida el ${formatDateEs(prizes.settledAt)}` : " · se reparte al cerrar la campaña"}.
               </p>
@@ -285,7 +291,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
         <footer className="rpt-section mt-10 border-t border-border pt-3 text-[10px] text-muted">
           <p>
             Informe de {logo.name || "Ritmya"} · {c.name} · {orgName}. Views medidas por Ritmya en las publicaciones comprobadas; «7 d» y «30 d» son las views a 7 y 30 días de cada publicación. Coste: lo pagado por cada vídeo (con bonus si lo hubo)
-            {admin ? "; importes en bruto para la organización y en neto." : ", con el servicio incluido."}
+            {admin ? "; importes como los ve la organización y en neto." : "."}
           </p>
         </footer>
       </article>

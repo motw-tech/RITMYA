@@ -8,6 +8,7 @@ import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { campaignBar, toOrgGross } from "@/lib/economics";
+import { upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { formatDateEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -97,8 +98,9 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             const b = budgetOf(c.id);
             const spent = b?.spent_cents ?? 0;
             // Misma barra que la ficha (docs/precios-y-comisiones.md): premios desde el inicio y lo usado en vídeos.
-            const prizes = b?.prize_reserved_cents ?? 0;
-            const usedVideos = b?.budget_cents != null && b.free_cents != null ? Math.max(0, b.budget_cents - b.free_cents - prizes) : spent;
+            // Igual que en la ficha: los premios también en borrador o en revisión, y lo usado = gastado + pendiente.
+            const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
+            const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) + (b.agreed_reserved_cents ?? 0) : spent;
             // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
             const pct = bundle?.org.service_pct;
             return (

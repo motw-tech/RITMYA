@@ -60,6 +60,11 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
     if (b.min_cents == null || b.max_cents == null) return fail(`Esta campaña va por CPM: tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
     if (cents < b.min_cents || cents > b.max_cents) return fail(`En esta campaña tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views y el CPM de la campaña).`);
+    // Y nunca más de lo que queda libre en la campaña (como sin CPM); la base de datos lo vuelve a comprobar.
+    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+    const free = freeData == null ? null : Number(freeData);
+    if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
+    if (free != null && cents > free) return fail(`En esta campaña quedan ${formatMoney(free)} libres para vídeos: tu precio no puede pasar de ahí.`);
   } else {
     // Tope: el máximo por vídeo y lo que queda libre en la campaña (11/11/2026); la base de datos lo vuelve a comprobar.
     const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });

@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { toOrgGross, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { toOrgPrice, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
 import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
@@ -51,7 +51,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const vid = t.video_id ?? (t.earning_id ? earningVideo.get(t.earning_id) : null) ?? null;
     if (vid) charged.set(vid, (charged.get(vid) ?? 0) - t.amount_cents);
   }
-  const eur = (cents: number | null | undefined) => eurCell(toOrgGross(cents, bundle.org.service_pct));
+  // Precios por vídeo, como en la ficha: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+  const eur = (cents: number | null | undefined) => eurCell(toOrgPrice(cents, bundle.org.service_pct));
   const body = toCsv(
     ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus por vídeo", "Bonus por vídeo (€)"],
     videos.map((v) => [

@@ -119,7 +119,10 @@ export async function creatorCampaignView<T = undefined>(
   const avail = availabilityFrom([c], await availRows);
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
-  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
+  // Su precio está reservado en la bolsa desde que se le aceptó hasta que envía el vídeo (12/11/2026): para él cuenta como
+  // libre (si no, una campaña llena de reservas no le dejaría enviar el suyo).
+  const ownReserved = app?.status === "accepted" && app.agreed_cents && !mine.some((v) => v.status === "submitted" || v.status === "approved") ? app.agreed_cents : 0;
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free != null ? free + ownReserved : null, app, creator?.review_status === "approved");
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.
@@ -129,7 +132,11 @@ export async function creatorCampaignView<T = undefined>(
   const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
   if (cpm) {
     for (const [k, b] of Object.entries(cpm.prices)) {
-      if (b.minCents != null && b.maxCents != null) ranges[k] = { minCents: b.minCents, maxCents: b.maxCents, startCents: b.midCents ?? b.minCents, confirmed: true };
+      if (b.minCents == null || b.maxCents == null) continue;
+      // También con CPM, nunca más de lo que queda libre en la campaña (la base de datos lo rechazaría).
+      const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
+      const min = Math.min(b.minCents, max);
+      ranges[k] = { minCents: min, maxCents: max, startCents: Math.min(Math.max(b.midCents ?? min, min), max), confirmed: true };
     }
   }
 
