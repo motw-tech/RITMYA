@@ -120,6 +120,39 @@ export type Database = {
           },
         ]
       }
+      admin_pending_deals: {
+        Row: {
+          budget_cents: number | null
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          notes: string | null
+          song: string | null
+          updated_at: string
+        }
+        Insert: {
+          budget_cents?: number | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          song?: string | null
+          updated_at?: string
+        }
+        Update: {
+          budget_cents?: number | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          song?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       admin_tasks: {
         Row: {
           assignee: string | null

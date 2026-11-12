@@ -100,7 +100,7 @@ export default async function ArtistHome() {
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name").in("user_id", ids)),
     inChunks(missing, (ids) => admin.from("campaigns").select("id, name").in("id", ids)),
   ]);
-  // Propuestas aún sin aceptar: sin el nombre del creador (reunión del 07/11/2026).
+  // Desde el 12/11/2026 el artista ve quién propone: nombre y @ (antes, «Un creador» hasta aceptar).
   const cname = (uid: string) => creators.find((x) => x.user_id === uid)?.display_name ?? "Creador";
   for (const c of missingCampaigns) names.set(c.id, c.name);
   const campName = (id: string) => names.get(id) ?? "Campaña";
@@ -130,7 +130,7 @@ export default async function ArtistHome() {
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-[12rem] flex-1"><strong>Un creador</strong> pide {price(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {price(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
@@ -167,7 +167,7 @@ export default async function ArtistHome() {
             {counters.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Contraoferta")}
-                <span className="min-w-0 flex-1">Ofreciste {price(a.counter_cents)} a <strong>un creador</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
+                <span className="min-w-0 flex-1">Ofreciste {price(a.counter_cents)} a <strong>{cname(a.creator_id)}</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${a.campaign_id}?t=propuestas`} className="btn-ghost min-h-11 text-xs">Ver</Link>
               </li>
             ))}

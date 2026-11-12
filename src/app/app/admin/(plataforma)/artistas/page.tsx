@@ -10,12 +10,14 @@ import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
 import type { OrgType } from "@/lib/database.types";
 import { formatDateEs } from "@/lib/dates";
+import { PendingDeals } from "./PendingDeals";
 
 const filters = z.object({
   tipo: z.enum(["all", "artist", "label", "distributor", "manager", "brand"]).catch("all"),
   estado: z.enum(["all", "active", "paused"]).catch("all"),
   q: z.string().trim().max(80).catch(""),
   pagina: z.string().optional(),
+  vista: z.enum(["organizaciones", "cerrados"]).catch("organizaciones"),
 });
 
 /** Organizaciones con búsqueda, filtros, saldo y estado; los conteos salen de SQL (#184, #188, #189). */
@@ -25,6 +27,35 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
+  // «Cerrados pendientes» (12/11/2026): acuerdos de reuniones que aún no están dados de alta.
+  const dealsQ = await admin.from("admin_pending_deals").select("id, name, song, budget_cents, notes, created_at", { count: "exact" }).order("created_at", { ascending: false }).limit(500);
+  const { rows: deals, count: dealsCount } = mustCount(dealsQ, "cerrados pendientes");
+  const title = (
+    <PageTitle
+      title="Artistas, sellos y distribuidoras"
+      intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Desde su panel proponen campañas y eventos, que revisas y publicas tú."
+      actions={canManage ? <Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link> : undefined}
+    />
+  );
+  const tabs = (
+    <nav className="mb-4 flex gap-1 border-b border-border text-sm" aria-label="Vistas">
+      {([["organizaciones", "Organizaciones"], ["cerrados", `Cerrados pendientes${dealsCount ? ` (${dealsCount})` : ""}`]] as const).map(([v, label]) => (
+        <Link key={v} href={v === "organizaciones" ? "/app/admin/artistas" : "/app/admin/artistas?vista=cerrados"} aria-current={f.vista === v ? "page" : undefined}
+          className={`-mb-px border-b-2 px-3 py-2 ${f.vista === v ? "border-brand font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}>
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+  if (f.vista === "cerrados") {
+    return (
+      <>
+        {title}
+        {tabs}
+        <PendingDeals deals={deals} />
+      </>
+    );
+  }
   let q = admin.from("organizations").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, to);
   if (f.tipo !== "all") q = q.eq("type", f.tipo as OrgType);
   if (f.estado !== "all") q = q.eq("status", f.estado);
@@ -41,11 +72,8 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
 
   return (
     <>
-      <PageTitle
-        title="Artistas, sellos y distribuidoras"
-        intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Desde su panel proponen campañas y eventos, que revisas y publicas tú."
-        actions={canManage ? <Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link> : undefined}
-      />
+      {title}
+      {tabs}
       <div className="mb-4 space-y-2">
         <FilterPills base="/app/admin/artistas" params={params} name="tipo" value={f.tipo} options={[["all", "Todas"], ...ORG_TYPES.map((t) => [t.value, t.label] as [string, string])]} label="Tipo de organización" />
         <div className="flex flex-wrap items-center gap-2">

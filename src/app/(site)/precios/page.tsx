@@ -94,7 +94,7 @@ export default async function PreciosPage() {
       </Section>
 
       <Section n={2} eyebrow="Calculadora" title="¿Qué da de sí" accent="tu presupuesto?" intro="Mueve el presupuesto y el precio medio por vídeo: verás una estimación de vídeos y views.">
-        <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} prizes={{ poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions) }} />
+        <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} prizes={{ poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions), maxEur: commissions.prize_pool_max_eur }} />
       </Section>
 
       <CtaBand title="Cómo funciona una campaña," accent="paso a paso." text="Propuestas de los creadores, vídeos publicados y verificados, y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />

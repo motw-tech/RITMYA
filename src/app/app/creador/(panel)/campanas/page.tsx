@@ -122,7 +122,7 @@ function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign;
           </div>
           {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
         </div>
-        {net != null && <BudgetProgress compact bar={campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, spent - prizeReservedCents(c)), pct)} />}
+        {net != null && <BudgetProgress compact percentOnly bar={campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, spent - prizeReservedCents(c)), pct)} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}

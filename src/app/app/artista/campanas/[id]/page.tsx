@@ -247,30 +247,27 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     );
   };
   /*
-    Propuestas sin aceptar (reunión del 07/11/2026): el artista ve las cifras del creador (views medias, seguidores,
-    país de su audiencia, nichos) pero no quién es (nombre, @, foto ni enlace), para que no lo contacte por fuera.
-    No se manda al navegador: el nombre va enmascarado aquí y la foto ni se pide.
+    Propuestas (12/11/2026): el artista ve quién propone —nombre, foto y @ con enlace a su perfil— además de sus cifras
+    (views medias, seguidores, país de su audiencia, nichos). Antes (07/11) iba anónimo hasta aceptar.
   */
-  const maskedName = (uid: string) => {
-    const n = (cr(uid)?.display_name ?? "Creador").trim();
-    return `${n.slice(0, 1).toUpperCase()}${"•".repeat(Math.max(4, Math.min(9, n.length - 1)))}`;
-  };
-  const MaskedAvatar = () => (
-    <span aria-hidden="true" style={{ width: 36, height: 36 }} className="shrink-0 rounded-full bg-gradient-to-br from-brand/40 to-white/20 blur-[2px]" />
-  );
   const statsLine = (uid: string) => {
     const m = main(uid) as (CreatorAccount & { followers?: number | null }) | null;
     const x = cr(uid);
     const country = x?.audience_country ? (AUDIENCE_COUNTRIES.find(([k]) => k === x.audience_country)?.[1] ?? x.audience_country) : null;
     return (
       <p className="truncate text-xs text-white/60">
-        {m ? `${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}` : "sin cuenta"}
+        {m ? (
+          <>
+            {m.url ? <a href={m.url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">@{m.handle}</a> : <span className="font-medium text-white/80">@{m.handle}</span>}
+            {` · ${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}`}
+          </>
+        ) : "sin cuenta"}
         {country ? ` · audiencia en ${country}` : ""}
         {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
       </p>
     );
   };
-  /** Descripción breve del perfil, sin decir quién es (para las propuestas). */
+  /** Descripción breve del perfil (para las propuestas). */
   const summaryLine = (uid: string) => {
     const t = summaryOf(uid);
     return t ? <p className="mt-0.5 text-xs text-white/75">{t}</p> : null;
@@ -405,9 +402,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       return (
                         <li key={a.id} className="py-4">
                           <div className="flex flex-wrap items-center gap-3">
-                            <MaskedAvatar />
+                            <Avatar uid={a.creator_id} />
                             <div className="min-w-0 flex-1">
-                              <p className="font-semibold"><span className="select-none tracking-wider" title="Verás quién es al aceptar su propuesta">{maskedName(a.creator_id)}</span> {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
+                              <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"} {isCounter && <span className="ml-1 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-brand">Esperando su respuesta a tu contraoferta</span>}</p>
                               {statsLine(a.creator_id)}
                               {summaryLine(a.creator_id)}
                             </div>

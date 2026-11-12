@@ -89,9 +89,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <p className="mt-1 text-sm text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           <div>
-            {/* El creador ve el total de la campaña y cuánto queda, con la bolsa de premios desde el inicio (12/11/2026). */}
+            {/* El creador ve cuánto se ha completado la campaña en %, sin euros (12/11/2026); premios desde el inicio. */}
             <p className="text-[11px] uppercase tracking-wide text-dim">Estado de la campaña</p>
-            {net != null && bar ? <div className="mt-2"><BudgetProgress compact bar={bar} /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
+            {net != null && bar ? <div className="mt-2"><BudgetProgress compact percentOnly bar={bar} /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo para entregar el vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan</p>
           </div>
           <div className="mt-auto space-y-3">
