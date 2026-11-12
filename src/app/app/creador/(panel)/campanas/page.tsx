@@ -5,12 +5,11 @@ import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { applicationStatusOf, campaignBar, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
+import { applicationStatusOf, toCreatorView } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { platformInfo } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
-import { availabilityOf, orgServicePcts } from "@/lib/creator/campaign";
-import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
+import { availabilityOf } from "@/lib/creator/campaign";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
@@ -42,7 +41,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
   const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
   const list = typeFilter ? all.filter((c) => contentTypeInfo(c.content_type).key === typeFilter) : all;
-  const [avail, pcts] = await Promise.all([availabilityOf(list), orgServicePcts(list.map((c) => c.org_id))]);
+  const avail = await availabilityOf(list);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
   const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
@@ -55,10 +54,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
 
   const card = (c: Campaign) => {
     const app = appOf(c.id);
-    const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
     const st = app ? applicationStatusOf(app, c.status) : null;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
-    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} />;
+    return <CampaignCard key={c.id} c={c} app={app} status={st} state={state} />;
   };
 
   return (
@@ -109,7 +107,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   );
 }
 
-function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null }) {
+function CampaignCard({ c, app, status, state }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; status: { label: string; tone: string } | null; state: string | null }) {
   return (
     <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
       <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
@@ -122,7 +120,6 @@ function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign;
           </div>
           {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
         </div>
-        {net != null && <BudgetProgress compact bar={campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, spent - prizeReservedCents(c)), pct)} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}

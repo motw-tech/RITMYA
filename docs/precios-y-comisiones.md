@@ -62,13 +62,12 @@ neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 
 | Dónde | Qué ve |
 | --- | --- |
-| La campaña | El mismo total que el artista (**1.000 €**) y la misma barra: empieza en el 5 % («quedan 950 €», tramo «Bolsa de premios») |
+| La campaña | **Ni el presupuesto ni la barra** (12/11/2026): solo si está abierta, los creadores dentro y el plazo |
 | Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
 | Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
 | Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
 
-«Quedan 950 €» en la barra y «máximo 750 €» al proponer no se contradicen: los 200 € de diferencia son el servicio de
-Ritmya, que el creador no ve como tal. Los premios (50 €) ya están fuera de esos 950 €.
+El creador no ve el presupuesto de la campaña: solo su precio, lo que recibe y los premios.
 
 ### Admin
 
