@@ -245,14 +245,24 @@ export interface Commissions {
   prize_first_pct: number;
   prize_second_pct: number;
   prize_third_pct: number;
-  /** Referidos: % de lo que gana el invitado durante su primer mes (referral_first_months) para quien le invitó. */
-  referral_first_pct: number;
-  /** Referidos: % durante los meses siguientes (referral_followup_months); después, nada. El nombre se conserva. */
-  referral_lifetime_pct: number;
-  /** Referidos: meses desde el alta del invitado con referral_first_pct (reunión del 07/11/2026: 1). */
-  referral_first_months: number;
-  /** Referidos: meses siguientes con referral_lifetime_pct (reunión del 07/11/2026: 3). */
-  referral_followup_months: number;
+  /** Referidos de creadores (12/11/2026, docs/referidos.md): % de lo que cobra cada uno de los primeros invitados… */
+  referral_creator_pct: number;
+  /** …cuántos invitados van con ese % (5)… */
+  referral_creator_first_n: number;
+  /** …y en cuántas de sus primeras campañas (3; 0 = sin límite). */
+  referral_creator_campaigns: number;
+  /** Del invitado n.º referral_creator_first_n + 1 en adelante: % de lo que cobren (5)… */
+  referral_creator_top_pct: number;
+  /** …en cuántas de sus primeras campañas (3; 0 = sin límite). */
+  referral_creator_top_campaigns: number;
+  /** Referidos de artistas: % de cada ingreso de la cuenta invitada en cada tramo (10 / 5 / 2,5)… */
+  referral_artist_pct_1: number;
+  referral_artist_pct_2: number;
+  referral_artist_pct_3: number;
+  /** …y mes en que acaba cada tramo, desde su alta (3 / 6 / 12; después, nada). */
+  referral_artist_months_1: number;
+  referral_artist_months_2: number;
+  referral_artist_months_3: number;
 }
 
 const DEFAULT_COMMISSIONS: Commissions = {
@@ -267,10 +277,17 @@ const DEFAULT_COMMISSIONS: Commissions = {
   prize_first_pct: 2.5,
   prize_second_pct: 1.5,
   prize_third_pct: 1,
-  referral_first_pct: 5,
-  referral_lifetime_pct: 2.5,
-  referral_first_months: 1,
-  referral_followup_months: 3,
+  referral_creator_pct: 2.5,
+  referral_creator_first_n: 5,
+  referral_creator_campaigns: 3,
+  referral_creator_top_pct: 5,
+  referral_creator_top_campaigns: 3,
+  referral_artist_pct_1: 10,
+  referral_artist_pct_2: 5,
+  referral_artist_pct_3: 2.5,
+  referral_artist_months_1: 3,
+  referral_artist_months_2: 6,
+  referral_artist_months_3: 12,
 };
 
 export async function getPricingParams(): Promise<PricingParams> {

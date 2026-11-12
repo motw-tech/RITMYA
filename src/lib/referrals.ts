@@ -30,13 +30,22 @@ async function inviteLinkRow(code: string): Promise<{ code: string; label: strin
   return data ?? null;
 }
 
+/** Organización dueña de un código de invitación de artistas (organizations.referral_code), si está activa. */
+async function referrerOrg(code: string): Promise<{ id: string; name: string } | null> {
+  const { data } = await createAdminClient().from("organizations").select("id, name, status, review_status").eq("referral_code", code.toLowerCase()).maybeSingle();
+  return data && data.review_status !== "rejected" ? { id: data.id, name: data.name } : null;
+}
+
 /**
- * De quién es un código de ?ref=: de un creador (referido con comisión, solo para creadores) o del equipo (enlace de
- * invitación sin comisión, vale para creadores y para artistas). null si no existe o está de baja.
+ * De quién es un código de ?ref=: de un creador (referido con comisión, solo para creadores), de una cuenta de artista
+ * (referido de artistas con comisión, solo para artistas, 12/11/2026) o del equipo (enlace de invitación sin comisión,
+ * vale para creadores y para artistas). null si no existe o está de baja.
  */
-export async function referralCodeInfo(code: string | null | undefined): Promise<{ kind: "creator" } | { kind: "team"; label: string } | null> {
+export async function referralCodeInfo(code: string | null | undefined): Promise<{ kind: "creator" } | { kind: "org"; label: string } | { kind: "team"; label: string } | null> {
   if (!code || !REF_RE.test(code)) return null;
   if (await activeReferrer(code)) return { kind: "creator" };
+  const org = await referrerOrg(code);
+  if (org) return { kind: "org", label: org.name };
   const link = await inviteLinkRow(code);
   return link ? { kind: "team", label: link.label } : null;
 }
@@ -91,14 +100,25 @@ async function applyInviteLink(userId: string, code: string, source: "signup" | 
   return true;
 }
 
-/** Alta de artista con un enlace del equipo: guarda organizations.invited_via de su organización recién creada. */
+/**
+ * Alta de artista con un enlace: de otra cuenta de artista (referido con comisión: organizations.referred_by_org, 12
+ * meses) o del equipo (organizations.invited_via, sin comisión). Solo en el alta, sobre su organización recién creada.
+ */
 export async function applyArtistInviteLink(userId: string, code: string | null | undefined): Promise<boolean> {
   if (!code || !REF_RE.test(code)) return false;
-  const link = await activeInviteLink(code);
-  if (!link) return false;
   const admin = createAdminClient();
   const { data: m } = await admin.from("organization_members").select("org_id").eq("user_id", userId).eq("role", "owner").maybeSingle();
   if (!m) return false;
+  const sponsor = await referrerOrg(code);
+  if (sponsor) {
+    if (sponsor.id === m.org_id) return false;
+    const { error } = await admin.from("organizations").update({ referred_by_org: sponsor.id, referred_at: new Date().toISOString() }).eq("id", m.org_id).is("referred_by_org", null);
+    if (error) return false;
+    await logActivity(userId, "referral.org_joined", "organization", sponsor.id, { referred: m.org_id, code });
+    return true;
+  }
+  const link = await activeInviteLink(code);
+  if (!link) return false;
   const { error } = await admin.from("organizations").update({ invited_via: link }).eq("id", m.org_id).is("invited_via", null);
   if (error) return false;
   await logActivity(userId, "referral.invite_link", "organization", m.org_id, { code: link, source: "signup" });
@@ -108,4 +128,9 @@ export async function applyArtistInviteLink(userId: string, code: string | null 
 export function referralLink(code: string) {
   const base = siteUrl();
   return `${base.replace(/\/$/, "")}/registro?ref=${code}`;
+}
+
+/** Enlace para invitar a otras cuentas de artista (abre el registro ya en «Soy artista o sello»). */
+export function artistReferralLink(code: string) {
+  return `${referralLink(code)}&tipo=artista`;
 }

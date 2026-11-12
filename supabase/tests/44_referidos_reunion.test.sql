@@ -1,61 +1,60 @@
--- Referidos de la reunión del 07/11/2026 (20261109091000): 5 % el primer mes desde el alta del invitado, 2,5 % los
--- 3 meses siguientes y nada después; y enlaces de invitación del equipo (invite_links) sin comisión.
+-- Referidos de creadores (20261112170000, docs/referidos.md): 2,5 % de lo que cobran los 5 primeros invitados en sus
+-- 3 primeras campañas y 5 % del 6.º invitado en adelante (también en sus 3 primeras); y enlaces de invitación del equipo
+-- (invite_links) sin comisión.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
-update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20, "referral_creator_pct": 2.5, "referral_creator_first_n": 5, "referral_creator_campaigns": 3, "referral_creator_top_pct": 5, "referral_creator_top_campaigns": 3}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(12);
+select plan(16);
 
-insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
-  ('44111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-padrino@test.local', '{"provider":"email"}', '{"full_name":"Padrino"}', now(), now()),
-  ('44222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-nuevo@test.local', '{"provider":"email"}', '{"full_name":"Invitado nuevo"}', now(), now()),
-  ('44333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-medio@test.local', '{"provider":"email"}', '{"full_name":"Invitado de hace 2 meses"}', now(), now()),
-  ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-viejo@test.local', '{"provider":"email"}', '{"full_name":"Invitado de hace 5 meses"}', now(), now());
+insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+       'ref-' || n || '@test.local', '{"provider":"email"}', jsonb_build_object('full_name', case when n = 0 then 'Padrino' else 'Invitado ' || n end), now(), now()
+  from generate_series(0, 6) n;
 update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
-  where user_id = '44111111-1111-1111-1111-111111111111';
-update public.creators set review_status = 'approved', referred_by = '44111111-1111-1111-1111-111111111111', referred_at = now() - interval '3 days',
-  fiscal = '{"kind":"particular","tax_id":"Y2222222B","paypal_email":"nuevo@test.local"}' where user_id = '44222222-2222-2222-2222-222222222222';
-update public.creators set review_status = 'approved', referred_by = '44111111-1111-1111-1111-111111111111', referred_at = now() - interval '2 months',
-  fiscal = '{"kind":"particular","tax_id":"Z3333333C","paypal_email":"medio@test.local"}' where user_id = '44333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved', referred_by = '44111111-1111-1111-1111-111111111111', referred_at = now() - interval '5 months',
-  fiscal = '{"kind":"particular","tax_id":"X4444444D","paypal_email":"viejo@test.local"}' where user_id = '44444444-4444-4444-4444-444444444444';
+  where user_id = '44000000-1111-1111-1111-111111111111';
+-- Seis invitados, por orden de alta (el 1 el primero).
+update public.creators c set review_status = 'approved', referred_by = '44000000-1111-1111-1111-111111111111',
+       referred_at = now() - make_interval(days => 10 - n), fiscal = jsonb_build_object('kind', 'particular', 'tax_id', 'Y' || n, 'paypal_email', 'inv' || n || '@test.local')
+  from generate_series(1, 6) n where c.user_id = ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid;
 
-create or replace function pg_temp.earn(p_creator text) returns uuid language sql as $$
-  insert into public.earnings (creator_id, kind, amount_cents, campaign_name, description, status)
-  values (p_creator::uuid, 'video', 10000, 'Campaña de prueba', 'Vídeo', 'available') returning id;
+create or replace function pg_temp.inv(n int) returns uuid language sql as $$ select ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid $$;
+create or replace function pg_temp.camp(k text) returns uuid language sql as $$ select md5('camp-' || k)::uuid $$;
+create or replace function pg_temp.earn(p_creator uuid, p_campaign uuid) returns uuid language sql as $$
+  insert into public.earnings (creator_id, kind, amount_cents, campaign_name, campaign_id, description, status)
+  values (p_creator, 'video', 10000, 'Campaña de prueba', p_campaign, 'Vídeo', 'available') returning id;
+$$;
+create or replace function pg_temp.ref(p_creator uuid, p_campaign uuid) returns int language sql as $$
+  select (public.create_referral_commission(pg_temp.earn(p_creator, p_campaign), null) ->> 'cents')::int;
 $$;
 
--- ---------- Tramos ----------
-select is((public.create_referral_commission(pg_temp.earn('44222222-2222-2222-2222-222222222222'), null) ->> 'cents')::int, 500,
-  'primer mes: 5 % de lo que gana el invitado');
-select is((public.create_referral_commission(pg_temp.earn('44333333-3333-3333-3333-333333333333'), null) ->> 'cents')::int, 250,
-  'del 2.º al 4.º mes: 2,5 %');
-select is(public.create_referral_commission(pg_temp.earn('44444444-4444-4444-4444-444444444444'), null), null,
-  'pasados 4 meses: ninguna comisión (ya no es de por vida)');
-select is((select description from public.earnings where creator_id = '44111111-1111-1111-1111-111111111111' and kind = 'referral' and amount_cents = 500),
-  '5 % de Invitado nuevo (primer mes)', 'el concepto dice el tramo');
+-- ---------- Los 5 primeros invitados: 2,5 % en sus 3 primeras campañas ----------
+select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('a')), 250, 'invitado 1, campaña 1: 2,5 %');
+select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('b')), 250, 'invitado 1, campaña 2: 2,5 %');
+select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('c')), 250, 'invitado 1, campaña 3: 2,5 %');
+select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('d')), null, 'invitado 1, campaña 4: ya no hay comisión');
+select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('a')), 250, 'otro cobro de su primera campaña: sigue contando');
+select is((select description from public.earnings where creator_id = '44000000-1111-1111-1111-111111111111' and kind = 'referral' order by created_at limit 1),
+  '2,5 % de Invitado 1 (campaña 1 de 3)', 'el concepto dice el % y la campaña');
+select is(pg_temp.ref(pg_temp.inv(5), pg_temp.camp('e')), 250, 'el invitado 5 todavía va al 2,5 %');
 
--- Los meses se cambian en Parámetros.
-update public.config set value = value || '{"referral_first_months": 3}'::jsonb where key = 'commissions';
-select is((public.create_referral_commission(pg_temp.earn('44333333-3333-3333-3333-333333333333'), null) ->> 'cents')::int, 500,
-  'con 3 meses de primer tramo, el invitado de hace 2 meses vuelve al 5 %');
-update public.config set value = value || '{"referral_first_months": 1, "referral_followup_months": 0}'::jsonb where key = 'commissions';
-select is(public.create_referral_commission(pg_temp.earn('44333333-3333-3333-3333-333333333333'), null), null,
-  'sin tramo siguiente, pasado el primer mes no hay comisión');
+-- ---------- Del 6.º en adelante: 5 %, también en sus 3 primeras campañas ----------
+select is(pg_temp.ref(pg_temp.inv(6), pg_temp.camp('f1')), 500, 'invitado 6: 5 %');
+select is((select count(*)::int from (select pg_temp.ref(pg_temp.inv(6), pg_temp.camp('f' || k)) as c from generate_series(2, 3) k) t where c = 500), 2,
+  'invitado 6, campañas 2 y 3: 5 %');
+select is(pg_temp.ref(pg_temp.inv(6), pg_temp.camp('f4')), null, 'invitado 6, campaña 4: ya no hay comisión');
 
 -- Autorreferido por el email de PayPal.
-update public.config set value = value || '{"referral_followup_months": 3}'::jsonb where key = 'commissions';
-update public.creators set fiscal = fiscal || '{"paypal_email":"NUEVO@test.local "}'::jsonb where user_id = '44111111-1111-1111-1111-111111111111';
-select is(public.create_referral_commission(pg_temp.earn('44222222-2222-2222-2222-222222222222'), null), null,
-  'mismo PayPal que el padrino: no hay comisión');
+update public.creators set fiscal = fiscal || '{"paypal_email":"INV2@test.local "}'::jsonb where user_id = '44000000-1111-1111-1111-111111111111';
+select is(public.create_referral_commission(pg_temp.earn(pg_temp.inv(2), pg_temp.camp('g')), null), null, 'mismo PayPal que el padrino: no hay comisión');
 
 -- ---------- Enlaces de invitación del equipo ----------
 select is((select label from public.invite_links where code = 'marcocachi'), 'Marco Cachi', 'existe el enlace de Marco');
-select throws_like($$ insert into public.invite_links (code, label) values ((select referral_code from public.creators where user_id = '44111111-1111-1111-1111-111111111111'), 'Choca') $$,
+select throws_like($$ insert into public.invite_links (code, label) values ((select referral_code from public.creators where user_id = '44000000-1111-1111-1111-111111111111'), 'Choca') $$,
   '%ya es el de un creador%', 'un código de equipo no puede ser el de un creador');
 select throws_ok($$ insert into public.invite_links (code, label) values ('Ab', 'Corto') $$, '23514', null, 'el código tiene 6-12 letras minúsculas o números');
 set local role authenticated;

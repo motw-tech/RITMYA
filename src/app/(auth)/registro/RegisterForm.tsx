@@ -15,10 +15,11 @@ import type { AuthContent } from "@/lib/auth-providers";
  * nombre, email y casilla se conservan.
  */
 /** invitedBy: nombre del enlace del equipo (sin comisión): deja elegir creador o artista. Sin él, refCode es de un creador. */
-export function RegisterForm({ auth, refCode, invitedBy, initialKind = "creator" }: { auth: AuthContent; refCode?: string; invitedBy?: string; initialKind?: "creator" | "artist" }) {
+export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator" }: { auth: AuthContent; refCode?: string; invitedBy?: string; artistOnly?: boolean; initialKind?: "creator" | "artist" }) {
   const creatorRef = !!refCode && !invitedBy;
+  // artistOnly: enlace de otra cuenta de artista (referidos de artistas), solo para dar de alta artistas o sellos.
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
-  const [kind, setKind] = useState<"creator" | "artist">(creatorRef ? "creator" : (state.values?.kind as "creator" | "artist" | undefined) ?? initialKind);
+  const [kind, setKind] = useState<"creator" | "artist">(creatorRef ? "creator" : artistOnly ? "artist" : (state.values?.kind as "creator" | "artist" | undefined) ?? initialKind);
   const [orgName, setOrgName] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,7 +35,7 @@ export function RegisterForm({ auth, refCode, invitedBy, initialKind = "creator"
         {refCode && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 {invitedBy ? `Te invita ${invitedBy}` : "Vienes invitado por otro creador"}</p>}
       </div>
 
-      {!creatorRef && (
+      {!creatorRef && !artistOnly && (
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 text-sm" role="radiogroup" aria-label="Tipo de cuenta">
           {([["creator", "Soy creador"], ["artist", "Soy artista o sello"]] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-white" : "text-white/70 hover:text-white"}`}>{l}</button>

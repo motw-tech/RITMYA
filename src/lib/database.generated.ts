@@ -2069,6 +2069,7 @@ export type Database = {
           reversal_of: string | null
           service_pct: number | null
           video_id: string | null
+          referral_source: string | null
         }
         Insert: {
           amount_cents: number
@@ -2087,6 +2088,7 @@ export type Database = {
           reversal_of?: string | null
           service_pct?: number | null
           video_id?: string | null
+          referral_source?: string | null
         }
         Update: {
           amount_cents?: number
@@ -2105,6 +2107,7 @@ export type Database = {
           reversal_of?: string | null
           service_pct?: number | null
           video_id?: string | null
+          referral_source?: string | null
         }
         Relationships: [
           {
@@ -2266,6 +2269,9 @@ export type Database = {
           type: string
           updated_at: string
           website: string | null
+          referral_code: string | null
+          referred_at: string | null
+          referred_by_org: string | null
         }
         Insert: {
           contact_email?: string | null
@@ -2291,6 +2297,9 @@ export type Database = {
           type?: string
           updated_at?: string
           website?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by_org?: string | null
         }
         Update: {
           contact_email?: string | null
@@ -2316,6 +2325,9 @@ export type Database = {
           type?: string
           updated_at?: string
           website?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by_org?: string | null
         }
         Relationships: [
           {

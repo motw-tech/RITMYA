@@ -18,5 +18,7 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   // Solo los proveedores que Supabase tiene activados (si no se puede comprobar, todos) y Apple delante si hay otros.
   const auth = { ...cfg, providers: visibleProviders(cfg.providers, enabled) };
   // "Vienes invitado" solo si el código existe de verdad.
-  return <RegisterForm auth={auth} refCode={refInfo ? candidate : undefined} invitedBy={refInfo?.kind === "team" ? refInfo.label : undefined} initialKind={tipo === "artista" ? "artist" : "creator"} />;
+  // Enlace de otra cuenta de artista: el alta va directa a «Soy artista o sello» (sus referidos son de artistas).
+  const byOrg = refInfo?.kind === "org";
+  return <RegisterForm auth={auth} refCode={refInfo ? candidate : undefined} invitedBy={refInfo?.kind === "team" || byOrg ? refInfo.label : undefined} artistOnly={byOrg} initialKind={byOrg || tipo === "artista" ? "artist" : "creator"} />;
 }

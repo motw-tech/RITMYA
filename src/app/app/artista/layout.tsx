@@ -34,6 +34,7 @@ export default async function ArtistLayout({ children }: { children: React.React
         // Eventos y conciertos: solicitudes por responder en el menú.
         ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const, badge: eventsTodo ? String(eventsTodo) : undefined }] : []),
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
+        { href: "/app/artista/referidos", label: "Invita y gana", icon: "referrals" },
       ],
     },
     {

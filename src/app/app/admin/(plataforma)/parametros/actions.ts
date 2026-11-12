@@ -43,10 +43,17 @@ const commissionsSchema = z
     prize_first_pct: num("Premio del 1.º").min(0).max(50),
     prize_second_pct: num("Premio del 2.º").min(0).max(50),
     prize_third_pct: num("Premio del 3.º").min(0).max(50),
-    referral_first_pct: num("Referidos el primer mes").min(0).max(50),
-    referral_lifetime_pct: num("Referidos los meses siguientes").min(0).max(50),
-    referral_first_months: num("Meses del primer tramo de referidos").int().min(0).max(24),
-    referral_followup_months: num("Meses siguientes de referidos").int().min(0).max(24),
+    referral_creator_pct: num("Referidos de creadores").min(0).max(50),
+    referral_creator_first_n: num("Invitados con ese %").int().min(0).max(1000),
+    referral_creator_campaigns: num("Campañas de cada invitado").int().min(0).max(100),
+    referral_creator_top_pct: num("Referidos de creadores, a partir del siguiente").min(0).max(50),
+    referral_creator_top_campaigns: num("Campañas de cada invitado (a partir del siguiente)").int().min(0).max(100),
+    referral_artist_pct_1: num("Referidos de artistas, primer tramo").min(0).max(50),
+    referral_artist_pct_2: num("Referidos de artistas, segundo tramo").min(0).max(50),
+    referral_artist_pct_3: num("Referidos de artistas, tercer tramo").min(0).max(50),
+    referral_artist_months_1: num("Fin del primer tramo (meses)").int().min(0).max(60),
+    referral_artist_months_2: num("Fin del segundo tramo (meses)").int().min(0).max(60),
+    referral_artist_months_3: num("Fin del tercer tramo (meses)").int().min(0).max(60),
   })
   // El reparto (1.º + 2.º + 3.º) es la bolsa de premios entera (prizeSplitAddsUp; SQL lo vuelve a comprobar en prize_settings).
   .refine((v) => prizeSplitAddsUp(v), { message: "El reparto (1.º + 2.º + 3.º) tiene que sumar el % de la bolsa de premios.", path: ["prize_third_pct"] })
@@ -56,7 +63,7 @@ const commissionsSchema = z
  * Comisiones que aparecen en los términos ({comision_servicio}, {comision_retirada}, {referidos_*}, {bonus_bolsa} y
  * {premio_1}/{premio_2}/{premio_3}): cambiarlas publica una versión nueva de los términos.
  */
-const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "creator_fee_pct", "payout_wait_days", "early_payout_pct", "referral_first_pct", "referral_lifetime_pct", "referral_first_months", "referral_followup_months", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
+const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "creator_fee_pct", "payout_wait_days", "early_payout_pct", "referral_creator_pct", "referral_creator_first_n", "referral_creator_campaigns", "referral_creator_top_pct", "referral_creator_top_campaigns", "referral_artist_pct_1", "referral_artist_pct_2", "referral_artist_pct_3", "referral_artist_months_1", "referral_artist_months_2", "referral_artist_months_3", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
 const TERMS_BUMPED = "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar.";
 
 /** Rutas que usan precios o comisiones (no todo el sitio) (#189). */

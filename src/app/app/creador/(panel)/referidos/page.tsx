@@ -14,8 +14,8 @@ const pct = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 
 
 export const metadata = { title: "Referidos" };
 
-/** «su primer mes» con 1; «sus primeros 2 meses» con más. */
-const months = (n: number, one: string, prefix: string) => (n === 1 ? one : `${prefix} ${n} meses`);
+/** «sus 3 primeras campañas» o «todas sus campañas» (0 = sin límite). */
+const campaigns = (n: number) => (n > 0 ? `${n === 1 ? "su primera campaña" : `sus ${n} primeras campañas`}` : "todas sus campañas");
 
 export default async function CreatorReferrals() {
   const s = await requireRole("creator");
@@ -34,17 +34,20 @@ export default async function CreatorReferrals() {
   // lo que ya te generaron, pero no cuentan como invitados.
   const referred = (rows ?? []).map((r) => ({ ...r, gone: r.review_status === "suspended" && r.review_note === "Cuenta dada de baja" }));
   const active = referred.filter((r) => !r.gone);
+  // Puesto de cada invitado por fecha de alta (el mismo orden que usa la comisión): 1–5 al primer %, 6+ al segundo.
+  const rank = new Map([...referred].sort((a, b) => (a.referred_at ?? "").localeCompare(b.referred_at ?? "")).map((r, i) => [r.user_id, i + 1]));
   const refTotal = totalByKind(groups, "referral");
   const bySource = referralBySource(groups);
 
   return (
     <>
-      <Banner icon="referrals" title="Invita y" highlight="gana" subtitle={`Trae a otros creadores: ${pct(commissions.referral_first_pct)} de lo que ganen ${months(commissions.referral_first_months, "su primer mes", "sus primeros")} y ${pct(commissions.referral_lifetime_pct)} durante ${months(commissions.referral_followup_months, "el mes siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}.`} />
+      {/* Referidos del 12/11/2026 (docs/referidos.md): por invitado y por campañas, no por tiempo. */}
+      <Banner icon="referrals" title="Invita y" highlight="gana" subtitle={`Trae a otros creadores: ${pct(commissions.referral_creator_pct)} de lo que cobren tus ${commissions.referral_creator_first_n} primeros invitados en ${campaigns(commissions.referral_creator_campaigns)} y, del ${commissions.referral_creator_first_n + 1}.º en adelante, ${pct(commissions.referral_creator_top_pct)} de lo que cobren${commissions.referral_creator_top_campaigns > 0 ? ` en ${campaigns(commissions.referral_creator_top_campaigns)}` : ""}.`} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="referrals" label="Creadores invitados" value={active.length} hint={`${active.filter((r) => r.review_status === "approved").length} aprobados`} />
         <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Ritmya, no tu invitado" tone="ok" />
-        <Tile icon="sparkles" label="Por cada invitado" value={`${pct(commissions.referral_first_pct)} + ${pct(commissions.referral_lifetime_pct)}`} hint={`${months(commissions.referral_first_months, "1.er mes", "Primeros")} + ${months(commissions.referral_followup_months, "el siguiente", "los")}${commissions.referral_followup_months === 1 ? "" : " siguientes"}`} tone="brand" />
+        <Tile icon="sparkles" label={active.length >= commissions.referral_creator_first_n ? "Tus próximos invitados" : "Por cada invitado"} value={pct(active.length >= commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)} hint={active.length >= commissions.referral_creator_first_n ? `Ya tienes ${commissions.referral_creator_first_n}: desde el ${commissions.referral_creator_first_n + 1}.º, ${pct(commissions.referral_creator_top_pct)}` : `En ${campaigns(commissions.referral_creator_campaigns)} · desde el ${commissions.referral_creator_first_n + 1}.º invitado, ${pct(commissions.referral_creator_top_pct)}`} tone="brand" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -63,7 +66,7 @@ export default async function CreatorReferrals() {
                   <li key={r.user_id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{r.display_name || "Creador"}</p>
-                      <p className="text-xs text-subtle">Se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
+                      <p className="text-xs text-subtle">Invitado n.º {rank.get(r.user_id)} · {pct((rank.get(r.user_id) ?? 0) > commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)} · se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
                     </div>
                     {r.gone ? <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">Dado de baja</span> : <StatusPill status={r.review_status} />}
                     <span className="w-20 text-right font-semibold">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
