@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from "vitest";
+import { appBuild, providersForClient, usesAuthSession } from "@/lib/app-client";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/referrals", () => ({ REF_RE: /^[a-z0-9]{6,12}$/i }));
+const { appCallbackTarget } = await import("@/lib/app-callback");
+const { GET } = await import("@/app/(auth)/auth/app-callback/route");
+
+const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const ALL = ["google", "apple", "discord", "facebook"] as const;
+
+describe("appBuild", () => {
+  it("navegador: null", () => expect(appBuild(SAFARI)).toBeNull());
+  it("build 1 sin versión", () => expect(appBuild(`${SAFARI} RitmyaApp`)).toBe(1));
+  it("build con versión", () => {
+    expect(appBuild(`${SAFARI} RitmyaApp/2`)).toBe(2);
+    expect(appBuild(`${SAFARI} RitmyaApp/3`)).toBe(3);
+    expect(appBuild(`${SAFARI} RitmyaApp/12`)).toBe(12);
+  });
+});
+
+describe("providersForClient", () => {
+  it("navegador: todos, en su orden", () => expect(providersForClient(null, ALL)).toEqual([...ALL]));
+  it("build 1: ninguno", () => expect(providersForClient(1, ALL)).toEqual([]));
+  it("build 2: solo Apple", () => expect(providersForClient(2, ALL)).toEqual(["apple"]));
+  it("build 3+: Apple, Google y Discord (los configurados, en su orden)", () => {
+    expect(providersForClient(3, ALL)).toEqual(["google", "apple", "discord"]);
+    expect(providersForClient(4, ["discord", "twitch"])).toEqual(["discord"]);
+  });
+});
+
+describe("usesAuthSession", () => {
+  it("solo Google y Discord desde la build 3", () => {
+    expect(usesAuthSession(3, "google")).toBe(true);
+    expect(usesAuthSession(3, "discord")).toBe(true);
+    expect(usesAuthSession(3, "apple")).toBe(false);
+    expect(usesAuthSession(2, "google")).toBe(false);
+    expect(usesAuthSession(null, "google")).toBe(false);
+  });
+});
+
+describe("appCallbackTarget", () => {
+  const target = (q: string) => new URL(appCallbackTarget(new URLSearchParams(q)));
+
+  it("reenvía code, next, ref y sb_flow_id a ritmya://auth/callback", () => {
+    const u = target("code=abc-123_X&next=%2Fapp%2Fcreador&ref=abc123&sb_flow_id=f1&p=apple&otro=1");
+    expect(u.protocol).toBe("ritmya:");
+    expect(u.host).toBe("auth");
+    expect(u.pathname).toBe("/callback");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ code: "abc-123_X", next: "/app/creador", ref: "abc123", sb_flow_id: "f1" });
+  });
+
+  it("valida next, ref y code", () => {
+    const u = target("code=a%20b%3Cscript&next=https%3A%2F%2Fevil.com&ref=x");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ next: "/app" });
+  });
+
+  it("reenvía los errores del proveedor", () => {
+    const u = target("error=access_denied&error_code=bad.code&error_description=Cancelado%20por%20el%20usuario");
+    expect(u.searchParams.get("error")).toBe("access_denied");
+    expect(u.searchParams.get("error_code")).toBe("bad.code");
+    expect(u.searchParams.get("error_description")).toBe("Cancelado por el usuario");
+  });
+
+  it("sin error no reenvía error_description", () => {
+    expect(target("error_description=hola").searchParams.has("error_description")).toBe(false);
+  });
+
+  it("la ruta redirige (302) a ritmya://", async () => {
+    const res = GET(new Request("https://www.ritmya.com/auth/app-callback?code=abc&next=%2Fapp") as never);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("ritmya://auth/callback?code=abc&next=%2Fapp");
+  });
+});

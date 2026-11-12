@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PROVIDER_LABEL, providerIcon, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
 import { safeNext } from "@/lib/safe-next";
+import { APP_CALLBACK_PATH, appBuild, providersForClient, usesAuthSession } from "@/lib/app-client";
 import { ProviderIcon } from "./ProviderIcon";
 
 /**
@@ -13,22 +14,20 @@ import { ProviderIcon } from "./ProviderIcon";
  */
 const noSubscribe = () => () => {};
 
-/** "web" en el navegador; "app" en la app de iOS desde la build 2; "app-v1" en la build 1 (sin Apple). */
-function appClient(ua: string): "web" | "app" | "app-v1" {
-  if (!/RitmyaApp/.test(ua)) return "web";
-  const build = Number(/RitmyaApp\/(\d+)/.exec(ua)?.[1] ?? 1);
-  return build >= 2 ? "app" : "app-v1";
-}
-
 export function SocialButtons({ auth, next = "/app", refCode, legalNote = false }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // En la app de iOS (Capacitor, user agent «RitmyaApp») solo Apple: Google, Facebook y el resto bloquean el inicio
-  // de sesión dentro de una app. La build 1 de la app («RitmyaApp» sin versión) corta el inicio de sesión con Apple en
-  // iPhones reales (lo toma como «Sin conexión»): ahí no se ofrece y se entra con el email. Desde la build 2
-  // («RitmyaApp/2») vuelve a salir. En el servidor es "web" y en el navegador se lee al hidratar (sin desajustes).
-  const client = useSyncExternalStore(noSubscribe, () => appClient(navigator.userAgent), () => "web" as const);
-  const providers = client === "web" ? auth.providers : client === "app" ? auth.providers.filter((p) => p === "apple") : [];
+  // En la app de iOS (Capacitor, user agent «RitmyaApp/<build>») solo algunas redes (ver app-client.ts): la build 1
+  // ninguna, la 2 solo Apple y desde la 3 también Google y Discord (en ASWebAuthenticationSession). En el servidor es
+  // el navegador (null) y en el cliente se lee al hidratar (sin desajustes).
+  const build = useSyncExternalStore(noSubscribe, () => appBuild(navigator.userAgent), () => null);
+  const providers = providersForClient(build, auth.providers);
+  // Si se cierra la hoja de Google/Discord sin entrar, la app avisa con este evento para volver a habilitar los botones.
+  useEffect(() => {
+    const reset = () => setBusy(null);
+    window.addEventListener("ritmya:auth-cancel", reset);
+    return () => window.removeEventListener("ritmya:auth-cancel", reset);
+  }, []);
   if (providers.length === 0) return null;
 
   const go = async (provider: OAuthProvider) => {
@@ -41,7 +40,7 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
     if (provider === "apple") params.set("p", "apple");
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback?${params.toString()}` },
+      options: { redirectTo: `${window.location.origin}${usesAuthSession(build, provider) ? APP_CALLBACK_PATH : "/auth/callback"}?${params.toString()}` },
     });
     if (error) {
       setBusy(null);

@@ -7,8 +7,9 @@ import type { CapacitorConfig } from "@capacitor/cli";
  *
  * allowNavigation: lo que se abre DENTRO de la app (la web, Supabase y el inicio de sesión con Apple). El resto de
  * enlaces (TikTok, Instagram, correo…) se abre fuera, en Safari o en su app.
- * appendUserAgent «RitmyaApp»: la web sabe que está en la app (p. ej. solo enseña «Continuar con Apple»: Google y
- * los demás proveedores bloquean el inicio de sesión dentro de una app).
+ * appendUserAgent «RitmyaApp/<build>»: la web sabe que está en la app y en qué build (src/lib/app-client.ts). Desde la
+ * build 3 enseña Apple, Google y Discord: Google y Discord se abren en ASWebAuthenticationSession (MainViewController)
+ * y vuelven por ritmya://auth/callback (esquema registrado en Info.plist).
  */
 const config: CapacitorConfig = {
   appId: "com.majotek.ritmya",
@@ -21,7 +22,7 @@ const config: CapacitorConfig = {
     errorPath: "index.html",
   },
   ios: {
-    appendUserAgent: "RitmyaApp/2",
+    appendUserAgent: "RitmyaApp/3",
     contentInset: "automatic",
     backgroundColor: "#0c0c0e",
     limitsNavigationsToAppBoundDomains: false,

@@ -1,0 +1,38 @@
+/**
+ * La app de iOS (Capacitor) se identifica con «RitmyaApp/<build>» en el user agent. Sin dependencias: se usa en el
+ * cliente (SocialButtons); la vuelta de Google y Discord está en app-callback.ts.
+ *
+ * - Build 1 («RitmyaApp» sin versión): cortaba el inicio de sesión con Apple (lo tomaba como «Sin conexión»): ninguna red.
+ * - Build 2: solo Apple (hoja nativa de iOS dentro de la vista web).
+ * - Build 3+: Apple, Google y Discord. Google bloquea OAuth en vistas web embebidas (disallowed_useragent), así que
+ *   Google y Discord vuelven a /auth/app-callback, que redirige a ritmya://auth/callback: la app abre esos dos en
+ *   ASWebAuthenticationSession (Safari) y, al volver, termina el intercambio PKCE en su vista web, que tiene el
+ *   verificador en su cookie.
+ */
+import type { OAuthProvider } from "@/lib/auth-providers";
+
+export const APP_CALLBACK_PATH = "/auth/app-callback";
+export const APP_CALLBACK_SCHEME_URL = "ritmya://auth/callback";
+
+/** Proveedores que la app abre en ASWebAuthenticationSession (desde la build 3). */
+const AUTH_SESSION_PROVIDERS: readonly OAuthProvider[] = ["google", "discord"];
+
+/** null en el navegador; el número de build en la app («RitmyaApp» sin versión = 1). */
+export function appBuild(ua: string): number | null {
+  if (!/RitmyaApp/.test(ua)) return null;
+  const build = Number(/RitmyaApp\/(\d+)/.exec(ua)?.[1] ?? 1);
+  return Number.isFinite(build) && build >= 1 ? build : 1;
+}
+
+/** Proveedores que se ofrecen según dónde se abre la web (manteniendo el orden configurado). */
+export function providersForClient(build: number | null, configured: readonly OAuthProvider[]): OAuthProvider[] {
+  if (build === null) return [...configured];
+  if (build >= 3) return configured.filter((p) => p === "apple" || AUTH_SESSION_PROVIDERS.includes(p));
+  if (build === 2) return configured.filter((p) => p === "apple");
+  return [];
+}
+
+/** En la app (build 3+), Google y Discord vuelven por /auth/app-callback para salir de ASWebAuthenticationSession. */
+export function usesAuthSession(build: number | null, provider: OAuthProvider): boolean {
+  return build !== null && build >= 3 && AUTH_SESSION_PROVIDERS.includes(provider);
+}
