@@ -1,5 +1,5 @@
 "use server";
-import { orgInputToNet } from "@/lib/economics";
+import { orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -102,14 +102,27 @@ const clean = (d: z.infer<typeof fieldsSchema>) => ({
 });
 
 /**
- * Presupuesto total que escribe el admin (lo que paga el artista, con el servicio de su organización dentro) pasado a la
- * bolsa en neto que se guarda (10/11/2026): 1.000 € al 20 % = 800 €. Si coincide con el guardado en total, se conserva.
+ * El admin escribe el dinero como lo ve el artista y se guarda en neto, con el % de servicio de su organización:
+ *  · presupuesto total → bolsa (1.000 € al 20 % = 800 €);
+ *  · orientación mín./máx. por vídeo → precio del creador (máx. 100 € al 20 % = 83,33 €: el creador propone como mucho
+ *    83 € y el artista lo ve a 99,60 €, nunca por encima de su máximo).
+ * Si un valor coincide con el guardado (en lo que ve el artista), se conserva. docs/precios-y-comisiones.md
  */
-async function budgetToNet(orgId: string, grossCents: number, currentNetCents: number | null): Promise<number> {
+async function moneyToNet<T extends { org_id: string; budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null }>(
+  row: T,
+  current: { budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null } | null,
+): Promise<T> {
+  if (row.budget_cents == null && row.suggested_min_cents == null && row.suggested_max_cents == null) return row;
   // Sin el % de la organización no se convierte con uno por defecto (una con el 10 % se guardaría al 20 %): error.
-  const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
+  const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", row.org_id).maybeSingle();
   if (error || data?.service_pct == null) throw new Error("No se ha podido leer el % de servicio de la organización. Inténtalo de nuevo.");
-  return orgInputToNet(grossCents, currentNetCents, data.service_pct) ?? grossCents;
+  const pct = data.service_pct;
+  return {
+    ...row,
+    budget_cents: row.budget_cents != null ? orgInputToNet(row.budget_cents, current?.budget_cents ?? null, pct) ?? row.budget_cents : null,
+    suggested_min_cents: orgPriceInputToNet(row.suggested_min_cents, current?.suggested_min_cents ?? null, pct),
+    suggested_max_cents: orgPriceInputToNet(row.suggested_max_cents, current?.suggested_max_cents ?? null, pct),
+  };
 }
 
 const orgHref = (campaignId: string) => `${siteUrl()}/app/artista/campanas/${campaignId}`;
@@ -136,14 +149,12 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { cpm_eur: "Hace falta «Mover dinero»: déjalo vacío para crearla sin CPM." } };
   }
   const admin = createAdminClient();
-  const row = { ...clean(p.data), status: p.data.status };
-  // El presupuesto se escribe en total (con el servicio de la organización dentro) y se guarda en neto.
-  if (row.budget_cents != null) {
-    try {
-      row.budget_cents = await budgetToNet(row.org_id, row.budget_cents, null);
-    } catch (e) {
-      return { error: (e as Error).message };
-    }
+  // Presupuesto y precios por vídeo, como los ve el artista → en neto (moneyToNet).
+  let row = { ...clean(p.data), status: p.data.status };
+  try {
+    row = await moneyToNet(row, null);
+  } catch (e) {
+    return { error: (e as Error).message };
   }
   const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear") };
@@ -170,13 +181,11 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   const { data: before, error: readError } = await admin.from("campaigns").select("*").eq("id", id.data).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Campaña no encontrada." };
-  const next = clean(p.data);
-  if (next.budget_cents != null) {
-    try {
-      next.budget_cents = await budgetToNet(next.org_id, next.budget_cents, before.budget_cents);
-    } catch (e) {
-      return { error: (e as Error).message };
-    }
+  let next = clean(p.data);
+  try {
+    next = await moneyToNet(next, before);
+  } catch (e) {
+    return { error: (e as Error).message };
   }
   // Con creadores aceptados o cargos, la campaña no cambia de organización (los cargos quedarían repartidos) (#163).
   if (next.org_id !== before.org_id) {

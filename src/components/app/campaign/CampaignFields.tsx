@@ -265,7 +265,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">{servicePct != null ? "Solo informa al creador; él propone su precio." : "Solo informa al creador; él propone su precio. Con CPM no se usa."}</p>
+          <p className="help">{budget.grossPct != null || servicePct != null ? "Como lo ve el artista: el máximo es un tope (nadie propone por encima). Con CPM no se usa." : "El máximo es un tope: nadie propone por encima. Con CPM no se usa."}</p>
         </div>
       </div>
       )}
