@@ -133,10 +133,11 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
                 <li key={i.id} className="flex items-center gap-3 py-2.5">
                   <Icon name="invoice" size={18} className="text-white/50" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}</p>
+                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-white/60"> (IVA incl.)</span> : null}</p>
                     <p className="text-xs text-white/60">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}</p>
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-white/10 text-white/60" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
+                  {/* Subida o generada por la plataforma: la misma ruta abre el archivo o dibuja el PDF. */}
                   <a href={`/app/artista/archivo?factura=${i.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a>
                 </li>
               ))}

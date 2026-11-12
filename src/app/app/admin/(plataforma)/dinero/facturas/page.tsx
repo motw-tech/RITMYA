@@ -39,6 +39,8 @@ export default async function OverdueInvoicesPage({ searchParams }: { searchPara
                   {i.concept ? <span className="text-muted"> · {i.concept}</span> : null}
                   <span className="text-xs text-danger"> · emitida el {formatDateEs(i.issued_at)} ({waitingFor(i.issued_at)})</span>
                 </span>
+                {/* Generada o subida, el mismo enlace: la ruta dibuja el PDF o abre el archivo subido. */}
+                <a href={`/app/admin/dinero/facturas/pdf?id=${i.id}`} target="_blank" rel="noreferrer" className="btn-ghost text-xs">PDF<span className="sr-only"> de la factura {i.number}</span></a>
                 <Link href={`/app/admin/artistas/${i.org_id}`} className="btn-secondary text-xs">Gestionar</Link>
               </li>
             ))}
