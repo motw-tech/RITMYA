@@ -1288,10 +1288,13 @@ export type Database = {
           audience_country: string
           audience_factor: number
           avatar_url: string | null
+          birth_date: string | null
+          city: string | null
           content_language: string | null
           created_at: string
           display_name: string | null
           fiscal: Json | null
+          gender: string | null
           invited_via: string | null
           metrics_verified: boolean
           niches: string[]
@@ -1317,10 +1320,13 @@ export type Database = {
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
+          birth_date?: string | null
+          city?: string | null
           content_language?: string | null
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          gender?: string | null
           invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
@@ -1346,10 +1352,13 @@ export type Database = {
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
+          birth_date?: string | null
+          city?: string | null
           content_language?: string | null
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          gender?: string | null
           invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
@@ -3371,6 +3380,10 @@ export type Database = {
       admin_counts: { Args: never; Returns: Json }
       admin_creator_search: {
         Args: {
+          p_age_max?: number
+          p_age_min?: number
+          p_city?: string
+          p_gender?: string
           p_limit: number
           p_offset: number
           p_q: string

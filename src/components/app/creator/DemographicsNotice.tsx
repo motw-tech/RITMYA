@@ -1,0 +1,51 @@
+"use client";
+import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import { Notice } from "@/components/app/creator/ui";
+
+/*
+ * Aviso a los creadores dados de alta antes del 13/11/2026 sin ciudad, fecha de nacimiento o género. No bloquea nada:
+ * se puede cerrar (vuelve en la siguiente sesión del navegador) y desaparece al rellenarlos en Mi cuenta.
+ */
+
+const KEY = "vz-demographics-dismissed";
+const read = () => {
+  try {
+    return sessionStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const subscribe = (cb: () => void) => {
+  window.addEventListener("vz-demographics", cb);
+  return () => window.removeEventListener("vz-demographics", cb);
+};
+const dismiss = () => {
+  try {
+    sessionStorage.setItem(KEY, "1");
+  } catch {
+    /* sin almacenamiento: se cierra solo en esta página */
+  }
+  window.dispatchEvent(new Event("vz-demographics"));
+};
+
+export function DemographicsNotice() {
+  const dismissed = useSyncExternalStore(subscribe, read, () => false);
+  if (dismissed) return null;
+  return (
+    <div className="mb-6">
+      <Notice
+        tone="info"
+        title="Completa tu ciudad, edad y género"
+        action={
+          <div className="flex items-center gap-2">
+            <Link href="/app/creador/cuenta#datos" className="btn-primary text-xs">Completar</Link>
+            <button type="button" className="vz-text-btn text-xs text-dim hover:text-white" onClick={dismiss}>Ahora no</button>
+          </div>
+        }
+      >
+        Las marcas y los eventos buscan creadores por ciudad y edad. Con estos datos te pueden llegar más campañas.
+      </Notice>
+    </div>
+  );
+}

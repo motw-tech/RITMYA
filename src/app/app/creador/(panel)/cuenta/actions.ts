@@ -6,7 +6,7 @@ import { clearSessionCookies, reauthenticate } from "@/lib/reauth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
-import { countrySchema, displayNameSchema, firstIssue } from "@/lib/creator/validation";
+import { birthDateSchema, citySchema, countrySchema, displayNameSchema, firstIssue, genderSchema } from "@/lib/creator/validation";
 import { saveProfileAndPrice } from "@/lib/creator/profile";
 import { creatorCannot, toUserError, uploadFolder, verifyUpload } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
@@ -22,13 +22,21 @@ const avatarPathFromUrl = (url: string | null, userId: string) => {
 /**
  * Nombre, país y foto (#103, #115). La foto llega como ruta del bucket (no como URL): tiene que estar en
  * media/avatars/<uid>/ y ser una imagen jpg/png/webp/gif de 5 MB como mucho. Al cambiarla o quitarla se borran las
- * anteriores de su carpeta.
+ * anteriores de su carpeta. Ciudad, fecha de nacimiento y género (reunión del 13/11/2026): vacíos = sin cambios (los
+ * creadores antiguos pueden guardar su nombre sin rellenarlos); con valor, se validan como en el alta (18 años o más).
  */
-export async function saveAccountBasics(input: { display_name: string; country: string; avatar_path?: string | null }): Promise<ActionResult> {
+export async function saveAccountBasics(input: { display_name: string; country: string; avatar_path?: string | null; city?: string; birth_date?: string; gender?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = z
-    .object({ display_name: displayNameSchema, country: countrySchema, avatar_path: z.string().max(300).nullable().optional() })
-    .safeParse(input);
+    .object({
+      display_name: displayNameSchema,
+      country: countrySchema,
+      avatar_path: z.string().max(300).nullable().optional(),
+      city: citySchema.optional(),
+      birth_date: birthDateSchema.optional(),
+      gender: genderSchema.optional(),
+    })
+    .safeParse({ ...input, city: input.city?.trim() || undefined, birth_date: input.birth_date?.trim() || undefined, gender: input.gender || undefined });
   if (!p.success) {
     const i = firstIssue(p.error);
     return fail(i.error, i.field);
@@ -44,7 +52,14 @@ export async function saveAccountBasics(input: { display_name: string; country: 
     if (bad) return fail(bad, "avatar");
     avatarUrl = avatarPublicUrl(p.data.avatar_path);
   }
-  const { error } = await admin.from("creators").update({ display_name: p.data.display_name, ...(avatarUrl !== undefined ? { avatar_url: avatarUrl } : {}) }).eq("user_id", s.userId);
+  const { error } = await admin.from("creators").update({
+      display_name: p.data.display_name,
+      ...(avatarUrl !== undefined ? { avatar_url: avatarUrl } : {}),
+      ...(p.data.city ? { city: p.data.city } : {}),
+      ...(p.data.birth_date ? { birth_date: p.data.birth_date } : {}),
+      ...(p.data.gender ? { gender: p.data.gender } : {}),
+    })
+    .eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveAccountBasics"));
   // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
   const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);

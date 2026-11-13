@@ -2,6 +2,7 @@ import { z } from "zod";
 import { COUNTRIES, FISCAL_COUNTRIES, LANGS, MAX_NICHES, NICHES } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { cleanIban, cleanTaxId, ibanError, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { birthDateError } from "@/lib/creator/demographics";
 
 /**
  * Esquemas compartidos del perfil del creador (#115, #233): listas cerradas para nichos, idioma y países, y un
@@ -28,8 +29,19 @@ export const FISCAL_KINDS = [
 ] as const;
 export type FiscalKind = (typeof FISCAL_KINDS)[number][0];
 export const fiscalKindSchema = z.enum(["particular", "autonomo", "empresa"], { error: "Dinos si eres particular, autónomo o sociedad." });
-// `adult`: confirmación activa de 18+ (quien entra con Google o Apple no pasa por la casilla del registro por email).
-export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema, adult: z.literal(true, { error: "Confirma que tienes 18 años o más." }) });
+// Ciudad, fecha de nacimiento y género (reunión del 13/11/2026). La fecha sustituye a la casilla «tengo 18 años o
+// más»: los 18 (y un tope de 100) se calculan con ella.
+export const citySchema = z.string({ error: "Escribe tu ciudad." }).trim().min(2, "Escribe tu ciudad.").max(80, "Ciudad demasiado larga (80 caracteres).");
+export const birthDateSchema = z
+  .string({ error: "Escribe tu fecha de nacimiento." })
+  .trim()
+  .superRefine((v, ctx) => {
+    const e = birthDateError(v);
+    if (e) ctx.addIssue({ code: "custom", message: e });
+  });
+export const genderSchema = z.enum(["mujer", "hombre", "otro", "no_dice"], { error: "Elige tu género (o «Prefiero no decirlo»)." });
+export const demographicsSchema = z.object({ city: citySchema, birth_date: birthDateSchema, gender: genderSchema });
+export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema }).extend(demographicsSchema.shape);
 export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema });
 export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
 /** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */

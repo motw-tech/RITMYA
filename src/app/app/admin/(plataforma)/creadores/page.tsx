@@ -15,6 +15,7 @@ import { minimumStatusOf, type MinimumRow } from "@/lib/creator-minimum";
 import { MINIMUM_SHORT } from "@/lib/creator/minimum";
 import { reportError } from "@/lib/db";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
+import { AGE_RANGES, GENDERS, ageFromBirthDate, genderLabel } from "@/lib/creator/demographics";
 
 const FILTERS: [string, string][] = [
   ["all", "Todos"],
@@ -32,6 +33,10 @@ const filters = z.object({
   pendiente: z.enum(["vinculaciones"]).optional().catch(undefined),
   estado: z.enum(["all", "pending", "approved", "rejected", "incomplete", "suspended", "deleted"]).catch("all"),
   q: z.string().trim().max(80).catch(""),
+  // Ciudad (texto), rango de edad y género (reunión del 13/11/2026).
+  ciudad: z.string().trim().max(80).catch(""),
+  edad: z.enum(AGE_RANGES.map(([k]) => k) as [string, ...string[]]).optional().catch(undefined),
+  genero: z.enum(GENDERS.map(([k]) => k) as [string, ...string[]]).optional().catch(undefined),
   pagina: z.string().optional(),
 });
 
@@ -39,18 +44,29 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "platform.manage");
   const canDelete = hasPermission(s.profile, "creator.delete");
-  const f = filters.parse({ q: "", ...(await searchParams) });
+  const f = filters.parse({ q: "", ciudad: "", ...(await searchParams) });
+  const age = AGE_RANGES.find(([k]) => k === f.edad);
   const { page, from, size } = pageRange(f.pagina);
   const admin = createAdminClient();
   // Búsqueda por nombre, email, usuario de redes o país, con el total para paginar (#184, #188).
   const search = (limit: number, offset: number) =>
     f.pendiente
       ? admin.rpc("admin_pending_ids", { p_kind: f.pendiente, p_limit: limit, p_offset: offset }).then((r) => ({ ...r, data: r.data?.map((x) => ({ user_id: x.id, total: x.total })) ?? null }))
-      : admin.rpc("admin_creator_search", { p_q: f.q, p_status: f.estado, p_limit: limit, p_offset: offset });
+      : admin.rpc("admin_creator_search", {
+          p_q: f.q,
+          p_status: f.estado,
+          p_limit: limit,
+          p_offset: offset,
+          ...(f.ciudad ? { p_city: f.ciudad } : {}),
+          ...(age ? { p_age_min: age[2], ...(age[3] != null ? { p_age_max: age[3] } : {}) } : {}),
+          ...(f.genero ? { p_gender: f.genero } : {}),
+        });
   const hits = must(await search(size, from), "búsqueda de creadores") ?? [];
   const ids = hits.map((h) => h.user_id);
   const total = Number(hits[0]?.total ?? 0);
-  const params = f.pendiente ? { pendiente: f.pendiente } : { estado: f.estado, q: f.q || undefined };
+  const extra = { ciudad: f.ciudad || undefined, edad: f.edad, genero: f.genero };
+  const params = f.pendiente ? { pendiente: f.pendiente } : { estado: f.estado, q: f.q || undefined, ...extra };
+  const filtered = !!(f.q || f.ciudad || f.edad || f.genero);
   // Página más allá de la última: sin filas no llega el total; se pide (una fila) y se va a la última página.
   if (!hits.length && page > 1) {
     const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
@@ -83,17 +99,29 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
           </p>
         )}
         {/* Con «?pendiente=» la lista no es la de ningún estado: ninguna píldora se marca como activa. */}
-        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined }} name="estado" value={f.pendiente ? "" : f.estado} options={FILTERS} label="Estado del creador" />
-        <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" role="search">
+        <FilterPills base="/app/admin/creadores" params={{ estado: f.estado, q: f.q || undefined, ...extra }} name="estado" value={f.pendiente ? "" : f.estado} options={FILTERS} label="Estado del creador" />
+        <form className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto" role="search">
           <input type="hidden" name="estado" value={f.estado} />
           <label className="sr-only" htmlFor="buscar-creador">Buscar creadores</label>
           <input id="buscar-creador" className="input sm:max-w-64" name="q" defaultValue={f.q} placeholder="Nombre, email, @usuario o país (ES)" />
+          <label className="sr-only" htmlFor="buscar-ciudad">Ciudad</label>
+          <input id="buscar-ciudad" className="input sm:max-w-40" name="ciudad" defaultValue={f.ciudad} placeholder="Ciudad" />
+          <label className="sr-only" htmlFor="buscar-edad">Edad</label>
+          <select id="buscar-edad" className="input sm:w-auto" name="edad" defaultValue={f.edad ?? ""}>
+            <option value="">Cualquier edad</option>
+            {AGE_RANGES.map(([k, l]) => (<option key={k} value={k}>{l} años</option>))}
+          </select>
+          <label className="sr-only" htmlFor="buscar-genero">Género</label>
+          <select id="buscar-genero" className="input sm:w-auto" name="genero" defaultValue={f.genero ?? ""}>
+            <option value="">Cualquier género</option>
+            {GENDERS.map(([k, l]) => (<option key={k} value={k}>{l}</option>))}
+          </select>
           <button className="btn-secondary">Buscar</button>
         </form>
       </div>
 
       {!creators.length ? (
-        <Empty title={f.pendiente ? "No hay cuentas por verificar" : f.q ? `Nada coincide con «${f.q}»` : "No hay creadores en este estado"} />
+        <Empty title={f.pendiente ? "No hay cuentas por verificar" : f.q ? `Nada coincide con «${f.q}»` : filtered ? "Ningún creador con esos filtros" : "No hay creadores en este estado"} />
       ) : (
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
@@ -122,7 +150,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
-                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
+                      <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{c.city ? ` · ${c.city}` : ""}{ageFromBirthDate(c.birth_date) != null ? ` · ${ageFromBirthDate(c.birth_date)} años` : ""}{genderLabel(c.gender) ? ` · ${genderLabel(c.gender)}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
                     </td>
                     <td className="px-4 py-2">
                       {main ? (

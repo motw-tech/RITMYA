@@ -39,6 +39,9 @@ export default async function OnboardingPage() {
           audience_country: creator.audience_country ?? "ES",
           price_cents: creator.price_cents,
           fiscal_kind: ((creator.fiscal as { kind?: string } | null)?.kind) ?? "",
+          city: creator.city ?? "",
+          birth_date: creator.birth_date ?? "",
+          gender: creator.gender ?? "",
         }}
         accounts={accounts}
         params={params}

@@ -60,8 +60,9 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel>
+          <div id="datos" />
           <SectionTitle icon="user">Tus datos</SectionTitle>
-          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url }} disabled={creator.review_status === "suspended" || rejectedFinal} />
+          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "" }} disabled={creator.review_status === "suspended" || rejectedFinal} />
         </Panel>
         <Panel>
           <SectionTitle icon="shield">Acceso</SectionTitle>
