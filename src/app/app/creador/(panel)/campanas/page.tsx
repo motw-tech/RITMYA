@@ -50,8 +50,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
   const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));
   const open = list.filter((c) => !mine.includes(c) && a(c) === "abierta" && !["accepted", "rejected", "removed"].includes(appOf(c.id)?.status ?? ""));
-  // También las propuestas vivas (enviadas o con contraoferta) de campañas en pausa o con la fecha de fin pasada.
-  const past = list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
+  // También las propuestas vivas (enviadas o con contraoferta) de campañas en pausa o con la fecha de fin pasada, y las
+  // rechazadas (12/11/2026): el creador sigue viendo la campaña («Esta vez no»), aunque no puede volver a proponer.
+  const past = list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.status === "rejected" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
 
   const card = (c: Campaign) => {
     const app = appOf(c.id);
@@ -101,7 +102,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       </section>
       {past.length > 0 && (
         <section className="mt-8" aria-labelledby="anteriores">
-          <h2 id="anteriores" className="mb-3 text-sm font-bold uppercase tracking-wide">Pausadas o terminadas</h2>
+          <h2 id="anteriores" className="mb-3 text-sm font-bold uppercase tracking-wide">Pausadas, terminadas o rechazadas</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{past.map(card)}</div>
         </section>
       )}
