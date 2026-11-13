@@ -4,7 +4,7 @@ import type { LegalContent, LegalSectionId } from "@/lib/site-content";
  * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
  * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
  */
-export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-11";
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-13";
 
 /**
  * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
@@ -103,6 +103,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Bolsa de premios: el {bonus_bolsa} % de cada campaña (de lo que pagas, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado ({premio_1} %, {premio_2} % y {premio_3} %). Lo que no se adjudique vuelve a tu saldo.
 - Si fijas un CPM en la campaña, cada creador cobra su media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma) en lugar del precio que proponga.
 - El saldo que no uses sigue disponible para próximas campañas. Para devoluciones o cancelaciones, escríbenos a {email}.
+- Si traes a otra cuenta de artista o sello con tu enlace de «Invita y gana», te abonamos en tu saldo un {referidos_artista_1} % de lo que ingrese en sus 3 primeros meses, un {referidos_artista_2} % en los meses 4 a 6 y un {referidos_artista_3} % en los meses 7 a 12; después, nada. Lo paga Ritmya, no la cuenta invitada.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Si eras la única persona de tu organización, la organización queda pausada y conservamos sus movimientos el tiempo que exige la ley; el saldo pendiente te lo devolvemos si nos lo pides.
 - Puedes denunciar a un creador con el botón «Denunciar»; lo revisamos y podemos suspender su cuenta.
 - Garantizas que tienes los derechos de la canción que promocionas y que el brief cumple la ley.`,
