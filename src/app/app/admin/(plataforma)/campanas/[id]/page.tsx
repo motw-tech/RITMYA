@@ -24,7 +24,7 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { formatPct } from "@/lib/format";
-import { toOrgGross } from "@/lib/economics";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -73,6 +73,9 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const feeTx = must(feeRes, "cuota de servicios");
   const services = campaignServices(c);
   const org = must(orgRes, "organización");
+  // Precios como los ve el artista (con su % de servicio dentro); el neto, al lado (13/11/2026).
+  const svc = Number(org?.service_pct ?? 0);
+  const gp = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents ?? null, svc));
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
@@ -212,12 +215,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       <div className="flex flex-wrap items-center gap-2">
                         <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${as.light}`}>{as.label}</span>
-                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
+                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(toOrgPrice(x?.suggested_price_cents ?? null, svc))}</span>
                       </div>
                       <div className="mt-1 grid gap-x-4 gap-y-0.5 text-xs text-muted sm:grid-cols-4">
-                        <span>Propone: <strong className="text-foreground">{formatMoney(a.proposed_cents)}</strong></span>
-                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatMoney(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
-                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatMoney(a.agreed_cents)}</strong></span>}
+                        <span>Propone: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> · neto {formatMoney(a.proposed_cents)}</span>
+                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> · neto {formatMoney(a.counter_cents)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
+                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> · neto {formatMoney(a.agreed_cents)}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -257,10 +260,10 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${formatMoney(price)} por vídeo` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? formatMoney(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${gp(price)} por vídeo · neto ${formatMoney(price)}` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? gp(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                       {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
-                      {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? formatMoney(price) : undefined} /></div>}
+                      {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
                       <PublicationPanel v={v} by="admin" light readOnly={!canManage} canMoney={canMoney} />
                     </div>
                   );
