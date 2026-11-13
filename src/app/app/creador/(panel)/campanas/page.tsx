@@ -14,8 +14,10 @@ import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
-import { CONTENT_TYPE_INFO, CONTENT_TYPES, contentTypeInfo, type ContentType } from "@/lib/campaign-services";
-import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { bandsSummary, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat } from "@/lib/campaign-formats";
+import { cpmMedianFor, type PricingParams } from "@/lib/pricing";
+import { getPricingParams } from "@/lib/config";
+import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 
 export const metadata = { title: "Campañas" };
 
@@ -25,10 +27,10 @@ export const metadata = { title: "Campañas" };
  */
 export default async function CreatorCampaigns({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("creator");
-  // Filtro por tipo de campaña (?tipo=dance_trend…); cualquier otro valor = todas.
+  // Filtro por formato (?tipo=dance_trend…, 13/11/2026): la campaña lo admite entre sus formatos. Otro valor = todas.
   const { tipo } = await searchParams;
-  const typeFilter = (CONTENT_TYPES as readonly string[]).includes(tipo ?? "") ? (tipo as ContentType) : null;
-  const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
+  const typeFilter = isFormat(tipo) ? tipo : null;
+  const [bundle, supabase, params] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
   const review = bundle?.creator.review_status;
   const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
     // creator_campaigns(): abiertas + en las que tiene o tuvo propuesta, sin las notas internas de la organización.
@@ -41,7 +43,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
   const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
   const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
-  const list = typeFilter ? all.filter((c) => contentTypeInfo(c.content_type).key === typeFilter) : all;
+  const list = typeFilter ? all.filter((c) => campaignFormats(c).includes(typeFilter)) : all;
   const [avail, pcts] = await Promise.all([availabilityOf(list), orgServicePcts(list.map((c) => c.org_id))]);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
   const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
@@ -59,7 +61,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
     const st = app ? applicationStatusOf(app, c.status) : null;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
-    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} />;
+    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} range={formatSummary(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null, params)} />;
   };
 
   return (
@@ -73,11 +75,11 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
         <div className="mb-6"><Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas, pero para proponer tu precio necesitamos aprobar tu perfil primero.</Notice></div>
       ) : null}
       {all.length > 0 && (
-        <nav aria-label="Filtrar por tipo de campaña" className="mb-6 flex flex-wrap gap-2 text-xs">
+        <nav aria-label="Filtrar por formato" className="mb-6 flex flex-wrap gap-2 text-xs">
           <Link href="/app/creador/campanas" aria-current={!typeFilter ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${!typeFilter ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>Todas</Link>
-          {CONTENT_TYPES.map((t) => (
+          {FORMATS.map((t) => (
             <Link key={t} href={`/app/creador/campanas?tipo=${t}`} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold ${typeFilter === t ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>
-              <Icon name={CONTENT_TYPE_INFO[t].icon} size={14} /> {CONTENT_TYPE_INFO[t].label}
+              <Icon name={FORMAT_INFO[t].icon} size={14} /> {FORMAT_INFO[t].label}
             </Link>
           ))}
         </nav>
@@ -93,9 +95,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
         {open.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{open.map(card)}</div>
         ) : mine.length || past.length ? (
-          <p className="text-sm text-subtle">No hay más campañas abiertas{typeFilter ? ` de este tipo (${CONTENT_TYPE_INFO[typeFilter].label})` : ""} ahora mismo.</p>
+          <p className="text-sm text-subtle">No hay más campañas abiertas{typeFilter ? ` de este formato (${FORMAT_INFO[typeFilter].label})` : ""} ahora mismo.</p>
         ) : typeFilter && all.length ? (
-          <EmptyState icon="campaigns" title={`No hay campañas de ${CONTENT_TYPE_INFO[typeFilter].label.toLowerCase()}`} text="Prueba con otro tipo o mira todas las campañas abiertas." />
+          <EmptyState icon="campaigns" title={`No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()}`} text="Prueba con otro formato o mira todas las campañas abiertas." />
         ) : (
           <EmptyState icon="campaigns" title="Todavía no hay campañas abiertas" text="Estamos cerrando las próximas con artistas y sellos. Vuelve a mirar pronto: las nuevas aparecen aquí en cuanto se abren." />
         )}
@@ -110,7 +112,22 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   );
 }
 
-function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null }) {
+/**
+ * «Desde X hasta Y» de una campaña con CPM por formato (13/11/2026): de su mínimo al máximo del formato mejor pagado,
+ * con su media de views (la misma que creator_reference_median), el máximo por vídeo y lo libre. Orientativo: la ficha y
+ * la base de datos usan la banda exacta.
+ */
+function formatSummary(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null, params: PricingParams): string | null {
+  const byFormat = parseCpmByFormat(c.cpm_by_format);
+  if (!byFormat) return null;
+  const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
+  const median = cpmMedianFor(accounts, platform);
+  const sum = bandsSummary(campaignFormats(c).map((f) => formatBand({ median, cpm: byFormat[f], campaignMaxCents: c.suggested_max_cents, freeCents: free, params })));
+  if (!sum) return null;
+  return sum.fromCents === sum.toCents ? `Hasta ${formatMoney(sum.toCents)} por vídeo` : `Desde ${formatMoney(sum.fromCents)} hasta ${formatMoney(sum.toCents)} por vídeo`;
+}
+
+function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {
   return (
     <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
       <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
@@ -119,7 +136,7 @@ function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign;
           <div className="min-w-0">
             <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
             <p className="truncate text-xs text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
-            <div className="mt-1.5"><CampaignTypeBadge type={c.content_type} /></div>
+            <div className="mt-1.5"><CampaignFormatBadges c={c} /></div>
           </div>
           {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
         </div>
@@ -127,7 +144,7 @@ function CampaignCard({ c, app, net, spent, pct, status, state }: { c: Campaign;
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             {(c.platforms ?? ["tiktok"]).map((p) => <Icon key={p} name={platformInfo(p)?.icon ?? "tiktok"} size={13} />)}
-            <span>{app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? `Tu precio ${formatMoney(app.agreed_cents)} · recibirás ${formatMoney(app.net_cents)}` : `Cobras ${formatMoney(app.agreed_cents)} por vídeo`) : state ?? "Tú propones tu precio"}</span>
+            <span>{app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? `Tu precio ${formatMoney(app.agreed_cents)} · recibirás ${formatMoney(app.net_cents)}` : `Cobras ${formatMoney(app.agreed_cents)} por vídeo`) : state ?? range ?? "Tú propones tu precio"}</span>
           </span>
           <span className="btn-secondary px-3 py-1 text-xs">Ver</span>
         </div>

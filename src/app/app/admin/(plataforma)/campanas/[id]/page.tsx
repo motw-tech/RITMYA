@@ -31,7 +31,9 @@ import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { hasPermission } from "@/lib/admin-permissions";
 import { campaignServices, contentTypeInfo, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
-import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
+import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, usesFormatCpm } from "@/lib/campaign-formats";
+import { getPricingParams } from "@/lib/config";
 
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   const s = await requireRole("admin");
@@ -59,7 +61,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
   // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
   // campaña (no org_balances() de todas).
-  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes, feeRes] = await Promise.all([
+  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes, feeRes, pricing] = await Promise.all([
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country, review_status").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
     campaignBudget(c.id),
@@ -69,6 +71,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     campaignPrizeInfo(c).catch(() => "error" as const),
     // Cuota de los servicios contratados (se cobra al publicarla, una sola vez).
     c.service_fee_cents > 0 ? admin.from("org_transactions").select("amount_cents, created_at").eq("campaign_id", c.id).eq("kind", "service_fee").maybeSingle() : Promise.resolve({ data: null, error: null }),
+    getPricingParams(),
   ]);
   const feeTx = must(feeRes, "cuota de servicios");
   const services = campaignServices(c);
@@ -94,10 +97,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   // Mínimo de la bolsa al editarla (admin_set_campaign_budget): gastado + comprometido + vídeos en revisión, sin la
   // reserva de premios (la bolsa nueva reserva su propio % de premios, lo comprueba la base de datos).
   const usedCents = budgetUsedCents({ ...budget, prize_reserved_cents: 0 }) + budget.pending_cents;
+  // CPM por formato (13/11/2026): el guardado o, para publicarla, los de Parámetros.
+  const formatCpms = parseCpmByFormat(c.cpm_by_format);
+  const reviewCpms = usesFormatCpm(c) && campaignFormats(c).length ? cpmsForFormats(campaignFormats(c), formatCpms, pricing) : undefined;
   const showChange = (k: string, v: unknown) => {
     if (v == null || v === "") return "—";
     if (k === "platforms" && Array.isArray(v)) return v.map((x) => platformLabel(String(x))).join(", ") || "—";
     if (k === "content_type") return contentTypeInfo(String(v)).label;
+    if (k === "formats" && Array.isArray(v)) return v.map((x) => formatLabel(String(x))).join(", ") || "—";
     if (k.endsWith("_cents") && typeof v === "number") return formatMoney(v);
     const t = String(v);
     return t.length > 140 ? `${t.slice(0, 140)}…` : t;
@@ -117,7 +124,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className={`badge ${st.light}`}>{st.label}</span>
-            <CampaignTypeBadge type={c.content_type} tone="bg-border text-muted" />
+            <CampaignFormatBadges c={c} tone="bg-border text-muted" />
             <CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" />
             {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
             <Link href={`/app/admin/campanas/${c.id}/informe`} className={c.status === "finished" ? "btn-primary" : "btn-ghost"}>Informe de la campaña</Link>
@@ -148,7 +155,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             {canManage && c.status === "pending_review" && (
               <div className="mt-3">
                 {c.review_note && <p className="mb-2 text-xs text-muted">Le pediste: «{c.review_note}»</p>}
-                <CampaignReviewButtons id={c.id} warning={orgPaused ? "La organización está en pausa: mientras lo esté, la campaña no admite creadores ni corren sus plazos. ¿Publicarla igualmente?" : undefined} />
+                <CampaignReviewButtons id={c.id} warning={orgPaused ? "La organización está en pausa: mientras lo esté, la campaña no admite creadores ni corren sus plazos. ¿Publicarla igualmente?" : undefined} formatCpms={reviewCpms} />
               </div>
             )}
             {/* Servicios de Ritmya contratados por la organización (reunión del 06/11/2026). */}
@@ -215,7 +222,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(x?.suggested_price_cents ?? null)}</span>
                       </div>
                       <div className="mt-1 grid gap-x-4 gap-y-0.5 text-xs text-muted sm:grid-cols-4">
-                        <span>Propone: <strong className="text-foreground">{formatMoney(a.proposed_cents)}</strong></span>
+                        <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{formatMoney(a.proposed_cents)}</strong></span>
                         {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{formatMoney(a.counter_cents)}</strong>{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                         {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{formatMoney(a.agreed_cents)}</strong></span>}
                       </div>
@@ -272,7 +279,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           </Card>
           {canManage && !["finished", "cancelled"].includes(c.status) && (
             <Card title="En nombre de un creador">
-              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} />
+              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} />
             </Card>
           )}
           <History type="campaign" id={c.id} />
@@ -282,6 +289,16 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           {prizes && (
             <Card title="Bolsa de premios">
               {prizes === "error" ? <p className="text-sm text-muted">No se ha podido cargar la bolsa de premios.</p> : <PrizeBoard info={prizes} light audience="admin" />}
+            </Card>
+          )}
+          {formatCpms && (
+            <Card title="CPM por formato">
+              <ul className="space-y-1 text-sm">
+                {campaignFormats(c).map((f) => (
+                  <li key={f} className="flex justify-between gap-3"><span>{FORMAT_INFO[f].label}</span><strong>{formatCpms[f] != null ? `${formatMoney(Math.round(formatCpms[f]! * 100))} por 1.000 views` : "—"}</strong></li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Cada creador propone como mucho su precio a CPM + 0,10 con su media de views (y nunca más que el máximo por vídeo ni lo libre); para abajo, desde el mínimo de Parámetros. El artista no ve el CPM. Se cambia en «Datos de la campaña»: las propuestas pendientes que pasen del nuevo máximo bajan a él.</p>
             </Card>
           )}
           {c.cpm_eur != null && (
@@ -306,7 +323,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           </details>
           <Card title="Datos de la campaña">
             {!canManage && <p className="mb-3 text-sm text-muted">Solo puedes consultar los datos de la campaña.</p>}
-            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} usedCents={usedCents} budgetLocked={!canMoney} readOnly={!canManage} />
+            <EditCampaignForm campaign={c} orgs={orgOptions} orgLocked={orgLocked} usedCents={usedCents} budgetLocked={!canMoney} readOnly={!canManage} formatDefaults={defaultFormatCpms(pricing)} />
           </Card>
           {/* Borrar exige «Organizaciones y equipos» (deleteCampaign): sin él no se enseña un botón que falla. */}
           {hasPermission(s.profile, "org.delete") && (

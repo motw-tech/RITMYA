@@ -11,7 +11,9 @@ import { audit } from "@/lib/audit";
 import type { TablesUpdate } from "@/lib/database.types";
 import { permissionError } from "@/lib/admin-permissions";
 import { changeRequestError } from "@/lib/campaign-rules";
-import { formatMoney } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
+import { campaignFormats, cpmsForFormats, FORMATS, parseCpmByFormat } from "@/lib/campaign-formats";
+import { getPricingParams } from "@/lib/config";
 import { toOrgGross } from "@/lib/economics";
 
 /**
@@ -30,25 +32,36 @@ function refresh(campaignId: string) {
   revalidatePath("/app/creador/campanas");
 }
 
-/** Publica una campaña propuesta por la organización (ya la aprobó al proponerla): pasa a «Aprobada». */
-export async function approveCampaignReview(input: { id: string }): Promise<R> {
+/**
+ * Publica una campaña propuesta por la organización (ya la aprobó al proponerla): pasa a «Aprobada». Las campañas por
+ * formato (13/11/2026) se publican con el CPM de cada formato que fija Ritmya (por defecto, los de Parámetros).
+ */
+export async function approveCampaignReview(input: { id: string; cpm_by_format?: Record<string, number> }): Promise<R> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { ok: false, error: denied };
-  const p = z.object({ id: uuid }).safeParse(input);
-  if (!p.success) return { ok: false, error: "Datos no válidos" };
+  const cpmValue = z.number({ error: "CPM: escribe un número" }).min(CAMPAIGN_CPM_LIMITS.min, "El CPM de cada formato: mínimo 0,10 €").max(CAMPAIGN_CPM_LIMITS.max, `El CPM de cada formato: máximo ${CAMPAIGN_CPM_LIMITS.max} €`);
+  const p = z.object({ id: uuid, cpm_by_format: z.partialRecord(z.enum(FORMATS), cpmValue).optional() }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, trend_by_ritmya, formats, content_type, cpm_eur, cpm_by_format").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
   // «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla (la organización la envió sin él).
   if (cur?.trend_by_ritmya && noBrief) return { ok: false, error: `Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» (mínimo ${MIN_BRIEF} caracteres) antes de publicarla.` };
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
+  // CPM por formato (13/11/2026): todas las campañas nuevas van por él. Lo que no se escriba, el de Parámetros.
+  const formats = cur ? campaignFormats(cur) : [];
+  let cpmPatch: { cpm_by_format: Record<string, number> } | null = null;
+  if (cur && cur.cpm_eur == null && formats.length) {
+    const given = { ...(parseCpmByFormat(cur.cpm_by_format) ?? {}), ...(p.data.cpm_by_format ?? {}) };
+    cpmPatch = { cpm_by_format: cpmsForFormats(formats, given, await getPricingParams()) };
+  }
   // Las fechas las pone la base de datos al publicarla: empieza hoy (o el inicio elegido) y dura un mes (campaigns_one_month).
   // Al publicarla se cobra la cuota de los servicios contratados (trigger campaigns_charge_service_fee): si ni con el
   // crédito permitido hay saldo, la base de datos rechaza la publicación con el motivo.
-  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents, service_fee_cents");
+  const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", review_note: null, ...cpmPatch }).eq("id", p.data.id).eq("status", "pending_review").select("id, name, org_id, cpm_eur, submitted_by, budget_cents, service_fee_cents");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const c = rows?.[0];
   if (!c) return { ok: false, error: "La campaña ya no está en revisión." };
@@ -56,7 +69,7 @@ export async function approveCampaignReview(input: { id: string }): Promise<R> {
   // La organización la aprobó al enviarla: queda registrada como decisión suya. El aviso del panel («… está aprobada»)
   // lo crea el trigger campaigns_on_status; aquí solo el correo.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
-  await audit(s.userId, "campaign.review_approved", "campaign", c.id, feeCents ? { service_fee_cents: feeCents } : undefined);
+  await audit(s.userId, "campaign.review_approved", "campaign", c.id, feeCents || cpmPatch ? { ...(feeCents ? { service_fee_cents: feeCents } : {}), ...(cpmPatch ?? {}) } : undefined);
   // Como al aprobarla la organización (decideCampaign): si la bolsa supera el saldo libre + el crédito, se avisa.
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
   let short = false;
@@ -113,6 +126,9 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
   if (p.data.approve) {
     if (c.status === "finished" || c.status === "cancelled") return { ok: false, error: "La campaña está cerrada." };
     for (const k of CHANGE_REQUEST_FIELDS) if (k in changes) patch[k] = changes[k].to ?? null;
+    // Propuestas anteriores al 13/11/2026 con el tipo único: la base de datos pasa el tipo a formatos.
+    if ("content_type" in changes && !("formats" in changes)) patch.content_type = changes.content_type.to ?? "other";
+    if ("formats" in patch && !Array.isArray(patch.formats)) patch.formats = [];
     // El CPM fija lo que cobra cada creador: aplicarlo es una decisión de dinero (como la bolsa).
     if ("cpm_eur" in patch) {
       const deniedMoney = permissionError(s.profile, "money.adjust");

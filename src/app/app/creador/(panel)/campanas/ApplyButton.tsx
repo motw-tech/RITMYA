@@ -10,6 +10,7 @@ import { applicationStatusOf } from "@/lib/economics";
 import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
+import { FORMAT_INFO, formatLabel, isFormat, type Format } from "@/lib/campaign-formats";
 
 export interface ProposalRange {
   minCents: number;
@@ -21,7 +22,7 @@ export interface ProposalRange {
 
 interface Props {
   campaignId: string;
-  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string; message?: string | null; creator_fee_pct?: number | null } | null;
+  app: { status: string; proposed_cents: number | null; counter_cents: number | null; agreed_cents: number | null; counter_note: string | null; platform: string; format?: string | null; message?: string | null; creator_fee_pct?: number | null } | null;
   /** Comisión de Ritmya para las propuestas nuevas (las ya hechas conservan la suya, app.creator_fee_pct). */
   feePct?: number;
   canApply: boolean;
@@ -34,13 +35,18 @@ interface Props {
   campaignStatus?: string;
   /** Campaña con CPM: propone dentro de la banda CPM ±0,20 sobre su media de views (ya va en `ranges`); null sin medir. */
   cpm?: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
+  /**
+   * Campaña con CPM por formato (13/11/2026): elige el formato (solo los de la campaña) y el máximo del precio sigue al
+   * formato elegido. `bands`: por red y formato; null sin su media de views medida.
+   */
+  formats?: { list: Format[]; bands: Record<string, Partial<Record<Format, { minCents: number; maxCents: number; startCents: number; median: number } | null>>> } | null;
 }
 
 /**
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0 }: Props) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null }: Props) {
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
   const fee = app ? Number(app.creator_fee_pct) || 0 : Number(feePct) || 0;
@@ -50,7 +56,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
   const [platform, setPlatform] = useState<string>(app?.platform && ranges[app.platform] ? app.platform : (linked[0]?.value ?? platforms[0]?.value ?? "tiktok"));
-  const range = ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false };
+  const [format, setFormat] = useState<Format | null>(() => (formats ? (isFormat(app?.format) && formats.list.includes(app.format) ? app.format : (formats.list.find((f) => formats.bands[platform]?.[f]) ?? formats.list[0] ?? null)) : null));
+  const fBand = formats && format ? (formats.bands[platform]?.[format] ?? null) : null;
+  const range = fBand ? { ...fBand, confirmed: true } : (ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false });
   const minEur = range.minCents / 100;
   const maxEur = range.maxCents / 100;
   const [open, setOpen] = useState(false);
@@ -60,7 +68,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [pending, start] = useTransition();
   // Con CPM, la banda de la red elegida (sin media medida no puede proponer).
   const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
-  const cpmMissing = !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
+  // Por formato: sin su media medida en esta red no tiene banda (la base de datos tampoco la dejaría proponer).
+  const cpmMissing = formats ? !fBand : !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
   const price = clampEur(eur, minEur, maxEur);
 
   const openWith = (cents: number | null) => {
@@ -70,7 +79,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   };
   const submit = () =>
     start(async () => {
-      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, platform });
+      const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, platform, format });
       if (r.ok) {
         setOpen(false);
         setMsg({ ok: true, text: "Propuesta enviada. Te avisamos por email cuando el artista responda." });
@@ -80,7 +89,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
-        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)} · {formatMoney(app.agreed_cents)} por vídeo publicado</p>
+        <p className="flex items-center gap-1 font-semibold text-ok"><Icon name="check" size={12} /> Estás dentro con {platformLabel(app.platform)}{app.format ? ` · ${formatLabel(app.format)}` : ""} · {formatMoney(app.agreed_cents)} por vídeo publicado</p>
         {fee > 0 && <p className="mt-0.5 text-[11px] text-subtle">Recibirás {formatMoney(net(app.agreed_cents))} por vídeo</p>}
       </div>
     );
@@ -116,7 +125,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   if (app?.status === "requested" && !open)
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-3 py-1.5 font-semibold text-warn"><Icon name="clock" size={12} /> Propuesta enviada: {app.format ? `${formatLabel(app.format)} · ` : ""}{formatMoney(app.proposed_cents)} ({platformLabel(app.platform)})</span>
         {fee > 0 && <span className="text-[11px] text-subtle">Recibirás {formatMoney(net(app.proposed_cents))}</span>}
         {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-white" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
         <FormMessage msg={msg} className="text-xs" />
@@ -141,10 +150,25 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           <legend className="mb-1.5 font-semibold">¿Con qué cuenta participas?</legend>
           <div className="flex flex-wrap gap-2">
             {platforms.map((p) => (
-              <button key={p.value} type="button" className="vz-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} title={p.linked ? undefined : "Sin cuenta vinculada"} onClick={() => { setPlatform(p.value); const r = ranges[p.value]; if (r) setEur(clampEur(r.startCents / 100, r.minCents / 100, r.maxCents / 100)); }}>
+              <button key={p.value} type="button" className="vz-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} title={p.linked ? undefined : "Sin cuenta vinculada"} onClick={() => { setPlatform(p.value); const r = (formats && format ? formats.bands[p.value]?.[format] : null) ?? ranges[p.value]; if (r) setEur(clampEur(r.startCents / 100, r.minCents / 100, r.maxCents / 100)); }}>
                 {platformLabel(p.value)}{p.linked ? "" : " (sin vincular)"}
               </button>
             ))}
+          </div>
+        </fieldset>
+      )}
+      {formats && formats.list.length > 0 && (
+        <fieldset>
+          <legend className="mb-1.5 font-semibold">¿Qué formato harás?</legend>
+          <div className="flex flex-wrap gap-2">
+            {formats.list.map((f) => {
+              const b = formats.bands[platform]?.[f] ?? null;
+              return (
+                <button key={f} type="button" className="vz-chip" data-on={f === format} aria-pressed={f === format} onClick={() => { setFormat(f); if (b) setEur(clampEur(Math.min(eur * 100, b.maxCents) / 100, b.minCents / 100, b.maxCents / 100)); }}>
+                  {FORMAT_INFO[f].label}{b ? ` · hasta ${formatEur(b.maxCents)}` : ""}
+                </button>
+              );
+            })}
           </div>
         </fieldset>
       )}
@@ -159,7 +183,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           {fee > 0 && <p className="-mt-1 text-right text-[11px] text-subtle">Recibirás {formatMoney(net(Math.round(price * 100)))}</p>}
           <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} step={maxEur - minEur > 200 ? 5 : 1} hint={range.confirmed ? "Según tus views" : "Rango por defecto"} />
           <p className="text-subtle">
-            {cpm && cpmBand?.median
+            {formats && fBand
+              ? `Con tus ${formatNumber(fBand.median)} views medias, con ${formatLabel(format).toLowerCase()} puedes pedir hasta ${formatMoney(range.maxCents)}; para abajo, lo que quieras (desde ${formatMoney(range.minCents)}). El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              : cpm && cpmBand?.median
               ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña puedes proponer entre ${formatMoney(range.minCents)} y ${formatMoney(range.maxCents)}. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : "Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento propones dentro del rango por defecto."} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
