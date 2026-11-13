@@ -7,12 +7,14 @@ import { getAuthContent, getAuthVideos, getHeroVideos, getTheme } from "@/lib/co
 import { AuthShell } from "@/app/(auth)/AuthShell";
 import { TermsForm } from "./TermsForm";
 import { signOut } from "@/app/(auth)/actions";
+import { creatorAcceptsTermsInOnboarding } from "@/app/app/creador/onboarding/gate";
 
 export const metadata: Metadata = { title: "Términos y privacidad" };
 
 /**
  * Consentimiento pendiente: cuentas creadas con Google/Discord/Apple, por el admin o antes de guardar la aceptación,
- * o cuando cambia la versión de los términos. Se pide una vez y queda la fecha y la versión en el perfil.
+ * o cuando cambia la versión de los términos. Se pide una vez y queda la fecha y la versión en el perfil. Los creadores
+ * nuevos aún en el paso 1 del asistente los aceptan allí (ver creador/onboarding/gate.ts).
  * Con el mismo fondo y la misma tarjeta centrada que el acceso y el alta (antes, una tarjeta clara arriba a la izquierda).
  */
 export default async function TerminosPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
@@ -20,6 +22,8 @@ export default async function TerminosPage({ searchParams }: { searchParams: Pro
   const { next } = await searchParams;
   const dest = safeNext(next, homeFor(s.profile.role));
   if (s.viewingAs || s.profile.role === "admin" || !(await termsPending(s.profile.terms_version))) redirect(dest);
+  // Creador nuevo (Apple, Google o Discord) aún en el paso 1 del alta: acepta los términos allí, sin esta pantalla aparte.
+  if (await creatorAcceptsTermsInOnboarding(s)) redirect("/app/creador/onboarding");
   const [authVideos, heroVideos, theme, auth] = await Promise.all([getAuthVideos(), getHeroVideos(), getTheme(), getAuthContent()]);
   const videos = authVideos.length ? authVideos : heroVideos;
   return (

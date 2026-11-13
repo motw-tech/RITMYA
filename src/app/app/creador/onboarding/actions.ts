@@ -11,6 +11,8 @@ import { basicsSchema, firstIssue, nicheSchema } from "@/lib/creator/validation"
 import { saveProfileAndPrice } from "@/lib/creator/profile";
 import { allowed, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { getTermsVersion } from "@/lib/terms";
+import { requireOnboardingCreator } from "./gate";
 
 /*
  * Asistente de alta del creador. Solo funciona mientras el perfil está incompleto (#110): una vez enviado, el perfil
@@ -33,9 +35,14 @@ async function advanceTo(userId: string, step: number): Promise<string | null> {
   return error ? toUserError(error, "onboarding: paso") : null;
 }
 
-export async function saveBasics(input: { display_name: string; country: string; fiscal_kind: string; adult: boolean }): Promise<ActionResult> {
-  const s = await requireRole("creator");
-  const p = basicsSchema.safeParse(input);
+/**
+ * Paso 1. `terms`: casilla de los términos y la política de privacidad, obligatoria si aún no los ha aceptado (alta con
+ * Apple, Google o Discord; ver gate.ts). Se guarda igual que acceptTerms (fecha, versión y registro de actividad).
+ */
+export async function saveBasics(input: { display_name: string; country: string; fiscal_kind: string; adult: boolean; terms?: boolean }): Promise<ActionResult> {
+  const { session: s, termsPending } = await requireOnboardingCreator();
+  if (termsPending && input.terms !== true) return fail("Tienes que aceptar los términos y la política de privacidad para continuar.");
+  const p = basicsSchema.safeParse({ display_name: input.display_name, country: input.country, fiscal_kind: input.fiscal_kind, adult: input.adult });
   if (!p.success) {
     const i = firstIssue(p.error);
     return fail(i.error, i.field);
@@ -55,6 +62,13 @@ export async function saveBasics(input: { display_name: string; country: string;
   const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
   if (e2) return fail(toUserError(e2, "onboarding: país"));
   await logActivity(s.userId, "auth.age_confirmed", "profile", s.userId, { source: "onboarding" });
+  if (input.terms === true && !s.viewingAs) {
+    const version = await getTermsVersion();
+    if (!version) return fail("No se ha podido guardar. Vuelve a intentarlo.");
+    const { error: e4 } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
+    if (e4) return fail("No se ha podido guardar. Vuelve a intentarlo.");
+    await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version, source: "onboarding" });
+  }
   const e3 = await advanceTo(s.userId, 2);
   return e3 ? fail(e3) : ok();
 }

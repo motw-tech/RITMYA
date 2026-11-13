@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/auth";
 import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
 import { getCreatorMinimum, getPricingParams } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
 import { ensureProfile } from "@/lib/admin-users";
+import { requireOnboardingCreator } from "./gate";
 
 export const metadata = { title: "Alta de creador" };
 
@@ -12,7 +12,8 @@ export const metadata = { title: "Alta de creador" };
 export const maxDuration = 90;
 
 export default async function OnboardingPage() {
-  const s = await requireRole("creator");
+  // Como requireRole("creator"), pero sin mandar a /app/terminos a quien acepta los términos en el paso 1.
+  const { session: s, termsPending } = await requireOnboardingCreator();
   const [params, minimum] = await Promise.all([getPricingParams(), getCreatorMinimum()]);
   let bundle = await getMyCreator(s.userId);
   if (!bundle) {
@@ -29,6 +30,7 @@ export default async function OnboardingPage() {
     <div className="w-full max-w-2xl">
       <Wizard
         initialStep={Math.min(creator.onboarding_step, 4)}
+        termsPending={termsPending}
         creator={{
           display_name: creator.display_name ?? s.profile.full_name ?? "",
           country: s.profile.country ?? "ES",

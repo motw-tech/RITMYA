@@ -11,7 +11,7 @@ import { applyArtistInviteLink, applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
-import { emailChangeDone, emailChangeNext } from "@/lib/auth-flow";
+import { emailChangeDone, emailChangeNext, postLoginPath } from "@/lib/auth-flow";
 import { clearLimit, clientIp, emailKey, hitAll, hitLimit, ipKey, LIMITS, RATE_LIMITED, underLimit } from "@/lib/rate-limit";
 import { endViewAs } from "@/lib/view-as";
 import { getTermsVersion } from "@/lib/terms";
@@ -132,13 +132,21 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   if (!ipOk || !accountOk) return { error: RATE_LIMITED };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email: d.email, password: d.password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: d.email, password: d.password });
   if (error) {
     if (error.code === "invalid_credentials") await hitLimit(accountKey, LIMITS.loginEmail);
     return { error: authErrorEs(error), code: error.code ?? undefined };
   }
   await clearLimit(accountKey);
-  redirect(safeNext(d.next));
+  // Con el destino por defecto (/app), directamente a su panel: /app solo redirigiría allí (un salto menos). Si no se
+  // puede leer el rol, /app decide como siempre.
+  const next = safeNext(d.next);
+  let home: string | null = null;
+  if (next === "/app" && data.user) {
+    const { data: profile } = await createAdminClient().from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+    home = profile?.role ? homeFor(profile.role) : null;
+  }
+  redirect(postLoginPath(next, home));
 }
 
 /* ---------- Correos: enlace para entrar, recuperar contraseña, reenviar confirmación ---------- */
@@ -267,6 +275,8 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
 }
 
 /* ---------- Cerrar sesión ---------- */
+const SIGNED_OUT_PATH = "/entrar?salida=1";
+
 /**
  * En modo vista, "Cerrar sesión" solo sale del modo vista y vuelve al admin; si no, cierra la sesión de ESTE navegador
  * (#357: no la de los demás dispositivos) y la vista previa de borradores, que no debe sobrevivir a la sesión (#359).
@@ -276,7 +286,9 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   (await draftMode()).disable();
-  redirect("/");
+  // A la pantalla de acceso con el aviso «Has cerrado sesión» (antes, a la web pública: en la app parecía que se había
+  // ido a otro sitio y no que se había cerrado la sesión).
+  redirect(SIGNED_OUT_PATH);
 }
 
 /** «Cerrar sesión en todos los dispositivos» (Mi cuenta): revoca todas las sesiones de la cuenta y lo registra (#357). */
@@ -290,5 +302,5 @@ export async function signOutEverywhere() {
   // Si Auth no responde, al menos se cierra la de este navegador.
   if (error) await supabase.auth.signOut({ scope: "local" });
   (await draftMode()).disable();
-  redirect("/");
+  redirect(SIGNED_OUT_PATH);
 }
