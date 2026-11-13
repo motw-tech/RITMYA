@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { Logo, type LogoImage } from "@/components/Logo";
 import type { HeroVideoItem } from "@/lib/config";
+import { isAppRequest } from "@/lib/in-app";
 import { FloatingCards } from "./FloatingCards";
 
 /**
  * Fondo oscuro con tarjetas flotantes de la pantalla de acceso (y del onboarding).
  * `motion={false}`: sin vídeos, solo portadas (el onboarding no reproduce nada de fondo).
+ * Dentro de la app de iOS no hay «Volver a la web» y el logo lleva al panel (/app; sin sesión, a /entrar), no a la web
+ * pública. Los enlaces legales se quedan.
  */
-export function AuthShell({ children, videos, logo, ageNote, motion = true }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean }) {
+export async function AuthShell({ children, videos, logo, ageNote, motion = true }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean }) {
+  const inApp = await isAppRequest();
   return (
     <div className="vz-auth relative flex min-h-screen flex-col overflow-hidden">
       <div className="vz-auth-dots absolute inset-0" aria-hidden />
@@ -15,10 +19,12 @@ export function AuthShell({ children, videos, logo, ageNote, motion = true }: { 
       <FloatingCards items={videos} motion={motion} />
 
       <header className="relative z-10 flex h-16 items-center justify-between px-5 sm:px-8">
-        <Logo image={logo} className="text-white" />
-        <Link href="/" className="text-xs text-white/70 hover:text-white">
-          ← Volver a la web
-        </Link>
+        <Logo image={logo} className="text-white" href={inApp ? "/app" : "/"} />
+        {!inApp && (
+          <Link href="/" className="text-xs text-white/70 hover:text-white">
+            ← Volver a la web
+          </Link>
+        )}
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-8">{children}</main>

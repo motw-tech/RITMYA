@@ -43,3 +43,8 @@ export function callbackFailPath(code: string, next: string, signup = false): st
   const shown = signup && VERIFIER_ERRORS.has(code) ? "email_confirmado" : code;
   return `/entrar?error=${encodeURIComponent(shown)}&next=${encodeURIComponent(next)}`;
 }
+
+/** Destino tras entrar con email: con el destino por defecto (/app), directamente al panel de su rol (un salto menos). */
+export function postLoginPath(next: string, home: string | null): string {
+  return next === "/app" && home ? home : next;
+}

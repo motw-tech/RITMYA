@@ -75,8 +75,10 @@ export function BudgetRequestButtons({ id, canApply = true }: { id: string; canA
     run(async () => {
       const r = await decideBudgetRequest({ id, apply: true, confirmed });
       if (r.confirm) {
+        // No es un error: falta saldo y se pide confirmar (antes salía en rojo «Confirma para aplicarla» y parecía que
+        // no dejaba aplicarla, tarea del 12/11/2026).
         setWarning(r.confirm);
-        return { ok: false, error: "Confirma para aplicarla." };
+        return { ok: true, info: "" };
       }
       setWarning(null);
       return r;
@@ -92,9 +94,12 @@ export function BudgetRequestButtons({ id, canApply = true }: { id: string; canA
       <input id={`br-${id}`} className="input max-w-56 text-xs" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Motivo si la anulas (opcional)" maxLength={1000} />
       <button type="button" className="btn-ghost px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => decideBudgetRequest({ id, apply: false, note }))}>Anular</button>
       {warning ? (
-        <span className="flex w-full flex-wrap items-center gap-2 text-xs">
-          <span className="text-warn">{warning}</span>
-          <button type="button" className="btn-secondary px-3 text-xs" disabled={pending} onClick={() => apply(true)}>Aplicar igualmente</button>
+        <span className="flex w-full flex-col gap-2 rounded-lg border border-warn/40 bg-warn/10 p-2 text-xs">
+          <span><strong>Falta saldo para esta ampliación.</strong> {warning}</span>
+          <span className="flex gap-2">
+            <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => apply(true)}>Sí, aplicarla igualmente</button>
+            <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => setWarning(null)}>Cancelar</button>
+          </span>
         </span>
       ) : (
         out

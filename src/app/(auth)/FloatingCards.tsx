@@ -24,6 +24,16 @@ const GRADIENTS = [
   "linear-gradient(160deg,#c7f464,#1f3a10)",
 ];
 
+/**
+ * Portadas por el optimizador de imágenes de Next (/_next/image) a 384 px de ancho (calidad 75, la única que admite el optimizador): las tarjetas miden como mucho
+ * ~160 px (×2 en pantallas retina) y las originales pesan 100–200 KB cada una (13/11/2026). Solo las de nuestro
+ * Storage (next.config.ts → images.remotePatterns); una URL de otro sitio se usa tal cual.
+ */
+function small(src: string | undefined): string | undefined {
+  if (!src || !/^https?:\/\/[^/]+\/storage\/v1\/object\/public\//.test(src)) return src;
+  return `/_next/image?url=${encodeURIComponent(src)}&w=384&q=75`;
+}
+
 /** Solo las dos tarjetas nítidas (blur 0) reproducen vídeo; el resto enseña la portada. */
 const PLAYING_SLOTS = new Set([2, 6]);
 const PAUSE_KEY = "vz-auth-motion";
@@ -111,7 +121,7 @@ export function FloatingCards({ items, motion = true }: { items: HeroVideoItem[]
                       videos.current[i] = el;
                     }}
                     src={it.src}
-                    poster={it.poster}
+                    poster={small(it.poster)}
                     className="h-full w-full object-cover"
                     muted
                     loop
@@ -120,7 +130,7 @@ export function FloatingCards({ items, motion = true }: { items: HeroVideoItem[]
                   />
                 ) : it?.poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={it.poster} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                  <img src={small(it.poster)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 ) : (
                   <div className="h-full w-full" style={{ background: GRADIENTS[i % GRADIENTS.length] }} />
                 )}

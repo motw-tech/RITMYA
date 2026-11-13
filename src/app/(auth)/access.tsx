@@ -1,0 +1,54 @@
+import { redirect } from "next/navigation";
+import { AccessForm, type AccessTab } from "./AccessForm";
+import { canPreviewDrafts, getAuthContent } from "@/lib/config";
+import { getEnabledProviders } from "@/lib/auth-settings";
+import { visibleProviders } from "@/lib/auth-providers";
+import { authCodeEs } from "@/lib/auth-errors";
+import { safeNext } from "@/lib/safe-next";
+import { getAuthClaims } from "@/lib/auth";
+import { REF_RE, referralCodeInfo } from "@/lib/referrals";
+import { isAppRequest } from "@/lib/in-app";
+
+export type AccessParams = { next?: string; error?: string; salida?: string; ref?: string; tipo?: string };
+
+/**
+ * Pantalla única de acceso: /entrar abre la pestaña «Entrar» y /registro la de «Crear cuenta» (las dos URLs siguen
+ * valiendo). `?next=` (validado) es el destino al entrar; `?error=` un código conocido del enlace o de OAuth;
+ * `?salida=1` viene de «Cerrar sesión»; `?ref=` el código de invitación y `?tipo=artista` abre el alta de artista.
+ */
+export async function AccessScreen({ tab, params }: { tab: AccessTab; params: AccessParams }) {
+  const { next: rawNext, error, salida, ref, tipo } = params;
+  const next = safeNext(rawNext);
+  const signedOut = salida === "1";
+  // Con sesión válida, directamente al destino pedido. Salvo un admin en la vista previa de borradores (Admin → Registro
+  // y acceso → «Vista previa del borrador»): ve la pantalla de acceso con los borradores en vez de volver a su panel.
+  // Tras «Cerrar sesión» (?salida=1) tampoco: esta página puede pintarse en la misma petición que la acción, con el
+  // usuario de antes aún en la caché de la petición, y volvería al panel en vez de enseñar el aviso.
+  if (!error && !signedOut && (await getAuthClaims()) && !(await canPreviewDrafts())) redirect(next);
+  const candidate = ref && REF_RE.test(ref) ? ref.toLowerCase() : undefined;
+  const [cfg, enabled, refInfo, inApp] = await Promise.all([getAuthContent(), getEnabledProviders(), referralCodeInfo(candidate), isAppRequest()]);
+  // Solo los proveedores que Supabase tiene activados (si no se puede comprobar, todos) y Apple delante si hay otros.
+  const auth = { ...cfg, providers: visibleProviders(cfg.providers, enabled) };
+  // Solo mensajes conocidos: nunca se pinta texto que venga en la URL.
+  const errorHint = error ? (authCodeEs(error) ?? authCodeEs("enlace")) : undefined;
+  // "Vienes invitado" solo si el código existe de verdad. Enlace de otra cuenta de artista: el alta va directa a
+  // «Soy artista o sello» (sus referidos son de artistas).
+  const byOrg = refInfo?.kind === "org";
+  return (
+    <AccessForm
+      tab={tab}
+      auth={auth}
+      next={next}
+      inApp={inApp}
+      openCard={tab === "signup" || !!rawNext || !!error || signedOut}
+      errorHint={errorHint}
+      notice={signedOut ? "Has cerrado sesión." : undefined}
+      signup={{
+        refCode: refInfo ? candidate : undefined,
+        invitedBy: refInfo?.kind === "team" || byOrg ? refInfo.label : undefined,
+        artistOnly: byOrg,
+        initialKind: byOrg || tipo === "artista" ? "artist" : "creator",
+      }}
+    />
+  );
+}

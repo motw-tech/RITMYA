@@ -13,7 +13,7 @@ import { amrWithin } from "@/lib/auth-amr";
 import { subFromAuthCookies } from "@/lib/session-cookie";
 import { logActivity } from "@/lib/db";
 import { hasPermission } from "@/lib/admin-permissions";
-import { canPromoteFromAdminEmails, isWriteRequest, parseAdminEmails } from "@/lib/session-guard";
+import { canPromoteFromAdminEmails, isReservedAdminEmail, isWriteRequest, parseAdminEmails } from "@/lib/session-guard";
 
 export interface SessionInfo {
   userId: string;
@@ -23,7 +23,21 @@ export interface SessionInfo {
   viewingAs?: { adminId: string; adminEmail: string };
 }
 
-/** Usuario de Supabase Auth verificado contra el servidor de Auth. Una sola llamada por petición. */
+/**
+ * Sesión verificada de la cookie (getClaims): con claves de firma asimétricas en Supabase (Settings → JWT Keys) se
+ * comprueba aquí mismo, sin ir al servidor de Auth; con la clave antigua (HS256), Supabase la comprueba por red (como
+ * getUser). Es lo que usan las páginas normales (13/11/2026: antes cada página iba dos veces al servidor de Auth).
+ * No ve sesiones cerradas en otro dispositivo hasta que caduca el token (1 h); las cuentas suspendidas o borradas sí,
+ * por su perfil.
+ */
+export const getAuthClaims = cache(async (): Promise<{ sub: string; email: string } | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const c = data?.claims;
+  return c?.sub ? { sub: c.sub, email: typeof c.email === "string" ? c.email : "" } : null;
+});
+
+/** Usuario de Supabase Auth verificado contra el servidor de Auth (red). Solo donde hacen falta sus datos completos. */
 export const getAuthUser = cache(async (): Promise<User | null> => {
   const supabase = await createClient();
   const {
@@ -118,18 +132,26 @@ async function unverifiedUserId(): Promise<string | null> {
 
 type ProfileRead = { data: Profile | null; error: { message: string } | null };
 
-const loadSession = cache(async (): Promise<{ user: User | null; session: SessionInfo | null }> => {
+const loadSession = cache(async (): Promise<{ signedIn: boolean; session: SessionInfo | null }> => {
   const supabase = await createClient();
   const readProfile = async (id: string): Promise<ProfileRead> => await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
-  // getUser() sigue siendo la validación: el perfil adelantado solo se usa si es del mismo usuario que valida Auth.
+  // La sesión se valida con getAuthClaims (local con claves asimétricas); el perfil adelantado solo se usa si es del
+  // mismo usuario que la sesión validada.
   const guess = await unverifiedUserId();
-  const [user, early] = await Promise.all([getAuthUser(), guess ? readProfile(guess) : Promise.resolve(null)]);
-  if (!user) return { user: null, session: null };
+  const [claims, early] = await Promise.all([getAuthClaims(), guess ? readProfile(guess) : Promise.resolve(null)]);
+  if (!claims) return { signedIn: false, session: null };
 
-  const { data: found, error } = early && guess === user.id ? early : await readProfile(user.id);
-  if (error) console.error("[auth] error leyendo el perfil", user.id, error.message);
+  const { data: found, error } = early && guess === claims.sub ? early : await readProfile(claims.sub);
+  if (error) console.error("[auth] error leyendo el perfil", claims.sub, error.message);
+  // Creadores y artistas: con el perfil basta (sin más viajes al servidor de Auth). El usuario completo de Auth (getUser)
+  // solo hace falta para crear un perfil que falta, para los admins (MFA, «ver como») y para un email de ADMIN_EMAILS
+  // que aún no es admin.
+  const needsUser = !found || found.role === "admin" || isReservedAdminEmail(claims.email, parseAdminEmails(process.env.ADMIN_EMAILS));
+  if (!needsUser && found) return { signedIn: true, session: { userId: claims.sub, email: claims.email, profile: found } };
+  const user = await getAuthUser();
+  if (!user) return { signedIn: false, session: null };
   let profile: Profile | null = found ?? (error ? null : await createMissingProfile(user));
-  if (!profile) return { user, session: null };
+  if (!profile) return { signedIn: true, session: null };
   profile = await promoteFromAdminEmails(user, profile);
 
   // Modo "ver como": cookie firmada por este mismo admin (activo, con permiso «Enlaces de acceso» y con la
@@ -142,11 +164,11 @@ const loadSession = cache(async (): Promise<{ user: User | null; session: Sessio
       const [{ data: tp }, { data: tu }] = await Promise.all([admin.from("profiles").select("*").eq("id", target).maybeSingle(), admin.rpc("auth_users_by_ids", { p_ids: [target] })]);
       if (tp && tp.role !== "admin") {
         await logViewAsAccess(user.id, tp.id);
-        return { user, session: { userId: tp.id, email: tu?.[0]?.email ?? "", profile: tp, viewingAs: { adminId: user.id, adminEmail: user.email ?? "" } } };
+        return { signedIn: true, session: { userId: tp.id, email: tu?.[0]?.email ?? "", profile: tp, viewingAs: { adminId: user.id, adminEmail: user.email ?? "" } } };
       }
     }
   }
-  return { user, session: { userId: user.id, email: user.email ?? "", profile } };
+  return { signedIn: true, session: { userId: user.id, email: user.email ?? "", profile } };
 });
 
 /** Permiso de admin que exige el modo «ver como» (abre el panel de otra cuenta, como un enlace de acceso). */
@@ -179,8 +201,8 @@ async function currentPath(fallback = "/app"): Promise<string> {
 }
 
 export async function requireSession(): Promise<SessionInfo> {
-  const { user, session } = await loadSession();
-  if (!user) redirect(`/entrar?next=${encodeURIComponent(await currentPath())}`);
+  const { signedIn, session } = await loadSession();
+  if (!signedIn) redirect(`/entrar?next=${encodeURIComponent(await currentPath())}`);
   // Hay usuario pero no perfil (error de la BD): página propia, sin bucles /entrar ↔ /app.
   if (!session) redirect("/app/sin-perfil");
   // En modo vista no se ejecuta nada que escriba: ni acciones con JavaScript (cabecera next-action) ni envíos sin
