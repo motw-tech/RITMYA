@@ -3,12 +3,14 @@ import { useActionState, useId } from "react";
 import { FormMsg } from "@/components/app/FormMsg";
 import type { ActionState } from "@/lib/action-state";
 import { proposeForCreatorAdmin, sendVideoLinkAdmin } from "./actions";
+import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 
 /**
  * Actuar en nombre de un creador (decisiones del 07/11/2026): presentar su propuesta o enviar el enlace de su vídeo.
  * El creador y el artista ven que lo hizo Ritmya.
  */
-export function OnBehalfForms({ campaignId, accepted }: { campaignId: string; accepted: { id: string; name: string }[] }) {
+/** `formats`: los de la campaña (13/11/2026); con ellos, la propuesta lleva el formato que hará el creador. */
+export function OnBehalfForms({ campaignId, accepted, formats = [] }: { campaignId: string; accepted: { id: string; name: string }[]; formats?: Format[] }) {
   const id = useId();
   const [ps, propose, pp] = useActionState(proposeForCreatorAdmin, {} as ActionState);
   const [vs, send, vp] = useActionState(sendVideoLinkAdmin, {} as ActionState);
@@ -22,6 +24,15 @@ export function OnBehalfForms({ campaignId, accepted }: { campaignId: string; ac
           <input id={`${id}-who`} name="who" className="input max-w-60" placeholder="Email o @ del creador" required />
           <label className="sr-only" htmlFor={`${id}-eur`}>Precio por vídeo en euros</label>
           <input id={`${id}-eur`} name="price_eur" type="number" min={1} step={1} className="input max-w-32" placeholder="Precio €" required />
+          {formats.length > 0 && (
+            <>
+              <label className="sr-only" htmlFor={`${id}-fmt`}>Formato</label>
+              <select id={`${id}-fmt`} name="format" className="input max-w-40" required defaultValue={formats.length === 1 ? formats[0] : ""}>
+                <option value="" disabled>Formato…</option>
+                {formats.map((f) => (<option key={f} value={f}>{FORMAT_INFO[f].label}</option>))}
+              </select>
+            </>
+          )}
           <input name="note" className="input max-w-72" placeholder="Nota (opcional, la verá)" maxLength={300} />
           <button className="btn-secondary" disabled={pp}>{pp ? "Enviando…" : "Enviar propuesta"}</button>
         </div>

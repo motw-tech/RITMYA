@@ -6,7 +6,8 @@ import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { fromOrgGross, orgPriceCpmToNet, toOrgPrice } from "@/lib/economics";
-import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, CONTENT_TYPE_INFO, CONTENT_TYPES, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
+import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
+import { campaignFormats, defaultFormatCpms, FORMAT_INFO, formatMaxCents, FORMATS, parseCpmByFormat, usesFormatCpm, type Format } from "@/lib/campaign-formats";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -53,7 +54,10 @@ export interface CampaignFieldsCpm {
   editable: boolean;
   note?: string;
   pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">;
+  /** CPM por formato por defecto (Parámetros), para las campañas nuevas (13/11/2026). */
+  formatDefaults?: Record<Format, number>;
 }
+
 
 export { estimatedViews };
 
@@ -86,6 +90,12 @@ export interface CampaignFieldsServices {
 export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; services?: CampaignFieldsServices }) {
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
   const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
+  // Formatos (13/11/2026): casillas sin nombre y un campo oculto «photo_trend,lipsync» (como las redes).
+  const [formats, setFormats] = useState<Format[]>(() => campaignFormats(v ?? {}));
+  const formatMode = usesFormatCpm(v);
+  const savedCpms = parseCpmByFormat(v?.cpm_by_format);
+  const defaults = cpm.formatDefaults ?? defaultFormatCpms(cpm.pricing);
+  const [formatCpms, setFormatCpms] = useState<Record<Format, string>>(() => Object.fromEntries(FORMATS.map((f) => [f, String(savedCpms?.[f] ?? defaults[f])])) as Record<Format, string>);
   const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
   const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgPriceCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
   const cpmExample = cpmNet != null ? toOrgPrice(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
@@ -132,14 +142,20 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {/* Sin vídeo de portada ni material (reunión del 09/11/2026): se conservan los que ya tuviera la campaña. */}
       <input type="hidden" name="cover_video_url" value={v?.cover_video_url ?? ""} />
       <input type="hidden" name="material_url" value={v?.material_url ?? ""} />
-      <div>
-        <label className="label" htmlFor="content_type">Tipo de campaña</label>
-        <select className="input" id="content_type" name="content_type" defaultValue={v?.content_type ?? "other"}>
-          {CONTENT_TYPES.map((t) => (<option key={t} value={t}>{CONTENT_TYPE_INFO[t].label}</option>))}
-        </select>
-        <Err errors={errors} name="content_type" />
-        <p className="help">Los creadores pueden filtrar las campañas por tipo.</p>
-      </div>
+      <fieldset>
+        <legend className="label">Formatos</legend>
+        <input type="hidden" name="formats" value={formats.join(",")} />
+        <div className="flex flex-wrap gap-x-4 gap-y-1 py-1">
+          {FORMATS.map((f) => (
+            <label key={f} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={formats.includes(f)} onChange={(e) => setFormats((cur) => FORMATS.filter((x) => (x === f ? e.target.checked : cur.includes(x))))} />
+              {FORMAT_INFO[f].label}
+            </label>
+          ))}
+        </div>
+        <Err errors={errors} name="formats" />
+        <p className="help">Uno, varios o los tres. Cada creador elige cuál hace al proponer, y pueden filtrar las campañas por formato.</p>
+      </fieldset>
       {/* Solo TikTok por ahora (reunión del 09/11/2026). */}
       <input type="hidden" name="platforms" value="tiktok" />
       <Err errors={errors} name="platforms" />
@@ -237,8 +253,40 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
           <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
         </div>
+      ) : servicePct == null && formatMode ? (
+        /* Admin (13/11/2026): CPM del creador por formato; el artista no lo ve. */
+        <fieldset>
+          <legend className="label">CPM por formato (€ por 1.000 views)</legend>
+          <input type="hidden" name="cpm_mode" value="format" />
+          <input type="hidden" name="cpm_eur" value="" />
+          {formats.length ? (
+            <div className="grid grid-cols-3 gap-2">
+              {formats.map((f) => (
+                <div key={f}>
+                  <label className="text-xs text-muted" htmlFor={`cpm_${f}`}>{FORMAT_INFO[f].label}</label>
+                  {cpm.editable ? (
+                    <input className="input" id={`cpm_${f}`} name={`cpm_${f}`} type="number" inputMode="decimal" step="0.01" min={CAMPAIGN_CPM_LIMITS.min} max={CAMPAIGN_CPM_LIMITS.max} value={formatCpms[f]} onChange={(e) => setFormatCpms((x) => ({ ...x, [f]: e.target.value }))} />
+                  ) : (
+                    <>
+                      <input type="hidden" name={`cpm_${f}`} value={formatCpms[f]} />
+                      <p className="py-2 text-sm font-medium">{formatCpms[f]}</p>
+                    </>
+                  )}
+                  <Err errors={errors} name={`cpm_${f}`} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-2 text-sm text-muted">Elige los formatos de la campaña.</p>
+          )}
+          <p className="help">
+            {cpm.note ??
+              `El creador propone como mucho su precio a CPM + 0,10 con su media de views${formats.length ? ` (con 20.000 views: ${formats.map((f) => `${FORMAT_INFO[f].label} ${formatMoney(formatMaxCents(20_000, Number(formatCpms[f].replace(",", ".")) || null, cpm.pricing))}`).join(", ")})` : ""} y para abajo lo que quiera (desde el mínimo de Parámetros). Por defecto, los de Parámetros.`}
+          </p>
+        </fieldset>
       ) : (
       <div>
+        <input type="hidden" name="cpm_mode" value="legacy" />
         <label className="label" htmlFor="cpm_eur">CPM (€ por 1.000 views, opcional)</label>
         {cpm.editable ? (
           <input className="input" id="cpm_eur" name="cpm_eur" type="number" inputMode="decimal" step="0.01" min={CAMPAIGN_CPM_LIMITS.min} max={CAMPAIGN_CPM_LIMITS.max} value={cpmEur} onChange={(e) => setCpmEur(e.target.value)} placeholder="Sin CPM" aria-describedby="cpm_eur-help" />
@@ -263,7 +311,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <label className="label" htmlFor="suggested_max_eur">Máximo € por vídeo (opcional)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} placeholder="Sin máximo" />
           <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">Ningún creador podrá proponer por encima. Con CPM no se usa.</p>
+          <p className="help">Ningún creador podrá proponer por encima.</p>
         </div>
       ) : (
       <div className="grid grid-cols-2 gap-3">
@@ -276,7 +324,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">{budget.grossPct != null || servicePct != null ? "Como lo ve el artista: el máximo es un tope (nadie propone por encima). Con CPM no se usa." : "El máximo es un tope: nadie propone por encima. Con CPM no se usa."}</p>
+          <p className="help">{budget.grossPct != null || servicePct != null ? "Como lo ve el artista: el máximo es un tope (nadie propone por encima). Con un CPM único (campañas anteriores) no se usa." : "El máximo es un tope: nadie propone por encima. Con un CPM único (campañas anteriores) no se usa."}</p>
         </div>
       </div>
       )}

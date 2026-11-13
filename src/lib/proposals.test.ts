@@ -22,12 +22,12 @@ describe("discountCents", () => {
 });
 
 describe("computeProposal", () => {
-  it("presupuesto de 1.000 € + pack completo: 1.150 €, 50 € de premios y 500.000–2.000.000 views", () => {
+  it("presupuesto de 1.000 € + pack completo: 1.150 €, 50 € de premios y 740.741–1.250.000 views", () => {
     const t = computeProposal([budgetLine(100_000), serviceLine(prices, "all")], null, 5);
     expect(t.total_cents).toBe(115_000);
     expect(t.budget_cents).toBe(100_000);
     expect(t.prizes_cents).toBe(5_000);
-    expect(t.views).toEqual({ min: 500_000, max: 2_000_000 });
+    expect(t.views).toEqual({ min: 740_741, max: 1_250_000 });
   });
   it("descuentos por línea y sobre el total", () => {
     const lines: ProposalLine[] = [
@@ -47,7 +47,7 @@ describe("computeProposal", () => {
     const t = computeProposal([budgetLine(100_000, { kind: "pct", value: 20 })], null, 5);
     expect(t.total_cents).toBe(80_000);
     expect(t.prizes_cents).toBe(5_000);
-    expect(t.views?.min).toBe(500_000);
+    expect(t.views?.min).toBe(740_741);
   });
   it("sin presupuesto: sin views ni premios", () => {
     const t = computeProposal([serviceLine(prices, "profiles")], { kind: "pct", value: 100 }, 5);

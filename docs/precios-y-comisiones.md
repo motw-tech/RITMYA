@@ -130,7 +130,26 @@ Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisi�
 - **Contabilidad:** el CSV de movimientos de organizaciones lleva la columna «Margen Ritmya» (el 10 % de cada vídeo) y su
   total.
 
-## 10. Dónde está en el código
+## 10. CPM por formato (reunión del 13/11/2026)
+
+- **Formatos:** cada campaña admite uno, varios o los tres: **fotos**, **lip sync** y **baile** (`campaigns.formats`). Ya
+  no hay «otro» en las nuevas; las anteriores conservan su tipo (`content_type`, que sigue al formato si es uno solo).
+- **CPM por formato** (`campaigns.cpm_by_format`): lo fija **Ritmya al publicar** la campaña (bandeja de revisión o ficha
+  del admin). Por defecto, los de Admin → Parámetros: **fotos 0,70 · lip sync 0,80 · baile 0,90**. El artista **nunca** lo
+  ve ni lo pone (solo ve las views estimadas). Todas las campañas nuevas van por formato; las anteriores siguen con su
+  CPM único (`cpm_eur`) o sin CPM.
+- **El creador elige el formato al proponer** (`campaign_applications.format`). Su tope es su precio a **CPM del formato
+  + 0,10** con su media de views (`cpm_price_cents`), nunca por encima del máximo por vídeo ni de lo libre. Para abajo,
+  lo que quiera desde el mínimo global (`min_eur`, 10 €). Ej.: 20.000 views en lip sync (0,80) → hasta 18 €.
+- Antes de proponer ve, por formato, «Fotos: hasta 16 € · Lip sync: hasta 18 €» (y el máximo de la campaña); en la lista,
+  «Desde 10 € hasta 18 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
+- **Cambiar el CPM de un formato** baja al nuevo tope las propuestas pendientes de ese formato que lo superen (vuelven a
+  «pendiente»); las que caben y las aceptadas no cambian.
+- Base de datos: `20261113120000_cpm_por_formato.sql` (`campaign_format_band_cents`, trigger
+  `campaign_applications_cpm_price`, `campaigns_format_cpm_reprice`, `apply_to_campaign` con `p_format`). App:
+  `src/lib/campaign-formats.ts`.
+
+## 11. Dónde está en el código
 
 - `src/lib/economics.ts`:
   - `toOrgGross` / `fromOrgGross` / `orgInputToNet`: presupuesto y saldo (% del total).

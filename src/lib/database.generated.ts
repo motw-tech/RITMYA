@@ -266,6 +266,7 @@ export type Database = {
           deadline_at: string | null
           decided_at: string | null
           decided_by: string | null
+          format: string | null
           id: string
           markup_pct: number | null
           message: string | null
@@ -291,6 +292,7 @@ export type Database = {
           deadline_at?: string | null
           decided_at?: string | null
           decided_by?: string | null
+          format?: string | null
           id?: string
           markup_pct?: number | null
           message?: string | null
@@ -316,6 +318,7 @@ export type Database = {
           deadline_at?: string | null
           decided_at?: string | null
           decided_by?: string | null
+          format?: string | null
           id?: string
           markup_pct?: number | null
           message?: string | null
@@ -752,11 +755,13 @@ export type Database = {
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
+          cpm_by_format: Json | null
           created_at: string
           created_by: string | null
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          formats: string[]
           finished_at: string | null
           hashtags: string[]
           id: string
@@ -806,11 +811,13 @@ export type Database = {
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
+          cpm_by_format?: Json | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          formats?: string[]
           finished_at?: string | null
           hashtags?: string[]
           id?: string
@@ -860,11 +867,13 @@ export type Database = {
           cover_url?: string | null
           cover_video_url?: string | null
           cpm_eur?: number | null
+          cpm_by_format?: Json | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
+          formats?: string[]
           finished_at?: string | null
           hashtags?: string[]
           id?: string
@@ -1288,10 +1297,13 @@ export type Database = {
           audience_country: string
           audience_factor: number
           avatar_url: string | null
+          birth_date: string | null
+          city: string | null
           content_language: string | null
           created_at: string
           display_name: string | null
           fiscal: Json | null
+          gender: string | null
           invited_via: string | null
           metrics_verified: boolean
           niches: string[]
@@ -1317,10 +1329,13 @@ export type Database = {
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
+          birth_date?: string | null
+          city?: string | null
           content_language?: string | null
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          gender?: string | null
           invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
@@ -1346,10 +1361,13 @@ export type Database = {
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
+          birth_date?: string | null
+          city?: string | null
           content_language?: string | null
           created_at?: string
           display_name?: string | null
           fiscal?: Json | null
+          gender?: string | null
           invited_via?: string | null
           metrics_verified?: boolean
           niches?: string[]
@@ -3371,6 +3389,10 @@ export type Database = {
       admin_counts: { Args: never; Returns: Json }
       admin_creator_search: {
         Args: {
+          p_age_max?: number
+          p_age_min?: number
+          p_city?: string
+          p_gender?: string
           p_limit: number
           p_offset: number
           p_q: string
@@ -3448,6 +3470,7 @@ export type Database = {
           p_campaign: string
           p_cents: number
           p_creator: string
+          p_format?: string
           p_message: string
           p_platform?: Database["public"]["Enums"]["platform"]
         }
@@ -3514,6 +3537,15 @@ export type Database = {
       campaign_committed: {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
+      }
+      campaign_format_band_cents: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_format: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: Record<string, unknown>
       }
       campaign_cpm_band_cents: {
         Args: {
@@ -3649,11 +3681,13 @@ export type Database = {
           cover_url: string | null
           cover_video_url: string | null
           cpm_eur: number | null
+          cpm_by_format: Json | null
           created_at: string
           created_by: string | null
           creator_pct: number
           delivery_days: number
           end_date: string | null
+          formats: string[]
           finished_at: string | null
           hashtags: string[]
           id: string

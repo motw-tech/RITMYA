@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BlockButton } from "@/components/app/BlockButton";
-import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
+import { formatLabel } from "@/lib/campaign-formats";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
@@ -22,6 +23,7 @@ import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
+import { ageFromBirthDate } from "@/lib/creator/demographics";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
@@ -145,7 +147,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const earningIds = [...new Set(txs.filter((t) => !t.video_id && t.earning_id).map((t) => t.earning_id as string))];
   // Por lotes de 200 ids (#auditoría I8).
   const [creators, accounts, earningRows] = await Promise.all([
-    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country").in("user_id", x)),
+    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
     inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
@@ -254,6 +256,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const m = main(uid) as (CreatorAccount & { followers?: number | null }) | null;
     const x = cr(uid);
     const country = x?.audience_country ? (AUDIENCE_COUNTRIES.find(([k]) => k === x.audience_country)?.[1] ?? x.audience_country) : null;
+    // Ciudad y edad del creador (13/11/2026); el género no se enseña al artista.
+    const age = ageFromBirthDate(x?.birth_date);
     return (
       <p className="truncate text-xs text-white/60">
         {m ? (
@@ -262,6 +266,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {` · ${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}`}
           </>
         ) : "sin cuenta"}
+        {x?.city ? ` · ${x.city}` : ""}
+        {age != null ? ` · ${age} años` : ""}
         {country ? ` · audiencia en ${country}` : ""}
         {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
       </p>
@@ -305,7 +311,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
-            <CampaignTypeBadge type={c.content_type} />
+            <CampaignFormatBadges c={c} />
             <CampaignServiceBadges c={c} />
             <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
@@ -410,7 +416,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
-                              <p className="text-[11px] text-white/60">{isCounter ? "Tu contraoferta" : cpmFixed ? "Precio por CPM" : "Pide"}</p>
+                              <p className="text-[11px] text-white/60">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
                               <p className="font-display text-2xl font-extrabold">{price$(perVideo)}</p>
                               <p className="text-[11px] text-white/60">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
                             </div>
@@ -455,7 +461,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {creatorLine(a.creator_id)}
                           </div>
                           <div className="text-right text-xs">
-                            <p className="font-semibold text-white">{price$(a.agreed_cents)} / vídeo</p>
+                            <p className="font-semibold text-white">{a.format ? `${formatLabel(a.format)} · ` : ""}{price$(a.agreed_cents)} / vídeo</p>
                             <p className="text-white/60">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>

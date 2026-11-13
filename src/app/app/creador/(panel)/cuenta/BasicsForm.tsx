@@ -5,17 +5,22 @@ import { useUpload } from "@/components/app/creator/useUpload";
 import { FileField } from "@/components/app/creator/FileField";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { COUNTRIES } from "@/lib/niches";
+import { GENDERS } from "@/lib/creator/demographics";
 import type { Msg } from "@/lib/creator/result";
 import { saveAccountBasics } from "./actions";
 
 /**
  * Nombre, país y foto (#103). La foto se sube a media/avatars/<uid>/ y la acción recibe la ruta (no una URL): solo
- * se acepta un archivo de su carpeta. Las fotos que dejan de usarse se borran al guardar.
+ * se acepta un archivo de su carpeta. Las fotos que dejan de usarse se borran al guardar. Ciudad, fecha de nacimiento y
+ * género: reunión del 13/11/2026 (una vez guardados no se pueden dejar vacíos).
  */
-export function BasicsForm({ userId, initial, disabled }: { userId: string; initial: { display_name: string; country: string; avatar_url: string | null }; disabled?: boolean }) {
+export function BasicsForm({ userId, initial, disabled }: { userId: string; initial: { display_name: string; country: string; avatar_url: string | null; city: string; birth_date: string; gender: string }; disabled?: boolean }) {
   const id = useId();
   const [name, setName] = useState(initial.display_name);
   const [country, setCountry] = useState(initial.country);
+  const [city, setCity] = useState(initial.city);
+  const [birthDate, setBirthDate] = useState(initial.birth_date);
+  const [gender, setGender] = useState(initial.gender);
   const [preview, setPreview] = useState<string | null>(initial.avatar_url);
   /** undefined = sin cambios; null = quitar; string = nueva ruta subida. */
   const [avatarPath, setAvatarPath] = useState<string | null | undefined>(undefined);
@@ -30,7 +35,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveAccountBasics({ display_name: name, country, avatar_path: avatarPath });
+          const r = await saveAccountBasics({ display_name: name, country, avatar_path: avatarPath, city, birth_date: birthDate, gender });
           setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
           if (r.ok) setAvatarPath(undefined);
         });
@@ -76,6 +81,21 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
           <label className="label" htmlFor={`${id}-country`}>País</label>
           <select id={`${id}-country`} className="input" value={country} onChange={(e) => setCountry(e.target.value)}>
             {COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor={`${id}-city`}>Ciudad</label>
+          <input id={`${id}-city`} className="input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" required={!!initial.city} />
+        </div>
+        <div>
+          <label className="label" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
+          <input id={`${id}-birth`} type="date" className="input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" required={!!initial.birth_date} />
+        </div>
+        <div>
+          <label className="label" htmlFor={`${id}-gender`}>Género</label>
+          <select id={`${id}-gender`} className="input" value={gender} onChange={(e) => setGender(e.target.value)} required={!!initial.gender}>
+            {!initial.gender && <option value="">Elige una opción</option>}
+            {GENDERS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
           </select>
         </div>
       </div>

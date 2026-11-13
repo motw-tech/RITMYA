@@ -60,10 +60,19 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} error={e.max_eur} />
         <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
-          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="50 = la mitad del sugerido." set={set} error={e.creator_min_pct} />
-          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="200 = el doble." set={set} error={e.creator_max_pct} />
+          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="40 = el 40 % del sugerido (13/11: CPM 0,40 con un sugerido de CPM 1)." set={set} error={e.creator_min_pct} />
+          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="140 = el 140 % del sugerido (13/11: CPM 1,40)." set={set} error={e.creator_max_pct} />
         </div>
       </div>
+      <fieldset className="mt-5">
+        <legend className="label">CPM por formato (€ por 1.000 views)</legend>
+        <p className="help mb-3">Los que propone el formulario al publicar una campaña (Ritmya los puede cambiar en cada una). El creador propone como mucho su precio a CPM + 0,10 con su media de views; para abajo, desde el precio mínimo. El artista no los ve.</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <NumberField v={v} k="cpm_photo_trend" label="Fotos" help="Por defecto 0,70." step="0.01" set={set} error={e.cpm_photo_trend} />
+          <NumberField v={v} k="cpm_lipsync" label="Lip sync" help="Por defecto 0,80." step="0.01" set={set} error={e.cpm_lipsync} />
+          <NumberField v={v} k="cpm_dance_trend" label="Baile" help="Por defecto 0,90." step="0.01" set={set} error={e.cpm_dance_trend} />
+        </div>
+      </fieldset>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
         Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
       </p>

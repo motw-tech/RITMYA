@@ -36,13 +36,14 @@ async function advanceTo(userId: string, step: number): Promise<string | null> {
 }
 
 /**
- * Paso 1. `terms`: casilla de los términos y la política de privacidad, obligatoria si aún no los ha aceptado (alta con
+ * Paso 1. Ciudad, fecha de nacimiento y género (reunión del 13/11/2026): la fecha sustituye a la casilla de los 18 años
+ * (basicsSchema exige 18 o más). `terms`: casilla de los términos y la política de privacidad, obligatoria si aún no los ha aceptado (alta con
  * Apple, Google o Discord; ver gate.ts). Se guarda igual que acceptTerms (fecha, versión y registro de actividad).
  */
-export async function saveBasics(input: { display_name: string; country: string; fiscal_kind: string; adult: boolean; terms?: boolean }): Promise<ActionResult> {
+export async function saveBasics(input: { display_name: string; country: string; fiscal_kind: string; city: string; birth_date: string; gender: string; terms?: boolean }): Promise<ActionResult> {
   const { session: s, termsPending } = await requireOnboardingCreator();
   if (termsPending && input.terms !== true) return fail("Tienes que aceptar los términos y la política de privacidad para continuar.");
-  const p = basicsSchema.safeParse({ display_name: input.display_name, country: input.country, fiscal_kind: input.fiscal_kind, adult: input.adult });
+  const p = basicsSchema.safeParse({ display_name: input.display_name, country: input.country, fiscal_kind: input.fiscal_kind, city: input.city, birth_date: input.birth_date, gender: input.gender });
   if (!p.success) {
     const i = firstIssue(p.error);
     return fail(i.error, i.field);
@@ -56,12 +57,13 @@ export async function saveBasics(input: { display_name: string; country: string;
   if (readErr) return fail(toUserError(readErr, "onboarding: fiscal"));
   const kind = p.data.fiscal_kind;
   const fiscal = { ...((cur?.fiscal as Record<string, unknown> | null) ?? {}), kind, is_company: kind === "empresa", vat_registered: kind !== "particular" };
-  const { error } = await admin.from("creators").update({ display_name: p.data.display_name, fiscal }).eq("user_id", s.userId);
+  const { error } = await admin.from("creators").update({ display_name: p.data.display_name, fiscal, city: p.data.city, birth_date: p.data.birth_date, gender: p.data.gender }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "onboarding: nombre"));
   // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
   const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
   if (e2) return fail(toUserError(e2, "onboarding: país"));
-  await logActivity(s.userId, "auth.age_confirmed", "profile", s.userId, { source: "onboarding" });
+  // Mayoría de edad comprobada con la fecha de nacimiento (antes, una casilla): el mismo registro de actividad.
+  await logActivity(s.userId, "auth.age_confirmed", "profile", s.userId, { source: "onboarding", via: "birth_date" });
   if (input.terms === true && !s.viewingAs) {
     const version = await getTermsVersion();
     if (!version) return fail("No se ha podido guardar. Vuelve a intentarlo.");

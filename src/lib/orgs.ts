@@ -118,7 +118,7 @@ export async function getOrgCampaignList(orgId: string) {
   const supabase = await createClient();
   const res = await supabase
     .from("campaigns")
-    .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, selection_mode, review_mode, trend_by_ritmya")
+    .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")
     .eq("org_id", orgId)
     .neq("status", "draft")
     .order("created_at", { ascending: false });

@@ -3,6 +3,7 @@ import { BlocksCard } from "../../BlocksCard";
 import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
 import { saveCreatorFiscalAdmin } from "../actions";
 import { paysByPaypal } from "@/lib/creator/validation";
+import { ageFromBirthDate, genderLabel } from "@/lib/creator/demographics";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole, VIEW_AS_PERMISSION } from "@/lib/auth";
@@ -120,8 +121,10 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
+          // Ciudad, edad y género (13/11/2026): los antiguos pueden no tenerlos.
+          ["Perfil", creator.city || "Sin ciudad", [ageFromBirthDate(creator.birth_date) != null ? `${ageFromBirthDate(creator.birth_date)} años` : "sin edad", genderLabel(creator.gender) ?? "sin género"].join(" · ")],
           ["Views medias", formatNumber(main?.median_views_30d ?? null), main ? `${main.platform} @${main.handle}` : "sin cuenta principal"],
           ["Audiencia", `${audienceLabel} (× ${Number(creator.audience_factor ?? 1).toLocaleString("es-ES")})`, undefined],
           ["Sugerido", formatEur(creator.suggested_price_cents), creator.suggested_override_cents != null ? `manual · calculado ${formatEur(creator.suggested_computed_cents)}` : outdated ? "calculado con parámetros antiguos" : "calculado"],

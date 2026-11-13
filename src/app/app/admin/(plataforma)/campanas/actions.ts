@@ -18,13 +18,16 @@ import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } fro
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, cpmField, hashtagsField, platformsField } from "@/lib/campaign-form";
-import { CONTENT_TYPES, servicesFromForm, servicesRow } from "@/lib/campaign-services";
+import { briefProblem, cpmField, formatsField, formatsProblem, hashtagsField, platformsField } from "@/lib/campaign-form";
+import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
+import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
+import { getPricingParams } from "@/lib/config";
+import type { PricingParams } from "@/lib/pricing";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
 
-const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
+const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
 const money = optionalNumber(z.number().min(0).max(1_000_000));
 // Bolsa y máximos de la campaña (mismo criterio que src/lib/campaign-form.ts): vacío = sin bolsa / sin límite; con 0
@@ -51,8 +54,8 @@ const fieldsSchema = z.object({
   // formulario de la organización (src/lib/campaign-form.ts).
   platforms: platformsField,
   hashtags: hashtagsField,
-  // Tipo de campaña y quién decide propuestas, vídeos y trend (reunión del 06/11/2026). Desde el admin no hay cuota.
-  content_type: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(CONTENT_TYPES, { error: "Tipo de campaña no válido." }).default("other")),
+  // Formatos (13/11/2026) y quién decide propuestas, vídeos y trend (reunión del 06/11/2026). Desde el admin no hay cuota.
+  formats: formatsField,
   svc_select: z.unknown().optional(),
   svc_trend: z.unknown().optional(),
   svc_review: z.unknown().optional(),
@@ -62,6 +65,11 @@ const fieldsSchema = z.object({
   max_videos_per_creator: limitInt,
   budget_eur: budgetMoney,
   cpm_eur: cpmField(),
+  // CPM por formato (13/11/2026): «format» en las campañas nuevas; «legacy», las anteriores con su CPM único o sin CPM.
+  cpm_mode: z.enum(["format", "legacy"]).default("legacy"),
+  cpm_photo_trend: cpmField("CPM de fotos"),
+  cpm_lipsync: cpmField("CPM de lip sync"),
+  cpm_dance_trend: cpmField("CPM de baile"),
   suggested_min_eur: money,
   suggested_max_eur: money,
   max_creators: limitInt,
@@ -75,7 +83,23 @@ const withChecks = <T extends z.ZodType<z.infer<typeof fieldsSchema>>>(s: T) =>
 const createSchema = withChecks(fieldsSchema.extend({ status: z.enum(["draft", "pending_approval"]).default("pending_approval") }));
 const updateSchema = withChecks(fieldsSchema);
 
-const clean = (d: z.infer<typeof fieldsSchema>) => ({
+/** CPM por formato del formulario: el escrito para cada formato elegido (o el de Parámetros); null sin formatos. */
+function formatCpmsOf(d: z.infer<typeof fieldsSchema>, params: PricingParams): Record<string, number> | null {
+  if (!d.formats.length) return null;
+  const given: Partial<Record<Format, number | undefined>> = { photo_trend: d.cpm_photo_trend, lipsync: d.cpm_lipsync, dance_trend: d.cpm_dance_trend };
+  return cpmsForFormats(d.formats, given, params);
+}
+
+/** Mismo CPM por formato (orden de las claves aparte). */
+function sameFormatCpms(a: unknown, b: unknown): boolean {
+  const x = parseCpmByFormat(a);
+  const y = parseCpmByFormat(b);
+  if (!x || !y) return x === y;
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]) as Set<Format>;
+  return [...keys].every((k) => x[k] === y[k]);
+}
+
+const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
   org_id: d.org_id,
   name: d.name,
   artist_name: d.artist_name || null,
@@ -86,14 +110,17 @@ const clean = (d: z.infer<typeof fieldsSchema>) => ({
   material_url: d.material_url || null,
   platforms: d.platforms,
   hashtags: d.hashtags,
-  content_type: d.content_type,
+  formats: d.formats,
+  content_type: contentTypeForFormats(d.formats),
   ...servicesRow(servicesFromForm(d)),
   brief: d.brief || null,
   rules: d.rules || null,
   delivery_days: d.delivery_days,
   max_videos_per_creator: d.max_videos_per_creator ?? null,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
-  cpm_eur: d.cpm_eur ?? null,
+  // Campañas nuevas: CPM por formato y sin CPM único. Las anteriores conservan su CPM único (o ninguno).
+  cpm_eur: d.cpm_mode === "format" ? null : (d.cpm_eur ?? null),
+  ...(d.cpm_mode === "format" ? { cpm_by_format: formatCpmsOf(d, params) } : {}),
   suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,
   suggested_max_cents: d.suggested_max_eur != null ? Math.round(d.suggested_max_eur * 100) : null,
   max_creators: d.max_creators ?? null,
@@ -143,14 +170,19 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjala vacía para crearla sin bolsa." } };
   }
-  // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa.
-  if (p.data.cpm_eur != null) {
+  const noFormats = formatsProblem(p.data.formats);
+  if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa. El CPM por formato (13/11/2026) lo pone
+  // Ritmya: sin «Mover dinero» se crea con los de Parámetros (el formulario no deja cambiarlos).
+  if (p.data.cpm_eur != null && p.data.cpm_mode !== "format") {
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { cpm_eur: "Hace falta «Mover dinero»: déjalo vacío para crearla sin CPM." } };
   }
   const admin = createAdminClient();
+  const params = await getPricingParams();
+  if (p.data.cpm_mode === "format" && permissionError(s.profile, "money.adjust")) Object.assign(p.data, { cpm_photo_trend: undefined, cpm_lipsync: undefined, cpm_dance_trend: undefined });
   // Presupuesto y precios por vídeo, como los ve el artista → en neto (moneyToNet).
-  let row = { ...clean(p.data), status: p.data.status };
+  let row = { ...clean(p.data, params), status: p.data.status };
   try {
     row = await moneyToNet(row, null);
   } catch (e) {
@@ -181,7 +213,9 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   const { data: before, error: readError } = await admin.from("campaigns").select("*").eq("id", id.data).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!before) return { error: "Campaña no encontrada." };
-  let next = clean(p.data);
+  const noFormats = formatsProblem(p.data.formats, before.formats ?? []);
+  if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  let next = clean(p.data, await getPricingParams());
   try {
     next = await moneyToNet(next, before);
   } catch (e) {
@@ -217,6 +251,11 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if ((next.cpm_eur ?? null) !== (before.cpm_eur != null ? Number(before.cpm_eur) : null)) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: deniedMoney, fieldErrors: { cpm_eur: "Hace falta «Mover dinero»." } };
+  }
+  // CPM por formato: cambiarlo baja las propuestas pendientes que pasen del nuevo máximo (campaigns_format_cpm_reprice).
+  if ("cpm_by_format" in next && !sameFormatCpms(next.cpm_by_format, before.cpm_by_format) && before.cpm_by_format != null) {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { formats: "Cambiar el CPM por formato exige «Mover dinero»." } };
   }
   // La bolsa se cambia aparte, con la campaña bloqueada (admin_set_campaign_budget): no puede quedar por debajo de lo
   // ya usado (gastado + vídeos en revisión, aprobados sin pagar y bonus reservados) aunque a la vez se apruebe o se
@@ -569,12 +608,12 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio" });
+  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato" });
   const creator = await findCreator(p.data.who);
   if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
-  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message });
+  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message, p_format: p.data.format });
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: Math.round(p.data.price_eur * 100) });
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);

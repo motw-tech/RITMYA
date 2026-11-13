@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 import { Banner, EmptyState, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon } from "@/components/app/icons";
@@ -115,7 +115,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
                   </div>
-                  <div className="flex flex-wrap gap-1"><CampaignTypeBadge type={c.content_type} /><CampaignServiceBadges c={c} /></div>
+                  <div className="flex flex-wrap gap-1"><CampaignFormatBadges c={c} /><CampaignServiceBadges c={c} /></div>
                   <p className="text-xs text-white/70"><strong className="text-white">{k.accepted}</strong> creadores · <strong className="text-white">{k.approved}</strong> vídeos aprobados{k.requested ? <> · <span className="text-warn">{k.requested} propuestas</span></> : null}{k.submitted ? <> · <span className="text-warn">{k.submitted} vídeos por revisar</span></> : null}</p>
                   <BudgetProgress compact bar={campaignBar(c.budget_cents, prizes, usedVideos, pct)} />
                   {c.budget_cents == null && <p className="text-xs text-white/60">Sin bolsa definida{spent ? ` · gastado ${formatMoney(toOrgGross(spent, pct))}` : ""}</p>}

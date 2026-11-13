@@ -17,6 +17,9 @@ export interface CreatorInput {
   audience_country: string;
   price_cents: number | null;
   fiscal_kind: string;
+  city: string;
+  birth_date: string;
+  gender: string;
 }
 
 const STEPS = ["Tú", "TikTok", "Nicho", "Lo que cobras"];
@@ -29,7 +32,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
   const [audience, setAudience] = useState(creator.audience_country || "ES");
   // Lo ya guardado de cada paso vive aquí: al volver con «Atrás» el paso se abre con lo último guardado.
-  const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind });
+  const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind, city: creator.city, birthDate: creator.birth_date, gender: creator.gender });
   // Términos pendientes (alta con Apple, Google o Discord): se aceptan en el paso 1, una vez.
   const [termsPending, setTermsPending] = useState(initialTermsPending);
   const [niche, setNiche] = useState({ niches: creator.niches, lang: creator.content_language });

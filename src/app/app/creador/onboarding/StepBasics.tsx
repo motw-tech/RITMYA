@@ -3,14 +3,20 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { COUNTRIES } from "@/lib/niches";
 import { FISCAL_KINDS } from "@/lib/creator/validation";
+import { GENDERS } from "@/lib/creator/demographics";
 import { saveBasics } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 
-export function StepBasics({ pending, error, run, go, initial, termsRequired = false, onSaved }: StepProps & { initial: { name: string; country: string; fiscalKind: string }; termsRequired?: boolean; onSaved: (v: { name: string; country: string; fiscalKind: string }) => void }) {
+/** Lo guardado del paso 1 (ciudad, fecha de nacimiento y género: reunión del 13/11/2026; la fecha sustituye a la casilla de los 18). */
+export type Basics = { name: string; country: string; fiscalKind: string; city: string; birthDate: string; gender: string };
+
+export function StepBasics({ pending, error, run, go, initial, termsRequired = false, onSaved }: StepProps & { initial: Basics; termsRequired?: boolean; onSaved: (v: Basics) => void }) {
   const id = useId();
   const [name, setName] = useState(initial.name);
   const [fiscalKind, setFiscalKind] = useState(initial.fiscalKind);
-  const [adult, setAdult] = useState(false);
+  const [city, setCity] = useState(initial.city);
+  const [birthDate, setBirthDate] = useState(initial.birthDate);
+  const [gender, setGender] = useState(initial.gender);
   const [terms, setTerms] = useState(false);
   const [country, setCountry] = useState(COUNTRIES.some(([c]) => c === initial.country) ? initial.country : "ES");
   return (
@@ -26,6 +32,24 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
           {COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
         </select>
       </div>
+      <div>
+        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-city`}>Ciudad</label>
+        <input id={`${id}-city`} className="vz-auth-input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" placeholder="Madrid" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
+          <input id={`${id}-birth`} type="date" className="vz-auth-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" />
+          <p className="mt-1 text-xs text-white/45">Tienes que tener 18 años o más.</p>
+        </div>
+        <div>
+          <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-gender`}>Género</label>
+          <select id={`${id}-gender`} className="vz-auth-input" value={gender} onChange={(e) => setGender(e.target.value)}>
+            <option value="" disabled>Elige una opción</option>
+            {GENDERS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+          </select>
+        </div>
+      </div>
       <fieldset>
         <legend className="mb-1.5 block text-sm font-semibold">¿Cómo cobras?</legend>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -39,10 +63,6 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
         </div>
         <p className="mt-1.5 text-xs text-white/45">Los datos para cobrar (NIF, IBAN o PayPal…) te los pedimos cuando retires tu dinero. Si eres particular, te pagamos por PayPal.</p>
       </fieldset>
-      <label className="flex items-start gap-2 text-sm text-white/80">
-        <input type="checkbox" className="mt-1 accent-[var(--brand)]" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
-        <span>Confirmo que tengo 18 años o más.</span>
-      </label>
       {/* Solo si aún no los ha aceptado (alta con Apple, Google o Discord): así no hay una pantalla aparte antes. */}
       {termsRequired && (
         <label className="flex items-start gap-2 text-sm text-white/80">
@@ -61,7 +81,7 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
         </label>
       )}
       <StepError error={error} />
-      <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || !adult || (termsRequired && !terms)} onClick={() => run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, adult, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind }); go(2); })}>
+      <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || !city.trim() || !birthDate || !gender || (termsRequired && !terms)} onClick={() => run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, city, birth_date: birthDate, gender, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind, city, birthDate, gender }); go(2); })}>
         {pending ? "Guardando…" : "Continuar"}
       </button>
     </div>

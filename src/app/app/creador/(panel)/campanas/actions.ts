@@ -8,6 +8,7 @@ import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email
 import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
+import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat } from "@/lib/campaign-formats";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
@@ -23,7 +24,7 @@ const notifyOrg = async (orgId: string, subject: string, text: string, campaignI
 };
 
 /** Propone (o cambia) el precio por vídeo en una campaña, con la red con la que participa (#30, #31, #290). */
-export async function applyToCampaign(input: { campaign_id: string; price_eur: number; message?: string; platform: string }): Promise<ActionResult> {
+export async function applyToCampaign(input: { campaign_id: string; price_eur: number; message?: string; platform: string; format?: string | null }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = z
     .object({
@@ -31,6 +32,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
       price_eur: z.number({ error: "Indica tu precio por vídeo en euros." }).int("Indica tu precio en euros, sin decimales.").min(1, "Indica tu precio por vídeo en euros.").max(100_000, "Ese precio es demasiado alto."),
       message: z.string().trim().max(500, "El mensaje admite 500 caracteres.").optional(),
       platform: platformSchema,
+      format: z.enum(FORMATS, { error: "Elige el formato que harás." }).nullish(),
     })
     .safeParse(input);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Revisa la propuesta.");
@@ -40,7 +42,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type").eq("id", p.data.campaign_id).maybeSingle(),
     admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
@@ -54,7 +56,24 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // de la base de datos lo vuelve a comprobar). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
   const cpm = c.cpm_eur != null ? Number(c.cpm_eur) : null;
   const cents = p.data.price_eur * 100;
-  if (cpm != null) {
+  // CPM por formato (13/11/2026): elige un formato de la campaña; como mucho, su precio a CPM del formato + 0,10 (y el
+  // máximo por vídeo y lo libre); como poco, el mínimo global. La base de datos lo vuelve a comprobar.
+  const byFormat = parseCpmByFormat(c.cpm_by_format);
+  const format = p.data.format ?? null;
+  if (byFormat) {
+    if (!format) return fail("Elige el formato que harás: " + campaignFormats(c).map((f) => FORMAT_INFO[f].label.toLowerCase()).join(", ") + ".");
+    if (!campaignFormats(c).includes(format) || byFormat[format] == null) return fail("Esta campaña no admite ese formato.");
+    const { data: band, error: bandError } = await admin.rpc("campaign_format_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform, p_format: format }).maybeSingle();
+    if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por formato"));
+    const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
+    if (b.min_cents == null || b.max_cents == null) return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
+    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+    const free = freeData == null ? null : Number(freeData);
+    if (free != null && free < Math.max(100, b.min_cents)) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
+    const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
+    if (cents > max) return fail(`En esta campaña, con ${FORMAT_INFO[format].label.toLowerCase()}, tu precio puede ser como mucho ${formatMoney(max)}${max < b.max_cents ? " (lo que queda libre)" : ""}.`);
+    if (cents < b.min_cents) return fail(`El precio mínimo por vídeo es ${formatMoney(b.min_cents)}.`);
+  } else if (cpm != null) {
     const { data: band, error: bandError } = await admin.rpc("campaign_cpm_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform }).maybeSingle();
     if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por CPM"));
     const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
@@ -82,7 +101,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
   if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
   const fromCounter = false;
-  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform });
+  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform, p_format: byFormat ? (format ?? undefined) : undefined });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
   // Como mucho un correo por creador y campaña cada 10 minutos: cambiar el precio varias veces no inunda al artista (#101).
@@ -99,7 +118,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     await notifyOrg(
       c.org_id,
       fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)})${cpm != null ? ", dentro de la banda de su media de views y el CPM de la campaña. Acéptala, haz una contraoferta o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
+      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}${byFormat && format ? ` · ${FORMAT_INFO[format].label}` : ""})${cpm != null ? ", dentro de la banda de su media de views y el CPM de la campaña. Acéptala, haz una contraoferta o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
       c.id,
       fromCounter ? { panel: false } : { email },
     );

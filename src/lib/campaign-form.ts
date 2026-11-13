@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS } from "@/lib/pricing";
-import { CONTENT_TYPES } from "@/lib/campaign-services";
+import { contentTypeForFormats, FORMATS, sortFormats } from "@/lib/campaign-formats";
 
 export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
 
@@ -58,6 +58,25 @@ export const hashtagsField = z.preprocess(
   z.array(z.string().regex(/^[\p{L}\p{N}_]{1,60}$/u, "Hashtag no válido: solo letras, números y _")).max(10, "Como mucho 10 hashtags"),
 );
 
+/**
+ * Formatos de la campaña (reunión del 13/11/2026): fotos, lip sync y/o baile. En el formulario, «photo_trend,lipsync» en
+ * un campo oculto (las casillas no llevan nombre: Object.fromEntries solo guardaría la última).
+ */
+export const formatsField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean) : []),
+  z.array(z.enum(FORMATS, { error: "Formato no válido: fotos, lip sync o baile." })).transform((l) => sortFormats(l)),
+);
+
+/**
+ * Las campañas nuevas necesitan al menos un formato; al editar, una campaña anterior sin formatos (tipo «otro») puede
+ * seguir sin ellos, pero una que los tenía no puede quedarse sin ninguno.
+ */
+export function formatsProblem(formats: readonly string[], previous?: readonly string[] | null): string | null {
+  if (formats.length) return null;
+  if (previous !== undefined && previous !== null && previous.length === 0) return null;
+  return "Elige al menos un formato: fotos, lip sync o baile.";
+}
+
 export const campaignContentSchema = z
   .object({
     name: z.string().trim().min(2, "La campaña necesita un nombre").max(CAMPAIGN_LIMITS.name, `Nombre: máximo ${CAMPAIGN_LIMITS.name} caracteres`),
@@ -69,8 +88,8 @@ export const campaignContentSchema = z
     material_url: url("Material"),
     platforms: platformsField,
     hashtags: hashtagsField,
-    // Tipo de campaña (reunión del 06/11/2026): trend de fotos, de baile, lipsync u otro.
-    content_type: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(CONTENT_TYPES, { error: "Tipo de campaña no válido." }).default("other")),
+    // Formatos (reunión del 13/11/2026; antes, un solo tipo de campaña en content_type).
+    formats: formatsField,
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(3),
@@ -109,7 +128,9 @@ export function campaignContentRow(d: CampaignContentInput) {
     material_url: d.material_url || null,
     platforms: d.platforms,
     hashtags: d.hashtags,
-    content_type: d.content_type,
+    formats: d.formats,
+    // Tipo antiguo, para el código anterior: el formato si es uno solo; si no, «otro» (lo mismo hace la base de datos).
+    content_type: contentTypeForFormats(d.formats),
     brief: d.brief || null,
     rules: d.rules || null,
     delivery_days: d.delivery_days,
@@ -126,10 +147,10 @@ export function campaignContentRow(d: CampaignContentInput) {
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
 /** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Ritmya). La bolsa va aparte (Ampliar bolsa). */
-export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "content_type", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "formats", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 
-export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
+export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", string> = {
   name: "Nombre",
   artist_name: "Artista",
   song_title: "Canción",
@@ -140,6 +161,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents", string> = {
   platforms: "Redes",
   hashtags: "Hashtags",
   content_type: "Tipo de campaña",
+  formats: "Formatos",
   brief: "Brief",
   rules: "Reglas",
   delivery_days: "Plazo para entregar el vídeo",

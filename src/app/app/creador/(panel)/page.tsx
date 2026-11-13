@@ -13,6 +13,8 @@ import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
 import { ageEs, formatDateTimeEs } from "@/lib/dates";
 import { isRejectedFinal } from "@/lib/creator/server";
 import { recentStrikes } from "@/lib/creator/rules";
+import { missingDemographics } from "@/lib/creator/demographics";
+import { DemographicsNotice } from "@/components/app/creator/DemographicsNotice";
 
 export const metadata = { title: "Inicio" };
 
@@ -112,6 +114,8 @@ export default async function CreatorHome() {
         </div>
       )}
 
+      {/* Creadores dados de alta antes de pedir ciudad, edad y género (13/11/2026): aviso que se puede cerrar. */}
+      {missingDemographics(creator) && !s.viewingAs && <DemographicsNotice />}
       {todo.length > 0 && (
         <Panel className="mb-6">
           <SectionTitle icon="bell" aside={`${todo.length} pendiente${todo.length > 1 ? "s" : ""}`}>Te toca</SectionTitle>
