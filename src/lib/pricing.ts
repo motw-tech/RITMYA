@@ -53,8 +53,8 @@ export const audienceFactor = (country: string | null | undefined, params: Prici
 
 /**
  * Precio fiel a las views (11/11/2026): mediana × 1 € por cada 1.000 views, redondeado al euro, con un mínimo de 10 €
- * (lo que da la mediana mínima para entrar, 10.000 views). El rango del creador es ×0,5 y ×2 de ese precio: CPM 0,5–2
- * (con 10.000 views, de 5 a 20 €).
+ * (lo que da la mediana mínima para entrar, 10.000 views). El rango del creador es ×0,4 y ×1,4 de ese precio: CPM 0,40–1,40
+ * (reunión del 13/11/2026; con 10.000 views, de 4 a 14 €).
  */
 export const DEFAULT_PRICING: PricingParams = {
   cpm_eur: 1,
@@ -62,8 +62,8 @@ export const DEFAULT_PRICING: PricingParams = {
   max_eur: 1500,
   round_to_eur: 1,
   min_videos: 8,
-  creator_min_pct: 50,
-  creator_max_pct: 200,
+  creator_min_pct: 40,
+  creator_max_pct: 140,
   audience_factors: DEFAULT_AUDIENCE_FACTORS,
 };
 
@@ -146,10 +146,14 @@ export function formatMoney(cents: number | null | undefined): string {
   return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: exact ? 2 : 0, maximumFractionDigits: 2, ...GROUPING }).format(cents / 100);
 }
 
-/** Horquilla de CPM para estimar las views de un presupuesto (10/11/2026): entre 0,5 € y 2 € por 1.000 views. */
-export const VIEWS_CPM = { min: 0.5, max: 2 };
+/**
+ * Horquilla de CPM para estimar las views del presupuesto TOTAL de una campaña (13/11/2026): los creadores cobran
+ * entre CPM 0,60 (fotos 0,70 − 0,10) y 1,00 (baile 0,90 + 0,10), y a vídeos va el 75 % del total (20 % de servicio y
+ * 5 % de premios): sobre el total, entre 0,80 € y 1,35 € por cada 1.000 views.
+ */
+export const VIEWS_CPM = { min: 0.8, max: 1.35 };
 
-/** Views estimadas de un presupuesto en céntimos: con CPM 2 € (mínimo) y con CPM 0,5 € (máximo). */
+/** Views estimadas de un presupuesto total en céntimos: con el CPM más alto (mínimo) y con el más bajo (máximo). */
 export function estimatedViews(budgetCents: number | null): { min: number; max: number } | null {
   if (budgetCents == null || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
   const eur = budgetCents / 100;

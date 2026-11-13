@@ -60,8 +60,8 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} error={e.max_eur} />
         <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
-          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="50 = la mitad del sugerido." set={set} error={e.creator_min_pct} />
-          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="200 = el doble." set={set} error={e.creator_max_pct} />
+          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="40 = el 40 % del sugerido (13/11: CPM 0,40 con un sugerido de CPM 1)." set={set} error={e.creator_min_pct} />
+          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="140 = el 140 % del sugerido (13/11: CPM 1,40)." set={set} error={e.creator_max_pct} />
         </div>
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
