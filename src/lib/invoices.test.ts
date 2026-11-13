@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeVat, eurosToCents, formatInvoiceNumber, issuerMissing, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceIssuer } from "@/lib/invoices";
+import { computeVat, DEFAULT_INVOICE_BANK, eurosToCents, formatIban, formatInvoiceNumber, issuerMissing, parseInvoiceBank, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceBank, readInvoiceIssuer } from "@/lib/invoices";
 import { eurPdf, renderInvoicePdf } from "@/lib/invoice-pdf";
 
 describe("formatInvoiceNumber", () => {
@@ -100,5 +100,25 @@ describe("PDF", () => {
     expect(Math.round(w)).toBe(595);
     expect(Math.round(h)).toBe(842);
     expect(doc.getTitle()).toBe("Factura 2026-R01");
+  });
+});
+
+describe("datos bancarios", () => {
+  it("por defecto, la cuenta de Algarete (CaixaBank) con un IBAN válido", async () => {
+    const { isValidIban } = await import("@/lib/payments/sepa");
+    const b = readInvoiceBank(undefined);
+    expect(b.holder).toBe("Algarete Producciones S.L.");
+    expect(isValidIban(b.iban)).toBe(true);
+    expect(formatIban(b.iban)).toBe("ES67 2100 5529 9402 0005 7847");
+  });
+  it("valida IBAN, BIC y titular", async () => {
+    const { isValidIban } = await import("@/lib/payments/sepa");
+    expect(parseInvoiceBank({ holder: "X", bank: "", bank_address: "", iban: "ES00 1111", bic: "12" }, isValidIban)).toMatchObject({ ok: false, errors: { iban: expect.any(String), bic: expect.any(String) } });
+    expect(parseInvoiceBank({ holder: "", bank: "", bank_address: "", iban: "", bic: "" }, isValidIban)).toEqual({ ok: true, value: { holder: "", bank: "", bank_address: "", iban: "", bic: "" } });
+    expect(parseInvoiceBank({ ...DEFAULT_INVOICE_BANK, iban: "es67 2100 5529 9402 0005 7847" }, isValidIban)).toMatchObject({ ok: true, value: { iban: "ES6721005529940200057847" } });
+  });
+  it("una factura guardada conserva sus datos bancarios; las antiguas no tienen", () => {
+    expect(readInvoiceIssuer({ legal_name: "A", tax_id: "B", address: "C", email: "", bank: DEFAULT_INVOICE_BANK }).bank?.bic).toBe("CAIXESBBXXX");
+    expect(readInvoiceIssuer({ legal_name: "A", tax_id: "B", address: "C", email: "" }).bank).toBeUndefined();
   });
 });
