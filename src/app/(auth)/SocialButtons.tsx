@@ -40,7 +40,11 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
     if (provider === "apple") params.set("p", "apple");
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}${usesAuthSession(build, provider) ? APP_CALLBACK_PATH : "/auth/callback"}?${params.toString()}` },
+      options: {
+        redirectTo: `${window.location.origin}${usesAuthSession(build, provider) ? APP_CALLBACK_PATH : "/auth/callback"}?${params.toString()}`,
+        // Google deja elegir la cuenta (si no, tras cerrar sesión vuelve a entrar solo con la última).
+        ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
+      },
     });
     if (error) {
       setBusy(null);

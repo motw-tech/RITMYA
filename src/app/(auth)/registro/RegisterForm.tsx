@@ -3,7 +3,6 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { signUp, type AuthState } from "../actions";
 import { SocialButtons } from "../SocialButtons";
-import { CARD } from "../card";
 import { FormMessage, PasswordField, PasswordRulesList } from "../ui";
 import { passwordOk } from "@/lib/password";
 import type { AuthContent } from "@/lib/auth-providers";
@@ -15,20 +14,27 @@ import type { AuthContent } from "@/lib/auth-providers";
  * nombre, email y casilla se conservan.
  */
 /** invitedBy: nombre del enlace del equipo (sin comisión): deja elegir creador o artista. Sin él, refCode es de un creador. */
-export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator" }: { auth: AuthContent; refCode?: string; invitedBy?: string; artistOnly?: boolean; initialKind?: "creator" | "artist" }) {
+export interface SignupOptions {
+  refCode?: string;
+  invitedBy?: string;
+  artistOnly?: boolean;
+  initialKind?: "creator" | "artist";
+}
+
+/** Pestaña «Crear cuenta» (dentro de AccessForm). El email lo comparte con la pestaña «Entrar». */
+export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator", email, setEmail }: SignupOptions & { auth: AuthContent; email: string; setEmail: (v: string) => void }) {
   const creatorRef = !!refCode && !invitedBy;
   // artistOnly: enlace de otra cuenta de artista (referidos de artistas), solo para dar de alta artistas o sellos.
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
   const [kind, setKind] = useState<"creator" | "artist">(creatorRef ? "creator" : artistOnly ? "artist" : (state.values?.kind as "creator" | "artist" | undefined) ?? initialKind);
   const [orgName, setOrgName] = useState("");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const pwBad = password.length > 0 && !passwordOk(password);
 
   return (
-    <div className={CARD}>
+    <>
       <div className="text-center">
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{auth.signup_title}</h1>
         <p className="mt-1 text-sm text-white/70">{auth.signup_subtitle}</p>
@@ -71,11 +77,11 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
           <input className="vz-auth-input" id="full_name" name="full_name" required autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="email">Correo electrónico</label>
-          <input className="vz-auth-input" id="email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="tu@correo.com" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label className="mb-1.5 block text-sm font-semibold" htmlFor="signup-email">Correo electrónico</label>
+          <input className="vz-auth-input" id="signup-email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="tu@correo.com" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <PasswordField id="password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="new-password" invalid={pwBad} describedBy="password-rules" />
+          <PasswordField id="signup-password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="new-password" invalid={pwBad} describedBy="password-rules" />
           <PasswordRulesList id="password-rules" value={password} />
         </div>
         <label className="flex items-start gap-2 text-xs text-white/75">
@@ -98,13 +104,7 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-white/70">
-        ¿Ya tienes cuenta?{" "}
-        <Link href="/entrar" className="font-semibold text-brand hover:underline">
-          Entrar
-        </Link>
-      </p>
-      {kind === "artist" && <p className="mt-3 text-center text-xs text-white/65">Revisamos cada cuenta de artista antes de que pueda lanzar campañas. Mientras tanto puedes entrar y verlo todo.</p>}
-    </div>
+      {kind === "artist" && <p className="mt-4 text-center text-xs text-white/65">Revisamos cada cuenta de artista antes de que pueda lanzar campañas. Mientras tanto puedes entrar y verlo todo.</p>}
+    </>
   );
 }

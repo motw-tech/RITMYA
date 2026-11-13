@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   marked: [] as string[],
   exchange: { data: { user: { id: "u1" } } as { user: { id: string }; redirectType?: string }, error: null as null | { code: string; message: string } },
   viewAsEnded: 0,
+  signIn: { data: { user: { id: "u1" } as null | { id: string } }, error: null as null | { code: string; message: string } },
+  role: "artist" as string | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -40,13 +42,20 @@ vi.mock("@/lib/supabase/server", () => ({
         return { error: null };
       },
       exchangeCodeForSession: async () => state.exchange,
+      signInWithPassword: async () => state.signIn,
     },
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ from: () => ({ insert: async () => ({ error: null }), update: () => ({ eq: async () => ({ error: null }) }) }) }),
+  createAdminClient: () => ({
+    from: () => ({
+      insert: async () => ({ error: null }),
+      update: () => ({ eq: async () => ({ error: null }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.role ? { role: state.role } : null, error: null }) }) }),
+    }),
+  }),
 }));
-vi.mock("@/lib/auth", () => ({ getAuthUser: async () => state.user, getSession: async () => null, homeFor: () => "/app/creador" }));
+vi.mock("@/lib/auth", () => ({ getAuthUser: async () => state.user, getSession: async () => null, homeFor: (r: string) => (r === "artist" ? "/app/artista" : r === "admin" ? "/app/admin" : "/app/creador") }));
 vi.mock("@/lib/recovery-cookie", () => ({
   hasRecovery: async () => state.recovery,
   markRecovery: async (id: string) => void state.marked.push(id),
@@ -102,6 +111,8 @@ beforeEach(() => {
   state.marked = [];
   state.exchange = { data: { user: { id: "u1" } }, error: null };
   state.viewAsEnded = 0;
+  state.signIn = { data: { user: { id: "u1" } }, error: null };
+  state.role = "artist";
 });
 
 describe("verifyEmailLink (/auth/confirmar)", () => {
@@ -170,9 +181,31 @@ describe("setNewPassword (#306)", () => {
 
 describe("signOut (#357, #359)", () => {
   it("cierra solo la sesión de este navegador y la vista previa de borradores", async () => {
-    expect(await redirectOf(actions.signOut())).toBe("/");
+    expect(await redirectOf(actions.signOut())).toBe("/entrar?salida=1");
     expect(state.signOutScopes).toEqual(["local"]);
     expect(state.draftDisabled).toBe(1);
+  });
+});
+
+describe("signIn: destino tras entrar con email", () => {
+  const creds = { email: "ana@example.com", password: "x" };
+  it("con el destino por defecto, directamente a su panel", async () => {
+    expect(await redirectOf(actions.signIn({}, form(creds)))).toBe("/app/artista");
+    state.role = "admin";
+    expect(await redirectOf(actions.signIn({}, form({ ...creds, next: "/app" })))).toBe("/app/admin");
+  });
+  it("con otro destino, a ese destino (validado)", async () => {
+    expect(await redirectOf(actions.signIn({}, form({ ...creds, next: "/app/creador/campanas" })))).toBe("/app/creador/campanas");
+    expect(await redirectOf(actions.signIn({}, form({ ...creds, next: "//evil.com" })))).toBe("/app/artista");
+  });
+  it("sin perfil legible: a /app, que decide", async () => {
+    state.role = null;
+    expect(await redirectOf(actions.signIn({}, form(creds)))).toBe("/app");
+  });
+  it("credenciales incorrectas: error sin redirigir", async () => {
+    state.signIn = { data: { user: null }, error: { code: "invalid_credentials", message: "Invalid login credentials" } };
+    const r = (await redirectOf(actions.signIn({}, form(creds)))) as { error?: string; code?: string };
+    expect(r.code).toBe("invalid_credentials");
   });
 });
 

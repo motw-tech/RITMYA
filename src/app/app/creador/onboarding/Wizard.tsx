@@ -22,7 +22,7 @@ export interface CreatorInput {
 const STEPS = ["Tú", "TikTok", "Nicho", "Lo que cobras"];
 
 /** Asistente de alta en 4 pasos (#238): cada paso es su propio componente. */
-export function Wizard({ initialStep, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {
+export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {
   const [step, setStep] = useState(Math.max(1, initialStep));
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +30,8 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
   const [audience, setAudience] = useState(creator.audience_country || "ES");
   // Lo ya guardado de cada paso vive aquí: al volver con «Atrás» el paso se abre con lo último guardado.
   const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind });
+  // Términos pendientes (alta con Apple, Google o Discord): se aceptan en el paso 1, una vez.
+  const [termsPending, setTermsPending] = useState(initialTermsPending);
   const [niche, setNiche] = useState({ niches: creator.niches, lang: creator.content_language });
 
   const go = (n: number) => {
@@ -57,7 +59,7 @@ export function Wizard({ initialStep, creator, accounts: initialAccounts, params
         ))}
       </ol>
 
-      {step === 1 && <StepBasics {...shared} initial={basics} onSaved={setBasics} />}
+      {step === 1 && <StepBasics {...shared} initial={basics} termsRequired={termsPending} onSaved={(v) => { setBasics(v); setTermsPending(false); }} />}
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
       {step === 3 && <StepNiche {...shared} initial={niche} onSaved={setNiche} />}
       {step === 4 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
