@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Card, PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
-import { getInvoiceIssuer, readCreatorMinimum, readMoneyConfig, readServicePrices } from "@/lib/config";
+import { getInvoiceIssuer, readCreatorMinimum, readInvoiceBankConfig, readMoneyConfig, readServicePrices } from "@/lib/config";
+import { BankForm } from "./BankForm";
 import { readCampaignFlow } from "@/lib/campaign-settings";
 import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
@@ -16,7 +17,7 @@ export default async function AdminParams() {
   // Guardar exige «Cambiar parámetros» (config.edit): sin él se ven los valores con los controles desactivados.
   const canEdit = hasPermission(s.profile, "config.edit");
   // Si no se puede leer la configuración, se dice y no se enseña ningún formulario con valores por defecto (#174).
-  const [cfg, flow, flowVersion, minimum, services, issuer] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum(), readServicePrices(), getInvoiceIssuer()]);
+  const [cfg, flow, flowVersion, minimum, services, issuer, bank] = await Promise.all([readMoneyConfig(), readCampaignFlow(), configVersion("campaigns").catch(() => undefined), readCreatorMinimum(), readServicePrices(), getInvoiceIssuer(), readInvoiceBankConfig()]);
   if (!cfg.ok) {
     return (
       <>
@@ -83,6 +84,12 @@ export default async function AdminParams() {
             <dt className="text-muted">Email</dt><dd>{issuer.email || "—"}</dd>
           </dl>
           <p className="help mt-3">Son los datos del titular del aviso legal: se cambian en <Link href="/app/admin/web/legal" className="underline">Web → Legal</Link>. Las facturas se numeran 2026-R01, 2026-R02… con IVA del 21 %.</p>
+          <h3 className="mb-2 mt-5 text-sm font-semibold">Datos bancarios (forma de pago)</h3>
+          {bank.ok ? (
+            <BankForm initial={bank.bank} version={bank.updatedAt} readOnly={!hasPermission(s.profile, "money.adjust")} />
+          ) : (
+            <p role="alert" className="text-sm text-danger">No se han podido leer los datos bancarios: recarga la página. Detalle: {bank.error}</p>
+          )}
         </Card>
       </div>
       </fieldset>

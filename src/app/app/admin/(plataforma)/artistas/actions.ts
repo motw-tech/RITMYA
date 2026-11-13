@@ -1,4 +1,5 @@
 "use server";
+import type { Json } from "@/lib/database.generated";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -608,7 +609,8 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
     p_concept: d.concept,
     p_base_cents: base,
     p_vat_pct: DEFAULT_VAT_PCT,
-    p_issuer: { ...issuer },
+    // Copia del emisor (con sus datos bancarios) tal cual se guarda en la factura.
+    p_issuer: JSON.parse(JSON.stringify(issuer)) as Json,
     p_issued_at: d.issued_at || madridYmd(new Date()),
     p_status: d.status,
     p_deposit: d.deposit_id || undefined,

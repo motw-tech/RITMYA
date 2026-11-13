@@ -60,24 +60,73 @@ export interface InvoiceIssuer {
   tax_id: string;
   address: string;
   email: string;
+  /** Cuenta para el pago por transferencia (se copia en cada factura al emitirla). */
+  bank?: InvoiceBank;
+}
+
+/* ---------- Datos bancarios (Admin → Ajustes → Parámetros → Datos de facturación) ---------- */
+
+export interface InvoiceBank {
+  holder: string;
+  bank: string;
+  bank_address: string;
+  iban: string;
+  bic: string;
+}
+
+/** Cuenta de Algarete Producciones S.L. (13/11/2026); se cambia en Parámetros sin tocar el código. */
+export const DEFAULT_INVOICE_BANK: InvoiceBank = {
+  holder: "Algarete Producciones S.L.",
+  bank: "CaixaBank",
+  bank_address: "Av. de Andalucía, 93, 18640 Padul (Granada)",
+  iban: "ES6721005529940200057847",
+  bic: "CAIXESBBXXX",
+};
+
+const BANK_LIMITS: Record<keyof InvoiceBank, number> = { holder: 200, bank: 120, bank_address: 300, iban: 40, bic: 11 };
+
+/** Valor guardado → datos bancarios (los que falten, los de por defecto; vacíos a propósito = sin datos). */
+export function readInvoiceBank(stored: unknown): InvoiceBank {
+  const o = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : null;
+  if (!o) return { ...DEFAULT_INVOICE_BANK };
+  const str = (k: keyof InvoiceBank) => (typeof o[k] === "string" ? (o[k] as string).trim() : DEFAULT_INVOICE_BANK[k]);
+  return { holder: str("holder"), bank: str("bank"), bank_address: str("bank_address"), iban: str("iban").replace(/\s/g, "").toUpperCase(), bic: str("bic").replace(/\s/g, "").toUpperCase() };
+}
+
+/** «ES6721005529940200057847» → «ES67 2100 5529 9402 0005 7847». */
+export function formatIban(iban: string): string {
+  return iban.replace(/\s/g, "").toUpperCase().replace(/(.{4})/g, "$1 ").trim();
+}
+
+/** Validación del formulario de datos bancarios. `validIban`: la comprobación del IBAN (sepa.ts). */
+export function parseInvoiceBank(input: unknown, validIban: (iban: string) => boolean): { ok: true; value: InvoiceBank } | { ok: false; errors: Partial<Record<keyof InvoiceBank, string>> } {
+  const v = readInvoiceBank(input && typeof input === "object" ? input : {});
+  const errors: Partial<Record<keyof InvoiceBank, string>> = {};
+  for (const k of Object.keys(BANK_LIMITS) as (keyof InvoiceBank)[]) if (v[k].length > BANK_LIMITS[k]) errors[k] = `Como mucho ${BANK_LIMITS[k]} caracteres.`;
+  if (v.iban && !validIban(v.iban)) errors.iban = "IBAN no válido.";
+  if (v.bic && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v.bic)) errors.bic = "BIC no válido (8 u 11 letras y números).";
+  if (v.iban && !v.holder) errors.holder = "Escribe el titular de la cuenta.";
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: v };
 }
 
 export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = { legal_name: "", tax_id: "", address: "", email: "" };
 
-const LIMITS: Record<keyof InvoiceIssuer, number> = { legal_name: 200, tax_id: 30, address: 400, email: 200 };
+const LIMITS: Record<"legal_name" | "tax_id" | "address" | "email", number> = { legal_name: 200, tax_id: 30, address: 400, email: 200 };
 
 /** Valor guardado → emisor completo (los campos que falten o no sean texto, vacíos o por defecto). */
 export function readInvoiceIssuer(stored: unknown): InvoiceIssuer {
   const o = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
-  const str = (k: keyof InvoiceIssuer) => (typeof o[k] === "string" ? (o[k] as string).trim() : DEFAULT_INVOICE_ISSUER[k]);
-  return { legal_name: str("legal_name"), tax_id: str("tax_id"), address: str("address"), email: str("email") };
+  const str = (k: "legal_name" | "tax_id" | "address" | "email") => (typeof o[k] === "string" ? (o[k] as string).trim() : DEFAULT_INVOICE_ISSUER[k]);
+  // Datos bancarios copiados en la factura (las emitidas antes del 13/11/2026 no los tienen).
+  const bank = o.bank && typeof o.bank === "object" ? readInvoiceBank(o.bank) : undefined;
+  return { legal_name: str("legal_name"), tax_id: str("tax_id"), address: str("address"), email: str("email"), ...(bank ? { bank } : {}) };
 }
 
 /** Validación del formulario de Admin → Parámetros (vacíos permitidos, salvo la razón social). */
 export function parseInvoiceIssuer(input: unknown): { ok: true; value: InvoiceIssuer } | { ok: false; errors: Partial<Record<keyof InvoiceIssuer, string>> } {
   const v = readInvoiceIssuer(input);
   const errors: Partial<Record<keyof InvoiceIssuer, string>> = {};
-  for (const k of Object.keys(LIMITS) as (keyof InvoiceIssuer)[]) if (v[k].length > LIMITS[k]) errors[k] = `Como mucho ${LIMITS[k]} caracteres.`;
+  for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) if (v[k].length > LIMITS[k]) errors[k] = `Como mucho ${LIMITS[k]} caracteres.`;
   if (!v.legal_name) errors.legal_name = "Escribe la razón social.";
   if (v.tax_id && !/^[A-Z0-9-]{8,15}$/i.test(v.tax_id.replace(/\s/g, ""))) errors.tax_id = "NIF/CIF no válido.";
   if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errors.email = "Email no válido.";
