@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
-import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, normalizeUrl } from "@/lib/campaign-form";
+import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
@@ -263,6 +263,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if ((services.select || services.trend || services.review) && !memberCan(g.member.role, "money")) return { error: SERVICES_OWNER_ONLY, fieldErrors: { services: SERVICES_OWNER_ONLY } };
   const pastEnd = endDateProblem(p.data.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
+  // Formatos (13/11/2026): al menos uno. El CPM de cada formato lo fija Ritmya al publicarla.
+  const noFormats = formatsProblem(p.data.formats);
+  if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
   // Sin brief no se envía a revisión (#F12), salvo con «Creadme el trend» (el brief lo escribe Ritmya).
   const noBrief = briefProblem(p.data.brief, { trendByRitmya: services.trend });
   if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
@@ -313,6 +316,8 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   const pastEnd = endDateProblem(p.data.end_date, c.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
+  const noFormats = formatsProblem(p.data.formats, c.formats ?? []);
+  if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
   const net = campaignMoneyToNet(campaignContentRow(p.data), pct, c);
   if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
   const next = net.row;

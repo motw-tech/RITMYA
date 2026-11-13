@@ -2,7 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { proposalRangeFor } from "@/lib/pricing";
+import { cpmPriceCents, proposalRangeFor, type PricingParams } from "@/lib/pricing";
+import { campaignFormats, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
@@ -82,6 +83,20 @@ export interface CreatorCampaignView {
    * 20261110140000_cpm_banda.sql; la misma función que comprueba la base de datos al proponer). null sin CPM.
    */
   cpm: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
+  /**
+   * Campaña con CPM por formato (13/11/2026): sus formatos y, por red y formato, la banda en la que puede proponer
+   * (campaign_format_band_cents, acotada además por lo libre). null en las campañas anteriores.
+   */
+  formats: FormatView | null;
+}
+
+export type FormatRange = { minCents: number; maxCents: number; startCents: number; median: number };
+export interface FormatView {
+  list: Format[];
+  /** Por red → formato: su banda; null si aún no tenemos su media de views en esa red. */
+  bands: Record<string, Partial<Record<Format, FormatRange | null>>>;
+  /** Máximo por vídeo de la campaña (precio del creador), si lo tiene. */
+  campaignMaxCents: number | null;
 }
 
 /**
@@ -116,6 +131,9 @@ export async function creatorCampaignView<T = undefined>(
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
   const cpmP = c.cpm_eur != null ? cpmPrices(userId, c.id, platforms.map((p) => p.value)) : null;
   cpmP?.catch(() => {});
+  const formatList = c.cpm_by_format != null ? campaignFormats(c).filter((f) => parseCpmByFormat(c.cpm_by_format)?.[f] != null) : [];
+  const formatP = formatList.length ? formatBands(userId, c.id, platforms.map((p) => p.value), formatList) : null;
+  formatP?.catch(() => {});
   const avail = availabilityFrom([c], await availRows);
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
@@ -137,6 +155,16 @@ export async function creatorCampaignView<T = undefined>(
       const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
       const min = Math.min(b.minCents, max);
       ranges[k] = { minCents: min, maxCents: max, startCents: Math.min(Math.max(b.midCents ?? min, min), max), confirmed: true };
+    }
+  }
+
+  // CPM por formato: la banda de cada red y formato, sin pasar de lo libre (la base de datos lo vuelve a comprobar).
+  const formats: FormatView | null = formatP ? { list: formatList, bands: capBands(await formatP, free, params), campaignMaxCents: c.suggested_max_cents } : null;
+  if (formats) {
+    // El rango «general» de cada red pasa a ser el del primer formato con banda (lo usa la propuesta si no elige otro).
+    for (const [k, byFormat] of Object.entries(formats.bands)) {
+      const first = formatList.map((f) => byFormat[f]).find((b) => b != null);
+      if (first) ranges[k] = { minCents: first.minCents, maxCents: first.maxCents, startCents: first.startCents, confirmed: true };
     }
   }
 
@@ -176,8 +204,51 @@ export async function creatorCampaignView<T = undefined>(
     ranges,
     participant: isIn || mine.length > 0,
     cpm,
+    formats,
     extra,
   };
+}
+
+type RawBand = { median: number | null; cpm: number | null; minCents: number | null; maxCents: number | null };
+
+/** Banda por red y formato (campaign_format_band_cents: la misma función que comprueba la base de datos al proponer). */
+async function formatBands(userId: string, campaignId: string, platforms: string[], formats: Format[]): Promise<Record<string, Partial<Record<Format, RawBand>>>> {
+  const admin = createAdminClient();
+  const rows = await Promise.all(
+    platforms.flatMap((p) =>
+      formats.map(async (f) => {
+        const { data, error } = await admin.rpc("campaign_format_band_cents", { p_campaign: campaignId, p_creator: userId, p_platform: p as Platform, p_format: f }).maybeSingle();
+        if (error) throw new Error(error.message);
+        const b = (data ?? {}) as { min_cents?: number | null; max_cents?: number | null; cpm?: number | null; median?: number | null };
+        return { p, f, band: { median: b.median != null ? Number(b.median) : null, cpm: b.cpm != null ? Number(b.cpm) : null, minCents: b.min_cents ?? null, maxCents: b.max_cents ?? null } };
+      }),
+    ),
+  );
+  const out: Record<string, Partial<Record<Format, RawBand>>> = {};
+  for (const r of rows) (out[r.p] ??= {})[r.f] = r.band;
+  return out;
+}
+
+/**
+ * Bandas que ve el creador: acotadas a lo libre de la campaña (sin bajar del mínimo); el precio de partida, el que da el
+ * CPM del formato con su media (dentro de la banda). Sin media: null.
+ */
+export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, free: number | null, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">): Record<string, Partial<Record<Format, FormatRange | null>>> {
+  const out: Record<string, Partial<Record<Format, FormatRange | null>>> = {};
+  for (const [p, byFormat] of Object.entries(raw)) {
+    out[p] = {};
+    for (const [f, b] of Object.entries(byFormat) as [Format, RawBand][]) {
+      if (b.minCents == null || b.maxCents == null || !b.median) {
+        out[p][f] = null;
+        continue;
+      }
+      const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
+      const min = Math.min(b.minCents, max);
+      const mid = cpmPriceCents(b.median, b.cpm, params) ?? max;
+      out[p][f] = { minCents: min, maxCents: max, startCents: Math.min(max, Math.max(min, mid)), median: b.median };
+    }
+  }
+  return out;
 }
 
 /** Media de views y banda de precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */

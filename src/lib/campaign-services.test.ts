@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { campaignServices, contentTypeInfo, DEFAULT_SERVICE_PRICES, serviceFeesCents, servicesFromForm, servicesRow } from "@/lib/campaign-services";
-import { briefProblem, campaignContentSchema } from "@/lib/campaign-form";
+import { briefProblem, campaignContentRow, campaignContentSchema, formatsProblem } from "@/lib/campaign-form";
 
 describe("servicios de Ritmya con cuota fija", () => {
   it("elegir creadores: 100 € por cada 1.000 € de bolsa en bruto, mínimo 100 €", () => {
@@ -24,10 +24,21 @@ describe("servicios de Ritmya con cuota fija", () => {
     expect(contentTypeInfo(null).key).toBe("other");
     expect(contentTypeInfo("raro").label).toBe("Otro");
   });
-  it("el formulario acepta el tipo y por defecto es «Otro»", () => {
-    expect(campaignContentSchema.parse({ name: "Prueba", content_type: "photo_trend" }).content_type).toBe("photo_trend");
-    expect(campaignContentSchema.parse({ name: "Prueba" }).content_type).toBe("other");
-    expect(campaignContentSchema.safeParse({ name: "Prueba", content_type: "karaoke" }).success).toBe(false);
+  it("el formulario acepta varios formatos (13/11/2026) y el tipo antiguo sale de ellos", () => {
+    const one = campaignContentSchema.parse({ name: "Prueba", formats: "photo_trend" });
+    expect(one.formats).toEqual(["photo_trend"]);
+    expect(campaignContentRow(one).content_type).toBe("photo_trend");
+    const two = campaignContentSchema.parse({ name: "Prueba", formats: "dance_trend,lipsync" });
+    expect(two.formats).toEqual(["lipsync", "dance_trend"]);
+    expect(campaignContentRow(two).content_type).toBe("other");
+    expect(campaignContentSchema.parse({ name: "Prueba" }).formats).toEqual([]);
+    expect(campaignContentSchema.safeParse({ name: "Prueba", formats: "karaoke" }).success).toBe(false);
+  });
+  it("las campañas nuevas necesitan un formato; las anteriores sin formatos pueden seguir sin él", () => {
+    expect(formatsProblem([])).not.toBeNull();
+    expect(formatsProblem([], ["lipsync"])).not.toBeNull();
+    expect(formatsProblem([], [])).toBeNull();
+    expect(formatsProblem(["lipsync"])).toBeNull();
   });
   it("con «Creadme el trend» el brief no es obligatorio", () => {
     expect(briefProblem("")).not.toBeNull();

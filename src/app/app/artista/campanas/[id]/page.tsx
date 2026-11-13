@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BlockButton } from "@/components/app/BlockButton";
-import { CampaignServiceBadges, CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
+import { formatLabel } from "@/lib/campaign-formats";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
 import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
@@ -305,7 +306,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
-            <CampaignTypeBadge type={c.content_type} />
+            <CampaignFormatBadges c={c} />
             <CampaignServiceBadges c={c} />
             <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
@@ -410,7 +411,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
-                              <p className="text-[11px] text-white/60">{isCounter ? "Tu contraoferta" : cpmFixed ? "Precio por CPM" : "Pide"}</p>
+                              <p className="text-[11px] text-white/60">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
                               <p className="font-display text-2xl font-extrabold">{price$(perVideo)}</p>
                               <p className="text-[11px] text-white/60">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
                             </div>
@@ -455,7 +456,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {creatorLine(a.creator_id)}
                           </div>
                           <div className="text-right text-xs">
-                            <p className="font-semibold text-white">{price$(a.agreed_cents)} / vídeo</p>
+                            <p className="font-semibold text-white">{a.format ? `${formatLabel(a.format)} · ` : ""}{price$(a.agreed_cents)} / vídeo</p>
                             <p className="text-white/60">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>

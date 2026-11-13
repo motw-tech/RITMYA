@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CampaignTypeBadge } from "@/components/app/campaign/CampaignTypeBadge";
+import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
@@ -10,6 +10,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
+import { FORMAT_INFO, formatRangesText } from "@/lib/campaign-formats";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -81,7 +82,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 <Icon name={platformInfo(p.value)?.icon ?? "tiktok"} size={14} /> <span className="sr-only sm:not-sr-only">{platformLabel(p.value)}</span>
               </span>
             ))}
-            <CampaignTypeBadge type={c.content_type} />
+            <CampaignFormatBadges c={c} />
             {c.end_date && !endedLabel && <span className="text-[11px] text-dim">{ended ? "terminó el" : "hasta el"} {formatDateEs(c.end_date)}</span>}
           </div>
           <div>
@@ -95,10 +96,17 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo para entregar el vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan</p>
           </div>
           <div className="mt-auto space-y-3">
+            {/* CPM por formato (13/11/2026): antes de proponer, hasta cuánto puede pedir con cada formato. */}
+            {v.formats && !v.isIn && !cancelled && (
+              <p className="text-xs text-subtle">
+                {formatRangesText(v.formats.list.map((f) => ({ format: f, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
+                {v.formats.campaignMaxCents != null ? ` · máximo de la campaña: ${formatMoney(v.formats.campaignMaxCents)} por vídeo` : ""}
+              </p>
+            )}
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
               <p className="text-sm text-subtle">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
             ) : (
-              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} feePct={commissions.creator_fee_pct} />
+              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} feePct={commissions.creator_fee_pct} formats={v.formats} />
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}

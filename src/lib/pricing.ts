@@ -14,6 +14,10 @@ export interface PricingParams {
   min_videos: number;
   creator_min_pct: number;
   creator_max_pct: number;
+  /** CPM por formato por defecto (13/11/2026): lo que propone el formulario al publicar una campaña (€ por 1.000 views). */
+  cpm_photo_trend: number;
+  cpm_lipsync: number;
+  cpm_dance_trend: number;
   /** Factor por país de la audiencia principal (1 = España). */
   audience_factors: Record<string, number>;
 }
@@ -64,6 +68,9 @@ export const DEFAULT_PRICING: PricingParams = {
   min_videos: 8,
   creator_min_pct: 40,
   creator_max_pct: 140,
+  cpm_photo_trend: 0.7,
+  cpm_lipsync: 0.8,
+  cpm_dance_trend: 0.9,
   audience_factors: DEFAULT_AUDIENCE_FACTORS,
 };
 
