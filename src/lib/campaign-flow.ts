@@ -136,8 +136,9 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const pct = await orgServicePct(c.org_id);
   // Son precios por vídeo: el del creador + el % de servicio (docs/precios-y-comisiones.md).
   const orgFmt = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents, pct));
-  const fmt = by === "org" ? orgFmt : formatMoney;
-  const view = (cents: number | null) => (by === "org" ? toOrgPrice(cents, pct) : cents);
+  // El admin ve y escribe los precios como el artista (13/11/2026): con su % de servicio dentro.
+  const fmt = by === "org" || by === "admin" ? orgFmt : formatMoney;
+  const view = (cents: number | null) => (by === "org" || by === "admin" ? toOrgPrice(cents, pct) : cents);
   let expected = expectedCents ?? null;
   if (by === "org" && expected != null) {
     if (view(app.proposed_cents) !== expected) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -284,7 +285,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     // El precio del vídeo, como precio (+ % de servicio); el saldo y lo que queda en la bolsa, como presupuesto.
     const orgPrice = c ? await orgPriceMoney(c.org_id) : formatMoney;
     const orgLeft = c ? await orgLeftMoney(v.campaign_id) : formatMoney;
-    const fmt = by === "org" ? orgPrice : formatMoney;
+    const fmt = by === "org" || by === "admin" ? orgPrice : formatMoney;
     if (c && paid) {
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
@@ -299,7 +300,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
+        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" || by === "admin" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}. Ahora tiene que publicarlo y pegar el enlace.`
         : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
     };
   }

@@ -1,5 +1,5 @@
 "use server";
-import { orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
+import { fromOrgPrice, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -474,10 +474,13 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
   // La propuesta tiene que ser de esa campaña (#157).
-  const { data: app } = await createAdminClient().from("campaign_applications").select("campaign_id").eq("id", d.id).maybeSingle();
+  const { data: app } = await createAdminClient().from("campaign_applications").select("campaign_id, campaigns(organizations(service_pct))").eq("id", d.id).maybeSingle();
   if (!app || app.campaign_id !== d.campaign_id) return { error: "Esa propuesta no es de esta campaña." };
   if (d.action === "counter" && d.counter_eur == null) return { error: "Indica la contraoferta en euros.", fieldErrors: { counter_eur: "Obligatoria." } };
-  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: Math.round((d.counter_eur ?? 0) * 100), note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
+  // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
+  const shown = Math.round((d.counter_eur ?? 0) * 100);
+  const pct = Number(app.campaigns?.organizations?.service_pct ?? 0);
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");
