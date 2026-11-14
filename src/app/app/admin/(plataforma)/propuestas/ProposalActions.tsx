@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import type { ActionState } from "@/lib/action-state";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { FormMsg } from "@/components/app/FormMsg";
-import { deleteProposal, sendProposal, setProposalStatus } from "./actions";
+import { deleteProposal, regenerateProposalLink, sendProposal, setProposalStatus } from "./actions";
 
 /** Enlace, envío por correo, estado y borrado de una propuesta (ficha del admin). */
 export function ProposalActions({ id, link, email, name, status, expired, canManage }: { id: string; link: string; email: string | null; name: string; status: "draft" | "sent" | "accepted"; expired: boolean; canManage: boolean }) {
@@ -24,7 +24,10 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
           <a className="btn-secondary" href={link} target="_blank" rel="noreferrer">Ver</a>
           <a className="btn-secondary" href={whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>
         </div>
-        <p className="help">Quien tenga el enlace ve la propuesta y puede aceptarla mientras sea válida. Desde ahí se guarda en PDF.</p>
+        <p className="help">
+          El cliente la ve cuando está «Enviada» (en borrador solo la ves tú). Para aceptarla escribe el email del destinatario, si lo
+          tiene. Desde ahí se guarda en PDF.
+        </p>
       </div>
 
       {canManage && (
@@ -61,6 +64,18 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
           </div>
 
           <FormMsg state={state} okText="Hecho." />
+
+          {status !== "accepted" && (
+            <div className="border-t border-border pt-4">
+              <ConfirmButton
+                label="Regenerar enlace"
+                effect="Se crea un enlace nuevo y el actual deja de funcionar. Tendrás que enviarlo otra vez."
+                confirmLabel="Sí, regenerar"
+                pending={pending}
+                onConfirm={() => run(() => regenerateProposalLink(id))}
+              />
+            </div>
+          )}
 
           <div className="border-t border-border pt-4">
             <ConfirmButton label="Borrar propuesta" danger effect="Se borra la propuesta y el enlace deja de funcionar. No se puede deshacer." confirmLabel="Sí, borrar" pending={pending} onConfirm={() => run(() => deleteProposal(id))} />

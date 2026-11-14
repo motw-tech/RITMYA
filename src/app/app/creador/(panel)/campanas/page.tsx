@@ -33,8 +33,8 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const [bundle, supabase, params] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
   const review = bundle?.creator.review_status;
   const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
-    // creator_campaigns(): abiertas + en las que tiene o tuvo propuesta, sin las notas internas de la organización.
-    supabase.rpc("creator_campaigns").order("created_at", { ascending: false }),
+    // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
+    createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
   ]);

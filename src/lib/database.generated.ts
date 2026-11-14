@@ -3735,6 +3735,71 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      creator_campaigns_for: {
+        Args: { p_creator: string; p_id?: string }
+        Returns: {
+          artist_name: string | null
+          brief: string | null
+          budget_cents: number | null
+          closed_reason: string | null
+          content_type: string
+          cover_url: string | null
+          cover_video_url: string | null
+          cpm_eur: number | null
+          cpm_by_format: Json | null
+          created_at: string
+          created_by: string | null
+          creator_pct: number
+          delivery_days: number
+          end_date: string | null
+          formats: string[]
+          finished_at: string | null
+          hashtags: string[]
+          id: string
+          material_url: string | null
+          max_creators: number | null
+          max_videos_per_creator: number | null
+          name: string
+          org_decided_at: string | null
+          org_decided_by: string | null
+          org_id: string
+          org_note: string | null
+          paused_at: string | null
+          paused_by: string | null
+          platform_pct: number
+          platforms: Database["public"]["Enums"]["platform"][]
+          price_per_video_cents: number | null
+          prize_pool_pct: number | null
+          prize_split: number[] | null
+          prizes_awarded_cents: number | null
+          prizes_no_balance_at: string | null
+          prizes_note: string | null
+          prizes_released_cents: number | null
+          prizes_settled_at: string | null
+          review_mode: string
+          review_note: string | null
+          rules: string | null
+          selection_mode: string
+          service_fee_cents: number
+          service_fees: Json
+          song_title: string | null
+          sound_url: string | null
+          start_date: string | null
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          suggested_max_cents: number | null
+          suggested_min_cents: number | null
+          trend_by_ritmya: boolean
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "campaigns"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       creator_deleted: { Args: { p_creator: string }; Returns: boolean }
       creator_earning_breakdown: {
         Args: { p_creator: string }

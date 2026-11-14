@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { orgFreeBalance } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
+import { toOrgGross } from "@/lib/economics";
 import { getPricingParams, getServicePrices } from "@/lib/config";
 
 export default async function NewOrgCampaign() {
@@ -28,7 +29,7 @@ export default async function NewOrgCampaign() {
       <Banner icon="campaigns" title="Nueva" highlight="campaña" subtitle={`Para ${bundle.org.name}. Cuéntanos el lanzamiento, el brief y el presupuesto; Ritmya la revisa y la publica para los creadores.`} />
       {paused && <div className="mb-6"><Notice tone="warn" title={`${bundle.org.name} está en pausa`}>Mientras esté en pausa no se pueden proponer campañas nuevas. Puedes preparar el lanzamiento y enviarla cuando Ritmya reactive la organización.</Notice></div>}
       <Panel>
-        <OrgCampaignForm mode="new" orgId={bundle.org.id} servicePct={bundle.org.service_pct} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={paused} canBudget={bundle.membership.role === "owner"} pricing={pricing} servicePrices={servicePrices} />
+        <OrgCampaignForm mode="new" orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} pricing={pricing} servicePrices={servicePrices} />
       </Panel>
     </>
   );

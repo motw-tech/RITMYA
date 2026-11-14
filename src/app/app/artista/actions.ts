@@ -280,7 +280,7 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   const svc = await campaignServicesRow(services, p.data.budget_eur);
   const { data, error } = await admin
     .from("campaigns")
-    .insert({ ...row, ...svc, org_id: g.orgId, status: "pending_review", platform_pct: 0, creator_pct: 0, created_by: g.s.userId, submitted_by: g.s.userId, submitted_at: now })
+    .insert({ ...row, ...svc, max_videos_per_creator: 1, org_id: g.orgId, status: "pending_review", platform_pct: 0, creator_pct: 0, created_by: g.s.userId, submitted_by: g.s.userId, submitted_at: now })
     .select("id")
     .single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear la campaña.") };

@@ -188,7 +188,7 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   } catch (e) {
     return { error: (e as Error).message };
   }
-  const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
+  const { data, error } = await admin.from("campaigns").insert({ ...row, max_videos_per_creator: 1, created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear") };
   await audit(s.userId, "campaign.create", "campaign", data.id, { after: row });
   // El resultado del aviso se enseña en la ficha (no se pierde en la redirección) (#172).
@@ -529,7 +529,7 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   void _id; void _ca; void _ua; void _n; void _da; void _db; void _pb; void _pa; void _rn; void _sb; void _sa; void _cr; void _sf; void _sfs;
   // Fijar la bolsa exige «Mover dinero» (como al crear o editar): sin él, la copia sale sin bolsa.
   const keepBudget = c.budget_cents == null || hasPermission(s.profile, "money.adjust");
-  const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
+  const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), max_videos_per_creator: 1, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
   await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name, budget_dropped: !keepBudget });
   const aviso = keepBudget ? "" : `Copia creada sin bolsa (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;

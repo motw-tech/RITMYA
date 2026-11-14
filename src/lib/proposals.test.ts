@@ -211,3 +211,13 @@ describe("pack completo frente a los servicios por separado", () => {
     expect(readLines([serviceLine(prices, "all")])[0].list_cents).toBe(20_000);
   });
 });
+
+describe("premios de la propuesta (tope de 150 €)", () => {
+  it("5 % hasta 150 €", () => {
+    expect(computeProposal([budgetLine(200_000)], null, 5).prizes_cents).toBe(10_000);
+    expect(computeProposal([budgetLine(1_000_000)], null, 5).prizes_cents).toBe(15_000);
+  });
+  it("con otro tope", () => {
+    expect(computeProposal([budgetLine(1_000_000)], null, 5, 20_000).prizes_cents).toBe(20_000);
+  });
+});

@@ -7,7 +7,7 @@ import { getOutreach } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
-import { discover, expandDueSeeds, expandSeed, markSignups, runSearch, send, sendStep } from "@/lib/outreach";
+import { discover, expandDueSeeds, expandSeed, markSignups, runSearch, send, sendStep, sentToday } from "@/lib/outreach";
 import { normalizeTikTokHandle } from "@/lib/outreach-defaults";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -213,6 +213,9 @@ export async function sendToLead(id: string): Promise<ActionState> {
   if (!lead.email) return { error: "No tiene email." };
   if (!["new", "sent"].includes(lead.status)) return { error: "A este contacto ya no se le escribe (está en estado «" + lead.status + "»)." };
   const cfg = await getOutreach();
+  // El límite diario también vale para los envíos a mano (auditoría 14/11/2026): protege la reputación del dominio.
+  const today = await sentToday();
+  if (today >= cfg.daily_limit) return { error: `Ya se han enviado ${today} correos hoy (límite ${cfg.daily_limit}). Sube el límite o espera a mañana.` };
   const r = await sendStep(lead, lead.status === "sent" ? 2 : 1, cfg);
   await audit(s.userId, "outreach.lead.send", "outreach_lead", id, { ok: r.ok, error: r.error ?? null });
   revalidatePath(PATH);

@@ -1,4 +1,5 @@
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
@@ -44,7 +45,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     // Movimientos paginados (#257); los totales salen de SQL.
     supabase.from("org_transactions").select("id, org_id, kind, amount_cents, reason, campaign_id, video_id, earning_id, budget_used_cents, reversal_of, parent_id, created_by, created_at", { count: "exact" }).eq("org_id", bundle.org.id).neq("kind", "fee").order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
-    fetchAll((from, to) => supabase.from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
+    fetchAll((from, to) => createAdminClient().from("campaigns").select("id, name").eq("org_id", bundle.org.id).order("id").range(from, to)),
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
     orgMoneySummary(bundle.org.id),
     orgFreeBalance(bundle.org.id),

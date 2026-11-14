@@ -1,7 +1,6 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole, type SessionInfo } from "@/lib/auth";
 import { memberCan, PERMISSION_DENIED, type OrgPermission } from "@/lib/campaign-rules";
@@ -108,14 +107,15 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
 
 /** Campañas visibles para la organización: nunca los borradores que prepara Ritmya (#139). */
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
-  const supabase = await createClient();
+  // Desde el servidor (auditoría 14/11/2026): el artista no lee campaigns con su sesión. orgId sale siempre de su bundle.
+  const supabase = createAdminClient();
   // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas».
   return must(await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false }), "campañas") ?? [];
 }
 
 /** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). Lanza si falla. */
 export async function getOrgCampaignList(orgId: string) {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const res = await supabase
     .from("campaigns")
     .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
@@ -35,7 +36,7 @@ export default async function CreatorVideos() {
     creatorReview(s.userId),
   ]);
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
-  const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
+  const { data: campaigns } = ids.length ? await createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).in("id", ids) : { data: [] as Campaign[] };
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
   const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;

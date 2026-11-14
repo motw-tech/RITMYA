@@ -87,7 +87,9 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; services?: CampaignFieldsServices }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices }) {
+  // Panel del artista: importes en bruto, ya convertidos en el servidor (auditoría 14/11/2026).
+  const artist = artistProp || servicePct != null;
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
   const [cpmEur, setCpmEur] = useState(cpmText(v?.cpm_eur));
   // Formatos (13/11/2026): casillas sin nombre y un campo oculto «photo_trend,lipsync» (como las redes).
@@ -100,7 +102,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgPriceCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
   const cpmExample = cpmNet != null ? toOrgPrice(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
-  const eurStep = servicePct ? "0.01" : "1";
+  const eurStep = artist ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
   const viewsRange = estimatedViews(budget.editable ? budgetCents : (v?.budget_cents ?? null));
   const [chosen, setChosen] = useState<ServiceChoice>(() => campaignServices(v ?? {}));
@@ -110,7 +112,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const briefOptional = chosen.trend && !!services?.prices;
   // Panel del artista (audios del 10/11/2026, ampliado el 12/11): crear campaña más sencillo. 15 segundos, un vídeo por
   // creador y 3 días para entregar son fijos; sí elige hashtags, máximo € por vídeo y máximo de creadores.
-  const simple = servicePct != null;
+  const simple = artist;
   const [briefText, setBriefText] = useState(v?.brief ?? "");
   const [tagText, setTagText] = useState((v?.hashtags ?? []).map((h) => `#${h}`).join(" "));
   // Artista: los del campo de hashtags más los que escriba en la descripción, sin repetir.
@@ -239,21 +241,21 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="budget_eur" />
         {/* En el panel del artista, solo el saldo libre como dato (reunión del 09/11/2026); en el admin, la explicación. */}
         {budget.grossPct != null && budgetCents != null && budgetCents > 0 && <p className="help">Servicio de Ritmya ({formatPct(budget.grossPct)}): {formatMoney(budgetCents - fromOrgGross(budgetCents, budget.grossPct))} · para creadores: {formatMoney(fromOrgGross(budgetCents, budget.grossPct))}.</p>}
-        {servicePct != null ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
+        {artist ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
           <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
         )}
       </div>
       {/* Panel del artista (10/11/2026): sin CPM a la vista (lo fija Ritmya); en su lugar, las views estimadas con el presupuesto. */}
-      {servicePct != null && !cpm.editable ? (
+      {artist && !cpm.editable ? (
         <div>
           <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
           <p className="label">Views estimadas</p>
           <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
           <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
         </div>
-      ) : servicePct == null && formatMode ? (
+      ) : !artist && formatMode ? (
         /* Admin (13/11/2026): CPM del creador por formato; el artista no lo ve. */
         <fieldset>
           <legend className="label">CPM por formato (€ por 1.000 views)</legend>
@@ -324,7 +326,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <label className="label" htmlFor="suggested_max_eur">Orientación máx. por vídeo (€)</label>
           <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} />
         <Err errors={errors} name="suggested_max_eur" />
-          <p className="help">{budget.grossPct != null || servicePct != null ? "Como lo ve el artista: el máximo es un tope (nadie propone por encima). Con un CPM único (campañas anteriores) no se usa." : "El máximo es un tope: nadie propone por encima. Con un CPM único (campañas anteriores) no se usa."}</p>
+          <p className="help">{budget.grossPct != null || artist ? "Como lo ve el artista: el máximo es un tope (nadie propone por encima). Con un CPM único (campañas anteriores) no se usa." : "El máximo es un tope: nadie propone por encima. Con un CPM único (campañas anteriores) no se usa."}</p>
         </div>
       </div>
       )}

@@ -8,7 +8,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(41);
+select plan(42);
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -98,8 +98,12 @@ select lives_ok($$ insert into public.stats_uploads (creator_id, video_path) val
 select throws_ok($$ insert into public.stats_uploads (creator_id, video_path) values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222/stats/b.mp4') $$, '42501', null,
   '#70 la ruta tiene que estar en su carpeta stats/');
 select is((select count(*)::int from public.campaigns), 0, '#72 el creador no lee la tabla campaigns (org_note)');
-select is((select count(*)::int from public.creator_campaigns() where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 1, 'creator_campaigns() devuelve solo la campaña abierta');
-select is((select org_note from public.creator_campaigns() where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' limit 1), null, '#72 creator_campaigns() oculta org_note');
+-- Auditoría 14/11/2026: la campaña del creador solo se pide desde el servidor (creator_campaigns_for, service role).
+select throws_ok($$ select * from public.creator_campaigns() $$, '42501', null, 'el creador ya no llama a creator_campaigns() con su sesión');
+reset role;
+select is((select count(*)::int from public.creator_campaigns_for('11111111-1111-1111-1111-111111111111') where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 1, 'creator_campaigns_for() devuelve solo la campaña abierta');
+select is((select org_note from public.creator_campaigns_for('11111111-1111-1111-1111-111111111111') where org_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' limit 1), null, '#72 creator_campaigns_for() oculta org_note');
+set local role authenticated;
 select throws_ok($$ select public.approve_video('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'admin', null) $$, '42501', null,
   '#6/#223 authenticated no ejecuta las RPC de dinero');
 select throws_ok($$ select public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null,
@@ -111,7 +115,7 @@ select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-3333333
 set local role authenticated;
 select is((select count(*)::int from public.creators), 0, '#2 un artista no lee creadores (IBAN/NIF)');
 select is((select count(*)::int from public.creator_accounts), 0, '#2 un artista no lee cuentas de creadores');
-select is((select count(*)::int from public.campaign_applications), 1, 'la organización lee las propuestas de sus campañas');
+select is((select count(*)::int from public.campaign_applications), 0, 'auditoría 14/11: la organización ya no lee las propuestas con su sesión (las ve el servidor)');
 select is((select count(*)::int from public.organization_private), 0, '#72 la organización no lee su nota interna');
 select throws_ok($$ select public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null,
   'el saldo solo lo calcula el servidor (service role): la función no se llama desde la API');

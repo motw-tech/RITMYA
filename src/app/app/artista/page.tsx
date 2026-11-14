@@ -9,7 +9,6 @@ import { formatMoney } from "@/lib/pricing";
 import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { orgBalance } from "@/lib/campaign-flow";
 import { ageEs } from "@/lib/dates";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { inChunks } from "@/lib/paginate";
 import type { CampaignStatus } from "@/lib/database.types";
@@ -50,7 +49,9 @@ export default async function ArtistHome() {
   const price = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents, org.service_pct));
   // Solo lo necesario (#auditoría I6): PostgREST corta a 1000 filas, así que nada de «todas las campañas y todos sus
   // vídeos». Totales con count (head), listas de pendientes (más recientes primero) y «fuera de plazo» en SQL.
-  const supabase = await createClient();
+  // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
+  // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
+  const supabase = createAdminClient();
   const admin = createAdminClient();
   const LIST = 100;
   const head = { count: "exact" as const, head: true };

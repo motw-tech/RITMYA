@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { notFound } from "next/navigation";
 import { Banner, Notice, Panel } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
@@ -9,9 +10,10 @@ import { campaignEditMode } from "@/lib/campaign-rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { formatDateTimeEs } from "@/lib/dates";
-import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/must";
 import { OrgCampaignForm } from "../../CampaignForm";
+import { artistCampaignView } from "@/lib/artist-campaign-view";
+import { toOrgGross } from "@/lib/economics";
 import { getPricingParams, getServicePrices } from "@/lib/config";
 import { CancelChangeRequest } from "./CancelChangeRequest";
 
@@ -21,7 +23,9 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const bundle = await getOrgForCampaign(s, id);
   if (!bundle) notFound();
-  const supabase = await createClient();
+  // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
+  // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
+  const supabase = createAdminClient();
   // Una lectura que falla lanza (must): no puede pasar por «campaña no encontrada» ni por «sin cambios pendientes».
   const [cRes, pendingRes, free] = await Promise.all([
     supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).neq("status", "draft").maybeSingle(),
@@ -49,7 +53,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} servicePct={bundle.org.service_pct} campaign={c} freeBalanceCents={free} creditCents={bundle.org.credit_limit_cents} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} pricing={await getPricingParams().catch(() => undefined)} servicePrices={await getServicePrices().catch(() => undefined)} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={artistCampaignView(c, bundle.org.service_pct)} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} pricing={await getPricingParams().catch(() => undefined)} servicePrices={await getServicePrices().catch(() => undefined)} />
           </Panel>
         </>
       )}

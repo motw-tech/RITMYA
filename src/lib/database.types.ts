@@ -81,7 +81,7 @@ type Tables = { [K in keyof Gen["Tables"]]: K extends keyof Overrides ? PatchTab
 /** Los parámetros de las funciones SQL admiten null (la CLI los genera como no nulos). */
 type NullableArgs<A> = A extends Record<string, unknown> ? { [P in keyof A]: A[P] | null } : A;
 type Functions = {
-  [K in keyof Gen["Functions"]]: K extends "creator_campaigns"
+  [K in keyof Gen["Functions"]]: K extends "creator_campaigns" | "creator_campaigns_for"
     ? Omit<Gen["Functions"][K], "Returns"> & { Returns: Tables["campaigns"]["Row"][] }
     : Omit<Gen["Functions"][K], "Args"> & { Args: NullableArgs<Gen["Functions"][K]["Args"]> };
 };

@@ -118,7 +118,7 @@ export async function creatorCampaignView<T = undefined>(
   const availRows = availabilityRows([id]);
   availRows.catch(() => {}); // si la campaña no existe no se espera: que el fallo no quede sin atender
   const [{ data: c }, b, { data: app }, { data: videos }, params] = await Promise.all([
-    supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle(),
+    createAdminClient().rpc("creator_campaigns_for", { p_creator: userId, p_id: id }).maybeSingle(),
     bundle,
     supabase.from("campaign_applications").select("*").eq("campaign_id", id).eq("creator_id", userId).maybeSingle(),
     supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("creator_id", userId).order("created_at", { ascending: false }),

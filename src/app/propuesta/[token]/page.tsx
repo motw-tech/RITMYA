@@ -9,6 +9,7 @@ import { formatDateEs } from "@/lib/dates";
 import { formatMoney, formatNumber, VIEWS_CPM } from "@/lib/pricing";
 import { computeProposal, discountText, listDiscountPct, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { AcceptButton, PrintButton } from "./ProposalButtons";
+import { getSession } from "@/lib/auth";
 
 /** Propuesta por su enlace (clave de servicio: la tabla solo la leen los admins). */
 const load = cache(async (token: string) => {
@@ -36,7 +37,9 @@ const day = (ymd: string) => formatDateEs(`${ymd}T12:00:00Z`);
 /** Página pública de una propuesta comercial: con la marca, lista para imprimir o guardar en PDF y aceptar. */
 export default async function ProposalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [p, theme] = await Promise.all([load(token), getTheme()]);
+  const [p, theme, viewer] = await Promise.all([load(token), getTheme(), getSession().catch(() => null)]);
+  // Los borradores solo los ve el admin (auditoría 14/11/2026).
+  if (p && p.status === "draft" && viewer?.profile.role !== "admin") notFound();
   if (!p) {
     const moved = await movedTo(token);
     if (moved) permanentRedirect(`/propuesta/${moved}`);
@@ -166,7 +169,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-4">
               <p className="text-sm">¿Te encaja? Acéptala y te escribimos para ponerla en marcha.</p>
-              <AcceptButton token={token} total={total} />
+              <AcceptButton token={token} total={total} askEmail={!!p.recipient_email} />
             </div>
           )}
           <div className="mt-4 border-t border-border pt-4">

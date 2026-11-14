@@ -47,7 +47,7 @@ export const DEFAULT_OUTREACH: OutreachConfig = {
   auto_seed_signups: true,
   subject_1: "{nombre}, artistas que pagan por vídeos con tu cara",
   body_1:
-    "Hola {nombre},\n\nSoy Martín, de Ritmya. He visto tus vídeos en TikTok (@{handle}) y encajan con lo que buscan los artistas y sellos con los que trabajamos: creadores que salen a cámara y hacen vídeos con sus canciones.\n\nFunciona así: tú eliges la campaña, propones tu precio por vídeo dentro de un rango según tus views, grabas y, cuando el artista lo aprueba, cobras ese precio íntegro. Sin exclusividad y sin mínimos.\n\nRegistrarte lleva dos minutos y revisamos tu perfil en menos de 24 h.",
+    "Hola {nombre},\n\nSoy Martín, de Ritmya. He visto tus vídeos en TikTok (@{handle}) y encajan con lo que buscan los artistas y sellos con los que trabajamos: creadores que salen a cámara y hacen vídeos con sus canciones.\n\nFunciona así: tú eliges la campaña, propones tu precio por vídeo dentro de un rango según tus views, grabas y lo publicas. Cuando se revisa y se comprueba que está publicado, cobras tu precio (menos la comisión del 10 % de Ritmya). Sin exclusividad y sin mínimos.\n\nRegistrarte lleva dos minutos y revisamos tu perfil en menos de 24 h.",
   subject_2: "Re: {nombre}, artistas que pagan por vídeos con tu cara",
   body_2:
     "Hola {nombre},\n\nTe escribí hace unos días por si te interesa hacer vídeos pagados con canciones de artistas en Ritmya. Lo dejo por aquí por si se te pasó: el registro es gratis, eliges tú las campañas y cobras por cada vídeo aprobado.\n\nSi no te encaja, ningún problema: no te vuelvo a escribir.",

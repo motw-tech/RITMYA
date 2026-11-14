@@ -95,16 +95,16 @@ select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id) valu
   '42501', null, 'S1-3 ni facturas');
 select lives_ok($$ insert into storage.objects (bucket_id, name, owner_id) values ('media', 'avatars/a1944444-4444-4444-4444-444444444444/yo.png', 'a1944444-4444-4444-4444-444444444444') $$,
   'S1-3 la foto de perfil sí (se sube en el alta)');
-select is((select count(*) from public.creator_campaigns() where id = 'a19fffff-cccc-cccc-cccc-cccccccccc01'), 0::bigint,
-  'S1-4 creator_campaigns() no muestra campañas con el alta sin terminar');
 reset role;
+select is((select count(*) from public.creator_campaigns_for('a1944444-4444-4444-4444-444444444444') where id = 'a19fffff-cccc-cccc-cccc-cccccccccc01'), 0::bigint,
+  'S1-4 creator_campaigns_for() no muestra campañas con el alta sin terminar');
 select set_config('request.jwt.claims', '{"sub":"a1933333-3333-3333-3333-333333333333","role":"authenticated"}', true);
 set local role authenticated;
 select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id) values ('media', 'avatars/a1933333-3333-3333-3333-333333333333/foto6.png', 'a1933333-3333-3333-3333-333333333333') $$,
   '42501', null, 'S1-3 con 5 fotos en su carpeta no se suben más');
-select is((select count(*) from public.creator_campaigns() where id = 'a19fffff-cccc-cccc-cccc-cccccccccc01'), 1::bigint,
-  'S1-4 al creador aprobado sí');
 reset role;
+select is((select count(*) from public.creator_campaigns_for('a1933333-3333-3333-3333-333333333333') where id = 'a19fffff-cccc-cccc-cccc-cccccccccc01'), 1::bigint,
+  'S1-4 al creador aprobado sí');
 select set_config('request.jwt.claims', '', true);
 
 -- ---------- S1-5 Marca de baja ----------
@@ -124,7 +124,8 @@ select ok(exists (select 1 from public.csp_reports where blocked_uri = 'https://
 
 -- ---------- Privilegios ----------
 select ok(has_function_privilege('authenticated', 'public.is_admin()', 'execute')
-          and has_function_privilege('authenticated', 'public.creator_campaigns(uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'public.creator_campaigns(uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'public.creator_campaigns_for(uuid, uuid)', 'execute')
           and not has_function_privilege('anon', 'public.is_admin()', 'execute')
           and not has_function_privilege('authenticated', 'public.creator_deleted(uuid)', 'execute')
           and not has_function_privilege('authenticated', 'public.record_csp_report(text, text, text, text)', 'execute')
