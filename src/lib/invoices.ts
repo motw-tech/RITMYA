@@ -43,6 +43,22 @@ export function computeVat(baseCents: number, vatPct = DEFAULT_VAT_PCT): VatBrea
   return { base_cents: baseCents, vat_pct: vatPct, vat_cents: vat, total_cents: baseCents + vat };
 }
 
+/**
+ * Base imponible a partir de un total con IVA incluido (un ingreso de 1.000 € → 826,45 € + 173,55 € de IVA): la base cuyo
+ * total (computeVat) es exactamente ese importe; si por el redondeo no hay ninguna exacta, la que más se acerca sin pasarse.
+ */
+export function baseFromTotal(totalCents: number, vatPct = DEFAULT_VAT_PCT): number {
+  if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error("El total tiene que ser un número entero de céntimos ≥ 0.");
+  const guess = Math.round((totalCents * 100) / (100 + vatPct));
+  let best = Math.max(0, guess - 3);
+  for (let b = Math.max(0, guess - 3); b <= guess + 3; b++) {
+    const t = computeVat(b, vatPct).total_cents;
+    if (t === totalCents) return b;
+    if (t < totalCents) best = b;
+  }
+  return best;
+}
+
 /** Euros escritos en el formulario («1.234,56», «1234.5», «100») → céntimos; null si no es un importe válido. */
 export function eurosToCents(input: string): number | null {
   let s = input.trim().replace(/\s|€/g, "");
@@ -60,17 +76,19 @@ export interface InvoiceIssuer {
   tax_id: string;
   address: string;
   email: string;
+  /** Cuenta para pagar la factura por transferencia (opcional; sale en el PDF). */
+  iban: string;
 }
 
-export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = { legal_name: "", tax_id: "", address: "", email: "" };
+export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = { legal_name: "", tax_id: "", address: "", email: "", iban: "" };
 
-const LIMITS: Record<keyof InvoiceIssuer, number> = { legal_name: 200, tax_id: 30, address: 400, email: 200 };
+const LIMITS: Record<keyof InvoiceIssuer, number> = { legal_name: 200, tax_id: 30, address: 400, email: 200, iban: 40 };
 
 /** Valor guardado → emisor completo (los campos que falten o no sean texto, vacíos o por defecto). */
 export function readInvoiceIssuer(stored: unknown): InvoiceIssuer {
   const o = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const str = (k: keyof InvoiceIssuer) => (typeof o[k] === "string" ? (o[k] as string).trim() : DEFAULT_INVOICE_ISSUER[k]);
-  return { legal_name: str("legal_name"), tax_id: str("tax_id"), address: str("address"), email: str("email") };
+  return { legal_name: str("legal_name"), tax_id: str("tax_id"), address: str("address"), email: str("email"), iban: str("iban").replace(/\s+/g, " ") };
 }
 
 /** Validación del formulario de Admin → Parámetros (vacíos permitidos, salvo la razón social). */

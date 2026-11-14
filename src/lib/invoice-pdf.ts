@@ -139,6 +139,16 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   text(page, "TOTAL", xLabel, y, 13, bold);
   right(page, eurPdf(d.total_cents), xAmount - 8, y, 13, bold);
 
+  // ---------- Forma de pago (14/11/2026: «falta el IBAN») ----------
+  if (d.issuer.iban?.trim()) {
+    y -= 34;
+    text(page, "Forma de pago", M, y, 9, bold, MUTED);
+    y -= 15;
+    text(page, `Transferencia bancaria a ${d.issuer.legal_name} · IBAN ${d.issuer.iban.trim()}`, M, y, 10);
+    y -= 14;
+    text(page, `Indique el número de factura (${d.number}) en el concepto.`, M, y, 9, font, MUTED);
+  }
+
   // ---------- Pie ----------
   const foot = [
     `${d.issuer.legal_name} · NIF/CIF ${d.issuer.tax_id}${d.issuer.email ? ` · ${d.issuer.email}` : ""}`,

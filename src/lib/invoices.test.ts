@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeVat, eurosToCents, formatInvoiceNumber, issuerMissing, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceIssuer } from "@/lib/invoices";
+import { baseFromTotal, computeVat, eurosToCents, formatInvoiceNumber, issuerMissing, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceIssuer } from "@/lib/invoices";
 import { eurPdf, renderInvoicePdf } from "@/lib/invoice-pdf";
 
 describe("formatInvoiceNumber", () => {
@@ -73,7 +73,7 @@ describe("emisor", () => {
   });
   it("valida el formulario", () => {
     expect(parseInvoiceIssuer({ legal_name: "", tax_id: "x", email: "no" })).toMatchObject({ ok: false, errors: { legal_name: expect.any(String), tax_id: expect.any(String), email: expect.any(String) } });
-    expect(parseInvoiceIssuer({ legal_name: "Algarete SL", tax_id: "b 1234 5678", address: "Madrid", email: "hola@algarete.es" })).toEqual({ ok: true, value: { legal_name: "Algarete SL", tax_id: "B12345678", address: "Madrid", email: "hola@algarete.es" } });
+    expect(parseInvoiceIssuer({ legal_name: "Algarete SL", tax_id: "b 1234 5678", address: "Madrid", email: "hola@algarete.es" })).toEqual({ ok: true, value: { legal_name: "Algarete SL", tax_id: "B12345678", address: "Madrid", email: "hola@algarete.es", iban: "" } });
   });
 });
 
@@ -88,7 +88,7 @@ describe("PDF", () => {
       issued_at: "2026-11-12",
       concept: "Campaña «Me Encanta» · noviembre 🎵 — 東京",
       ...computeVat(100000),
-      issuer: { legal_name: "Algarete", tax_id: "B12345678", address: "Calle Mayor 1\n28013 Madrid", email: "facturas@algarete.es" },
+      issuer: { legal_name: "Algarete", tax_id: "B12345678", address: "Calle Mayor 1\n28013 Madrid", email: "facturas@algarete.es", iban: "" },
       client: { name: "Sello Ñandú SL", tax_id: "B87654321", address: "Avenida de la Música 7, Barcelona" },
     });
     const head = Buffer.from(bytes.slice(0, 5)).toString("latin1");
@@ -100,5 +100,19 @@ describe("PDF", () => {
     expect(Math.round(w)).toBe(595);
     expect(Math.round(h)).toBe(842);
     expect(doc.getTitle()).toBe("Factura 2026-R01");
+  });
+});
+
+describe("baseFromTotal (total con IVA incluido)", () => {
+  it("un ingreso de 1.000 € con IVA da una factura de 1.000 € justos", () => {
+    const base = baseFromTotal(100000);
+    expect(base).toBe(82645);
+    expect(computeVat(base).total_cents).toBe(100000);
+  });
+  it("cuadra el total en muchos importes", () => {
+    for (const t of [1, 99, 121, 12345, 99999, 560000]) {
+      expect(computeVat(baseFromTotal(t)).total_cents).toBeLessThanOrEqual(t);
+      expect(t - computeVat(baseFromTotal(t)).total_cents).toBeLessThanOrEqual(1);
+    }
   });
 });

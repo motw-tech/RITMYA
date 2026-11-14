@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
 import { Icon } from "@/components/app/icons";
 import { Notice } from "@/components/app/creator/ui";
-import { requireRole } from "@/lib/auth";
+import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
@@ -31,7 +31,10 @@ export default async function ArtistLayout({ children }: { children: React.React
   // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
   // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
   const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), EVENTS_ENABLED ? orgEventPendingCount(orgId) : 0]) : null));
-  const [bundle, theme, panel, invites, orgCounts, inApp] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP, isAppRequest()]);
+  const [bundle, theme, panel, invites, orgCounts, inApp, access] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP, isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
+  // Alta desde el admin o invitación al equipo (13/11/2026): entra con el enlace y luego no puede entrar con contraseña
+  // porque no tiene. Se le pide crearla.
+  const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
@@ -81,6 +84,11 @@ export default async function ArtistLayout({ children }: { children: React.React
         </Link>
       }
     >
+      {needsPassword && (
+        <Notice tone="info" title="Crea tu contraseña">
+          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/artista/cuenta" className="underline">Mi cuenta</Link>.
+        </Notice>
+      )}
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
       {bundle && bundle.org.review_status !== "approved" && (
         <Notice tone={bundle.org.review_status === "rejected" ? "danger" : "info"} title={bundle.org.review_status === "rejected" ? "No hemos podido aceptar tu cuenta" : "Estamos revisando tu cuenta"}>

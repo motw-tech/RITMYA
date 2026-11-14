@@ -39,7 +39,7 @@ export const birthDateSchema = z
     const e = birthDateError(v);
     if (e) ctx.addIssue({ code: "custom", message: e });
   });
-export const genderSchema = z.enum(["mujer", "hombre", "otro", "no_dice"], { error: "Elige tu género (o «Prefiero no decirlo»)." });
+export const genderSchema = z.enum(["mujer", "hombre", "grupo", "otro", "no_dice"], { error: "Elige tu género (o «Prefiero no decirlo»)." });
 export const demographicsSchema = z.object({ city: citySchema, birth_date: birthDateSchema, gender: genderSchema });
 export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema }).extend(demographicsSchema.shape);
 export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema });

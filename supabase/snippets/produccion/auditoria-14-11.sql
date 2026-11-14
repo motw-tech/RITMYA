@@ -24,6 +24,7 @@ begin;
 -- 10. Propuestas con enlace adivinable (solo el nombre): enlace nuevo con parte aleatoria.
 -- 11. org_transactions: el artista ya no la lee con su sesión (importes en neto); su página de saldo lee en el servidor.
 -- 12. cron_runs: una sola ejecución abierta por tarea.
+-- 13. Género del creador: también «grupo».
 
 -- ---------- 1. Lecturas del artista solo desde el servidor ----------
 -- Fuera todas las políticas de lectura (SELECT) de estas tablas, también las antiguas que seguían vivas («applications:
@@ -305,5 +306,9 @@ update public.cron_runs set finished_at = now(), ok = false, error = 'Sin cierre
  where finished_at is null
    and id not in (select distinct on (job) id from public.cron_runs where finished_at is null order by job, started_at desc);
 create unique index if not exists cron_runs_one_open_per_job on public.cron_runs (job) where finished_at is null;
+
+-- ---------- 13. Género del creador: también «grupo» ----------
+alter table public.creators drop constraint if exists creators_gender_check;
+alter table public.creators add constraint creators_gender_check check (gender is null or gender in ('mujer', 'hombre', 'grupo', 'otro', 'no_dice'));
 
 commit;

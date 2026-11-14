@@ -14,7 +14,7 @@ import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { getCommissions, getInvoiceIssuer } from "@/lib/config";
-import { DEFAULT_VAT_PCT, eurosToCents, issuerMissing } from "@/lib/invoices";
+import { DEFAULT_VAT_PCT, baseFromTotal, eurosToCents, issuerMissing } from "@/lib/invoices";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
@@ -593,11 +593,14 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
       issued_at: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
       status: z.enum(["pending", "paid"]).default("pending"),
       deposit_id: z.union([z.literal(""), uuid()]).optional(),
+      amount_mode: z.enum(["base", "total"]).default("base"),
     })
     .safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { ...LABELS, concept: "Concepto", base_eur: "Base imponible" });
   const d = p.data;
-  const base = eurosToCents(d.base_eur);
+  // «total»: lo escrito ya lleva el IVA (lo que ha pagado el artista); la base sale de ahí.
+  const written = eurosToCents(d.base_eur);
+  const base = written != null && written > 0 && d.amount_mode === "total" ? baseFromTotal(written, DEFAULT_VAT_PCT) : written;
   if (base == null || base <= 0 || base > 100_000_000) return { error: "Revisa la base imponible.", fieldErrors: { base_eur: "Escribe un importe mayor que 0 (p. ej. 1.000,00)." } };
   const issuer = await getInvoiceIssuer();
   const missing = issuerMissing(issuer);

@@ -3,7 +3,7 @@ import { useActionState, useId, useRef, useState } from "react";
 import { useUpload } from "@/components/app/creator/useUpload";
 import { keepOnSubmit } from "@/lib/keep-form";
 import { formatMoney } from "@/lib/pricing";
-import { DEFAULT_VAT_PCT, computeVat, eurosToCents } from "@/lib/invoices";
+import { DEFAULT_VAT_PCT, baseFromTotal, computeVat, eurosToCents } from "@/lib/invoices";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
@@ -240,10 +240,13 @@ function OrgInvoiceIssueForm({ orgId, orgName, deposits, blocked, onSaved }: { o
   const [base, setBase] = useState("");
   const [concept, setConcept] = useState("");
   const [status, setStatus] = useState("pending");
+  // «total»: lo escrito ya lleva el IVA (p. ej. un ingreso de 1.000 € con IVA incluido): la base sale de ahí y el total
+  // de la factura es exactamente ese importe (13/11/2026: un ingreso de 1.000 € salía facturado a 1.210 €).
+  const [mode, setMode] = useState<"base" | "total">("base");
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const cents = eurosToCents(base);
-  const vat = cents != null && cents > 0 ? computeVat(cents, DEFAULT_VAT_PCT) : null;
+  const vat = cents != null && cents > 0 ? computeVat(mode === "total" ? baseFromTotal(cents, DEFAULT_VAT_PCT) : cents, DEFAULT_VAT_PCT) : null;
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2">
       <input type="hidden" name="org_id" value={orgId} />
@@ -254,13 +257,18 @@ function OrgInvoiceIssueForm({ orgId, orgName, deposits, blocked, onSaved }: { o
         <FieldError state={state} name="concept" />
       </div>
       <div>
-        <label className="label" htmlFor={id("base")}>Base imponible (€)</label>
+        <label className="label" htmlFor={id("mode")}>El importe es</label>
+        <select id={id("mode")} name="amount_mode" className="input mb-2 text-xs" value={mode} onChange={(e) => setMode(e.target.value === "total" ? "total" : "base")}>
+          <option value="base">La base imponible (se suma el IVA)</option>
+          <option value="total">El total con IVA incluido (lo que ha pagado)</option>
+        </select>
+        <label className="label" htmlFor={id("base")}>{mode === "total" ? "Total con IVA (€)" : "Base imponible (€)"}</label>
         <input id={id("base")} name="base_eur" inputMode="decimal" className="input text-xs" placeholder="1.000,00" required value={base} onChange={(e) => setBase(e.target.value)} {...fieldA11y(state, "base_eur")} />
         <FieldError state={state} name="base_eur" />
       </div>
       <div className="text-xs">
         <p className="label">IVA {DEFAULT_VAT_PCT} % y total</p>
-        <p className="py-2">{vat ? <>IVA {formatMoney(vat.vat_cents)} · <strong>Total {formatMoney(vat.total_cents)}</strong></> : <span className="text-muted">Escribe la base imponible.</span>}</p>
+        <p className="py-2">{vat ? <>IVA {formatMoney(vat.vat_cents)} · <strong>Total {formatMoney(vat.total_cents)}</strong></> : <span className="text-muted">{mode === "total" ? "Escribe el total con IVA." : "Escribe la base imponible."}</span>}</p>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:col-span-2">
         <div>
