@@ -13,6 +13,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(16);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Con el sobreprecio vigente (10 %): la creadora pide 100 €, la bolsa paga 110 €.
 update public.config set value = value || '{"creator_markup_pct": 10}'::jsonb where key = 'commissions';
 

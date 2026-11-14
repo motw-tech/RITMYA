@@ -32,7 +32,10 @@ export async function runJob(job: string, fn: () => Promise<Record<string, unkno
     .select("id");
   if (staleError) reportError(`cron ${job}: ejecuciones sin cerrar`, staleError);
   else if (stale?.length) reportError(`cron ${job}: ${stale.length} ejecución(es) cortadas sin cerrar`, new Error("cron_runs sin finished_at"));
-  const { data: run } = await admin.from("cron_runs").insert({ job }).select("id").single();
+  const { data: run, error: runError } = await admin.from("cron_runs").insert({ job }).select("id").single();
+  // Una sola ejecución abierta por tarea (índice cron_runs_one_open_per_job, auditoría 14/11/2026): si ya hay otra en
+  // marcha (cron entregado dos veces o lanzado a la vez desde el admin), esta no hace nada.
+  if (runError?.code === "23505") return { ok: true, summary: { skipped: "Ya hay una ejecución en marcha de esta tarea." } };
   try {
     const summary = await fn();
     // Errores por elemento (#313): la tarea termina, pero queda anotado y se avisa al equipo.

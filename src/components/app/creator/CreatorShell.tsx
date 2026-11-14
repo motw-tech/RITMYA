@@ -226,7 +226,7 @@ export function CreatorShell({
   );
 
   return (
-    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0" : ""} ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
+    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] [--vz-tabbar:calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0 md:[--vz-tabbar:0px]" : ""} ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
       {viewingAs && (
         <div className="sticky top-0 z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
           {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}
@@ -308,8 +308,8 @@ export function CreatorShell({
                       <Icon name={it.icon} size={22} className={active ? "text-brand" : ""} />
                       {it.badge && (
                         <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
-                          {it.badge}
-                          <span className="sr-only"> pendientes</span>
+                          {Number(it.badge) > 9 ? "9+" : it.badge}
+                          <span className="sr-only"> ({it.badge} pendientes)</span>
                         </span>
                       )}
                     </span>

@@ -251,7 +251,10 @@ export function proposalSlug(name: string): string {
  */
 export function proposalToken(base: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(10));
-  const rand = Array.from(bytes, (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+  let rand = Array.from(bytes, (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+  // Siempre con alguna cifra: así un enlace aleatorio no se confunde con un nombre cuya última palabra tenga 10 letras
+  // («sello-recordings»), que es como la migración del 14/11 reconoce los enlaces viejos.
+  if (!/[0-9]/.test(rand)) rand = rand.slice(0, 9) + String(bytes[9] % 10);
   return `${base}-${rand}`;
 }
 

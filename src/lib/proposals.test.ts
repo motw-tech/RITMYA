@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVICE_PRICES } from "@/lib/campaign-services";
-import { addDays, proposalTotalText, listDiscountPct, VAT_PCT, freeSlug, proposalSlug, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
+import { addDays, proposalTotalText, listDiscountPct, VAT_PCT, freeSlug, proposalSlug, proposalToken, PROPOSAL_TOKEN_RE, slugify, budgetLine, computeProposal, draftFromSaved, draftLines, type ProposalDraft, discountCents, proposalStatus, readGeneralDiscount, readLines, ritmyaMarginCents, serviceLine, todayMadrid, type ProposalLine } from "@/lib/proposals";
 
 const prices = { ...DEFAULT_SERVICE_PRICES, all_fee: 150, trend_fee: 100, review_fee: 100 };
 
@@ -219,5 +219,16 @@ describe("premios de la propuesta (tope de 150 €)", () => {
   });
   it("con otro tope", () => {
     expect(computeProposal([budgetLine(1_000_000)], null, 5, 20_000).prizes_cents).toBe(20_000);
+  });
+});
+
+describe("proposalToken (auditoría 14/11/2026)", () => {
+  it("añade 10 caracteres aleatorios con al menos una cifra y cumple el formato del enlace", () => {
+    for (let i = 0; i < 200; i++) {
+      const t = proposalToken("sello-recordings");
+      expect(t).toMatch(/^sello-recordings-[a-z0-9]{10}$/);
+      expect(t.slice(-10)).toMatch(/[0-9]/);
+      expect(PROPOSAL_TOKEN_RE.test(t)).toBe(true);
+    }
   });
 });

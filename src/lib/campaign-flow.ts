@@ -148,7 +148,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   if (d.action === "accept") {
     // Precio, max_creators, plazo y activación de la campaña, en una transacción con la campaña bloqueada.
     const { data, error } = await admin.rpc("accept_application", { p_app: appId, p_actor: actorId, p_by: by, p_expected_cents: expected });
-    if (error) return { ok: false, error: dbErrorMessage(error) };
+    if (error) {
+      // El máximo por vídeo de accept_application va en neto: a la organización (y al admin, que ve como ella), en bruto.
+      if (error.hint === "above_campaign_max" && c.suggested_max_cents != null) return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo y este precio lo supera.` };
+      return { ok: false, error: dbErrorMessage(error) };
+    }
     const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
     // Con la fecha de fin antes del plazo normal, el plazo es el fin de la campaña.
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
@@ -320,7 +324,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${fmt(r.price_cents)}${left != null ? ` · quedan ${(by === "org" || by === "admin" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}.${linked ? " Comprobamos la publicación y se paga al creador." : " Ahora tiene que publicarlo y pegar el enlace."}`
+        ? `Cargo a la bolsa: ${(by === "org" || by === "admin" ? orgFmt : formatMoney)(r.price_cents)}${left != null ? ` · quedan ${(by === "org" || by === "admin" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}.${linked ? " Comprobamos la publicación y se paga al creador." : " Ahora tiene que publicarlo y pegar el enlace."}`
         : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
     };
   }

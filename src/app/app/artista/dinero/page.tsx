@@ -14,12 +14,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SwitchToOrg } from "../OrgSwitcher";
 import { TopUpSection } from "./TopUpSection";
+import { isAppRequest } from "@/lib/in-app";
 
 const PAGE = 30;
 
 export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string; pedido?: string; pago?: string; org?: string }> }) {
   const s = await requireRole("artist");
   const sp = await searchParams;
+  const inApp = await isAppRequest();
   // `?org=`: los avisos de saldo y facturas abren la organización del aviso aunque no sea la activa (getMyOrg
   // comprueba que la persona es miembro; si no, se queda con la activa).
   const wanted = sp.org && /^[0-9a-f-]{36}$/i.test(sp.org) ? sp.org : undefined;
@@ -100,7 +102,13 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(freeGross, 0))} hint={balance - freeGross > 0 ? `${formatMoney(balance - freeGross)} reservados para tus campañas en marcha` : "Todo tu saldo está libre"} tone={free <= 0 ? "warn" : "ok"} />
         {pendingInv > 0 && <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone="warn" />}
       </div>
-      <TopUpSection orgId={bundle.org.id} returnRef={sp.pedido} returnHint={sp.pago} />
+      {/* App de iOS (auditoría 14/11/2026): sin recarga. La pasarela se abriría en Safari sin la sesión (Redsys pierde el POST)
+          y un pago externo dentro de la app choca con la guía 3.1.1 de Apple. Texto neutro, sin enlace. */}
+      {inApp ? (
+        <Notice tone="info" title="Añadir saldo">El saldo se añade desde la web de Ritmya. Aquí ves tus movimientos y facturas.</Notice>
+      ) : (
+        <TopUpSection orgId={bundle.org.id} returnRef={sp.pedido} returnHint={sp.pago} />
+      )}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>

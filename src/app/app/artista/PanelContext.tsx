@@ -26,7 +26,7 @@ export function PanelProvider({ readOnly, children }: { readOnly: boolean; child
   return (
     <Ctx.Provider value={{ readOnly, flash }}>
       {children}
-      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--vz-tabbar,0px))] z-50 flex justify-center px-4">
         {msg && (
           <div className={`pointer-events-auto flex max-w-lg items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-2xl ${msg.ok ? "border-ok/40 bg-[#10251a] text-white" : "border-danger/50 bg-[#2a1214] text-white"}`}>
             <p className="flex-1">{msg.text}</p>

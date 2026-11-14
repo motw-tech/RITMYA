@@ -23,6 +23,7 @@ begin;
 --  9. max_videos_per_creator = 1 por defecto.
 -- 10. Propuestas con enlace adivinable (solo el nombre): enlace nuevo con parte aleatoria.
 -- 11. org_transactions: el artista ya no la lee con su sesión (importes en neto); su página de saldo lee en el servidor.
+-- 12. cron_runs: una sola ejecución abierta por tarea.
 
 -- ---------- 1. Lecturas del artista solo desde el servidor ----------
 -- Fuera todas las políticas de lectura (SELECT) de estas tablas, también las antiguas que seguían vivas («applications:
@@ -40,9 +41,15 @@ begin
   end loop;
 end $$;
 
--- 11. Movimientos de la organización: solo el admin con su sesión (el artista los lee en el servidor).
-drop policy if exists "org tx: members or admin read" on public.org_transactions;
-drop policy if exists "org tx: admin read" on public.org_transactions;
+-- 11. Movimientos de la organización: solo el admin con su sesión (el artista los lee en el servidor). Fuera todas
+-- las de lectura, tengan el nombre que tengan en producción.
+do $$
+declare r record;
+begin
+  for r in select policyname from pg_policies where schemaname = 'public' and tablename = 'org_transactions' and cmd = 'SELECT' loop
+    execute format('drop policy %I on public.org_transactions', r.policyname);
+  end loop;
+end $$;
 create policy "org tx: admin read" on public.org_transactions for select to authenticated using ((select public.is_admin()));
 
 create policy "campaigns: admin read" on public.campaigns for select to authenticated using ((select public.is_admin()));
@@ -127,8 +134,15 @@ end $$;
 -- =====================================================================================================================
 create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new text)
 returns void language plpgsql as $$
-declare v_def text := pg_get_functiondef(p_fn);
+declare v_def text := replace(pg_get_functiondef(p_fn), E'
+', '');
 begin
+  -- Sin 
+: las migraciones pueden haberse aplicado con saltos de línea de Windows (CRLF) y los textos de aquí van en LF.
+  p_old := replace(p_old, E'
+', '');
+  p_new := replace(p_new, E'
+', '');
   if position(p_new in v_def) > 0 then return; end if;
   if position(p_old in v_def) = 0 then
     raise exception 'patch_fn: no encuentro el texto a sustituir en %', p_fn;
@@ -155,11 +169,18 @@ $new$        -- Enlace ya enviado (flujo del 12/11): se conserva tal cual y pasa
         publication_submitted_at = case when v.published_url is not null and v.publication_status = 'submitted' then coalesce(v.publication_submitted_at, now())
                                         when v.video_url is not null then now() end,$new$);
 
--- Vídeos aprobados con este fallo: si el enlace sigue en el vídeo (el creador lo pegó y nadie lo ha cambiado), vuelve a
--- verificación. Los que perdieron el enlace no se pueden recuperar aquí: el creador lo vuelve a pegar desde su panel.
-update public.campaign_videos
-   set publication_status = 'submitted', publication_submitted_at = coalesce(publication_submitted_at, now())
- where status = 'approved' and publication_status = 'pending' and published_url is not null and earning_id is null;
+-- Vídeos aprobados con este fallo: el enlace quedó vacío, pero register_publication lo dejó en activity_log
+-- («video.publication_submitted», details.url). Se recupera el último y el vídeo vuelve a verificación.
+update public.campaign_videos v
+   set published_url = l.url, platform = public.url_platform(l.url), publication_status = 'submitted',
+       publication_submitted_at = coalesce(v.publication_submitted_at, l.created_at)
+  from (select distinct on (details ->> 'video') details ->> 'video' as video_id, details ->> 'url' as url, created_at
+          from public.activity_log
+         where action = 'video.publication_submitted' and details ? 'url'
+         order by details ->> 'video', created_at desc) l
+ where l.video_id = v.id::text and v.status = 'approved' and v.publication_status = 'pending'
+   and v.published_url is null and v.video_url is null and v.earning_id is null and l.url is not null
+   and not exists (select 1 from public.campaign_videos x where x.published_url = l.url and x.id <> v.id and x.publication_status in ('submitted', 'verified'));
 
 -- ---------- 5. Aceptar: tope por vídeo y contraofertas que acepta Ritmya ----------
 -- a) El máximo por vídeo (suggested_max_cents, lo que cobra el creador) solo se comprobaba al proponer: una
@@ -257,11 +278,16 @@ alter table public.campaigns alter column max_videos_per_creator set default 1;
 do $$
 declare r record; v_new text; v_rand text;
 begin
-  for r in select id, token from public.proposals where token !~ '-[a-z0-9]{10}$' and token !~ '^[0-9a-f]{32,64}$' loop
+  -- Ya aleatorio = acaba en 10 caracteres con al menos una cifra (proposalToken la garantiza): una palabra de 10 letras
+  -- («sello-recordings») no cuenta.
+  for r in select id, token from public.proposals
+            where token !~ '^[0-9a-f]{32,64}$'
+              and not (token ~ '-[a-z0-9]{10}$' and right(token, 10) ~ '[0-9]') loop
     loop
       select string_agg(substr('abcdefghijklmnopqrstuvwxyz0123456789', (get_byte(b, i) % 36) + 1, 1), '' order by i)
         into v_rand
         from (select extensions.gen_random_bytes(10) as b) x, generate_series(0, 9) i;
+      if v_rand !~ '[0-9]' then v_rand := left(v_rand, 9) || (get_byte(extensions.gen_random_bytes(1), 0) % 10)::text; end if;
       v_new := left(r.token, 100) || '-' || v_rand;
       exit when not exists (select 1 from public.proposals where token = v_new or previous_token = v_new);
     end loop;
@@ -270,5 +296,14 @@ begin
   update public.proposals set previous_token = null
    where previous_token is not null and previous_token !~ '-[a-z0-9]{8,}$' and previous_token !~ '^[0-9a-f]{32,64}$';
 end $$;
+
+-- ---------- 12. Una sola ejecución a la vez de cada tarea programada ----------
+-- Vercel puede entregar el mismo cron dos veces y la captación también se lanza desde el admin: dos pasadas a la vez
+-- contaban dos «no encontrado» el mismo día o mandaban dos veces el mismo correo. runJob inserta su fila en cron_runs
+-- y, si ya hay una abierta de esa tarea, no se ejecuta. Antes se cierran las que quedaron sin cerrar.
+update public.cron_runs set finished_at = now(), ok = false, error = 'Sin cierre: la ejecución se cortó (tiempo máximo de la función).'
+ where finished_at is null
+   and id not in (select distinct on (job) id from public.cron_runs where finished_at is null order by job, started_at desc);
+create unique index if not exists cron_runs_one_open_per_job on public.cron_runs (job) where finished_at is null;
 
 commit;

@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage } from "@/lib/db";
 import { invalid, uuid, z } from "@/lib/validation";
@@ -28,6 +29,8 @@ function row(fd: FormData): { ok: true; value: { name: string; song: string | nu
 /** Añade un acuerdo cerrado pendiente de dar de alta. */
 export async function addPendingDeal(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
   const r = row(fd);
   if (!r.ok) return r.state;
   const { error } = await createAdminClient().from("admin_pending_deals").insert({ ...r.value, created_by: s.userId });
@@ -38,7 +41,8 @@ export async function addPendingDeal(_prev: ActionState, fd: FormData): Promise<
 
 /** Edita uno. */
 export async function updatePendingDeal(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "platform.manage");
+  if (denied) return { error: denied };
   const id = uuid().safeParse(fd.get("id"));
   if (!id.success) return { error: "No encontrado." };
   const r = row(fd);
@@ -51,7 +55,8 @@ export async function updatePendingDeal(_prev: ActionState, fd: FormData): Promi
 
 /** Lo quita de la lista (ya dado de alta o descartado). */
 export async function deletePendingDeal(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  await requireRole("admin");
+  const denied = permissionError((await requireRole("admin")).profile, "platform.manage");
+  if (denied) return { error: denied };
   const id = uuid().safeParse(fd.get("id"));
   if (!id.success) return { error: "No encontrado." };
   const { error } = await createAdminClient().from("admin_pending_deals").delete().eq("id", id.data);

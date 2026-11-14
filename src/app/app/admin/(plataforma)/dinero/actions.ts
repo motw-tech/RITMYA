@@ -142,11 +142,6 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
   return execPayoutStatus(s.userId, input);
 }
 
-/**
- * Transferencia devuelta (E3): el banco o Adyen devuelve el pago de un cobro ya pagado. El cobro vuelve a estar
- * pendiente de pago con los mismos movimientos (sin nueva comisión) y se avisa al creador. Exige «Pagar cobros» y,
- * por encima del umbral, la aprobación de otra persona.
- */
 const INVOICE_TYPES: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
 
 /** Cobro abierto que admite factura y su creador (lo vuelve a comprobar attach_payout_invoice). */
@@ -183,14 +178,28 @@ export async function attachCreatorInvoice(payoutId: string, path: string, invoi
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { error: denied };
   const number = String(invoiceNumber ?? "").trim().slice(0, 60);
-  const p = await invoicePayout(payoutId);
-  if ("error" in p) return { error: p.error };
-  const bad = await verifyUpload("invoice", p.creatorId, String(path ?? ""));
-  if (bad) return { error: bad };
   const admin = createAdminClient();
+  // Lo subido que no llega a adjuntarse se borra (si no, queda huérfano en la carpeta del creador), salvo que ya sea la
+  // factura del cobro (doble envío).
+  const discard = async (creatorId: string) => {
+    const { data: cur } = await admin.from("payouts").select("invoice_path").eq("id", payoutId).maybeSingle();
+    if (cur?.invoice_path === path) return;
+    if (typeof path === "string" && path.startsWith(`${creatorId}/facturas/`) && !path.includes("..")) await admin.storage.from("privado").remove([path]);
+  };
+  const p = await invoicePayout(payoutId);
+  if ("error" in p) {
+    const { data: owner } = uuid().safeParse(payoutId).success ? await admin.from("payouts").select("creator_id").eq("id", payoutId).maybeSingle() : { data: null };
+    if (owner) await discard(owner.creator_id);
+    return { error: p.error };
+  }
+  const bad = await verifyUpload("invoice", p.creatorId, String(path ?? ""));
+  if (bad) {
+    await discard(p.creatorId);
+    return { error: bad };
+  }
   const { data, error } = await admin.rpc("attach_payout_invoice", { p_payout: payoutId, p_creator: p.creatorId, p_path: path, p_number: number || null });
   if (error) {
-    await admin.storage.from("privado").remove([path]);
+    await discard(p.creatorId);
     return { error: dbErrorMessage(error) };
   }
   const previous = (data as { previous_path: string | null }).previous_path;
@@ -203,6 +212,11 @@ export async function attachCreatorInvoice(payoutId: string, path: string, invoi
   return { ok: true, info: "Factura adjuntada al cobro." };
 }
 
+/**
+ * Transferencia devuelta (E3): el banco o Adyen devuelve el pago de un cobro ya pagado. El cobro vuelve a estar
+ * pendiente de pago con los mismos movimientos (sin nueva comisión) y se avisa al creador. Exige «Pagar cobros» y,
+ * por encima del umbral, la aprobación de otra persona.
+ */
 export async function returnPayout(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "money.pay");
@@ -249,6 +263,8 @@ export async function signedPrivateUrl(path: string): Promise<string | null> {
     reportError("signedPrivateUrl: ruta no permitida", new Error(String(path).slice(0, 200)));
     return null;
   }
+  // Facturas (datos fiscales): el mismo permiso que la exportación contable. Vídeos y grabaciones, cualquier admin.
+  if (/\/facturas\//.test(p.data) && permissionError(s.profile, "money.pay") && permissionError(s.profile, "money.adjust")) return null;
   const admin = createAdminClient();
   // Vídeos y grabaciones: 60 min para poder verlos enteros; facturas: 5 min.
   const { data, error } = await admin.storage.from("privado").createSignedUrl(p.data, /\/(videos|stats)\//.test(p.data) ? 3600 : 300);

@@ -135,7 +135,8 @@ export function StatusButtons({ id, status, orgPaused = false }: { id: string; s
   );
 }
 
-export function ApplicationDecision({ id, campaignId, status }: { id: string; campaignId: string; status: string }) {
+/** `expectedCents`: el precio (neto) que ve el admin; si cambia mientras tanto, aceptar falla en lugar de aceptar otro. */
+export function ApplicationDecision({ id, campaignId, status, expectedCents = null, priceLabel = "" }: { id: string; campaignId: string; status: string; expectedCents?: number | null; priceLabel?: string }) {
   const [state, action, pending] = useActionState(decideApplicationAdmin, {} as CampaignState);
   const [counter, setCounter] = useState(false);
   const uid = useId();
@@ -144,9 +145,14 @@ export function ApplicationDecision({ id, campaignId, status }: { id: string; ca
     <form action={action} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="campaign_id" value={campaignId} />
+      {expectedCents != null && <input type="hidden" name="expected_cents" value={expectedCents} />}
       {!counter ? (
         <>
-          <button name="action" value="accept" className="btn-primary px-3 text-xs" disabled={pending}>Aceptar</button>
+          {status === "countered" ? (
+            <ConfirmButton label="Aceptar la contraoferta" name="action" value="accept" popover className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aceptar en su nombre" effect={<>Aceptas en nombre del creador la contraoferta de <strong>{priceLabel}</strong> por vídeo: entra en la campaña y se le avisa por correo.</>} />
+          ) : (
+            <button name="action" value="accept" className="btn-primary px-3 text-xs" disabled={pending}>Aceptar</button>
+          )}
           <button type="button" className="btn-secondary px-3 text-xs" onClick={() => setCounter(true)}>Contraoferta</button>
           <ConfirmButton label="Rechazar" name="action" value="reject" danger popover className="btn-ghost px-2 text-xs" pending={pending} confirmLabel="Sí, rechazar" effect="El creador recibe un correo de que esta vez no ha entrado." />
         </>

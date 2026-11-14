@@ -5,9 +5,16 @@ import { useUpload } from "@/components/app/creator/useUpload";
 import { FileField } from "@/components/app/creator/FileField";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { COUNTRIES } from "@/lib/niches";
-import { GENDERS } from "@/lib/creator/demographics";
+import { GENDERS, MIN_AGE } from "@/lib/creator/demographics";
 import type { Msg } from "@/lib/creator/result";
 import { saveAccountBasics } from "./actions";
+
+/** Último día de nacimiento con 18 años cumplidos: el selector no ofrece fechas de menores (el servidor lo vuelve a comprobar). */
+const MAX_BIRTH = (() => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - MIN_AGE);
+  return d.toISOString().slice(0, 10);
+})();
 
 /**
  * Nombre, país y foto (#103). La foto se sube a media/avatars/<uid>/ y la acción recibe la ruta (no una URL): solo
@@ -89,7 +96,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
         </div>
         <div>
           <label className="label" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
-          <input id={`${id}-birth`} type="date" className="input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" required={!!initial.birth_date} />
+          <input id={`${id}-birth`} type="date" className="input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" max={MAX_BIRTH} autoComplete="bday" required={!!initial.birth_date} />
         </div>
         <div>
           <label className="label" htmlFor={`${id}-gender`}>Género</label>

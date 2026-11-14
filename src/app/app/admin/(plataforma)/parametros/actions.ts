@@ -59,6 +59,8 @@ const commissionsSchema = z
     referral_artist_months_3: num("Fin del tercer tramo (meses)").int().min(0).max(60),
   })
   // El reparto (1.º + 2.º + 3.º) es la bolsa de premios entera (prizeSplitAddsUp; SQL lo vuelve a comprobar en prize_settings).
+  // Tramos de referidos de artistas en orden (cada uno termina después del anterior; 0 = sin ese tramo).
+  .refine((v) => (!v.referral_artist_months_2 || v.referral_artist_months_1 <= v.referral_artist_months_2) && (!v.referral_artist_months_3 || (v.referral_artist_months_2 || v.referral_artist_months_1) <= v.referral_artist_months_3), { message: "Los tramos de referidos de artistas tienen que ir en orden: cada uno termina después del anterior.", path: ["referral_artist_months_2"] })
   .refine((v) => prizeSplitAddsUp(v), { message: "El reparto (1.º + 2.º + 3.º) tiene que sumar el % de la bolsa de premios.", path: ["prize_third_pct"] })
   .refine((v) => v.prize_first_pct >= v.prize_second_pct && v.prize_second_pct >= v.prize_third_pct, { message: "Cada puesto no puede llevarse más que el anterior.", path: ["prize_second_pct"] });
 

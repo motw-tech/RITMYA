@@ -14,7 +14,7 @@ import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
+import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
@@ -478,7 +478,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p = z.object({ id: uuid(), campaign_id: uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: optionalNumber(z.number().min(1).max(100000)), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: uuid(), campaign_id: uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: optionalNumber(z.number().min(1).max(100000)), note: z.string().trim().max(500).optional(), expected_cents: optionalInt(1, 1_000_000_000) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
   // La propuesta tiene que ser de esa campaña (#157).
@@ -488,7 +488,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
   const shown = Math.round((d.counter_eur ?? 0) * 100);
   const pct = Number(app.campaigns?.organizations?.service_pct ?? 0);
-  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");

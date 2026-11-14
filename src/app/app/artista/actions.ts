@@ -497,7 +497,9 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
     const finalRole = await ensureProfile(userId, "artist", name, { created });
     if (finalRole !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo. Usa otro email.");
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "No se pudo crear la cuenta.");
+    // El error de Supabase Auth viene en inglés y con detalles internos: se registra y se da un mensaje claro.
+    reportError("inviteTeammate: crear la cuenta", e);
+    return fail("No se ha podido crear la cuenta de esa persona. Revisa el email o inténtalo de nuevo en unos minutos.");
   }
   // La misma persona puede estar ya en el equipo con otra fila (p. ej. con el email anterior a un cambio): se busca
   // por cuenta, no solo por email, para no duplicarla (una fila por persona y organización).

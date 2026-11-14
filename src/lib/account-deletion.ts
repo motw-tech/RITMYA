@@ -77,7 +77,10 @@ export async function removeCreatorAccount(
 
   if (!hasHistory) {
     const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+    reportError("baja de cuenta", error, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
     await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason, apple });
     return { ok: true, mode: "deleted" };
   }
@@ -107,9 +110,15 @@ export async function removeCreatorAccount(
     .from("creators")
     .update({ display_name: "Creador dado de baja", avatar_url: null, niches: [], review_status: "suspended", review_note: "Cuenta dada de baja", fiscal: payouts > 0 || balanceCents > 0 ? undefined : null })
     .eq("user_id", userId);
-  if (e1) return { ok: false, error: e1.message };
+  if (e1) {
+    reportError("baja de cuenta", e1, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
-  if (e2) return { ok: false, error: e2.message };
+  if (e2) {
+    reportError("baja de cuenta", e2, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
@@ -204,7 +213,10 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
     await admin.from("organization_members").update({ status: "removed", full_name: null, email: `baja-${userId}@usuarios.viralizamos.invalid` }).eq("user_id", userId),
   );
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
-  if (e2) return { ok: false, error: e2.message };
+  if (e2) {
+    reportError("baja de cuenta", e2, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,

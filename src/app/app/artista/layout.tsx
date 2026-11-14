@@ -93,7 +93,7 @@ export default async function ArtistLayout({ children }: { children: React.React
         <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
           Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Sí puedes consultarlo todo, cambiar los datos de la organización y el equipo, y leer los avisos.{" "}
           {/* «Añadir saldo» solo existe con pasarela (TopUpSection); sin ella, el ingreso se hace por transferencia. */}
-          {activeProvider() ? (
+          {activeProvider() && !inApp ? (
             <>Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.</>
           ) : (
             <>Si es por falta de saldo, escríbenos{panel.support_email ? <> a <a href={`mailto:${panel.support_email}`} className="underline">{panel.support_email}</a></> : null} y te indicamos cómo hacer el ingreso por transferencia; si es por otro motivo, escríbenos también.</>

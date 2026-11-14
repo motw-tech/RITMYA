@@ -139,6 +139,13 @@ export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink
   const errors = items.map(parseItemError).filter((e): e is NonNullable<ReturnType<typeof parseItemError>> => e !== null);
   // Errores que no dicen de qué enlace son: no se puede saber a cuál afectan, así que ningún enlace sin datos cuenta como «no encontrado».
   const orphan = errors.find((e) => !links.some((l) => errorMatches(e, l)));
+  // Lote de varios enlaces sin ningún dato ni error (auditoría 14/11/2026): lo normal es que el actor no haya podido leer
+  // nada (bloqueo de TikTok, ejecución cortada), no que todos los vídeos hayan desaparecido. Cuenta como error (se
+  // reintenta) y no como «no encontrado», que marcaría vídeos como retirados y quitaría pagos.
+  if (links.length > 1 && parsed.length === 0 && errors.length === 0) {
+    for (const link of links) out.set(link.url, { found: false, error: "La lectura no devolvió ningún vídeo del lote." });
+    return out;
+  }
   for (const link of links) {
     // Enlaces cortos sin id: solo se pueden emparejar si se leyeron de uno en uno.
     const hit = link.externalId ? parsed.find((p) => p.externalId === link.externalId) : links.length === 1 ? parsed[0] : undefined;

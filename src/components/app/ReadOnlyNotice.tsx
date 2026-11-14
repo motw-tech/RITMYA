@@ -13,7 +13,7 @@ export function ReadOnlyNotice() {
     router.replace(q.size ? `${pathname}?${q.toString()}` : pathname, { scroll: false });
   };
   return (
-    <div role="alert" className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-[calc(100%-2rem)] max-w-md items-start gap-3 rounded-xl border border-white/15 bg-[#141416] px-4 py-3 text-sm text-white shadow-2xl">
+    <div role="alert" className="fixed inset-x-0 bottom-[calc(1rem+var(--vz-tabbar,0px))] z-50 mx-auto flex w-[calc(100%-2rem)] max-w-md items-start gap-3 rounded-xl border border-white/15 bg-[#141416] px-4 py-3 text-sm text-white shadow-2xl">
       <p className="flex-1">
         <strong>Modo vista: solo lectura.</strong> No se ha guardado nada. Sal del modo vista para hacer cambios.
       </p>

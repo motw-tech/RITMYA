@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/db";
 import { isSafeFilePath } from "@/lib/campaign-rules";
@@ -18,6 +19,8 @@ function fail(status: number, text: string) {
 
 export async function GET(req: NextRequest) {
   const s = await requireRole("admin");
+  // Facturas con datos fiscales: el mismo permiso que la exportación contable (auditoría 14/11/2026).
+  if (permissionError(s.profile, "money.pay") && permissionError(s.profile, "money.adjust")) return fail(403, "Sin permiso: descargar facturas exige «Pagar cobros» o «Mover dinero».");
   const id = req.nextUrl.searchParams.get("id");
   if (!id || !UUID.test(id)) return fail(400, "Enlace no válido.");
   const admin = createAdminClient();

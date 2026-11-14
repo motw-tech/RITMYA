@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession, requireRole } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { orgGuard } from "@/lib/orgs";
 import { audit } from "@/lib/audit";
@@ -51,8 +51,8 @@ export async function blockOrgByCreator(campaignId: string): Promise<Res> {
 
 /** Admin: quita un bloqueo. */
 export async function unblockAdmin(blockId: string): Promise<Res> {
-  const s = await getSession();
-  if (!s || s.profile.role !== "admin") return { ok: false, error: "Sin permiso." };
+  // requireRole y no getSession: exige el segundo factor del admin (MFA), como el resto de acciones del admin.
+  const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { ok: false, error: denied };
   if (!UUID.test(blockId)) return { ok: false, error: "Datos no válidos." };
