@@ -16,6 +16,11 @@ export interface PanelNavGroup {
   title?: string;
   items: PanelNavItem[];
 }
+/** Pestaña de la barra inferior de la app: un apartado del menú (con su icono y su contador) y, si hace falta, un nombre corto. */
+export interface PanelTab {
+  href: string;
+  label?: string;
+}
 export interface SideLink {
   kicker: string;
   label: string;
@@ -81,6 +86,7 @@ export function CreatorShell({
   headerExtra,
   sidebarExtra,
   termsHref = "/legal#terminos",
+  tabs,
 }: {
   groups: PanelNavGroup[];
   user: { name: string; email: string; avatar?: string | null; status: string };
@@ -100,6 +106,11 @@ export function CreatorShell({
   sidebarExtra?: React.ReactNode;
   /** Términos del pie: los de artistas en su panel. */
   termsHref?: string;
+  /**
+   * Barra de navegación inferior, solo en la app de iOS (el layout la pasa si isAppRequest()): estas pestañas y «Más»,
+   * que abre el menú completo. En la web se sigue usando el menú lateral.
+   */
+  tabs?: PanelTab[];
 }) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -107,7 +118,15 @@ export function CreatorShell({
   const open = openAt === pathname;
   const setOpen = (v: boolean) => setOpenAt(v ? pathname : null);
 
-  const current = groups.flatMap((g) => g.items).find((it) => isActive(pathname, it));
+  const allItems = groups.flatMap((g) => g.items);
+  const current = allItems.find((it) => isActive(pathname, it));
+  const tabItems = (tabs ?? []).flatMap((t) => {
+    const it = allItems.find((x) => x.href === t.href);
+    return it ? [{ ...it, label: t.label ?? it.label }] : [];
+  });
+  const hasTabs = tabItems.length > 0;
+  // «Más» se marca cuando la página actual no es ninguna de las pestañas.
+  const moreActive = hasTabs && !tabItems.some((it) => isActive(pathname, it));
 
   // Cajón móvil como diálogo: foco dentro, Escape para cerrar y foco de vuelta al botón (#155).
   const drawerRef = useRef<HTMLElement>(null);
@@ -207,7 +226,7 @@ export function CreatorShell({
   );
 
   return (
-    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
+    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0" : ""} ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
       {viewingAs && (
         <div className="sticky top-0 z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
           {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}
@@ -246,9 +265,11 @@ export function CreatorShell({
 
       <div className="flex min-w-0 flex-col">
         <header className={`sticky ${viewingAs ? "top-10" : "top-0"} z-30 flex h-16 items-center gap-3 border-b border-white/10 bg-[#0c0c0e]/90 px-4 backdrop-blur sm:px-8`}>
-          <button ref={openerRef} className="rounded-lg p-2.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="vz-panel-drawer">
-            <Icon name="menu" />
-          </button>
+          {!hasTabs && (
+            <button ref={openerRef} className="rounded-lg p-2.5 text-white/70 hover:bg-white/10 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="vz-panel-drawer">
+              <Icon name="menu" />
+            </button>
+          )}
           <span className="md:hidden"><Logo href={homeHref} image={logo} className="text-white" /></span>
           <p className="hidden text-sm font-semibold text-white/80 md:block">{current?.label ?? "Panel"}</p>
           <div className="ml-auto flex items-center gap-2">
@@ -273,6 +294,39 @@ export function CreatorShell({
           <Link href="/legal#privacidad" className="hover:text-white">Privacidad</Link>
         </footer>
       </div>
+
+      {/* Barra inferior (solo en la app de iOS y en pantallas estrechas) */}
+      {hasTabs && (
+        <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0c0c0e]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          <ul className="mx-auto flex h-[4.25rem] max-w-lg items-stretch">
+            {tabItems.map((it) => {
+              const active = isActive(pathname, it);
+              return (
+                <li key={it.href} className="flex-1">
+                  <Link href={it.href} aria-current={active ? "page" : undefined} className={`relative flex h-full flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${active ? "text-white" : "text-dim hover:text-white/80"}`}>
+                    <span className="relative">
+                      <Icon name={it.icon} size={22} className={active ? "text-brand" : ""} />
+                      {it.badge && (
+                        <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
+                          {it.badge}
+                          <span className="sr-only"> pendientes</span>
+                        </span>
+                      )}
+                    </span>
+                    <span className="max-w-full truncate px-1">{it.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+            <li className="flex-1">
+              <button ref={openerRef} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="vz-panel-drawer" className={`flex h-full w-full flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${moreActive || open ? "text-white" : "text-dim hover:text-white/80"}`}>
+                <Icon name="menu" size={22} className={moreActive ? "text-brand" : ""} />
+                <span>Más</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+      )}
     </div>
   );
 }

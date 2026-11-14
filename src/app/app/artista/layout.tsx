@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CreatorShell, type PanelNavGroup } from "@/components/app/creator/CreatorShell";
+import { CreatorShell, type PanelNavGroup, type PanelTab } from "@/components/app/creator/CreatorShell";
+import { isAppRequest } from "@/lib/in-app";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
@@ -17,12 +18,20 @@ import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
 
+/** Barra inferior de la app de iOS (solo allí): los apartados de cada día; el resto, en «Más». */
+const APP_TABS: PanelTab[] = [
+  { href: "/app/artista" },
+  { href: "/app/artista/campanas", label: "Campañas" },
+  { href: "/app/artista/dinero", label: "Saldo" },
+  { href: "/app/artista/avisos" },
+];
+
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
   // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
   // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
   const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), EVENTS_ENABLED ? orgEventPendingCount(orgId) : 0]) : null));
-  const [bundle, theme, panel, invites, orgCounts] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP]);
+  const [bundle, theme, panel, invites, orgCounts, inApp] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP, isAppRequest()]);
   const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const groups: PanelNavGroup[] = [
     { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
@@ -51,6 +60,7 @@ export default async function ArtistLayout({ children }: { children: React.React
   return (
     <CreatorShell
       termsHref="/legal#terminos-artistas"
+      tabs={inApp ? APP_TABS : undefined}
       groups={groups}
       user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
@@ -63,8 +73,9 @@ export default async function ArtistLayout({ children }: { children: React.React
       accountHref="/app/artista/cuenta"
       homeHref="/app/artista"
       sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
+      // En la app los avisos están en la barra inferior: sin la campana repetida arriba.
       headerExtra={
-        <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition hover:bg-white/10 hover:text-white" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
+        inApp ? undefined : <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-white/70 transition hover:bg-white/10 hover:text-white" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
           <Icon name="bell" size={18} />
           {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{counts.unread > 9 ? "9+" : counts.unread}</span>}
         </Link>
