@@ -7,7 +7,6 @@ import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
-import type { PricingParams } from "@/lib/pricing";
 import type { ServicePrices } from "@/lib/campaign-services";
 
 /**
@@ -19,7 +18,7 @@ import type { ServicePrices } from "@/lib/campaign-services";
  * organización dentro; la acción los pasa a neto antes de guardarlos. La conversión se hace en el servidor
  * (artistCampaignView, auditoría 14/11/2026): aquí no llegan el % de servicio, el CPM ni los premios.
  */
-export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
+export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; servicePrices?: ServicePrices }) {
   const { readOnly } = usePanel();
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});

@@ -109,7 +109,8 @@ export function computeProposal(
   const vat = Math.round((total * VAT_PCT) / 100);
   const listSavings = computed.reduce((s, l) => s + l.list_saving_cents, 0);
   const budget = computed.filter((l) => l.kind === "budget").reduce((s, l) => s + l.subtotal_cents, 0);
-  const prizes = Math.min(Math.round((budget * clampPct(prizePct)) / 100), Math.max(0, int(prizeCapCents)));
+  // floor, como la reserva de premios en SQL (campaign_prize_reserved).
+  const prizes = Math.min(Math.floor((budget * clampPct(prizePct)) / 100), Math.max(0, int(prizeCapCents)));
   return {
     lines: computed,
     subtotal_cents: subtotal,

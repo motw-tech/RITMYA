@@ -8,6 +8,15 @@
 --     creator_campaigns_for(p_creator) (solo service role).
 --  3. admin_set_campaign_budget: los premios de la nueva bolsa se calculan con el % que tendrá con ella (tope de 150 €),
 --     no con el actual. Antes, bajar una bolsa topada dejaba pasar el cambio y lo libre podía quedar en negativo.
+--  4. approve_video conserva el enlace que el creador ya envió (antes lo borraba y el vídeo no se pagaba).
+--  5. accept_application: máximo por vídeo para cualquier precio (contraofertas incluidas) y Ritmya puede aceptar
+--     una contraoferta en nombre del creador.
+--  6. Aviso «Bolsa ampliada en …» en bruto, como lo pagó el artista.
+--  7. Una devolución no puede tocar el saldo que respalda la bolsa de campañas abiertas.
+--  8. Premios con tope también en campañas terminadas sin repartir.
+--  9. max_videos_per_creator = 1 por defecto.
+-- 10. Propuestas con enlace adivinable (solo el nombre): enlace nuevo con parte aleatoria.
+-- 11. org_transactions: el artista ya no la lee con su sesión (importes en neto); su página de saldo lee en el servidor.
 
 -- ---------- 1. Lecturas del artista solo desde el servidor ----------
 -- Fuera todas las políticas de lectura (SELECT) de estas tablas, también las antiguas que seguían vivas («applications:
@@ -24,6 +33,11 @@ begin
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;
 end $$;
+
+-- 11. Movimientos de la organización: solo el admin con su sesión (el artista los lee en el servidor).
+drop policy if exists "org tx: members or admin read" on public.org_transactions;
+drop policy if exists "org tx: admin read" on public.org_transactions;
+create policy "org tx: admin read" on public.org_transactions for select to authenticated using ((select public.is_admin()));
 
 create policy "campaigns: admin read" on public.campaigns for select to authenticated using ((select public.is_admin()));
 
@@ -82,7 +96,8 @@ begin
   if p_budget is not null and coalesce(c.prize_pool_pct, 0) > 0 and c.prizes_settled_at is null then
     select s.pct into v_pct from public.prize_settings_for_campaign(c.org_id, p_budget) s;
     v_pct := coalesce(v_pct, c.prize_pool_pct);
-    v_prize := ceil(p_budget * v_pct / 100.0);
+    -- floor, como campaign_prize_reserved y settle_campaign_prizes (si no, sobra 1 céntimo en el límite).
+    v_prize := floor(p_budget * v_pct / 100.0);
   end if;
   if p_budget is not null and p_budget - v_prize < v_used then
     if v_prize > 0 then
@@ -98,3 +113,154 @@ begin
   return jsonb_build_object('changed', true, 'from', c.budget_cents, 'budget_cents', p_budget, 'spent_cents', v_spent, 'used_cents', v_used);
 end $$;
 
+-- =====================================================================================================================
+-- Segunda vuelta de la auditoría del 14/11/2026.
+-- Cambios puntuales en funciones largas: se parchea su definición vigente (pg_get_functiondef) en lugar de copiarlas
+-- enteras. Cada parche comprueba que el texto que sustituye existe y, si ya está aplicado, no hace nada (se puede
+-- ejecutar más de una vez).
+-- =====================================================================================================================
+create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new text)
+returns void language plpgsql as $$
+declare v_def text := pg_get_functiondef(p_fn);
+begin
+  if position(p_new in v_def) > 0 then return; end if;
+  if position(p_old in v_def) = 0 then
+    raise exception 'patch_fn: no encuentro el texto a sustituir en %', p_fn;
+  end if;
+  execute replace(v_def, p_old, p_new);
+end $$;
+
+-- ---------- 4. Aprobar un vídeo no borra su enlace ----------
+-- submit_video_link (20261112125000) guarda el enlace en published_url con publication_status = 'submitted' y deja
+-- video_url vacío; approve_video solo miraba video_url y, al aprobar, dejaba el vídeo sin enlace y en 'pending': no se
+-- verificaba, no se pagaba, no entraba en el ranking y acababa caducando la aprobación.
+select pg_temp.patch_fn('public.approve_video(uuid, uuid, text, text)'::regprocedure,
+$old$        publication_status = case when v.video_url is not null then 'submitted' else 'pending' end,
+        published_url = case when v.video_url is not null then v.video_url end,
+        platform = case when v.video_url is not null then public.url_platform(v.video_url) end,
+        publication_submitted_at = case when v.video_url is not null then now() end,$old$,
+$new$        -- Enlace ya enviado (flujo del 12/11): se conserva tal cual y pasa a verificación.
+        publication_status = case when v.published_url is not null and v.publication_status = 'submitted' then 'submitted'
+                                  when v.video_url is not null then 'submitted' else 'pending' end,
+        published_url = case when v.published_url is not null and v.publication_status = 'submitted' then v.published_url
+                             when v.video_url is not null then v.video_url end,
+        platform = case when v.published_url is not null and v.publication_status = 'submitted' then v.platform
+                        when v.video_url is not null then public.url_platform(v.video_url) end,
+        publication_submitted_at = case when v.published_url is not null and v.publication_status = 'submitted' then coalesce(v.publication_submitted_at, now())
+                                        when v.video_url is not null then now() end,$new$);
+
+-- Vídeos aprobados con este fallo: si el enlace sigue en el vídeo (el creador lo pegó y nadie lo ha cambiado), vuelve a
+-- verificación. Los que perdieron el enlace no se pueden recuperar aquí: el creador lo vuelve a pegar desde su panel.
+update public.campaign_videos
+   set publication_status = 'submitted', publication_submitted_at = coalesce(publication_submitted_at, now())
+ where status = 'approved' and publication_status = 'pending' and published_url is not null and earning_id is null;
+
+-- ---------- 5. Aceptar: tope por vídeo y contraofertas que acepta Ritmya ----------
+-- a) El máximo por vídeo (suggested_max_cents, lo que cobra el creador) solo se comprobaba al proponer: una
+--    contraoferta del artista o de Ritmya podía pasarlo. Ahora lo comprueba accept_application para todos.
+-- b) Ritmya puede aceptar una contraoferta en nombre del creador («desde el admin se puede hacer todo»); la
+--    organización sigue sin poder hacerlo.
+select pg_temp.patch_fn('public.accept_application(uuid, uuid, text, integer)'::regprocedure,
+$old$    if a.status = 'countered' then
+      raise exception 'Esperando la respuesta del creador a tu contraoferta: solo él puede aceptarla.' using hint = 'awaiting_creator';
+    end if;
+    if a.status <> 'requested' then
+      raise exception 'Esta propuesta está cerrada (baja, retirada o rechazada). El creador tendría que volver a proponer.' using hint = 'closed';
+    end if;
+    v_price := a.proposed_cents;
+  end if;$old$,
+$new$    if a.status = 'countered' and p_by <> 'admin' then
+      raise exception 'Esperando la respuesta del creador a tu contraoferta: solo él puede aceptarla.' using hint = 'awaiting_creator';
+    end if;
+    if a.status = 'countered' then
+      -- Ritmya acepta la contraoferta en nombre del creador.
+      if a.counter_cents is null then raise exception 'No hay contraoferta que aceptar.' using hint = 'no_counter'; end if;
+      v_price := a.counter_cents;
+    elsif a.status <> 'requested' then
+      raise exception 'Esta propuesta está cerrada (baja, retirada o rechazada). El creador tendría que volver a proponer.' using hint = 'closed';
+    else
+      v_price := a.proposed_cents;
+    end if;
+  end if;
+  -- Máximo por vídeo de la campaña (lo que cobra el creador), venga el precio de quien venga.
+  if c.suggested_max_cents is not null and v_price is not null
+     and public.creator_share_cents(v_price, coalesce(a.markup_pct, 0)) > c.suggested_max_cents then
+    raise exception 'Esta campaña paga como mucho % por vídeo y este precio lo supera.', public.fmt_eur(c.suggested_max_cents)
+      using hint = 'above_campaign_max';
+  end if;$new$);
+
+-- ---------- 6. Aviso de bolsa ampliada en bruto ----------
+-- El artista amplía 1.000 € (lo que paga) y la campaña recibe 800 € (neto): el aviso decía «800 €».
+select pg_temp.patch_fn('public.apply_budget_requests(uuid, uuid, uuid, boolean)'::regprocedure,
+$old$'Bolsa ampliada en ' || public.fmt_eur(r.amount_cents),$old$,
+$new$'Bolsa ampliada en ' || public.fmt_eur(round(r.amount_cents * 100.0 / (100 - least(greatest(coalesce((select service_pct from public.organizations where id = p_org), 0), 0), 90)))::bigint),$new$);
+
+-- ---------- 7. Una devolución no puede quitar la bolsa de campañas en marcha ----------
+-- Solo descontaba lo comprometido (vídeos aprobados sin pagar y bonus); el saldo que respalda la bolsa libre de las
+-- campañas abiertas también está reservado (org_free_balance).
+select pg_temp.patch_fn('public.org_transaction(uuid, text, integer, text, numeric, uuid, uuid)'::regprocedure,
+$old$    select coalesce(sum(public.campaign_committed(c.id)), 0) into v_committed from public.campaigns c where c.org_id = p_org;
+    if v_balance - v_committed + p_cents < 0 then
+      if v_committed > 0 then
+        raise exception 'No se puede devolver %: el saldo es % y hay % comprometidos en vídeos aprobados sin pagar y bonus reservados. Como máximo puedes devolver %.',$old$,
+$new$    v_committed := greatest(v_balance - public.org_free_balance(p_org), 0);
+    if v_balance - v_committed + p_cents < 0 then
+      if v_committed > 0 then
+        raise exception 'No se puede devolver %: el saldo es % y hay % reservados para las bolsas de sus campañas abiertas, vídeos aprobados sin pagar y bonus. Como máximo puedes devolver %.',$new$);
+
+-- ---------- 8. Premios con tope también en campañas terminadas sin repartir ----------
+-- El trigger no recalculaba el % en campañas 'finished' y admin_set_campaign_budget sí deja cambiar su bolsa: subirla
+-- dejaba los premios por encima de 150 €. Ahora recalcula mientras no se hayan repartido (prizes_settled_at nulo).
+create or replace function public.campaigns_prize_on_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare s record;
+begin
+  if (new.org_id is distinct from old.org_id or new.budget_cents is distinct from old.budget_cents)
+     and new.prizes_settled_at is null and old.prize_pool_pct is not null and new.status <> 'cancelled' then
+    select * into s from public.prize_settings_for_campaign(new.org_id, new.budget_cents);
+    new.prize_pool_pct := s.pct;
+    new.prize_split := s.split;
+  end if;
+  return new;
+end $$;
+revoke all on function public.campaigns_prize_on_change() from public, anon, authenticated;
+grant execute on function public.campaigns_prize_on_change() to service_role;
+
+-- Terminadas sin repartir que ya se pasaron del tope: se bajan (bajar los premios siempre cabe).
+do $$
+declare r record; s record;
+begin
+  for r in
+    select c.id, c.org_id, c.budget_cents, c.prize_pool_pct from public.campaigns c
+    where c.prize_pool_pct is not null and c.prize_pool_pct > 0 and c.prizes_settled_at is null
+      and c.status = 'finished' and c.budget_cents is not null
+  loop
+    select * into s from public.prize_settings_for_campaign(r.org_id, r.budget_cents);
+    continue when s.pct >= r.prize_pool_pct;
+    update public.campaigns set prize_pool_pct = s.pct, prize_split = s.split where id = r.id;
+  end loop;
+end $$;
+
+-- ---------- 9. Un vídeo por creador también por defecto en la base de datos ----------
+alter table public.campaigns alter column max_videos_per_creator set default 1;
+
+-- ---------- 10. Propuestas de antes del 14/11 con enlace adivinable ----------
+-- Desde el 10/11 el enlace era solo el nombre (/propuesta/sello-demo). Todas las que no tienen la parte aleatoria la
+-- reciben ahora; el enlace viejo deja de funcionar (no redirige) y hay que reenviar el nuevo desde el admin. Los
+-- enlaces anteriores al 10/11 (previous_token, con parte aleatoria) siguen redirigiendo; los que eran solo un nombre no.
+do $$
+declare r record; v_new text; v_rand text;
+begin
+  for r in select id, token from public.proposals where token !~ '-[a-z0-9]{10}$' and token !~ '^[0-9a-f]{32,64}$' loop
+    loop
+      select string_agg(substr('abcdefghijklmnopqrstuvwxyz0123456789', (get_byte(b, i) % 36) + 1, 1), '' order by i)
+        into v_rand
+        from (select extensions.gen_random_bytes(10) as b) x, generate_series(0, 9) i;
+      v_new := left(r.token, 100) || '-' || v_rand;
+      exit when not exists (select 1 from public.proposals where token = v_new or previous_token = v_new);
+    end loop;
+    update public.proposals set token = v_new where id = r.id;
+  end loop;
+  update public.proposals set previous_token = null
+   where previous_token is not null and previous_token !~ '-[a-z0-9]{8,}$' and previous_token !~ '^[0-9a-f]{32,64}$';
+end $$;

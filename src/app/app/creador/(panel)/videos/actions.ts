@@ -80,5 +80,5 @@ export async function submitVideoLink(input: { campaign_id: string; url: string 
   const { sendVideoLink } = await import("@/lib/video-link");
   const r = await sendVideoLink(s.userId, p.data.campaign_id, p.data.url, { kind: "creator", name: s.profile.full_name });
   if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, info: "Enlace enviado. El artista lo revisa: cuando le dé el visto bueno comprobamos la publicación y se te paga. Te avisamos por email." };
+  return { ok: true, info: "Enlace enviado. Queda en revisión: cuando le den el visto bueno comprobamos la publicación y se te paga. Te avisamos por email." };
 }

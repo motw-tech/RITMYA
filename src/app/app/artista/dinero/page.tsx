@@ -7,7 +7,6 @@ import { orgTxLabel, orgTxShownCents, toOrgGross } from "@/lib/economics";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
-import { createClient } from "@/lib/supabase/server";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { fetchAll } from "@/lib/paginate";
 import { must, mustCount } from "@/lib/must";
@@ -38,7 +37,9 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // Abierta con ?org= de una organización que no es la activa (avisos de saldo y facturas): se dice y se ofrece cambiar.
   const active = wanted ? await getMyOrg(s) : bundle;
   const notActive = !!active && active.org.id !== bundle.org.id;
-  const supabase = await createClient();
+  // Auditoría 14/11/2026: los movimientos guardan importes en neto; el artista ya no los lee con su sesión (RLS) sino aquí,
+  // con la organización ya comprobada (bundle). Los de servicio y sus anulaciones no se enseñan (orgTxShownCents).
+  const supabase = createAdminClient();
   // Una lectura que falla no puede pasar por «no hay movimientos» o «no hay facturas»: must y fetchAll lanzan (la
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
   const [txRes, invoices, campaigns, money, free] = await Promise.all([

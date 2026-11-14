@@ -134,7 +134,7 @@ export function campaignContentRow(d: CampaignContentInput) {
     brief: d.brief || null,
     rules: d.rules || null,
     delivery_days: d.delivery_days,
-    max_videos_per_creator: d.max_videos_per_creator ?? null,
+    max_videos_per_creator: 1, // Un vídeo por creador y campaña (13/11/2026), venga lo que venga del formulario.
     budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
     cpm_eur: d.cpm_eur ?? null,
     suggested_min_cents: d.suggested_min_eur != null ? Math.round(d.suggested_min_eur * 100) : null,

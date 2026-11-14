@@ -59,7 +59,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const card = (c: Campaign) => {
     const app = appOf(c.id);
     const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-    const st = app ? applicationStatusOf(app, c.status) : null;
+    // Rechazado: el creador lo ve como «Esta vez no», igual que en la ficha (ApplyButton).
+    const base = app ? applicationStatusOf(app, c.status) : null;
+    const st = base && app?.status === "rejected" && base.label === "Rechazado" ? { ...base, label: "Esta vez no", tone: "bg-white/10 text-white/70" } : base;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
     return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} range={formatSummary(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null, params)} />;
   };

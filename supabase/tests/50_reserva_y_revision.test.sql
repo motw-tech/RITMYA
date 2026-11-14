@@ -1,11 +1,12 @@
 -- 20261112120000_reserva_al_aceptar.sql y 20261112125000_sin_aprobacion_automatica.sql:
 --  1. Al aceptar a un creador su precio queda reservado: lo libre baja y otra aceptación no puede pasarse.
 --  2. El enlace deja el vídeo en revisión (sin aprobación automática); «a rehacer» y el enlace nuevo lo sustituye.
+--  3. Auditoría 14/11/2026: aprobar conserva el enlace; máximo por vídeo en contraofertas; Ritmya acepta contraofertas.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(9);
+select plan(14);
 update public.config set value = value || '{"creator_markup_pct": 0, "creator_fee_pct": 10}'::jsonb where key = 'commissions';
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
@@ -50,6 +51,22 @@ select lives_ok($$ select public.approve_video((select (j ->> 'video_id')::uuid 
   'la organización le da el visto bueno');
 select is(public.campaign_free_cents('50cccccc-cccc-cccc-cccc-cccccccccccc'), 5000::bigint,
   'al aprobarlo, la reserva pasa a ser el vídeo comprometido: lo libre no cambia');
+select ok((select publication_status = 'submitted' and published_url = 'https://www.tiktok.com/@creadora.r1/video/7500000000000000002' and platform = 'tiktok'
+            from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r2)),
+  'al aprobarlo conserva el enlace enviado y queda pendiente de verificar');
+
+-- ---------- 3. Contraofertas: máximo por vídeo y Ritmya en nombre del creador ----------
+update public.campaigns set suggested_max_cents = 8000 where id = '50cccccc-cccc-cccc-cccc-cccccccccccc';
+update public.campaign_applications set status = 'countered', counter_cents = 9000 where creator_id = '50222222-2222-2222-2222-222222222222';
+select throws_like($$ select public.accept_application((select id from public.campaign_applications where creator_id = '50222222-2222-2222-2222-222222222222'),
+  '50333333-3333-3333-3333-333333333333', 'org') $$, '%solo él puede aceptarla%', 'la organización no acepta su propia contraoferta');
+select throws_like($$ select public.accept_application((select id from public.campaign_applications where creator_id = '50222222-2222-2222-2222-222222222222'),
+  '50333333-3333-3333-3333-333333333333', 'admin') $$, '%como mucho%', 'una contraoferta por encima del máximo por vídeo no se acepta');
+update public.campaign_applications set counter_cents = 4000 where creator_id = '50222222-2222-2222-2222-222222222222';
+select lives_ok($$ select public.accept_application((select id from public.campaign_applications where creator_id = '50222222-2222-2222-2222-222222222222'),
+  '50333333-3333-3333-3333-333333333333', 'admin') $$, 'Ritmya acepta la contraoferta en nombre del creador');
+select is((select status || ':' || agreed_cents from public.campaign_applications where creator_id = '50222222-2222-2222-2222-222222222222'), 'accepted:4000',
+  'al precio de la contraoferta');
 
 select * from finish();
 rollback;

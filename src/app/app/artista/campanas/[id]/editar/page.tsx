@@ -14,7 +14,7 @@ import { must } from "@/lib/must";
 import { OrgCampaignForm } from "../../CampaignForm";
 import { artistCampaignView } from "@/lib/artist-campaign-view";
 import { toOrgGross } from "@/lib/economics";
-import { getPricingParams, getServicePrices } from "@/lib/config";
+import { getServicePrices } from "@/lib/config";
 import { CancelChangeRequest } from "./CancelChangeRequest";
 
 export default async function EditOrgCampaign({ params }: { params: Promise<{ id: string }> }) {
@@ -53,7 +53,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={artistCampaignView(c, bundle.org.service_pct)} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} pricing={await getPricingParams().catch(() => undefined)} servicePrices={await getServicePrices().catch(() => undefined)} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={artistCampaignView(c, bundle.org.service_pct)} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} servicePrices={await getServicePrices().catch(() => undefined)} />
           </Panel>
         </>
       )}

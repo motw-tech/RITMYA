@@ -44,7 +44,7 @@ export default async function CreadoresPage() {
             { title: "Cobras desde tu panel", text: `Cada vídeo suma a tu saldo cuando verificamos que está publicado. Particular: PayPal sin factura. Autónomo o empresa: transferencia con tu factura. A los ${commissions.payout_wait_days} días lo cobras entero; antes, con un ${formatPct(commissions.early_payout_pct)} de gestión.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras y sigues trabajando con quien quieras." },
             { title: "Bolsa de premios", text: `Los 3 creadores cuyo mejor vídeo rinde más frente a su propia media de views se reparten el ${formatPct(commissions.prize_pool_pct)} de la campaña. Si no ganas, cobras lo pactado igual.` },
-            { title: "Sin esperas", text: "Sin borradores ni revisiones previas: cuando te aceptan, publicas en tu cuenta siguiendo el brief y pegas el enlace en tu panel." },
+            { title: "Sin esperas", text: "Cuando te aceptan, publicas en tu cuenta siguiendo el brief y pegas el enlace en tu panel. El artista lo revisa y, si hace falta, te pide rehacerlo." },
             { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales y un resumen de tu contenido antes de aceptar tu propuesta." },
           ]}
         />

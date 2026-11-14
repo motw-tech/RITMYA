@@ -28,7 +28,8 @@ set local role authenticated;
 select throws_ok($$ select service_pct from public.organizations where id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$, '42501', null, 'el miembro no puede leer el % de servicio');
 select is((select name from public.organizations where id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Sello 43', 'pero sí el resto de datos de su organización');
 select is((select count(*)::int from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'fee'), 0, 'no ve el movimiento de servicio');
-select ok((select count(*) from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit') = 1, 'sí ve su ingreso');
+-- Auditoría 14/11/2026: los movimientos guardan importes en neto; el artista los lee en el servidor, no con su sesión.
+select is((select count(*)::int from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 0, 'tampoco lee sus movimientos con su sesión');
 select throws_ok($$ select service_pct from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$, '42501', null, 'ni el % guardado en cada ingreso');
 select throws_ok($$ select public.org_money_summary('43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null, 'ni el resumen con la comisión');
 reset role;

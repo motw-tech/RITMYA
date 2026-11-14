@@ -116,7 +116,8 @@ const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
   brief: d.brief || null,
   rules: d.rules || null,
   delivery_days: d.delivery_days,
-  max_videos_per_creator: d.max_videos_per_creator ?? null,
+  // Un vídeo por creador y campaña (reunión del 13/11/2026): también al editar, venga lo que venga del formulario.
+  max_videos_per_creator: 1,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
   // Campañas nuevas: CPM por formato y sin CPM único. Las anteriores conservan su CPM único (o ninguno).
   cpm_eur: d.cpm_mode === "format" ? null : (d.cpm_eur ?? null),
@@ -268,7 +269,14 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     spentCents = Number((setData as { spent_cents?: number } | null)?.spent_cents ?? 0);
   }
   const { error } = await admin.from("campaigns").update(rest).eq("id", id.data);
-  if (error) return { error: dbErrorMessage(error) };
+  if (error) {
+    // No se guarda a medias: si la bolsa ya había cambiado, vuelve a la de antes.
+    if (nextBudget !== before.budget_cents) {
+      const { error: undoError } = await admin.rpc("admin_set_campaign_budget", { p_campaign: id.data, p_actor: s.userId, p_budget: before.budget_cents ?? undefined });
+      if (undoError) reportError("updateCampaign: deshacer la bolsa", undoError, { campaign: id.data });
+    }
+    return { error: dbErrorMessage(error) };
+  }
   // Fin adelantado en una campaña publicada: los plazos abiertos de los creadores no pasan del nuevo fin (como
   // decideChangeRequest y accept_application).
   if (published && next.end_date && (!before.end_date || next.end_date < before.end_date)) {
@@ -633,5 +641,5 @@ export async function sendVideoLinkAdmin(_prev: ActionState, formData: FormData)
   const r = await sendVideoLink(p.data.creator_id, p.data.campaign_id, p.data.url, { kind: "admin", actorId: s.userId });
   if (!r.ok) return { error: r.error ?? "No se ha podido enviar." };
   await audit(s.userId, "video.link_by_admin", "campaign", p.data.campaign_id, { creator_id: p.data.creator_id, video_id: r.videoId ?? null });
-  return { ok: true, info: "Enlace enviado en su nombre. Se comprueba la publicación en unos minutos." };
+  return { ok: true, info: "Enlace enviado en su nombre. Queda en revisión: al darle el visto bueno se comprueba la publicación." };
 }

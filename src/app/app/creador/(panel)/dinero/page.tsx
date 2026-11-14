@@ -65,7 +65,7 @@ export default async function CreatorMoney() {
             [
               summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${flow.bonus_day} días` : "",
               summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
-              summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en borradores en revisión` : "",
+              summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en vídeos en revisión` : "",
               summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus por vídeo en juego` : "",
               summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
             ].filter(Boolean).join(" · ") || "Pendiente de verificar y retenido"

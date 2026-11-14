@@ -16,7 +16,8 @@ export async function acceptProposal(token: string, email?: string): Promise<Act
   // Solo las enviadas, y quien acepta escribe el email al que se envió (auditoría 14/11/2026): el enlace solo no basta.
   const { data: cur } = await admin.from("proposals").select("status, recipient_email").eq("token", token).maybeSingle();
   if (!cur || cur.status === "draft") return { error: "Esta propuesta no está disponible." };
-  if (cur.recipient_email && String(email ?? "").trim().toLowerCase() !== cur.recipient_email.trim().toLowerCase()) {
+  if (!cur.recipient_email) return { error: "Esta propuesta no se puede aceptar desde aquí: escríbenos y la cerramos contigo." };
+  if (String(email ?? "").trim().toLowerCase() !== cur.recipient_email.trim().toLowerCase()) {
     return { error: "Escribe el email al que te enviamos la propuesta." };
   }
   const { data, error } = await admin

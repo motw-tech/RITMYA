@@ -6,7 +6,7 @@ import { getMyOrg } from "@/lib/orgs";
 import { orgFreeBalance } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
-import { getPricingParams, getServicePrices } from "@/lib/config";
+import { getServicePrices } from "@/lib/config";
 
 export default async function NewOrgCampaign() {
   const s = await requireRole("artist");
@@ -20,7 +20,8 @@ export default async function NewOrgCampaign() {
     );
   }
   // Parámetros de precio para el ejemplo del CPM (redondeo, mínimo y máximo): sin ellos, los de por defecto.
-  const [free, pricing, servicePrices] = await Promise.all([orgFreeBalance(bundle.org.id), getPricingParams().catch(() => undefined), getServicePrices().catch(() => undefined)]);
+  // Sin los parámetros de precios (CPM, rangos del creador): el artista no los ve, ni en el payload (auditoría 14/11/2026).
+  const [free, servicePrices] = await Promise.all([orgFreeBalance(bundle.org.id), getServicePrices().catch(() => undefined)]);
   // En pausa no se pueden crear campañas (orgGuard): se avisa desde el principio y el formulario sale desactivado.
   const paused = bundle.org.status !== "active";
   return (
@@ -29,7 +30,7 @@ export default async function NewOrgCampaign() {
       <Banner icon="campaigns" title="Nueva" highlight="campaña" subtitle={`Para ${bundle.org.name}. Cuéntanos el lanzamiento, el brief y el presupuesto; Ritmya la revisa y la publica para los creadores.`} />
       {paused && <div className="mb-6"><Notice tone="warn" title={`${bundle.org.name} está en pausa`}>Mientras esté en pausa no se pueden proponer campañas nuevas. Puedes preparar el lanzamiento y enviarla cuando Ritmya reactive la organización.</Notice></div>}
       <Panel>
-        <OrgCampaignForm mode="new" orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} pricing={pricing} servicePrices={servicePrices} />
+        <OrgCampaignForm mode="new" orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} />
       </Panel>
     </>
   );

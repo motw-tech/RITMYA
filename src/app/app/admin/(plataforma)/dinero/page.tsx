@@ -18,7 +18,7 @@ import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
 import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
-import { AddEarningForm, ApprovalActions, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
+import { AddEarningForm, ApprovalActions, CreatorInvoiceUpload, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 import { ExportCard } from "./ExportCard";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
@@ -150,6 +150,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     canPay={canPay}
                     paypal={p.method === "paypal" ? (p.destination ?? paypalOf.get(p.creator_id) ?? "su cuenta de PayPal") : null}
                   />
+                  {canPay && p.method !== "paypal" && (p.status === "requested" || p.status === "invoice_received") && !p.batch_id && !p.transfer_provider_ref && (
+                    <CreatorInvoiceUpload payoutId={p.id} replacing={!!p.invoice_path} />
+                  )}
                 </div>
               );
             })}

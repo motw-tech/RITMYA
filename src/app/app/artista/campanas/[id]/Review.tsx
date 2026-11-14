@@ -148,12 +148,12 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Aprobar el borrador? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} El responsable puede anularlo en 48 h mientras el creador no lo publique.</>
+              <>¿Dar por bueno el vídeo? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
             ) : (
               <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
-          yes={payOn === "publication" ? "Sí, aprobar borrador" : "Sí, aprobar y pagar"}
+          yes={payOn === "publication" ? "Sí, dar por bueno" : "Sí, aprobar y pagar"}
           pending={pending}
           onYes={() => send("approved")}
           onNo={() => setArm(null)}
@@ -162,7 +162,7 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm question="¿Rechazar este vídeo? Es definitivo: el creador tendría que subir otro distinto." yes="Sí, rechazar" danger pending={pending} onYes={() => send("rejected")} onNo={() => setArm(null)} />
       ) : (
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Aprobar borrador" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
+          <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Dar por bueno" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
           {status === "submitted" && !changesBlocked && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>

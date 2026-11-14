@@ -150,6 +150,12 @@ export async function setProposalStatus(id: string, status: "draft" | "sent" | "
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success || !["draft", "sent", "accepted"].includes(status)) return { error: "Datos no válidos." };
   const admin = createAdminClient();
+  // Enviada = el cliente puede aceptarla desde el enlace escribiendo su email (auditoría 14/11/2026): sin email no hay
+  // con qué comprobarlo.
+  if (status === "sent") {
+    const { data: cur } = await admin.from("proposals").select("recipient_email").eq("id", id).maybeSingle();
+    if (cur && !cur.recipient_email) return { error: "Falta el email del destinatario: añádelo y guarda antes de marcarla como enviada." };
+  }
   const now = new Date().toISOString();
   const patch = status === "accepted" ? { status, accepted_at: now } : status === "sent" ? { status, sent_at: now, accepted_at: null } : { status, accepted_at: null };
   const { data, error } = await admin.from("proposals").update(patch).eq("id", id).select("id").maybeSingle();
