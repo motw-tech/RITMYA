@@ -87,6 +87,7 @@ export function CreatorShell({
   sidebarExtra,
   termsHref = "/legal#terminos",
   tabs,
+  autoTheme = false,
 }: {
   groups: PanelNavGroup[];
   user: { name: string; email: string; avatar?: string | null; status: string };
@@ -111,6 +112,8 @@ export function CreatorShell({
    * que abre el menú completo. En la web se sigue usando el menú lateral.
    */
   tabs?: PanelTab[];
+  /** Tema claro u oscuro según el modo del iPhone (solo en la app; .vz-auto en globals.css). En la web, siempre oscuro. */
+  autoTheme?: boolean;
 }) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -226,7 +229,7 @@ export function CreatorShell({
   );
 
   return (
-    <div className={`vz-dark min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] [--vz-tabbar:calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0 md:[--vz-tabbar:0px]" : ""} ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
+    <div className={`vz-dark ${autoTheme ? "vz-auto" : ""} min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] [--vz-tabbar:calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0 md:[--vz-tabbar:0px]" : ""} ${collapsed ? "md:grid-cols-[72px_minmax(0,1fr)]" : "md:grid-cols-[248px_minmax(0,1fr)]"}`}>
       {viewingAs && (
         <div className="sticky top-0 z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
           {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}

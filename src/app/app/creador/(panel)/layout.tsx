@@ -74,6 +74,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       signOutAction={signOut}
       viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
       tabs={inApp ? APP_TABS : undefined}
+      autoTheme={inApp}
     >
       {needsPassword && (
         <Notice tone="info" title="Crea tu contraseña">

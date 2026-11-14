@@ -407,3 +407,45 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 .admin-ui tbody tr:hover {
   background: color-mix(in srgb, var(--background) 70%, transparent);
 }
+
+/* ---------- App de iOS: tema claro si el iPhone está en modo claro (tarea del 14/11/2026) ----------
+   Solo dentro de la app (CreatorShell añade .vz-auto cuando la página la abre la app). El panel está pintado con
+   text-white, bg-white/10, border-white/10…: Tailwind 4 los resuelve con var(--color-white), así que en modo claro
+   «blanco» pasa a ser el azul noche de la marca (y «negro», blanco) y el panel se invierte sin tocar cada componente.
+   Lo que va sobre un color sólido (botones de marca, avisos de error u ok…) sigue con el texto en blanco. */
+@media (prefers-color-scheme: light) {
+  html:has(body .vz-auto), html:has(body .vz-auto) body { background: #fbf8f3; color-scheme: light; }
+  .vz-dark.vz-auto {
+    --background: #fbf8f3;
+    --surface: #ffffff;
+    --foreground: #14213d;
+    --muted: #5b6475;
+    --border: #e6e1d8;
+    --brand-soft: color-mix(in srgb, var(--brand) 14%, #fff);
+    --text-subtle: #4a5366;
+    --text-dim: #5b6475;
+    --color-white: #14213d;
+    --color-black: #ffffff;
+    color-scheme: light;
+  }
+  .vz-auto :is(.btn-primary, .vz-banner-icon, .vz-step-num, [class~="bg-brand"], [class~="bg-brand-strong"], [class~="bg-danger"], [class~="bg-ok"], [class~="bg-warn"], [class~="bg-foreground"]) { --color-white: #fff; }
+  /* Fondos fijos del panel oscuro (cabecera, menú, barra inferior, avisos flotantes). */
+  .vz-auto :is([class~="bg-[#0c0c0e]"], [class~="bg-[#0c0c0e]/95"]) { background-color: #fbf8f3; }
+  .vz-auto [class~="bg-[#0c0c0e]/90"] { background-color: rgb(251 248 243 / 0.9); }
+  .vz-auto :is([class~="bg-[#141416]"], [class~="bg-[#141416]/95"]) { background-color: #ffffff; }
+  .vz-auto [class~="bg-[#2a1214]"] { background-color: #fdecea; }
+  .vz-auto [class~="bg-[#10251a]"] { background-color: #e8f5ee; }
+  .vz-auto [class~="text-[#ff8a73]"] { color: var(--danger); }
+  .vz-auto [class~="bg-black/70"] { background-color: rgb(20 33 61 / 0.45); }
+  /* Componentes con colores propios del tema oscuro. */
+  .vz-auto .input { background: #ffffff; border-color: #d9d3c8; color: var(--foreground); }
+  .vz-auto .input::placeholder { color: #7a8091; }
+  .vz-auto .btn-secondary { border-color: rgb(20 33 61 / 0.2); color: var(--foreground); }
+  .vz-auto .btn-ghost { color: rgb(20 33 61 / 0.8); }
+  .vz-auto .btn-secondary:hover, .vz-auto .btn-ghost:hover { background: rgb(20 33 61 / 0.06); }
+  .vz-auto .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), rgb(20 33 61 / 0.15) var(--pct, 50%)); }
+  .vz-auto .vz-banner { border-color: var(--border); background: linear-gradient(135deg, #ffffff 0%, #f4eee6 60%); }
+  .vz-auto .vz-tile { border-color: var(--border); background: #ffffff; }
+  .vz-auto .vz-chip { border-color: rgb(20 33 61 / 0.18); color: rgb(20 33 61 / 0.75); }
+  .vz-auto .vz-chip[data-on="true"], .vz-auto .vz-chip:hover { color: var(--foreground); }
+}
