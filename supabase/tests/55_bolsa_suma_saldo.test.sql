@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(8);
+select plan(11);
 
 insert into public.organizations (id, name, review_status) values
   ('55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Sello sin saldo', 'approved'),
@@ -31,6 +31,15 @@ insert into public.campaigns (id, org_id, name, status, budget_cents) values
   ('55cccccc-cccc-cccc-cccc-ccccccccccc2', '55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Con ingreso', 'active', 150000);
 select is(public.campaign_budget_funded('55cccccc-cccc-cccc-cccc-ccccccccccc2'), 50000::bigint, 'con 1.000 € ingresados, una bolsa de 1.500 € suma solo 500 €');
 select is(public.org_balance('55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2'), 150000::bigint, 'el saldo cubre justo la bolsa');
+
+-- ---------- El ingreso cubre la bolsa apuntada (20261116130000) ----------
+insert into public.campaigns (id, org_id, name, status, budget_cents) values
+  ('55cccccc-cccc-cccc-cccc-ccccccccccc3', '55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Paga después', 'active', 100000);
+select public.org_transaction('55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'deposit', 100000, 'Transferencia', 0, null, null);
+select is(public.org_balance('55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1'), 100000::bigint, 'al pagar, el saldo se queda igual: el mismo dinero no cuenta dos veces');
+select is(public.campaign_budget_funded('55cccccc-cccc-cccc-cccc-ccccccccccc3'), 0::bigint, 'el ingreso sustituye a la bolsa apuntada');
+select public.reverse_org_transaction((select id from public.org_transactions where org_id = '55aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1' and kind = 'deposit'), null, 'No llegó');
+select is(public.campaign_budget_funded('55cccccc-cccc-cccc-cccc-ccccccccccc3'), 100000::bigint, 'si se anula el ingreso, la bolsa se vuelve a apuntar');
 
 select * from finish();
 rollback;
