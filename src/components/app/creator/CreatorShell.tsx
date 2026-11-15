@@ -130,6 +130,9 @@ export function CreatorShell({
   const hasTabs = tabItems.length > 0;
   // «Más» se marca cuando la página actual no es ninguna de las pestañas.
   const moreActive = hasTabs && !tabItems.some((it) => isActive(pathname, it));
+  // «Más» avisa de lo pendiente en las secciones que no son pestañas (p. ej. Eventos): la suma, o un punto si no es un número.
+  const moreBadges = hasTabs ? allItems.filter((it) => it.badge && !tabItems.some((t) => t.href === it.href)).map((it) => it.badge as string) : [];
+  const moreCount = moreBadges.reduce((a, b) => a + (Number.isFinite(Number(b)) ? Number(b) : 0), 0);
 
   // Cajón móvil como diálogo: foco dentro, Escape para cerrar y foco de vuelta al botón (#155).
   const drawerRef = useRef<HTMLElement>(null);
@@ -218,7 +221,7 @@ export function CreatorShell({
             <p className="truncate text-[11px] text-muted">{roleLabel} · {user.status}</p>
           </div>
           <form action={viewingAs ? viewingAs.exitAction : signOutAction}>
-            <button className="rounded-md p-1.5 text-muted transition hover:bg-foreground/5 hover:text-foreground" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
+            <button className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md p-1.5 text-muted transition hover:bg-foreground/5 hover:text-foreground md:min-h-0 md:min-w-0" title={viewingAs ? "Volver al admin" : "Cerrar sesión"} aria-label={viewingAs ? "Volver al admin" : "Cerrar sesión"}>
               <Icon name="logout" size={17} />
             </button>
           </form>
@@ -256,7 +259,7 @@ export function CreatorShell({
           <aside ref={drawerRef} id="vz-panel-drawer" role="dialog" aria-modal="true" aria-label="Menú del panel" className="absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-border bg-surface shadow-xl">
             <div className="flex h-14 items-center justify-between px-4">
               <Logo href={homeHref} image={logo} />
-              <button className="rounded-md p-1.5 text-muted hover:bg-foreground/5" onClick={() => setOpen(false)} aria-label="Cerrar">
+              <button className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md p-1.5 text-muted hover:bg-foreground/5" onClick={() => setOpen(false)} aria-label="Cerrar">
                 <Icon name="close" />
               </button>
             </div>
@@ -281,7 +284,7 @@ export function CreatorShell({
                 <Icon name="help" size={14} /> Ayuda
               </Link>
             )}
-            <Link href={accountHref} aria-label="Mi cuenta">
+            <Link href={accountHref} aria-label="Mi cuenta" className="inline-flex min-h-10 min-w-10 items-center justify-center">
               <Avatar src={user.avatar} name={user.name} size={30} />
             </Link>
           </div>
@@ -322,7 +325,17 @@ export function CreatorShell({
             })}
             <li className="flex-1">
               <button ref={openerRef} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="vz-panel-drawer" className={`flex h-full w-full flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${moreActive || open ? "text-foreground" : "text-dim hover:text-foreground/80"}`}>
-                <Icon name="menu" size={22} className={moreActive ? "text-brand" : ""} />
+                <span className="relative">
+                  <Icon name="menu" size={22} className={moreActive ? "text-brand" : ""} />
+                  {moreBadges.length > 0 && (moreCount > 0 ? (
+                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
+                      {moreCount > 9 ? "9+" : moreCount}
+                      <span className="sr-only"> ({moreCount} pendientes en otras secciones)</span>
+                    </span>
+                  ) : (
+                    <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-brand"><span className="sr-only">Hay pendientes en otras secciones</span></span>
+                  ))}
+                </span>
                 <span>Más</span>
               </button>
             </li>

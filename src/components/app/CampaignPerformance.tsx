@@ -8,8 +8,9 @@ import type { CampaignVideo } from "@/lib/database.types";
  * views medidas / sus views × 1.000), por creador y mejores vídeos. Para el artista (oscuro) y el admin (claro).
  * `measureDays`: días que se siguen las views desde la publicación (bonus_day de los parámetros; 30 por defecto).
  * `servicePct` (artista): lo pagado y el CPM como precios, el del creador + su % de servicio (docs/precios-y-comisiones.md).
+ * `showCpm={false}` (artista): sin CPM ni lo pagado; el artista no ve el CPM en su panel (reglas del 14/11/2026).
  */
-export function CampaignPerformance({ videos, names, light = false, measureDays = 30, servicePct }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number; servicePct?: number }) {
+export function CampaignPerformance({ videos, names, light = false, measureDays = 30, servicePct, showCpm = true }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number; servicePct?: number; showCpm?: boolean }) {
   const videoCost = (v: CampaignVideo) => toOrgPrice(netCost(v), servicePct);
   const approved = videos.filter((v) => v.status === "approved");
   const measured = approved.filter((v) => v.views != null && v.publication_status !== "pending");
@@ -32,19 +33,21 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
 
   return (
     <div className="text-sm">
-      <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-2 ${showCpm ? "min-[400px]:grid-cols-3" : "min-[400px]:grid-cols-2"}`}>
         <div className={tile}><p className={`text-xs font-medium ${muted}`}>Views</p><p className="text-xl font-semibold">{formatNumber(views)}</p></div>
-        <div className={tile}><p className={`text-xs font-medium ${muted}`}>CPM real</p><p className="text-xl font-semibold">{cpm != null ? formatMoney(cpm) : "—"}</p></div>
+        {showCpm && <div className={tile}><p className={`text-xs font-medium ${muted}`}>CPM real</p><p className="text-xl font-semibold">{cpm != null ? formatMoney(cpm) : "—"}</p></div>}
         <div className={tile}><p className={`text-xs font-medium ${muted}`}>Publicados</p><p className="text-xl font-semibold">{published}/{approved.length}</p></div>
       </div>
       <p className={`mt-2 text-xs ${muted}`}>
-        {measured.length
+        {measured.length && showCpm
           ? `CPM = lo pagado por los ${measured.length} vídeo${measured.length !== 1 ? "s" : ""} con views medidas (${formatMoney(cost)}) / sus views × 1.000. Las views se actualizan cada día durante ${measureDays} días desde la publicación.`
+          : measured.length
+          ? `Las views se actualizan cada día durante ${measureDays} días desde la publicación.`
           : `Las views aparecen cuando los creadores publican sus vídeos aprobados y los medimos (cada día durante ${measureDays} días).`}
       </p>
       {byCreator.size > 0 && (
         <div className="mt-3 overflow-x-auto"><table className="w-full text-xs [&_td+td]:pl-3 [&_th+th]:pl-3">
-          <thead className={`text-left ${muted}`}><tr><th className="py-1">Creador</th><th className="text-right">Vídeos</th><th className="text-right">Views</th><th className="text-right">CPM</th></tr></thead>
+          <thead className={`text-left ${muted}`}><tr><th className="py-1">Creador</th><th className="text-right">Vídeos</th><th className="text-right">Views</th>{showCpm && <th className="text-right">CPM</th>}</tr></thead>
           <tbody className={`divide-y ${line}`}>
             {[...byCreator.entries()].sort((a, b) => b[1].views - a[1].views).map(([id, r]) => {
               const c = cpmCents(r.cost, r.views);
@@ -53,7 +56,7 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
                   <td className="py-1.5 font-medium">{names[id] ?? "Creador"}</td>
                   <td className="text-right">{r.videos}</td>
                   <td className="text-right">{formatNumber(r.views)}</td>
-                  <td className="text-right">{c != null ? formatMoney(c) : "—"}</td>
+                  {showCpm && <td className="text-right">{c != null ? formatMoney(c) : "—"}</td>}
                 </tr>
               );
             })}

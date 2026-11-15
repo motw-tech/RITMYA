@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Botón con confirmación en dos pasos (#186): el primer clic muestra qué va a pasar y solo el segundo ejecuta.
@@ -38,6 +38,29 @@ export function ConfirmButton({
 }) {
   const [armed, setArmed] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const groupRef = useRef<HTMLSpanElement>(null);
+  // Capa flotante (popover) en pantallas ≥ 640 px: posición fija junto al botón, para que no la recorte el
+  // overflow de una tabla; si no cabe debajo, sale encima. En el móvil es una hoja fija abajo (solo con clases).
+  const [pos, setPos] = useState<React.CSSProperties | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!armed || !popover) return;
+    const place = () => {
+      const a = anchorRef.current, g = groupRef.current;
+      if (!a || !g || !window.matchMedia("(min-width: 640px)").matches) return setPos(undefined);
+      const r = a.getBoundingClientRect();
+      const h = g.offsetHeight;
+      const below = r.bottom + 4 + h <= window.innerHeight - 8;
+      setPos({ top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - h), right: Math.max(8, window.innerWidth - r.right) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [armed, popover]);
   const wasPending = useRef(false);
   useEffect(() => {
     if (armed) confirmRef.current?.focus();
@@ -55,10 +78,10 @@ export function ConfirmButton({
     );
   }
   const panel = popover
-    ? "fixed inset-x-4 bottom-[calc(1rem+var(--vz-tabbar,0px))] z-50 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-30 sm:mt-1 sm:w-72 sm:max-w-[80vw] flex flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-surface p-3 text-left text-xs whitespace-normal shadow-lg"
+    ? "fixed inset-x-4 bottom-[calc(1rem+var(--vz-tabbar,0px))] z-50 sm:inset-x-auto sm:bottom-auto sm:w-72 sm:max-w-[80vw] flex flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-surface p-3 text-left text-xs whitespace-normal shadow-lg"
     : "inline-flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-warn/5 px-2 py-1.5 text-xs";
   const group = (
-    <span role="group" aria-label="Confirmación" className={panel} onKeyDown={(e) => { if (e.key === "Escape") setArmed(false); }}>
+    <span ref={groupRef} style={popover ? pos : undefined} role="group" aria-label="Confirmación" className={panel} onKeyDown={(e) => { if (e.key === "Escape") setArmed(false); }}>
       {/* Con poco sitio el texto ocupa toda la línea y los botones bajan debajo (no se estrecha en columna). */}
       <span className="min-w-[10rem] flex-1">{effect}</span>
       <button
@@ -67,7 +90,7 @@ export function ConfirmButton({
         name={onConfirm ? undefined : name}
         value={onConfirm ? undefined : value}
         formNoValidate={formNoValidate || undefined}
-        className={`rounded-full px-3 py-1 font-semibold text-white ${danger ? "bg-danger" : "bg-foreground"} disabled:opacity-60`}
+        className={`inline-flex min-h-10 items-center rounded-full px-3 py-1 font-semibold text-white sm:min-h-0 ${danger ? "bg-danger" : "bg-foreground"} disabled:opacity-60`}
         disabled={pending}
         onClick={() => {
           if (onConfirm) {
@@ -78,14 +101,14 @@ export function ConfirmButton({
       >
         {pending ? "…" : confirmLabel ?? "Sí, confirmar"}
       </button>
-      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setArmed(false)}>
+      <button type="button" className="btn-ghost min-h-10 px-2 text-xs sm:min-h-0" onClick={() => setArmed(false)}>
         No
       </button>
     </span>
   );
   if (!popover) return group;
   return (
-    <span className={`relative inline-block ${/\bw-full\b/.test(className) ? "w-full" : ""}`}>
+    <span ref={anchorRef} className={`relative inline-block ${/\bw-full\b/.test(className) ? "w-full" : ""}`}>
       <button type="button" className={`${className} ${danger ? "text-danger" : ""}`} aria-expanded="true" onClick={() => setArmed(false)}>
         {label}
       </button>

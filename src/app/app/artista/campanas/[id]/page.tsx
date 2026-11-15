@@ -643,7 +643,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           )}
           <Panel>
             <SectionTitle icon="stats">Resultados</SectionTitle>
-            <CampaignPerformance videos={approvedFull} servicePct={pct} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
+            <CampaignPerformance videos={approvedFull} servicePct={pct} showCpm={false} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
           </Panel>
           <Panel>
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>

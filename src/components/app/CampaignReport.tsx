@@ -104,7 +104,8 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     ...(kpis.comments != null ? [{ label: "Comentarios", value: formatNumber(kpis.comments) }] : []),
     ...(kpis.shares != null ? [{ label: "Compartidos", value: formatNumber(kpis.shares) }] : []),
     { label: "Inversión", value: <>{formatMoney(shownInvestment)}{admin && <span className="block font-sans text-xs font-normal text-muted">neto {formatMoney(kpis.investmentCents)}</span>}</>, hint: kpis.prizesCents ? `vídeos ${formatMoney(price(kpis.videosCents))} + premios ${formatMoney(kpis.prizesCents)}` : "pagado por los vídeos" },
-    { label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" },
+    // El CPM solo en el informe del admin: el artista no lo ve (reglas del 14/11/2026).
+    ...(admin ? [{ label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" }] : []),
   ];
 
   const prizeTop =
