@@ -105,9 +105,6 @@ $$;
 revoke all on function public.creator_campaigns_for(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.creator_campaigns_for(uuid, uuid) to service_role;
 
-drop policy if exists "campaigns: creators read open" on public.campaigns;
-create policy "campaigns: creators read open" on public.campaigns for select
-  using (status in ('approved', 'active') and kind <> 'macro' and public.my_role() = 'creator');
 
 -- Nadie se propone ni cambia el precio en una campaña macro: el creador acepta o rechaza la propuesta del artista.
 select pg_temp.patch_fn('public.apply_to_campaign(uuid, uuid, integer, text, public.platform, text)'::regprocedure,
