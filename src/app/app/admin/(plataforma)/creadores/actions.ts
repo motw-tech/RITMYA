@@ -549,9 +549,9 @@ const macroSchema = z.object({
 });
 
 /**
- * Macroinfluencer (16/11/2026): precio fijo por vídeo pactado por Ritmya (lo que cobra el creador, en cualquier campaña)
- * y, si se quiere, una comisión especial (vacía = la general). Quitar la marca deja al creador con el precio normal.
- * Las propuestas ya hechas conservan su precio y su comisión.
+ * Macroinfluencer (16/11/2026): precio fijo por vídeo pactado por Ritmya (lo que cobra el creador en sus colaboraciones
+ * macro, aparte de las campañas normales) y, si se quiere, una comisión especial (vacía = la general). Quitarle la marca
+ * no toca las propuestas ya hechas: conservan su precio y su comisión.
  */
 export async function setCreatorMacro(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");

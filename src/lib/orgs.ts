@@ -121,6 +121,8 @@ export async function getOrgCampaignList(orgId: string) {
     .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")
     .eq("org_id", orgId)
     .neq("status", "draft")
+    // Las propuestas a macroinfluencers (16/11/2026) van aparte, en su apartado.
+    .neq("kind", "macro")
     .order("created_at", { ascending: false });
   return must(res, "campañas") ?? [];
 }

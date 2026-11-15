@@ -765,6 +765,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null
@@ -821,6 +823,8 @@ export type Database = {
           formats?: string[]
           hashtags?: string[]
           id?: string
+          kind?: string
+          macro_creator_id?: string | null
           material_url?: string | null
           max_creators?: number | null
           max_videos_per_creator?: number | null
@@ -877,6 +881,8 @@ export type Database = {
           formats?: string[]
           hashtags?: string[]
           id?: string
+          kind?: string
+          macro_creator_id?: string | null
           material_url?: string | null
           max_creators?: number | null
           max_videos_per_creator?: number | null
@@ -3861,7 +3867,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      creator_macro_cap: { Args: { p_creator: string }; Returns: number }
       creator_markup_pct: { Args: never; Returns: number }
       creator_minimum_status: {
         Args: { p_creators: string[] }

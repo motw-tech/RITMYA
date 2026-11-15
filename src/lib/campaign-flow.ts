@@ -178,14 +178,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (problem) return { ok: false, error: problem };
     // Máximo por vídeo de la campaña (lo que cobra el creador): tampoco una contraoferta lo pasa (accept_application lo
     // vuelve a comprobar).
-    const { data: cr } = await admin.from("creators").select("macro, macro_price_cents").eq("user_id", app.creator_id).maybeSingle();
-    const macroCents = cr?.macro ? cr.macro_price_cents : null;
-    if (macroCents != null) {
-      // Macroinfluencer: su precio fijo manda sobre el máximo de la campaña.
-      if (creatorShareCents(d.counter_cents, app.markup_pct) > macroCents) {
-        return { ok: false, error: `Este creador tiene un precio fijo de ${fmt(macroCents)} por vídeo: la contraoferta no puede pasar de ahí.` };
-      }
-    } else if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
+    if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
       return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo: baja la contraoferta.` };
     }
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.

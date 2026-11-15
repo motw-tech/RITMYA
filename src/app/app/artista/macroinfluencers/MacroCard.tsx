@@ -1,50 +1,57 @@
 "use client";
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel, type ProductPlatform } from "@/lib/platforms";
-import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { NICHES } from "@/lib/niches";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { addMacroToCampaign, type MacroResult } from "./actions";
+import { proposeToMacro, withdrawMacroProposal, type MacroResult } from "./actions";
 
 export interface MacroView {
   id: string;
   name: string;
   avatar: string | null;
   niches: string[];
-  /** Precio por vídeo como lo paga la organización (con su servicio). */
+  /** Precio por vídeo como lo paga la organización (con su servicio dentro). */
   priceCents: number;
   accounts: { platform: ProductPlatform; handle: string; followers: number | null; median: number | null }[];
-}
-export interface MacroCampaign {
-  id: string;
-  name: string;
-  platforms: ProductPlatform[];
-  /** Formatos con CPM de la campaña (si va por formatos, hay que elegir uno). */
-  formats: Format[];
-  /** «Elegid vosotros»: la propuesta queda para que la acepte Ritmya. */
-  ritmya: boolean;
 }
 
 const nicheLabel = (k: string) => NICHES.find(([key]) => key === k)?.[1] ?? k;
 
-export function MacroCard({ macro, campaigns }: { macro: MacroView; campaigns: MacroCampaign[] }) {
-  const [campaignId, setCampaignId] = useState(campaigns[0]?.id ?? "");
-  const campaign = campaigns.find((c) => c.id === campaignId) ?? null;
-  const platforms = macro.accounts.map((a) => a.platform).filter((p, i, all) => all.indexOf(p) === i && (!campaign || campaign.platforms.includes(p)));
-  const [platform, setPlatform] = useState<string>("");
-  const [format, setFormat] = useState<string>("");
+export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: MacroView; canPropose: boolean }) {
+  const router = useRouter();
+  const platforms = macro.accounts.map((a) => a.platform).filter((p, i, all) => all.indexOf(p) === i);
+  const [open, setOpen] = useState(false);
+  const [videos, setVideos] = useState(1);
   const [result, setResult] = useState<MacroResult | null>(null);
   const [pending, start] = useTransition();
-  const chosenPlatform = platforms.includes(platform as ProductPlatform) ? platform : (platforms[0] ?? "");
-  const chosenFormat = campaign?.formats.includes(format as Format) ? format : (campaign?.formats[0] ?? "");
-  const ready = !!campaign && !!chosenPlatform && (!campaign.formats.length || !!chosenFormat);
+  const id = (k: string) => `mc-${k}-${macro.id}`;
+  const total = macro.priceCents * Math.max(1, videos || 1);
 
-  const add = () =>
+  const submit = (form: HTMLFormElement) => {
+    const f = new FormData(form);
+    const s = (k: string) => String(f.get(k) ?? "");
     start(async () => {
       setResult(null);
-      setResult(await addMacroToCampaign({ creator_id: macro.id, campaign_id: campaignId, platform: chosenPlatform as ProductPlatform, format: (chosenFormat || null) as Format | null }));
+      const r = await proposeToMacro({
+        org_id: orgId,
+        creator_id: macro.id,
+        name: s("name"),
+        song_title: s("song_title"),
+        sound_url: s("sound_url"),
+        brief: s("brief"),
+        platform: s("platform") as ProductPlatform,
+        videos: Number(s("videos")),
+        end_date: s("end_date"),
+      });
+      setResult(r);
+      if (r.ok) {
+        setOpen(false);
+        router.refresh();
+      }
     });
+  };
 
   return (
     <article className="flex min-w-0 flex-col rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(16,17,20,0.04)]">
@@ -61,7 +68,7 @@ export function MacroCard({ macro, campaigns }: { macro: MacroView; campaigns: M
         </div>
         <div className="shrink-0 text-right">
           <p className="text-lg font-semibold">{formatMoney(macro.priceCents)}</p>
-          <p className="text-[11px] text-muted">por vídeo, fijo</p>
+          <p className="text-[11px] text-muted">por vídeo</p>
         </div>
       </div>
 
@@ -78,44 +85,92 @@ export function MacroCard({ macro, campaigns }: { macro: MacroView; campaigns: M
         ))}
       </ul>
 
-      {campaigns.length > 0 && (
-        <div className="mt-4 grid gap-2 border-t border-border pt-4 sm:grid-cols-2">
+      {result?.ok && !open && <p role="status" className="mt-3 text-sm text-ok">{result.info}</p>}
+      {canPropose && platforms.length > 0 && !open && (
+        <button type="button" className="btn-primary mt-4 self-start" onClick={() => { setOpen(true); setResult(null); }}>Proponer colaboración</button>
+      )}
+      {open && (
+        <form
+          className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2"
+          onSubmit={(e) => { e.preventDefault(); }}
+        >
           <div className="sm:col-span-2">
-            <label className="label" htmlFor={`mc-campaign-${macro.id}`}>Añadir a la campaña</label>
-            <select id={`mc-campaign-${macro.id}`} className="input" value={campaignId} onChange={(e) => { setCampaignId(e.target.value); setResult(null); }}>
-              {campaigns.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
+            <label className="label" htmlFor={id("name")}>Nombre de la colaboración</label>
+            <input id={id("name")} name="name" className="input" required maxLength={120} placeholder="Ej.: Lanzamiento «Mi canción»" />
+          </div>
+          <div>
+            <label className="label" htmlFor={id("song_title")}>Canción (opcional)</label>
+            <input id={id("song_title")} name="song_title" className="input" maxLength={120} />
+          </div>
+          <div>
+            <label className="label" htmlFor={id("sound_url")}>Enlace del audio (opcional)</label>
+            <input id={id("sound_url")} name="sound_url" type="url" inputMode="url" className="input" placeholder="https://…" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor={id("brief")}>Qué quieres en los vídeos</label>
+            <textarea id={id("brief")} name="brief" className="input min-h-24" required minLength={10} maxLength={4000} />
+          </div>
+          <div>
+            <label className="label" htmlFor={id("platform")}>Red</label>
+            <select id={id("platform")} name="platform" className="input" defaultValue={platforms[0]}>
+              {platforms.map((p) => (<option key={p} value={p}>{platformLabel(p)}</option>))}
             </select>
           </div>
           <div>
-            <label className="label" htmlFor={`mc-platform-${macro.id}`}>Red</label>
-            <select id={`mc-platform-${macro.id}`} className="input" value={chosenPlatform} onChange={(e) => setPlatform(e.target.value)} disabled={!platforms.length}>
-              {platforms.length ? platforms.map((p) => (<option key={p} value={p}>{platformLabel(p)}</option>)) : <option value="">Sin red en común con la campaña</option>}
-            </select>
+            <label className="label" htmlFor={id("videos")}>Vídeos</label>
+            <input id={id("videos")} name="videos" type="number" min={1} max={20} step={1} className="input" value={videos} onChange={(e) => setVideos(Number(e.target.value))} required />
           </div>
-          {campaign && campaign.formats.length > 0 && (
-            <div>
-              <label className="label" htmlFor={`mc-format-${macro.id}`}>Formato</label>
-              <select id={`mc-format-${macro.id}`} className="input" value={chosenFormat} onChange={(e) => setFormat(e.target.value)}>
-                {campaign.formats.map((f) => (<option key={f} value={f}>{FORMAT_INFO[f].label}</option>))}
-              </select>
-            </div>
-          )}
+          <div>
+            <label className="label" htmlFor={id("end_date")}>Fecha límite (opcional)</label>
+            <input id={id("end_date")} name="end_date" type="date" className="input" />
+            <p className="help">Sin fecha: un mes desde hoy.</p>
+          </div>
+          <div className="self-end rounded-lg bg-foreground/[0.04] px-3 py-2 text-sm">
+            <p className="text-xs text-muted">Total</p>
+            <p className="text-lg font-semibold">{formatMoney(total)}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <ConfirmButton
-              label={pending ? "Añadiendo…" : "Añadir a la campaña"}
+              label={pending ? "Enviando…" : "Enviar propuesta"}
               className="btn-primary"
-              disabled={!ready}
               pending={pending}
-              onConfirm={add}
-              confirmLabel="Sí, añadir"
-              effect={campaign?.ritmya
-                ? `En «${campaign.name}» decide Ritmya: se lo pedimos y te avisamos. Su precio, ${formatMoney(macro.priceCents)} por vídeo, se reserva de la bolsa al aceptarlo.`
-                : `${macro.name} entra en «${campaign?.name ?? ""}» y se reservan ${formatMoney(macro.priceCents)} de la bolsa para su vídeo.`}
+              confirmLabel="Sí, enviar"
+              effect={`Se reservan ${formatMoney(total)} de tu saldo mientras ${macro.name} responde. Si la rechaza o la retiras, vuelven a estar libres.`}
+              onConfirm={() => {
+                const form = document.getElementById(id("name"))?.closest("form");
+                if (form && form.reportValidity()) submit(form);
+              }}
             />
-            {result && <p role="status" className={`text-sm ${result.ok ? "text-ok" : "text-danger"}`}>{result.ok ? result.info : result.error}</p>}
+            <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+            {result && !result.ok && <p role="alert" className="text-sm text-danger">{result.error}</p>}
           </div>
-        </div>
+        </form>
       )}
     </article>
+  );
+}
+
+export function WithdrawProposal({ campaignId }: { campaignId: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <ConfirmButton
+        label="Retirar"
+        className="btn-ghost text-xs"
+        danger
+        pending={pending}
+        confirmLabel="Sí, retirar"
+        effect="Se cancela la propuesta y el saldo reservado vuelve a estar libre."
+        popover
+        onConfirm={() => start(async () => {
+          const r = await withdrawMacroProposal({ campaign_id: campaignId });
+          if (!r.ok) setError(r.error ?? "No se ha podido retirar.");
+          router.refresh();
+        })}
+      />
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+    </span>
   );
 }

@@ -115,7 +115,7 @@ export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }
         <input id="nc-macro" type="checkbox" name="macro" className="mt-0.5" checked={macro} onChange={(e) => setMacro(e.target.checked)} />
         <span>
           <span className="font-medium">Es macroinfluencer</span>
-          <span className="block text-xs text-muted">Precio fijo por vídeo pactado con Ritmya, en cualquier campaña. Los artistas lo ven en «Macroinfluencers».</span>
+          <span className="block text-xs text-muted">Precio fijo por vídeo pactado con Ritmya. Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales.</span>
         </span>
       </label>
       {macro && (

@@ -127,6 +127,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                   <tr key={c.id} className="hover:bg-background/60">
                     <td className="px-4 py-2">
                       <Link href={`/app/admin/campanas/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
+                      {c.kind === "macro" && <span className="badge ml-1.5 bg-brand-soft text-brand-ink">Macro</span>}
                       <div className="text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</div>
                       <div className="mt-1 flex flex-wrap gap-1"><CampaignFormatBadges c={c} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-brand-soft text-brand" /></div>
                     </td>

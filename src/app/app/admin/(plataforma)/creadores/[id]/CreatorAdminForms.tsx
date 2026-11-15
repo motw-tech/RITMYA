@@ -278,8 +278,8 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
 
 
 /**
- * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en cualquier campaña, sin CPM ni máximo
- * de la campaña) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
+ * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
+ * las campañas normales) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
  */
 export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null }; generalFeePct: number; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(setCreatorMacro, {} as ActionState);
@@ -293,7 +293,7 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           <input type="checkbox" name="macro" className="mt-0.5" checked={on} onChange={(e) => setOn(e.target.checked)} />
           <span>
             <span className="font-medium">Es macroinfluencer</span>
-            <span className="block text-xs text-muted">Cobra siempre su precio fijo por vídeo, sea cual sea la campaña, su tipo o su CPM (puede proponer menos). Los artistas lo ven en «Macroinfluencers» y lo pueden añadir a sus campañas.</span>
+            <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (+20 % por defecto). En las campañas normales sigue con su precio normal.</span>
           </span>
         </label>
         {on && (
@@ -306,7 +306,7 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
             <div>
               <label className="label" htmlFor="cm-macro_fee_pct">Comisión especial (%)</label>
               <input {...f("macro_fee_pct")} type="number" step="0.5" min={0} max={50} className="input" defaultValue={v.fee_pct ?? ""} placeholder={`Vacío = la general (${generalFeePct} %)`} />
-              <p className="help">Lo que se le descuenta de cada vídeo. Vale para sus propuestas nuevas.</p>
+              <p className="help">Lo que se le descuenta de cada vídeo de sus colaboraciones macro. Vale para las propuestas nuevas.</p>
               <FieldError state={state} name="macro_fee_pct" />
             </div>
           </>
