@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_PRICING, type PricingParams } from "@/lib/pricing";
 import { DEFAULT_CREATOR_MINIMUM, type CreatorMinimum } from "@/lib/creator/minimum";
 import { DEFAULT_SERVICE_PRICES, type ServicePrices } from "@/lib/campaign-services";
-import { readInvoiceIssuer, type InvoiceIssuer } from "@/lib/invoices";
+import { readInvoiceBank, readInvoiceIssuer, type InvoiceBank, type InvoiceIssuer } from "@/lib/invoices";
 import {
   DEFAULT_CLOSING,
   DEFAULT_FAQ,
@@ -380,8 +380,23 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
  * una sola fuente para la web y las facturas. Se copian en cada factura al emitirla.
  */
 export async function getInvoiceIssuer(): Promise<InvoiceIssuer> {
-  const [legal, nav] = await Promise.all([getLegal(), getNav()]);
-  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "", iban: legal.holder_iban?.trim() || process.env.SEPA_DEBTOR_IBAN?.trim() || "" });
+  const [legal, nav, bank] = await Promise.all([getLegal(), getNav(), getInvoiceBank()]);
+  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "", bank });
+}
+
+/** Datos bancarios de las facturas (clave privada `invoice_bank`; sin guardar, los de DEFAULT_INVOICE_BANK). */
+export async function getInvoiceBank(): Promise<InvoiceBank> {
+  return readInvoiceBank(await getPrivate("invoice_bank"));
+}
+
+/** Igual, con su versión, para el formulario de Parámetros. */
+export async function readInvoiceBankConfig(): Promise<{ ok: true; bank: InvoiceBank; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("invoice_bank");
+    return { ok: true, bank: readInvoiceBank(r.value), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
 }
 
 /* ---------- Panel de creador ---------- */

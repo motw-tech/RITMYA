@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseFromTotal, computeVat, eurosToCents, formatInvoiceNumber, issuerMissing, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceIssuer } from "@/lib/invoices";
+import { baseFromTotal, computeVat, DEFAULT_INVOICE_BANK, eurosToCents, formatIban, formatInvoiceNumber, issuerMissing, parseInvoiceBank, parseInvoiceIssuer, parseInvoiceNumber, readInvoiceBank, readInvoiceIssuer } from "@/lib/invoices";
 import { eurPdf, renderInvoicePdf } from "@/lib/invoice-pdf";
 
 describe("formatInvoiceNumber", () => {
@@ -73,7 +73,7 @@ describe("emisor", () => {
   });
   it("valida el formulario", () => {
     expect(parseInvoiceIssuer({ legal_name: "", tax_id: "x", email: "no" })).toMatchObject({ ok: false, errors: { legal_name: expect.any(String), tax_id: expect.any(String), email: expect.any(String) } });
-    expect(parseInvoiceIssuer({ legal_name: "Algarete SL", tax_id: "b 1234 5678", address: "Madrid", email: "hola@algarete.es" })).toEqual({ ok: true, value: { legal_name: "Algarete SL", tax_id: "B12345678", address: "Madrid", email: "hola@algarete.es", iban: "" } });
+    expect(parseInvoiceIssuer({ legal_name: "Algarete SL", tax_id: "b 1234 5678", address: "Madrid", email: "hola@algarete.es" })).toEqual({ ok: true, value: { legal_name: "Algarete SL", tax_id: "B12345678", address: "Madrid", email: "hola@algarete.es" } });
   });
 });
 
@@ -88,7 +88,7 @@ describe("PDF", () => {
       issued_at: "2026-11-12",
       concept: "Campaña «Me Encanta» · noviembre 🎵 — 東京",
       ...computeVat(100000),
-      issuer: { legal_name: "Algarete", tax_id: "B12345678", address: "Calle Mayor 1\n28013 Madrid", email: "facturas@algarete.es", iban: "" },
+      issuer: { legal_name: "Algarete", tax_id: "B12345678", address: "Calle Mayor 1\n28013 Madrid", email: "facturas@algarete.es" },
       client: { name: "Sello Ñandú SL", tax_id: "B87654321", address: "Avenida de la Música 7, Barcelona" },
     });
     const head = Buffer.from(bytes.slice(0, 5)).toString("latin1");
@@ -114,5 +114,25 @@ describe("baseFromTotal (total con IVA incluido)", () => {
       expect(computeVat(baseFromTotal(t)).total_cents).toBeLessThanOrEqual(t);
       expect(t - computeVat(baseFromTotal(t)).total_cents).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("datos bancarios", () => {
+  it("por defecto, la cuenta de Algarete (CaixaBank) con un IBAN válido", async () => {
+    const { isValidIban } = await import("@/lib/payments/sepa");
+    const b = readInvoiceBank(undefined);
+    expect(b.holder).toBe("Algarete Producciones S.L.");
+    expect(isValidIban(b.iban)).toBe(true);
+    expect(formatIban(b.iban)).toBe("ES67 2100 5529 9402 0005 7847");
+  });
+  it("valida IBAN, BIC y titular", async () => {
+    const { isValidIban } = await import("@/lib/payments/sepa");
+    expect(parseInvoiceBank({ holder: "X", bank: "", bank_address: "", iban: "ES00 1111", bic: "12" }, isValidIban)).toMatchObject({ ok: false, errors: { iban: expect.any(String), bic: expect.any(String) } });
+    expect(parseInvoiceBank({ holder: "", bank: "", bank_address: "", iban: "", bic: "" }, isValidIban)).toEqual({ ok: true, value: { holder: "", bank: "", bank_address: "", iban: "", bic: "" } });
+    expect(parseInvoiceBank({ ...DEFAULT_INVOICE_BANK, iban: "es67 2100 5529 9402 0005 7847" }, isValidIban)).toMatchObject({ ok: true, value: { iban: "ES6721005529940200057847" } });
+  });
+  it("una factura guardada conserva sus datos bancarios; las antiguas no tienen", () => {
+    expect(readInvoiceIssuer({ legal_name: "A", tax_id: "B", address: "C", email: "", bank: DEFAULT_INVOICE_BANK }).bank?.bic).toBe("CAIXESBBXXX");
+    expect(readInvoiceIssuer({ legal_name: "A", tax_id: "B", address: "C", email: "" }).bank).toBeUndefined();
   });
 });

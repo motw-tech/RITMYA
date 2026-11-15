@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { InvoiceClient, InvoiceIssuer } from "@/lib/invoices";
+import { formatIban, type InvoiceClient, type InvoiceIssuer } from "@/lib/invoices";
 
 /**
  * PDF de una factura emitida desde la plataforma (A4, en español), generado al descargarla a partir de la fila
@@ -139,14 +139,26 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   text(page, "TOTAL", xLabel, y, 13, bold);
   right(page, eurPdf(d.total_cents), xAmount - 8, y, 13, bold);
 
-  // ---------- Forma de pago (14/11/2026: «falta el IBAN») ----------
-  if (d.issuer.iban?.trim()) {
-    y -= 34;
-    text(page, "Forma de pago", M, y, 9, bold, MUTED);
+  // ---------- Forma de pago (datos bancarios copiados al emitirla; las anteriores al 13/11/2026 no los tienen) ----------
+  const bank = d.issuer.bank;
+  if (bank?.iban) {
+    y -= 46;
+    text(page, "FORMA DE PAGO", M, y, 8, bold, MUTED);
+    y -= 16;
+    text(page, "Transferencia bancaria", M, y, 10, bold);
+    const rows: [string, string][] = [
+      ["Titular", bank.holder],
+      ["Banco", [bank.bank, bank.bank_address].filter(Boolean).join(" · ")],
+      ["IBAN", formatIban(bank.iban)],
+      ["BIC/SWIFT", bank.bic],
+    ].filter((r): r is [string, string] => !!r[1]);
+    for (const [k, v] of rows) {
+      y -= 15;
+      text(page, k, M, y, 9, font, MUTED);
+      text(page, v, M + 70, y, 10, k === "IBAN" ? bold : font);
+    }
     y -= 15;
-    text(page, `Transferencia bancaria a ${d.issuer.legal_name} · IBAN ${d.issuer.iban.trim()}`, M, y, 10);
-    y -= 14;
-    text(page, `Indique el número de factura (${d.number}) en el concepto.`, M, y, 9, font, MUTED);
+    text(page, `Indica el número de factura (${d.number}) en el concepto de la transferencia.`, M, y, 8, font, MUTED);
   }
 
   // ---------- Pie ----------

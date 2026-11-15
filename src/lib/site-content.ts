@@ -487,8 +487,6 @@ export const legalSchema = z.object({
   holder_address: text(200),
   holder_registry: text(200),
   holder_email: z.union([z.literal(""), z.email("Email no válido").max(80)]),
-  /** Cuenta donde los artistas pagan las facturas de Ritmya (sale en el PDF). */
-  holder_iban: text(40),
   dpo_email: z.union([z.literal(""), z.email("Email del DPD no válido").max(80)]),
   /** Fecha de última actualización (AAAA-MM-DD); se pone sola al publicar. */
   updated_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -511,7 +509,6 @@ export const DEFAULT_LEGAL: LegalContent = {
   holder_address: "",
   holder_registry: "",
   holder_email: "",
-  holder_iban: "",
   dpo_email: "",
   updated_at: "2026-11-04",
   sections: { aviso: "", privacidad: "", cookies: "", terminos: "", "terminos-artistas": "" },
@@ -652,7 +649,6 @@ const FIELD_LABELS: Record<string, string> = {
   holder_address: "Domicilio",
   holder_registry: "Datos registrales",
   holder_email: "Email del titular",
-  holder_iban: "IBAN para cobrar las facturas",
   dpo_email: "Email del DPD",
   sections: "Sección",
   seo_title: "Título SEO",

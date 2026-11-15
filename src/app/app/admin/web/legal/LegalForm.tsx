@@ -8,7 +8,6 @@ const HOLDER: { key: keyof LegalContent; label: string; help?: string; type?: st
   { key: "holder_address", label: "Domicilio", max: 200 },
   { key: "holder_registry", label: "Datos registrales", help: "P. ej. “Registro Mercantil de Barcelona, tomo 1234, folio 56, hoja B-123456”.", max: 200 },
   { key: "holder_email", label: "Email del titular", help: "Vacío = se usa el email de contacto del menú.", type: "email", max: 80 },
-  { key: "holder_iban", label: "IBAN para cobrar las facturas", help: "Sale en las facturas que Ritmya emite a los artistas para que paguen por transferencia. Vacío = la cuenta de las remesas SEPA (SEPA_DEBTOR_IBAN), si está configurada.", max: 40 },
   { key: "dpo_email", label: "Email del delegado de protección de datos (si lo hay)", type: "email", max: 80 },
 ];
 
