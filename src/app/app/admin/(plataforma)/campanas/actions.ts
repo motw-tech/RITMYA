@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignStatusMail, mailsInfo, sendEmails } from "@/lib/email";
-import { decideApplication, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
+import { closeCampaign, decideApplication, finishCampaign, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
@@ -326,11 +326,19 @@ async function notifyCreators(ids: string[], campaign: { id: string; name: strin
  * leído (dos admins a la vez no se pisan), «aprobar» deja constancia en org_decided_by, y pausar, cancelar o
  * terminar dejan coherentes propuestas y vídeos y avisan a los afectados.
  */
+function revalidateAfterStatus(id: string) {
+  revalidatePath(`/app/admin/campanas/${id}`);
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/admin");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+}
+
 export async function setCampaignStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p =z.object({ id: uuid(), status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
+  const p =z.object({ id: uuid(), status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]), reason: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
@@ -340,6 +348,23 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   const from = c.status as CampaignStatus;
   if (from === to) return { error: `La campaña ya está «${CAMPAIGN_STATUS[to].label}».` };
   if (!canTransition(from, to)) return { error: `No se puede pasar de «${CAMPAIGN_STATUS[from].label}» a «${CAMPAIGN_STATUS[to].label}».` };
+  // Cancelar o terminar una campaña publicada: las mismas funciones que usa la organización (auditoría 15/11/2026), con
+  // la organización bloqueada frente a aprobaciones a la vez, el motivo para los creadores y el registro «por el admin».
+  const actor = { id: s.userId, name: s.profile.full_name || s.email, email: s.email };
+  const published = from === "approved" || from === "active" || from === "paused";
+  if (to === "cancelled" && from !== "draft") {
+    if ((p.data.reason ?? "").length < 3) return { error: "Escribe el motivo de la cancelación: se lo enviamos a los creadores.", fieldErrors: { reason: "Obligatorio para cancelar." } };
+    const r = await closeCampaign(actor, "admin", c.id, p.data.reason!);
+    if (!r.ok) return { error: r.error };
+    revalidateAfterStatus(c.id);
+    return { ok: true, info: r.info };
+  }
+  if (to === "finished" && published) {
+    const r = await finishCampaign(actor, c.id, "admin");
+    if (!r.ok) return { error: r.error };
+    revalidateAfterStatus(c.id);
+    return { ok: true, info: r.info };
+  }
   // Publicarla (aprobarla en nombre de la organización o enviársela para aprobar) exige brief (#F12).
   if (to === "approved" || to === "pending_approval") {
     const noBrief = briefProblem(c.brief);

@@ -113,6 +113,12 @@ export function StatusButtons({ id, status, orgPaused = false }: { id: string; s
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
+      {next.includes("cancelled") && status !== "draft" && (
+        <>
+          <label className="sr-only" htmlFor={`cancel-reason-${id}`}>Motivo si la cancelas</label>
+          <input id={`cancel-reason-${id}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo si la cancelas (lo reciben los creadores)" maxLength={500} />
+        </>
+      )}
       {next.map((to) => {
         const pausedWarning = orgPaused && (to === "approved" || to === "active" || to === "pending_approval") ? "Ojo: la organización está en pausa; mientras lo esté, la campaña no admite creadores ni corren sus plazos." : null;
         const effect = [transitionEffect(to), pausedWarning].filter(Boolean).join(" ") || null;

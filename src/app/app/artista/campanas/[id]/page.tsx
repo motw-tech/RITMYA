@@ -299,7 +299,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {orgPaused && activeOrg?.org.id !== bundle.org.id && (
         <div className="mb-4">
           <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
-            Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+            Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, revisa <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">Saldo y facturas</Link>; si no, escríbenos.
           </Notice>
         </div>
       )}

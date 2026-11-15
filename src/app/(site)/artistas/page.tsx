@@ -45,7 +45,7 @@ export default async function ArtistasPage() {
             { title: "Presupuesto cerrado", text: "Pones el presupuesto de la campaña, todo incluido, y trabajas con esa cifra. Lo que no se gaste queda en tu saldo para la siguiente." },
             { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. Si fijas un máximo por vídeo, nadie lo supera." },
             { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos publicados, resultados y avance de cada campaña, en una pantalla y con tu equipo." },
-            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
+            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""} premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
           ]}
         />
       </Section>

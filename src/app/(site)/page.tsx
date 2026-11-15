@@ -88,7 +88,7 @@ export default async function HomePage() {
         <Container className="flex flex-col gap-5 py-8 lg:flex-row lg:items-center lg:gap-10">
           <p className="r-mono shrink-0 text-[11px] text-brand-ink">En cada campaña</p>
           <ul className="flex flex-wrap gap-2.5">
-            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}`, "Sin exclusividad"].map((t) => (
+            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : ""}`, "Sin exclusividad"].map((t) => (
               <li key={t} className="r-chip">
                 {t}
               </li>

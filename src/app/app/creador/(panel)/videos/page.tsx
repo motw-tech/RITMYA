@@ -51,7 +51,8 @@ export default async function CreatorVideos() {
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
-    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved"), orgPaused: !!a?.orgPaused };
+    const live = !videosOf(c.id).some((v) => v.status === "submitted" || v.status === "approved");
+    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved", live), orgPaused: !!a?.orgPaused };
   };
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
   const publishBlock = publishBlockText(review?.review_status);

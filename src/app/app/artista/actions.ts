@@ -254,6 +254,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!orgId.success) return { error: "Organización no válida." };
   const g = await orgGuard({ orgId: orgId.data });
   if (!g.ok) return { error: g.error };
+  // Hasta que Ritmya acepte la cuenta no se envían campañas (como dicen el registro y los términos).
+  const { data: rev } = await createAdminClient().from("organizations").select("review_status").eq("id", orgId.data).maybeSingle();
+  if (rev?.review_status !== "approved") return { error: "Estamos revisando tu cuenta: podrás enviar campañas en cuanto la aceptemos. Te avisamos por email." };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).

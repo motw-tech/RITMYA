@@ -138,7 +138,7 @@ export async function creatorCampaignView<T = undefined>(
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
   // La reserva de su propio precio la suma uploadState (también en Mis vídeos y en «Te toca»).
-  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved");
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved", !mine.some((v) => v.status === "submitted" || v.status === "approved"));
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.

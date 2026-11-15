@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { permissionError } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage } from "@/lib/db";
 import { invalid, uuid, z } from "@/lib/validation";
@@ -23,6 +24,9 @@ const status = z.enum(TASK_STATUSES);
 /** Crea una tarea al final de la columna `col`. */
 export async function createTask(input: TaskInput, col: AdminTask["status"]): Promise<ActionState & { task?: AdminTask }> {
   const s = await requireRole("admin");
+  // Las tareas del equipo: quien gestiona la plataforma (un admin de solo lectura las ve, no las cambia).
+  const deniedTask = permissionError(s.profile, "platform.manage");
+  if (deniedTask) return { error: deniedTask };
   const p = fields.safeParse(input);
   const c = status.safeParse(col);
   if (!p.success) return invalid(p.error, LABELS);
@@ -41,7 +45,8 @@ export async function createTask(input: TaskInput, col: AdminTask["status"]): Pr
 }
 
 export async function updateTask(id: string, input: TaskInput): Promise<ActionState> {
-  await requireRole("admin");
+  const deniedTask = permissionError((await requireRole("admin")).profile, "platform.manage");
+  if (deniedTask) return { error: deniedTask };
   if (!uuid().safeParse(id).success) return { error: "Tarea no válida." };
   const p = fields.safeParse(input);
   if (!p.success) return invalid(p.error, LABELS);
@@ -58,7 +63,8 @@ export async function updateTask(id: string, input: TaskInput): Promise<ActionSt
 
 /** Mueve una tarea a otra columna o de sitio (la posición la calcula el tablero: punto medio entre sus vecinas). */
 export async function moveTask(id: string, col: AdminTask["status"], position: number): Promise<ActionState> {
-  await requireRole("admin");
+  const deniedTask = permissionError((await requireRole("admin")).profile, "platform.manage");
+  if (deniedTask) return { error: deniedTask };
   if (!uuid().safeParse(id).success) return { error: "Tarea no válida." };
   const c = status.safeParse(col);
   if (!c.success || !Number.isFinite(position)) return { error: "Destino no válido." };
@@ -70,7 +76,8 @@ export async function moveTask(id: string, col: AdminTask["status"], position: n
 }
 
 export async function deleteTask(id: string): Promise<ActionState> {
-  await requireRole("admin");
+  const deniedTask = permissionError((await requireRole("admin")).profile, "platform.manage");
+  if (deniedTask) return { error: deniedTask };
   if (!uuid().safeParse(id).success) return { error: "Tarea no válida." };
   const { error } = await createAdminClient().from("admin_tasks").delete().eq("id", id);
   if (error) return { error: dbErrorMessage(error) };

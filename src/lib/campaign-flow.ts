@@ -569,7 +569,7 @@ async function tellCreator(creatorId: string, m: CreatorMail, context: string, o
  * la termina la fecha de fin, al equipo de la organización por email. La notificación del panel la crea el trigger
  * campaigns_on_status (aquí panel: false). Mismos textos que cuando la termina el admin desde su ficha.
  */
-async function notifyCampaignFinished(r: Finished, by: "org" | "system"): Promise<{ count: number; done: boolean }> {
+async function notifyCampaignFinished(r: Finished, by: "org" | "admin" | "system"): Promise<{ count: number; done: boolean }> {
   const inside = new Set(r.creators ?? []);
   const creators = [...new Set([...inside, ...(r.pending_creators ?? [])])];
   // done: todos los avisos han salido (o ya habían salido en otra pasada); si no, la cola lo reintenta.
@@ -590,13 +590,13 @@ async function notifyCampaignFinished(r: Finished, by: "org" | "system"): Promis
 }
 
 /** La organización (responsable) termina la campaña antes de tiempo (#F3). Mismos efectos que el admin o la fecha de fin. */
-export async function finishCampaign(actor: { id: string; name: string; email: string }, campaignId: string): Promise<Res> {
+export async function finishCampaign(actor: { id: string; name: string; email: string }, campaignId: string, by: "org" | "admin" = "org"): Promise<Res> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("finish_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: "org" });
+  const { data, error } = await admin.rpc("finish_campaign", { p_campaign: campaignId, p_actor: actor.id, p_by: by });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as unknown as Finished;
-  const { count: n } = await notifyCampaignFinished(r, "org");
-  mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`, `/app/admin/campanas/${campaignId}`);
+  const { count: n } = await notifyCampaignFinished(r, by);
+  if (by === "org") mailAdmins("campaña terminada", { name: actor.name, email: actor.email }, `«${r.name}» terminada por la organización. Creadores avisados: ${n}.`, `/app/admin/campanas/${campaignId}`);
   return { ok: true, info: `Campaña terminada. Hemos avisado a ${n} creador(es). Aún puedes revisar los vídeos que estaban enviados.` };
 }
 

@@ -134,9 +134,11 @@ export async function assertMember(userId: string, orgId: string, opts: { allowP
   const admin = createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin.from("organization_members").select("*").eq("user_id", userId).eq("org_id", orgId).eq("status", "active").maybeSingle(),
-    admin.from("organizations").select("status").eq("id", orgId).maybeSingle(),
+    admin.from("organizations").select("status, review_status").eq("id", orgId).maybeSingle(),
   ]);
   if (!data || !org) throw new Error("No perteneces a esta organización.");
+  // Cuenta rechazada por Ritmya (auditoría 15/11/2026): puede entrar y verlo todo, pero no actuar.
+  if (org.review_status === "rejected") throw new Error("No hemos podido aceptar tu cuenta: escríbenos desde Ayuda si crees que es un error.");
   if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Ritmya.");
   return data;
 }

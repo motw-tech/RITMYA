@@ -57,7 +57,7 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
 
           <div className="border-t border-border pt-4">
             <label className="label" htmlFor="proposal-status">Estado</label>
-            <select id="proposal-status" className="input" value={status} disabled={pending} onChange={(e) => run(() => setProposalStatus(id, e.target.value as "draft" | "sent" | "accepted"))}>
+            <select id="proposal-status" className="input" value={status} disabled={pending || status === "accepted"} onChange={(e) => run(() => setProposalStatus(id, e.target.value as "draft" | "sent" | "accepted"))}>
               <option value="draft">Borrador</option>
               <option value="sent">Enviada</option>
               <option value="accepted">Aceptada</option>

@@ -155,6 +155,9 @@ export async function setProposalStatus(id: string, status: "draft" | "sent" | "
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success || !["draft", "sent", "accepted"].includes(status)) return { error: "Datos no válidos." };
   const admin = createAdminClient();
+  // Aceptada: lo que firmó el cliente no vuelve a borrador ni a enviada (auditoría 15/11/2026).
+  const { data: was } = await admin.from("proposals").select("status").eq("id", id).maybeSingle();
+  if (was?.status === "accepted" && status !== "accepted") return { error: "Esta propuesta ya está aceptada: no se puede cambiar de estado. Si hace falta otra, crea una nueva." };
   // Enviada = el cliente puede aceptarla desde el enlace escribiendo su email (auditoría 14/11/2026): sin email no hay
   // con qué comprobarlo.
   if (status === "sent") {

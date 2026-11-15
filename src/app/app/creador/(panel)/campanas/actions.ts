@@ -169,7 +169,7 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
       const name = await creatorDisplayName(s.userId, s.profile.full_name);
       const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
       if (!c) return;
-      await notifyOrg(c.org_id, `${name} no acepta tu contraoferta`, `${name} se ha retirado de «${c.name}» en lugar de aceptar tu contraoferta${p.data.reason ? `: ${p.data.reason}` : "."}`, `/app/artista/campanas/${p.data.campaign_id}?t=propuestas`);
+      await notifyOrg(c.org_id, `${name} no acepta la contraoferta`, `${name} se ha retirado de «${c.name}» en lugar de aceptar la contraoferta${p.data.reason ? `: ${p.data.reason}` : "."}`, `/app/artista/campanas/${p.data.campaign_id}?t=propuestas`);
     });
   }
   if ((data as { was_in: boolean }).was_in) {

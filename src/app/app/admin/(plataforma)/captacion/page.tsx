@@ -34,6 +34,8 @@ const filters = z.object({
 });
 
 /** Agente de captación: configuración, búsquedas en TikTok y contactos con su estado. */
+const LEAD_STATUSES = ["new", "no_email", "sent", "followed_up", "replied", "signed_up", "unsubscribed", "bounced", "excluded"] as const;
+
 export default async function AdminOutreach({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "platform.manage");
@@ -47,10 +49,11 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
     sentToday().catch(() => 0),
     admin.from("outreach_searches").select("*").order("created_at"),
     admin.from("outreach_seeds").select("*").order("created_at"),
-    admin.rpc("outreach_mark_signups").then(() => admin.from("outreach_leads").select("status")),
+    // Un recuento por estado (count, sin descargar filas): leyendo las filas, PostgREST corta a 1000 (auditoría 15/11/2026).
+    // Los registros nuevos los marca la tarea diaria o el botón «Registros», no cada visita a la página.
+    Promise.all(LEAD_STATUSES.map((st) => admin.from("outreach_leads").select("id", { count: "exact", head: true }).eq("status", st).then((r) => [st, r.count ?? 0] as const))),
   ]);
-  const byStatus: Record<string, number> = {};
-  for (const r of counts.data ?? []) byStatus[r.status] = (byStatus[r.status] ?? 0) + 1;
+  const byStatus: Record<string, number> = Object.fromEntries(counts);
   const n = (k: string) => byStatus[k] ?? 0;
   const contacted = n("sent") + n("followed_up") + n("replied") + n("signed_up") + n("unsubscribed");
   const outreach = cfg.ok ? cfg.outreach : DEFAULT_OUTREACH;
