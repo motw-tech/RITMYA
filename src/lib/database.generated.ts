@@ -3854,7 +3854,6 @@ export type Database = {
         }[]
       }
       creator_fee_pct: { Args: never; Returns: number }
-      creator_macro_cap: { Args: { p_creator: string }; Returns: number }
       creator_has_linked: {
         Args: {
           p_creator: string
@@ -3862,6 +3861,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      creator_macro_cap: { Args: { p_creator: string }; Returns: number }
       creator_markup_pct: { Args: never; Returns: number }
       creator_minimum_status: {
         Args: { p_creators: string[] }
