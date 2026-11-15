@@ -754,15 +754,15 @@ export type Database = {
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
-          cpm_eur: number | null
           cpm_by_format: Json | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
           delivery_days: number
           end_date: string | null
-          formats: string[]
           finished_at: string | null
+          formats: string[]
           hashtags: string[]
           id: string
           material_url: string | null
@@ -810,15 +810,15 @@ export type Database = {
           content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
-          cpm_eur?: number | null
           cpm_by_format?: Json | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
-          formats?: string[]
           finished_at?: string | null
+          formats?: string[]
           hashtags?: string[]
           id?: string
           material_url?: string | null
@@ -866,15 +866,15 @@ export type Database = {
           content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
-          cpm_eur?: number | null
           cpm_by_format?: Json | null
+          cpm_eur?: number | null
           created_at?: string
           created_by?: string | null
           creator_pct?: number
           delivery_days?: number
           end_date?: string | null
-          formats?: string[]
           finished_at?: string | null
+          formats?: string[]
           hashtags?: string[]
           id?: string
           material_url?: string | null
@@ -1812,24 +1812,6 @@ export type Database = {
           },
         ]
       }
-      invoice_counters: {
-        Row: {
-          last_number: number
-          updated_at: string
-          year: number
-        }
-        Insert: {
-          last_number?: number
-          updated_at?: string
-          year: number
-        }
-        Update: {
-          last_number?: number
-          updated_at?: string
-          year?: number
-        }
-        Relationships: []
-      }
       invite_links: {
         Row: {
           active: boolean
@@ -1848,6 +1830,24 @@ export type Database = {
           code?: string
           created_at?: string
           label?: string
+        }
+        Relationships: []
+      }
+      invoice_counters: {
+        Row: {
+          last_number: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          last_number?: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          last_number?: number
+          updated_at?: string
+          year?: number
         }
         Relationships: []
       }
@@ -2083,11 +2083,11 @@ export type Database = {
           org_id: string
           parent_id: string | null
           reason: string | null
+          referral_source: string | null
           request_id: string | null
           reversal_of: string | null
           service_pct: number | null
           video_id: string | null
-          referral_source: string | null
         }
         Insert: {
           amount_cents: number
@@ -2102,11 +2102,11 @@ export type Database = {
           org_id: string
           parent_id?: string | null
           reason?: string | null
+          referral_source?: string | null
           request_id?: string | null
           reversal_of?: string | null
           service_pct?: number | null
           video_id?: string | null
-          referral_source?: string | null
         }
         Update: {
           amount_cents?: number
@@ -2121,11 +2121,11 @@ export type Database = {
           org_id?: string
           parent_id?: string | null
           reason?: string | null
+          referral_source?: string | null
           request_id?: string | null
           reversal_of?: string | null
           service_pct?: number | null
           video_id?: string | null
-          referral_source?: string | null
         }
         Relationships: [
           {
@@ -2159,6 +2159,13 @@ export type Database = {
           {
             foreignKeyName: "org_transactions_parent_id_fkey"
             columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "org_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_transactions_referral_source_fkey"
+            columns: ["referral_source"]
             isOneToOne: false
             referencedRelation: "org_transactions"
             referencedColumns: ["id"]
@@ -2277,6 +2284,9 @@ export type Database = {
           invited_via: string | null
           name: string
           paused_at: string | null
+          referral_code: string | null
+          referred_at: string | null
+          referred_by_org: string | null
           review_status: string
           reviewed_at: string | null
           reviewed_by: string | null
@@ -2287,9 +2297,6 @@ export type Database = {
           type: string
           updated_at: string
           website: string | null
-          referral_code: string | null
-          referred_at: string | null
-          referred_by_org: string | null
         }
         Insert: {
           contact_email?: string | null
@@ -2305,6 +2312,9 @@ export type Database = {
           invited_via?: string | null
           name: string
           paused_at?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by_org?: string | null
           review_status?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -2315,9 +2325,6 @@ export type Database = {
           type?: string
           updated_at?: string
           website?: string | null
-          referral_code?: string | null
-          referred_at?: string | null
-          referred_by_org?: string | null
         }
         Update: {
           contact_email?: string | null
@@ -2333,6 +2340,9 @@ export type Database = {
           invited_via?: string | null
           name?: string
           paused_at?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by_org?: string | null
           review_status?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -2343,9 +2353,6 @@ export type Database = {
           type?: string
           updated_at?: string
           website?: string | null
-          referral_code?: string | null
-          referred_at?: string | null
-          referred_by_org?: string | null
         }
         Relationships: [
           {
@@ -2361,6 +2368,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "invite_links"
             referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "organizations_referred_by_org_fkey"
+            columns: ["referred_by_org"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3456,6 +3470,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      application_reserved_cents: {
+        Args: {
+          a: Database["public"]["Tables"]["campaign_applications"]["Row"]
+        }
+        Returns: number
+      }
       apply_budget_requests: {
         Args: {
           p_actor: string
@@ -3531,21 +3551,20 @@ export type Database = {
           views: number
         }[]
       }
+      campaign_agreed_reserved: {
+        Args: { p_campaign: string }
+        Returns: number
+      }
+      campaign_agreed_reserved_count: {
+        Args: { p_campaign: string }
+        Returns: number
+      }
       campaign_availability: { Args: { p_campaign: string }; Returns: string }
       campaign_bonus_charged: { Args: { p_campaign: string }; Returns: number }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
       campaign_committed: {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
-      }
-      campaign_format_band_cents: {
-        Args: {
-          p_campaign: string
-          p_creator: string
-          p_format: string
-          p_platform: Database["public"]["Enums"]["platform"]
-        }
-        Returns: Record<string, unknown>
       }
       campaign_cpm_band_cents: {
         Args: {
@@ -3562,6 +3581,15 @@ export type Database = {
           p_platform: Database["public"]["Enums"]["platform"]
         }
         Returns: number
+      }
+      campaign_format_band_cents: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_format: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: Record<string, unknown>
       }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_reserved: { Args: { p_campaign: string }; Returns: number }
@@ -3680,15 +3708,15 @@ export type Database = {
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
-          cpm_eur: number | null
           cpm_by_format: Json | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
           delivery_days: number
           end_date: string | null
-          formats: string[]
           finished_at: string | null
+          formats: string[]
           hashtags: string[]
           id: string
           material_url: string | null
@@ -3745,15 +3773,15 @@ export type Database = {
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
-          cpm_eur: number | null
           cpm_by_format: Json | null
+          cpm_eur: number | null
           created_at: string
           created_by: string | null
           creator_pct: number
           delivery_days: number
           end_date: string | null
-          formats: string[]
           finished_at: string | null
+          formats: string[]
           hashtags: string[]
           id: string
           material_url: string | null
@@ -3973,11 +4001,12 @@ export type Database = {
       }
       fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
+      fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
+      format_default_cpm: { Args: { p_format: string }; Returns: number }
       format_invoice_number: {
         Args: { p_n: number; p_year: number }
         Returns: string
       }
-      fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
@@ -4038,6 +4067,7 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      new_org_referral_code: { Args: never; Returns: string }
       next_invoice_number: { Args: { p_year: number }; Returns: string }
       notify_org: {
         Args: {
@@ -4141,6 +4171,10 @@ export type Database = {
         }[]
       }
       prize_settings: { Args: never; Returns: Record<string, unknown> }
+      prize_settings_for_campaign: {
+        Args: { p_budget: number; p_org: string }
+        Returns: Record<string, unknown>
+      }
       prize_settings_for_org: {
         Args: { p_org: string }
         Returns: Record<string, unknown>
@@ -4193,6 +4227,18 @@ export type Database = {
           p_source: string
           p_video: string
           p_views: number
+        }
+        Returns: Json
+      }
+      register_publication: {
+        Args: {
+          p_creator: string
+          p_external_id: string
+          p_handle?: string
+          p_platform: Database["public"]["Enums"]["platform"]
+          p_url: string
+          p_video: string
+          p_video_key?: string
         }
         Returns: Json
       }
