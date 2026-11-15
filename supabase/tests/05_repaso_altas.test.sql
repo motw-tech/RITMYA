@@ -9,7 +9,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(44);
+select plan(42);
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
 alter table public.campaigns alter column max_videos_per_creator drop default;
@@ -168,15 +168,12 @@ select public.verify_publication((select id from vids where n = 4), null, 'syste
 select public.record_video_metrics((select id from vids where n = 4), true, 50000, null, null, null, 'apify', null, null);
 -- Se deja la organización sin saldo.
 select public.org_transaction('eeeeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', -public.org_balance('eeeeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa')::int, 'Test sin saldo', null, 'e4444444-4444-4444-4444-444444444444', null);
-select is((public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'first')::boolean, true,
-  'objetivo alcanzado sin saldo: no lanza error y avisa la primera vez');
-select is(public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'result', 'no_balance', 'al día siguiente sigue en espera, sin error');
-select is((public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'first')::boolean, false, 'sin repetir el aviso');
-select ok((select bonus_status = 'reserved' and bonus_note like 'Objetivo alcanzado: pendiente de saldo%' from public.campaign_videos where id = (select id from vids where n = 4)),
-  'el bonus sigue reservado con la nota');
-select public.org_transaction('eeeeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 50000, 'Recarga', 0, 'e4444444-4444-4444-4444-444444444444', null);
-select is(public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'result', 'reached', 'con saldo se cobra: «reached» una sola vez');
+-- La bolsa es lo que se gasta (16/11/2026): el bonus se cobra aunque el saldo quede en negativo.
+select is(public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'result', 'reached', 'objetivo alcanzado sin saldo: se cobra igual, una sola vez');
 select is(public.evaluate_video_bonus((select id from vids where n = 4), null) ->> 'result', 'pending', 'las siguientes evaluaciones ya no avisan');
+select ok((select bonus_status = 'pending' and bonus_earning_id is not null from public.campaign_videos where id = (select id from vids where n = 4)),
+  'el bonus queda cobrado');
+select ok(public.org_balance('eeeeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa') < 0, 'y el saldo de la organización, en negativo');
 
 -- ---------- Privilegios ----------
 select ok(not has_function_privilege('authenticated', 'public.claim_payout_transfer(uuid, uuid)', 'execute')

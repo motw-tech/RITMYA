@@ -10,7 +10,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(29);
+select plan(27);
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
 alter table public.campaigns alter column max_videos_per_creator drop default;
@@ -60,33 +60,27 @@ select throws_like($$ select public.verify_publication((select id from vids wher
                                                        'https://www.tiktok.com/@creadorapb/video/16001', 'submitted') $$,
   '%ha cambiado mientras%', 'la segunda decisión simultánea falla: el estado ya no es el que vio');
 
--- ---------- G3. Verificada sin saldo: reintentos ----------
+-- ---------- G3. Verificada sin saldo: se paga igual (la bolsa es lo que se gasta, 16/11/2026) ----------
 select public.submit_publication('b6111111-1111-1111-1111-111111111111', (select id from vids where n = 'v1'), 'https://www.tiktok.com/@creadorapb/video/16002', 'tiktok', '16002');
 select public.org_transaction('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', -10000, 'Ajuste', null, 'b6444444-4444-4444-4444-444444444444', null);
 select is((public.verify_publication((select id from vids where n = 'v1'), 'b6444444-4444-4444-4444-444444444444', 'admin', true, null, null, null,
-                                     'https://www.tiktok.com/@creadorapb/video/16002', 'submitted') ->> 'no_balance')::boolean, true,
-  'con el enlace y el estado que vio, se verifica (sin saldo: pago pendiente)');
-select ok((select payment_retry_at is not null and payment_pending_at is not null from public.campaign_videos where id = (select id from vids where n = 'v1')),
-  'queda apuntado el intento sin saldo');
-update public.campaign_videos set payment_retry_at = now() - interval '2 days' where id = (select id from vids where n = 'v1');
-select is((public.verify_publication((select id from vids where n = 'v1'), null, 'system', true, null, null, null) ->> 'paid')::boolean, false,
-  'el reintento sin saldo sigue esperando');
-select is((select payment_retry_at = now() from public.campaign_videos where id = (select id from vids where n = 'v1')), true,
-  'el reintento actualiza payment_retry_at (la tarea pasa a las demás)');
-select is((select count(*)::int from public.activity_log where action like 'video.publication_payment_retry%' and details ->> 'video' = (select id::text from vids where n = 'v1')), 0,
-  'un reintento sin saldo no se apunta en Actividad');
+                                     'https://www.tiktok.com/@creadorapb/video/16002', 'submitted') ->> 'paid')::boolean, true,
+  'con el enlace y el estado que vio, se verifica y se paga aunque no haya saldo');
+select ok((select earning_id is not null and payment_retry_at is null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 'v1')),
+  'pagado: sin pago pendiente ni reintentos');
+select ok(public.org_balance('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') >= 0, 'el saldo no queda en negativo: la bolsa está en el saldo');
 
--- ---------- G7. Retirado: sin pago pendiente ----------
+-- ---------- G7. Retirado ----------
 create temp table rm as select public.record_video_metrics((select id from vids where n = 'v1'), false, null, null, null, null, 'manual', null, 'b6444444-4444-4444-4444-444444444444') as r;
-select is((select (r ->> 'payment_dropped')::boolean from rm), true, 'al marcarlo como retirado se quita el pago pendiente');
-select ok((select publication_status = 'removed' and payment_pending_at is null and earning_id is null from public.campaign_videos where id = (select id from vids where n = 'v1')),
-  'retirado y sin pago pendiente');
+select is((select (r ->> 'payment_dropped')::boolean from rm), false, 'ya pagado: al marcarlo como retirado no hay pago pendiente que quitar');
+select ok((select publication_status = 'removed' and payment_pending_at is null and earning_id is not null from public.campaign_videos where id = (select id from vids where n = 'v1')),
+  'retirado, con su pago hecho');
 select throws_like($$ select public.verify_publication((select id from vids where n = 'v1'), null, 'system', true, null, null, null) $$,
   '%retirado%', 'la tarea programada no paga un vídeo retirado');
 create temp table rest as select public.verify_publication((select id from vids where n = 'v1'), 'b6444444-4444-4444-4444-444444444444', 'admin', true, null, 'Sigue publicado', null, null, 'removed') as r;
-select is((select (r ->> 'no_balance')::boolean from rest), true, 'al restaurarla se vuelve a intentar el pago (sin saldo: pendiente)');
-select ok((select publication_status = 'verified' and payment_pending_at is not null from public.campaign_videos where id = (select id from vids where n = 'v1')),
-  'restaurada: verificada con el pago pendiente otra vez');
+select is((select (r ->> 'restored')::boolean from rest), true, 'el admin la restaura');
+select ok((select publication_status = 'verified' and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 'v1')),
+  'restaurada: verificada y sin pago pendiente');
 
 -- ---------- G2. Lo que toca medir ----------
 select is((select priority from public.videos_to_measure() where id = (select id from vids where n = 'v1')), 0, 'un vídeo con bonus en juego sin medir va primero');

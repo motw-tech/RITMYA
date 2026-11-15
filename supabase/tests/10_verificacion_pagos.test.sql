@@ -10,7 +10,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(34);
+select plan(28);
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
 alter table public.campaigns alter column max_videos_per_creator drop default;
@@ -46,38 +46,29 @@ insert into vids select 2, public.submit_video('fa111111-1111-1111-1111-11111111
 -- ---------- Aprobar con abono al publicar: cuenta lo ya comprometido (B2a) ----------
 select is((public.approve_video((select id from vids where n = 1), 'fa333333-3333-3333-3333-333333333333', 'org', null) ->> 'paid')::boolean, false,
   'con saldo para un vídeo se aprueba (sin pagar todavía)');
-select throws_like($$ select public.approve_video((select id from vids where n = 2), 'fa333333-3333-3333-3333-333333333333', 'org', null) $$,
-  '%comprometidos en vídeos aprobados%', 'el segundo no cabe: el saldo ya está comprometido en el primero');
+-- La bolsa es lo que se gasta (16/11/2026): el saldo de la organización no bloquea.
+select is((public.approve_video((select id from vids where n = 2), 'fa333333-3333-3333-3333-333333333333', 'org', null) ->> 'paid')::boolean, false,
+  'el segundo también, aunque el saldo ya no llegue: manda la bolsa');
 
 -- ---------- Verificar sin saldo: verificada con el pago pendiente (B2b) ----------
 select public.org_transaction('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'adjustment', -10000, 'Ajuste', null, 'fa444444-4444-4444-4444-444444444444', null);
 select public.submit_publication('fa111111-1111-1111-1111-111111111111', (select id from vids where n = 1), 'https://www.tiktok.com/@creadoravp/video/9001', 'tiktok', '9001');
 create temp table ver as select public.verify_publication((select id from vids where n = 1), 'fa444444-4444-4444-4444-444444444444', 'admin', true, null, null, null) as r;
-select is((select (r ->> 'no_balance')::boolean from ver), true, 'sin saldo no falla: devuelve no_balance');
-select is((select (r ->> 'first')::boolean from ver), true, 'la primera vez (para avisar una sola vez)');
-select is((select (r ->> 'paid')::boolean from ver), false, 'y no paga');
-select ok((select publication_status = 'verified' and earning_id is null and payment_pending_at is not null from public.campaign_videos where id = (select id from vids where n = 1)),
-  'la publicación queda verificada con el pago pendiente de saldo');
-select is((select count(*)::int from public.earnings where video_id = (select id from vids where n = 1)), 0, 'no hay movimiento para el creador todavía');
-select is((public.admin_counts() ->> 'publications_unpaid')::int - (select (c ->> 'publications_unpaid')::int from base), 1, 'la bandeja del admin la cuenta');
-select is((public.verify_publication((select id from vids where n = 1), null, 'system', true, null, null, null) ->> 'paid')::boolean, false,
-  'el reintento sin saldo sigue esperando');
+select is((select (r ->> 'no_balance')::boolean from ver), false, 'sin saldo no queda pendiente');
+select is((select (r ->> 'paid')::boolean from ver), true, 'se paga igual: la bolsa es lo que se gasta');
+select ok((select publication_status = 'verified' and earning_id is not null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 1)),
+  'la publicación queda verificada y pagada');
+select is((select status || ':' || amount_cents from public.earnings where video_id = (select id from vids where n = 1) and kind = 'video'), 'available:10000', 'el creador tiene su pago disponible');
+select ok(public.org_balance('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') >= 0, 'el saldo no queda en negativo: la bolsa está en el saldo');
+select is((public.admin_counts() ->> 'publications_unpaid')::int - (select (c ->> 'publications_unpaid')::int from base), 0, 'nada pendiente de pago en la bandeja del admin');
 select throws_like($$ select public.verify_publication((select id from vids where n = 1), null, 'system', false, null, 'x', null) $$,
   '%ya está verificada%', 'no se puede volver a decidir una publicación verificada');
 
--- ---------- El bonus espera al pago del vídeo ----------
+-- ---------- Bonus con el vídeo ya pagado ----------
 select public.record_video_metrics((select id from vids where n = 1), true, 30000, null, null, null, 'apify', null, null);
-select is(public.evaluate_video_bonus((select id from vids where n = 1), null) ->> 'result', 'waiting_payment', 'objetivo alcanzado con el vídeo sin pagar: el bonus espera');
-select is((select bonus_status from public.campaign_videos where id = (select id from vids where n = 1)), 'reserved', 'el bonus sigue reservado');
-
--- ---------- Entra saldo: el reintento paga ----------
+select is(public.evaluate_video_bonus((select id from vids where n = 1), null) ->> 'result', 'reached', 'objetivo alcanzado con el vídeo pagado: el bonus se carga aunque no haya saldo');
+select is((select bonus_status from public.campaign_videos where id = (select id from vids where n = 1)), 'pending', 'el bonus queda cobrado');
 select public.org_transaction('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 10000, 'Transferencia', 0, 'fa444444-4444-4444-4444-444444444444', null);
-select is((public.verify_publication((select id from vids where n = 1), null, 'system', true, null, null, null) ->> 'paid')::boolean, true, 'con saldo, el reintento paga');
-select ok((select earning_id is not null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 1)), 'el vídeo queda pagado y sin pago pendiente');
-select is((select status || ':' || amount_cents from public.earnings where video_id = (select id from vids where n = 1) and kind = 'video'), 'available:10000', 'el creador tiene su pago disponible');
-select throws_like($$ select public.verify_publication((select id from vids where n = 1), null, 'system', true, null, null, null) $$,
-  '%ya está verificada%', 'pagado, ya no hay nada que reintentar');
-select is(public.evaluate_video_bonus((select id from vids where n = 1), null) ->> 'result', 'reached', 'ya pagado, el bonus se carga');
 
 -- ---------- Restaurar una publicación retirada por error (B4) ----------
 select public.record_video_metrics((select id from vids where n = 1), false, null, null, null, null, 'apify', null, null);
@@ -100,7 +91,7 @@ select is((select count(*)::int from public.activity_log where action = 'video.p
 -- ---------- Bonus sin medición: no se pierde solo (B5) ----------
 select public.org_transaction('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 20000, 'Transferencia', 0, 'fa444444-4444-4444-4444-444444444444', null);
 update public.config set value = value || '{"pay_on": "approval"}' where key = 'campaigns';
-select public.approve_video((select id from vids where n = 2), 'fa333333-3333-3333-3333-333333333333', 'org', null);
+select public.pay_video((select id from vids where n = 2), 'fa444444-4444-4444-4444-444444444444');
 update public.campaign_videos set publication_status = 'verified', published_url = 'https://www.tiktok.com/@creadoravp/video/9002', platform = 'tiktok',
        published_at = now() - interval '50 days', verified_at = now() - interval '50 days'
  where id = (select id from vids where n = 2);

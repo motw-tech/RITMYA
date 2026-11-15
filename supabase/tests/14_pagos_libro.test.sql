@@ -163,10 +163,11 @@ select throws_like($$ select public.add_earning('e5111111-1111-1111-1111-1111111
   (100000 - public.campaign_spent('e5eeeeee-cccc-cccc-cccc-cccccccccc01') - public.campaign_committed('e5eeeeee-cccc-cccc-cccc-cccccccccc01') + 1)::int,
   'available', 'e5eeeeee-cccc-cccc-cccc-cccccccccc01', null, 'Extra', 'org', null) $$,
   '%reservados%', 'E5 el bonus a la organización cuenta lo comprometido en la bolsa');
-select throws_like($$ select public.add_earning('e5111111-1111-1111-1111-111111111111', 'bonus',
+-- La bolsa es lo que se gasta (16/11/2026): el saldo de la organización ya no bloquea el bonus.
+select lives_ok($$ select public.add_earning('e5111111-1111-1111-1111-111111111111', 'bonus',
   (public.org_balance('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa') - 5000)::int,
   'available', 'e5eeeeee-cccc-cccc-cccc-cccccccccc02', null, 'Extra', 'org', null) $$,
-  '%comprometidos en vídeos aprobados%', 'E5 y el saldo, lo aprobado sin pagar de la organización');
+  'E5 el saldo y lo aprobado sin pagar ya no bloquean: solo la bolsa');
 select lives_ok($$ select public.add_earning('e5111111-1111-1111-1111-111111111111', 'bonus', 1000,
   'available', 'e5eeeeee-cccc-cccc-cccc-cccccccccc02', null, 'Extra', 'org', null) $$,
   'E5 un bonus que cabe se carga');
