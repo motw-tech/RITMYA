@@ -53,3 +53,21 @@ $new$  -- El ingreso sustituye a la bolsa apuntada sin dinero detrás (16/11/202
 select pg_temp.patch_fn('public.org_transaction(uuid, text, integer, text, numeric, uuid, uuid)'::regprocedure,
 $old$'balance_cents', v_balance + p_cents - v_fee);$old$,
 $new$'balance_cents', (select coalesce(sum(amount_cents), 0) from public.org_transactions where org_id = p_org));$new$);
+
+-- Si se anula un ingreso (o cualquier movimiento), las bolsas abiertas que se queden sin cubrir se vuelven a apuntar.
+create or replace function public.org_tx_refund_budgets()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  for r in select id from public.campaigns
+            where org_id = new.org_id and status in ('approved', 'active', 'paused') and budget_cents is not null
+            order by created_at
+  loop
+    perform public.fund_campaign_budget(r.id);
+  end loop;
+  return null;
+end $$;
+revoke all on function public.org_tx_refund_budgets() from public, anon, authenticated;
+drop trigger if exists org_tx_refund_budgets on public.org_transactions;
+create trigger org_tx_refund_budgets after insert on public.org_transactions
+  for each row when (new.reversal_of is not null) execute function public.org_tx_refund_budgets();

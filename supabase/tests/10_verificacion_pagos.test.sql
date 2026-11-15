@@ -59,7 +59,7 @@ select is((select (r ->> 'paid')::boolean from ver), true, 'se paga igual: la bo
 select ok((select publication_status = 'verified' and earning_id is not null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 1)),
   'la publicación queda verificada y pagada');
 select is((select status || ':' || amount_cents from public.earnings where video_id = (select id from vids where n = 1) and kind = 'video'), 'available:10000', 'el creador tiene su pago disponible');
-select ok(public.org_balance('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') < 0, 'el saldo de la organización queda en negativo');
+select ok(public.org_balance('faaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') >= 0, 'el saldo no queda en negativo: la bolsa está en el saldo');
 select is((public.admin_counts() ->> 'publications_unpaid')::int - (select (c ->> 'publications_unpaid')::int from base), 0, 'nada pendiente de pago en la bandeja del admin');
 select throws_like($$ select public.verify_publication((select id from vids where n = 1), null, 'system', false, null, 'x', null) $$,
   '%ya está verificada%', 'no se puede volver a decidir una publicación verificada');

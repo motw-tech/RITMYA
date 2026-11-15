@@ -9,6 +9,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(53);
+-- Tests del modelo anterior a la bolsa en el saldo (20261116120000): sin apuntar la bolsa automáticamente.
+alter table public.campaigns disable trigger campaigns_fund_budget;
+alter table public.org_transactions disable trigger org_tx_refund_budgets;
 -- Referidos con el 5 % que comprueba #159 (desde el 12/11/2026 el valor por defecto es 2,5 %).
 update public.config set value = value || '{"referral_creator_pct": 5}'::jsonb where key = 'commissions';
 -- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
