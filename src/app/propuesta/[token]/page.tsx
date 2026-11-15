@@ -3,11 +3,11 @@ import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getTheme } from "@/lib/config";
+import { getCommissions, getTheme } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
 import { formatMoney, formatNumber, VIEWS_CPM } from "@/lib/pricing";
-import { computeProposal, discountText, listDiscountPct, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
+import { computeProposal, discountText, listDiscountPct, prizeCapFromConfig, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { AcceptButton, PrintButton } from "./ProposalButtons";
 import { getSession } from "@/lib/auth";
 
@@ -37,7 +37,7 @@ const day = (ymd: string) => formatDateEs(`${ymd}T12:00:00Z`);
 /** Página pública de una propuesta comercial: con la marca, lista para imprimir o guardar en PDF y aceptar. */
 export default async function ProposalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [p, theme, viewer] = await Promise.all([load(token), getTheme(), getSession().catch(() => null)]);
+  const [p, theme, viewer, commissions] = await Promise.all([load(token), getTheme(), getSession().catch(() => null), getCommissions()]);
   // Los borradores solo los ve el admin (auditoría 14/11/2026).
   if (p && p.status === "draft" && viewer?.profile.role !== "admin") notFound();
   if (!p) {
@@ -46,7 +46,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
     notFound();
   }
   const general = readGeneralDiscount(p);
-  const t = computeProposal(readLines(p.lines), general, Number(p.prize_pct));
+  const cap = prizeCapFromConfig(commissions.prize_pool_max_eur);
+  const t = computeProposal(readLines(p.lines), general, Number(p.prize_pct), cap);
   const today = todayMadrid();
   const expired = p.status !== "accepted" && p.valid_until < today;
   const who = p.recipient_company || p.recipient_name;
@@ -142,7 +143,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
               <div className="rounded-xl bg-background p-4 print:border print:border-border">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Premios para creadores</p>
                 <p className="font-display mt-1 text-2xl font-bold">{formatMoney(t.prizes_cents)}</p>
-                <p className="mt-1 text-xs text-muted">El {formatNumber(Number(p.prize_pct))} % del presupuesto premia a los mejores creadores del ranking de la campaña: compiten por hacerlo mejor.</p>
+                <p className="mt-1 text-xs text-muted">El {formatNumber(Number(p.prize_pct))} % del presupuesto{cap < Number.MAX_SAFE_INTEGER ? ` (hasta ${formatMoney(cap)})` : ""} premia a los mejores creadores del ranking de la campaña: compiten por hacerlo mejor.</p>
               </div>
             </div>
             <ul className="mt-4 space-y-1.5 text-sm">
@@ -166,10 +167,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
             <p className="font-medium text-ok">Propuesta aceptada{p.accepted_at ? ` el ${formatDateEs(p.accepted_at)}` : ""}. ¡Gracias! Te escribimos para ponerla en marcha.</p>
           ) : expired ? (
             <p className="text-sm">Esta propuesta caducó el {day(p.valid_until)}. Escríbenos y te preparamos una nueva.</p>
+          ) : p.status !== "sent" || !p.recipient_email ? (
+            // Borrador (solo lo ve el admin) o sin email: no se puede aceptar desde aquí (acceptProposal lo rechazaría).
+            <p className="text-sm">¿Te encaja? Escríbenos y la ponemos en marcha.</p>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-4">
               <p className="text-sm">¿Te encaja? Acéptala y te escribimos para ponerla en marcha.</p>
-              <AcceptButton token={token} total={total} askEmail={!!p.recipient_email} />
+              <AcceptButton token={token} total={total} askEmail />
             </div>
           )}
           <div className="mt-4 border-t border-border pt-4">

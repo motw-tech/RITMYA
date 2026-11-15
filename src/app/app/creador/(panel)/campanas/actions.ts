@@ -42,7 +42,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode").eq("id", p.data.campaign_id).maybeSingle(),
     admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
@@ -96,32 +96,39 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     }
   }
 
-  // Si respondía a una contraoferta, el aviso del panel ya lo crea el trigger applications_notify_org (#350).
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
   // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
   if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
-  const fromCounter = false;
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform, p_format: byFormat ? (format ?? undefined) : undefined });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
   // Como mucho un correo por creador y campaña cada 10 minutos: cambiar el precio varias veces no inunda al artista (#101).
   // El aviso del panel sale siempre; la respuesta a una contraoferta no se limita (es una decisión que espera el artista).
   notifyLater("applyToCampaign", async () => {
-    const email = fromCounter || (await allowed("proposalMail", `${c.id}:${s.userId}`));
-    // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel) y sin decir quién
-    // es el creador hasta que acepte la propuesta (reunión del 07/11/2026).
+    const email = await allowed("proposalMail", `${c.id}:${s.userId}`);
+    // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel). Desde el 12/11 ve
+    // quién propone (nombre y @).
+    const name = await creatorDisplayName(s.userId, s.profile.full_name);
     const [{ orgPriceMoney }, { data: saved }] = await Promise.all([
       import("@/lib/campaign-flow"),
       admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
     ]);
     const orgFmt = await orgPriceMoney(c.org_id);
+    // «Elegid los creadores por mí»: decide Ritmya. A la organización solo se le informa y el aviso para decidir va al
+    // equipo de Ritmya (auditoría 15/11/2026).
+    const ritmya = c.selection_mode === "ritmya";
+    const what = `${updated ? `${name} ha cambiado su propuesta a` : `${name} propone`} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}${byFormat && format ? ` · ${FORMAT_INFO[format].label}` : ""})`;
     await notifyOrg(
       c.org_id,
-      fromCounter ? `Respuesta a tu contraoferta en ${c.name}` : updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
-      `${fromCounter ? "Un creador ha respondido a tu contraoferta con otro precio:" : updated ? "Un creador ha cambiado su propuesta a" : "Un creador propone"} ${orgFmt(saved?.proposed_cents ?? cents)} por vídeo en «${c.name}» (${platformLabel(p.data.platform)}${byFormat && format ? ` · ${FORMAT_INFO[format].label}` : ""})${cpm != null ? ", dentro de la banda de su media de views y el CPM de la campaña. Acéptala, haz una contraoferta o recházala desde tu panel." : ". Acéptala, haz una contraoferta o recházala desde tu panel."}`,
-      c.id,
-      fromCounter ? { panel: false } : { email },
+      updated ? `Propuesta actualizada en ${c.name}` : `Nueva propuesta en ${c.name}`,
+      ritmya ? `${what}. La decide Ritmya: te avisamos cuando entre en la campaña.` : `${what}. Acéptala, haz una contraoferta o recházala desde tu panel.`,
+      `/app/artista/campanas/${c.id}?t=propuestas`,
+      { email: email && !ritmya },
     );
+    if (ritmya && email) {
+      const admins = await adminRecipients();
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "propuesta", message: `${updated ? "Ha cambiado su propuesta" : "Propone"} en «${c.name}» (la campaña la decide Ritmya). Decídela en el admin.` }, `/app/admin/campanas/${c.id}`));
+    }
   });
   revalidatePath("/app/creador/campanas");
   revalidatePath(`/app/creador/campanas/${c.id}`);
@@ -153,15 +160,25 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
   const p = z.object({ campaign_id: z.uuid(), reason: z.string().trim().max(500, "El motivo admite 500 caracteres.").optional() }).safeParse(input);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Datos no válidos.");
   const admin = createAdminClient();
+  const { data: before } = await admin.from("campaign_applications").select("status").eq("campaign_id", p.data.campaign_id).eq("creator_id", s.userId).maybeSingle();
   const { data, error } = await admin.rpc("withdraw_application", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_reason: p.data.reason || null });
   if (error) return fail(toUserError(error, "withdrawApplication"));
+  // Se retira ante una contraoferta: la organización esperaba su respuesta (auditoría 15/11/2026).
+  if (before?.status === "countered" && !(data as { was_in: boolean }).was_in) {
+    notifyLater("withdrawApplication", async () => {
+      const name = await creatorDisplayName(s.userId, s.profile.full_name);
+      const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
+      if (!c) return;
+      await notifyOrg(c.org_id, `${name} no acepta tu contraoferta`, `${name} se ha retirado de «${c.name}» en lugar de aceptar tu contraoferta${p.data.reason ? `: ${p.data.reason}` : "."}`, `/app/artista/campanas/${p.data.campaign_id}?t=propuestas`);
+    });
+  }
   if ((data as { was_in: boolean }).was_in) {
     const reason = p.data.reason ? `: ${p.data.reason}` : "";
     notifyLater("withdrawApplication", async () => {
       const name = await creatorDisplayName(s.userId, s.profile.full_name);
       const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", p.data.campaign_id).maybeSingle();
       if (!c) return;
-      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dejado la campaña «${c.name}»${reason}. Sus vídeos ya aprobados se mantienen.`, p.data.campaign_id);
+      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dejado la campaña «${c.name}»${reason}. Sus vídeos ya aprobados se mantienen.`, `/app/artista/campanas/${p.data.campaign_id}?t=creadores`);
       const admins = await adminRecipients();
       if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "deja campaña", message: `Ha dejado «${c.name}»${reason}.` }, `/app/admin/campanas/${p.data.campaign_id}`));
     });

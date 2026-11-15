@@ -4,7 +4,6 @@ import { checked, logActivity, reportError } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
 import { notifyOrg } from "@/lib/notify";
-import { siteUrl } from "@/lib/env";
 import { revokeAppleTokens } from "@/lib/apple-auth";
 
 /**
@@ -160,7 +159,7 @@ async function notifyOrgsOfLeave(userId: string, name: string, campaignIds: stri
   if (error) return reportError("baja: avisar a las organizaciones", error, { userId });
   for (const c of camps ?? []) {
     try {
-      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dado de baja su cuenta y deja la campaña «${c.name}». Sus vídeos en revisión se descartan.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
+      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dado de baja su cuenta y deja la campaña «${c.name}». Sus vídeos en revisión se descartan.`, `/app/artista/campanas/${c.id}?t=creadores`);
     } catch (e) {
       reportError("baja: avisar a la organización", e, { userId, campaignId: c.id });
     }
@@ -237,7 +236,8 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
         "baja de artista",
         { name: o.name, email: "hola@ritmya.com" },
         `La única persona activa de ${o.name} ha borrado su cuenta. La organización queda pausada: revisa sus campañas en marcha y, si queda saldo, devuélvelo cuando lo pidan.`,
-        `${siteUrl()}/app/admin/artistas/${o.id}`,
+        // Solo la ruta: contactNotificationMail antepone siteUrl().
+        `/app/admin/artistas/${o.id}`,
       );
     }
   }

@@ -34,7 +34,8 @@ interface Props {
   /** Estado de la campaña: una propuesta cerrada al terminarla no es un rechazo del artista. */
   campaignStatus?: string;
   /** Campaña con CPM: propone dentro de la banda CPM ±0,20 sobre su media de views (ya va en `ranges`); null sin medir. */
-  cpm?: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
+  /** Bandas de precio por red con CPM (sin el CPM: el creador no ve euros de la campaña). */
+  cpm?: { prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
   /**
    * Campaña con CPM por formato (13/11/2026): elige el formato (solo los de la campaña) y el máximo del precio sigue al
    * formato elegido. `bands`: por red y formato; null sin su media de views medida.

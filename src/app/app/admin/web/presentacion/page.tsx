@@ -11,7 +11,7 @@ export default async function Page() {
   const [showcase, drafts, links] = await Promise.all([getShowcase("editor"), getDraftKeys(), navLinksTo("#creadores")]);
   return (
     <>
-      <PageTitle title="3 · Presentación" intro="Titular grande, carrusel de tarjetas y botones, debajo del hero." />
+      <PageTitle title="3 · Presentación" intro="Titular grande, carrusel de tarjetas y botones. Ahora mismo no se muestra en la portada: se quitó con el rediseño editorial de la web." />
       <ShowcaseManager initial={showcase} hasDraft={drafts.has("public.showcase")} version={drafts.version("public.showcase")} navLinks={links} />
       <History sectionKey="public.showcase" />
       <Card title="Vista previa (lo guardado)" className="mt-8 overflow-hidden">

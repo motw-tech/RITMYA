@@ -3,7 +3,7 @@ import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { getCommissions, getServicePrices } from "@/lib/config";
-import { addDays, todayMadrid } from "@/lib/proposals";
+import { addDays, prizeCapFromConfig, todayMadrid } from "@/lib/proposals";
 import { ProposalForm } from "../ProposalForm";
 
 export default async function NewProposal() {
@@ -18,6 +18,7 @@ export default async function NewProposal() {
         prices={prices}
         prizePct={Number(commissions.prize_pool_pct) || 0}
         servicePct={Number(commissions.artist_pct) || 0}
+        prizeCapCents={prizeCapFromConfig(commissions.prize_pool_max_eur)}
       />
     </>
   );

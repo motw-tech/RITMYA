@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { toOrgPrice, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { toOrgGross, toOrgPrice, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
 import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
@@ -61,7 +61,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       formatDateTimeEs(v.created_at),
       v.decided_at ? formatDateTimeEs(v.decided_at) : "",
       eur(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
-      eur(charged.get(v.id) ?? 0),
+      // Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); el precio acordado, con su % (+20 %).
+      eurCell(toOrgGross(charged.get(v.id) ?? 0, bundle.org.service_pct)),
       // Desde el flujo de borrador el enlace es el de la publicación; video_url solo en vídeos antiguos (#353).
       v.published_url ?? v.video_url ?? "",
       v.status === "approved" ? PUBLICATION_STATUS[(v.publication_status ?? "pending") as PublicationStatus]?.label ?? "" : "",

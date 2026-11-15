@@ -49,7 +49,7 @@ Ejemplo: campaña de **1.000 €** al 20 % y un creador que propone **100 €**.
 | Presupuesto de la campaña | **1.000 €** (lo que puso) |
 | Barra de la campaña (ficha y lista) | Empieza en el **5 %**: «quedan 950 €». Al pasar el ratón por ese tramo: «Bolsa de premios». El resto se llena en proporción a lo usado; con los 750 € libres gastados, «quedan 0 €» y 100 %. |
 | Premios | **50 €**: 25 € / 15 € / 10 € por puesto. Euros reales, sin servicio. |
-| Cada propuesta, contraoferta, precio acordado, coste de cada vídeo, máximo por vídeo, CPM | **120 €** (100 € + 20 %) |
+| Cada propuesta, contraoferta, precio acordado, coste de cada vídeo, máximo por vídeo | **120 €** (100 € + 20 %). El CPM no lo ve (§10, 13/11/2026). |
 | «Quedarán X libres» al aprobar un vídeo, avisos «quedan X en la bolsa» | La misma cifra que la barra |
 | Saldo y facturas | El ingreso, tal como lo pagó (1.000 €). Su saldo y cada cargo, con el servicio dentro: cada vídeo de 100 € se ve a 125 € (100 ÷ 0,80), para que el saldo cuadre con lo pagado. |
 | Informe y CSV de la campaña | Precios a 120 €; premios en euros reales |

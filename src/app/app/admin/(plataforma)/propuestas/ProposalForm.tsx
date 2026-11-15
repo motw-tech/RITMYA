@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { ServicePrices } from "@/lib/campaign-services";
 import { FormMsg } from "@/components/app/FormMsg";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { computeProposal, draftDiscount, listDiscountPct, VAT_PCT, draftLines, PROPOSAL_SERVICE_KEYS, ritmyaMarginCents, serviceLine, type DiscountKind, type DraftDiscount, type ProposalDraft, type ProposalServiceKey } from "@/lib/proposals";
+import { computeProposal, draftDiscount, keepSavedServicePrice, listDiscountPct, VAT_PCT, draftLines, PROPOSAL_SERVICE_KEYS, ritmyaMarginCents, serviceLine, type DiscountKind, type DraftDiscount, type ProposalDraft, type ProposalLine, type ProposalServiceKey } from "@/lib/proposals";
 import { saveProposal } from "./actions";
 
 /** Descuento tal como está en los campos (texto): «» = sin descuento. */
@@ -57,7 +57,8 @@ const SERVICE_OPTIONS: { key: ProposalServiceKey | "none"; label: string }[] = [
  * Formulario de una propuesta comercial con el resumen calculado en vivo (mismas cuentas que el servidor:
  * src/lib/proposals.ts). Los precios de los servicios son los de Ajustes → Precios y comisiones.
  */
-export function ProposalForm({ id, initial, prices, prizePct, servicePct }: { id?: string; initial: ProposalFormInitial; prices: ServicePrices; prizePct: number; servicePct: number }) {
+/** `savedLines`: las líneas guardadas (al editar, el servicio conserva su precio); `prizeCapCents`: tope de premios de Ajustes. */
+export function ProposalForm({ id, initial, prices, prizePct, servicePct, savedLines = null, prizeCapCents }: { id?: string; initial: ProposalFormInitial; prices: ServicePrices; prizePct: number; servicePct: number; savedLines?: ProposalLine[] | null; prizeCapCents: number }) {
   const uid = useId();
   const [who, setWho] = useState({ name: initial.recipient_name, company: initial.recipient_company, email: initial.recipient_email });
   const [budget, setBudget] = useState(initial.draft.budget_eur != null ? String(initial.draft.budget_eur) : "");
@@ -83,9 +84,9 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct }: { id
       discount: fromField(discount),
     };
   }, [budget, budgetDiscount, service, serviceDiscount, extras, discount]);
-  const lines = useMemo(() => draftLines(draft, prices), [draft, prices]);
+  const lines = useMemo(() => keepSavedServicePrice(draftLines(draft, prices), savedLines), [draft, prices, savedLines]);
   const general = draftDiscount(draft.discount ?? null);
-  const t = useMemo(() => computeProposal(lines, general, prizePct), [lines, general, prizePct]);
+  const t = useMemo(() => computeProposal(lines, general, prizePct, prizeCapCents), [lines, general, prizePct, prizeCapCents]);
   const margin = ritmyaMarginCents(t, servicePct);
 
   const save = () =>
@@ -243,7 +244,7 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct }: { id
           {t.budget_cents > 0 && (
             <dl className="mt-4 space-y-1 border-t border-border pt-3 text-xs text-muted">
               {t.views && <div className="flex justify-between gap-2"><dt>Views estimadas</dt><dd className="text-right">{formatNumber(t.views.min)} – {formatNumber(t.views.max)}</dd></div>}
-              <div className="flex justify-between gap-2"><dt>Premios a creadores ({formatNumber(prizePct)} %)</dt><dd>{formatMoney(t.prizes_cents)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Premios a creadores ({formatNumber(prizePct)} %{prizeCapCents < Number.MAX_SAFE_INTEGER ? `, hasta ${formatMoney(prizeCapCents)}` : ""})</dt><dd>{formatMoney(t.prizes_cents)}</dd></div>
             </dl>
           )}
           {t.lines.length > 0 && (

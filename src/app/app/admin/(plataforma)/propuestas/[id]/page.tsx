@@ -3,12 +3,12 @@ import { PageTitle } from "@/components/app/ui";
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getServicePrices } from "@/lib/config";
+import { getCommissions, getServicePrices } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { must } from "@/lib/must";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { formatMoney } from "@/lib/pricing";
-import { draftFromSaved, PROPOSAL_STATUS, proposalStatus, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
+import { draftFromSaved, prizeCapFromConfig, PROPOSAL_STATUS, proposalStatus, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { uuid } from "@/lib/validation";
 import { ProposalForm } from "../ProposalForm";
 import { ProposalActions } from "../ProposalActions";
@@ -19,7 +19,7 @@ export default async function ProposalDetail({ params, searchParams }: { params:
   const { creada } = await searchParams;
   if (!uuid().safeParse(id).success) notFound();
   const canManage = hasPermission(s.profile, "platform.manage");
-  const [p, prices] = await Promise.all([createAdminClient().from("proposals").select("*").eq("id", id).maybeSingle().then((r) => must(r, "propuesta")), getServicePrices()]);
+  const [p, prices, commissions] = await Promise.all([createAdminClient().from("proposals").select("*").eq("id", id).maybeSingle().then((r) => must(r, "propuesta")), getServicePrices(), getCommissions()]);
   if (!p) notFound();
   const today = todayMadrid();
   const shown = proposalStatus(p, today);
@@ -44,13 +44,17 @@ export default async function ProposalDetail({ params, searchParams }: { params:
       <div className="mb-6">
         <ProposalActions id={p.id} link={link} email={p.recipient_email} name={p.recipient_name} status={p.status as "draft" | "sent" | "accepted"} expired={shown === "expired"} canManage={canManage} />
       </div>
-      {canManage ? (
+      {p.status === "accepted" ? (
+        <p className="text-sm text-muted">Aceptada: es lo que firmó el cliente y ya no se puede cambiar. Si hace falta otra, crea una nueva.</p>
+      ) : canManage ? (
         <ProposalForm
           id={p.id}
           initial={{ recipient_name: p.recipient_name, recipient_company: p.recipient_company ?? "", recipient_email: p.recipient_email ?? "", notes: p.notes ?? "", valid_until: p.valid_until, draft: draftFromSaved(lines, readGeneralDiscount(p)) }}
           prices={prices}
           prizePct={Number(p.prize_pct)}
           servicePct={Number(p.service_pct)}
+          savedLines={lines}
+          prizeCapCents={prizeCapFromConfig(commissions.prize_pool_max_eur)}
         />
       ) : (
         <p className="text-sm text-muted">No tienes permiso para editar propuestas. Puedes verla con el enlace.</p>

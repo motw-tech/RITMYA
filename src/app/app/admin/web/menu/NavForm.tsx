@@ -5,7 +5,6 @@ import { Field, moveItem, SaveBar, useSectionEditor } from "../_shared/editor";
 
 const DESTINATIONS = [
   { href: "/", label: "Home (arriba)" },
-  { href: "/#creadores", label: "Home · Presentación (creadores y marcas)" },
   { href: "/#como-funciona", label: "Home · Pasos" },
   { href: "/#historias", label: "Home · Historias" },
   { href: "/#faq", label: "Home · Preguntas frecuentes" },

@@ -282,7 +282,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           </Card>
           {canManage && !["finished", "cancelled"].includes(c.status) && (
             <Card title="En nombre de un creador">
-              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} />
+              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} platforms={c.platforms ?? ["tiktok"]} />
             </Card>
           )}
           <History type="campaign" id={c.id} />

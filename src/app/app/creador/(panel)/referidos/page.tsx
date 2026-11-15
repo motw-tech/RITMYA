@@ -46,7 +46,8 @@ export default async function CreatorReferrals() {
 
       {/* Tarjeta «Recomienda y gana» (captura de Joan del 12/11/2026): qué gana y cuánto le falta para el siguiente tramo. */}
       {(() => {
-        const n = active.length;
+        // Como el puesto de cada invitado y la comisión (SQL): cuentan también los que se dieron de baja.
+        const n = referred.length;
         const goal = commissions.referral_creator_first_n + 1;
         const done = n >= goal;
         return (
@@ -75,7 +76,7 @@ export default async function CreatorReferrals() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="referrals" label="Creadores invitados" value={active.length} hint={`${active.filter((r) => r.review_status === "approved").length} aprobados`} />
         <Tile icon="money" label="Ganado con referidos" value={formatMoney(refTotal)} hint="Lo paga Ritmya, no tu invitado" tone="ok" />
-        <Tile icon="sparkles" label={active.length >= commissions.referral_creator_first_n ? "Tus próximos invitados" : "Por cada invitado"} value={pct(active.length >= commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)} hint={active.length >= commissions.referral_creator_first_n ? `Ya tienes ${commissions.referral_creator_first_n}: desde el ${commissions.referral_creator_first_n + 1}.º, ${pct(commissions.referral_creator_top_pct)}` : `En ${campaigns(commissions.referral_creator_campaigns)} · desde el ${commissions.referral_creator_first_n + 1}.º invitado, ${pct(commissions.referral_creator_top_pct)}`} tone="brand" />
+        <Tile icon="sparkles" label={referred.length >= commissions.referral_creator_first_n ? "Tus próximos invitados" : "Por cada invitado"} value={pct(referred.length >= commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)} hint={referred.length >= commissions.referral_creator_first_n ? `Ya tienes ${commissions.referral_creator_first_n}: desde el ${commissions.referral_creator_first_n + 1}.º, ${pct(commissions.referral_creator_top_pct)}` : `En ${campaigns(commissions.referral_creator_campaigns)} · desde el ${commissions.referral_creator_first_n + 1}.º invitado, ${pct(commissions.referral_creator_top_pct)}`} tone="brand" />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">

@@ -106,7 +106,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
               <p className="text-sm text-subtle">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
             ) : (
-              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm} feePct={commissions.creator_fee_pct} formats={v.formats} />
+              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
             )}
             {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
             {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
@@ -131,7 +131,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="mt-6"><Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para entregar tu vídeo. Entrégalo cuanto antes: el artista puede darte un aviso o darte de baja.</Notice></div>
       )}
       {!v.overdue && v.firstVideoDue && app?.deadline_at && (
-        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para entregar tu vídeo`}>{app.net_cents != null && app.agreed_cents != null && app.net_cents < app.agreed_cents ? `Tu precio es ${formatMoney(app.agreed_cents)}: recibirás ${formatMoney(app.net_cents)} cuando verifiquemos que está publicado.` : `Cobras ${formatMoney(app.agreed_cents)} cuando verifiquemos que está publicado.`}</Notice></div>
+        <div className="mt-6"><Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para entregar tu vídeo`}>{app.net_cents != null && app.agreed_cents != null && app.net_cents < app.agreed_cents ? `Tu precio es ${formatMoney(app.agreed_cents)}: recibirás ${formatMoney(app.net_cents)} cuando verifiquemos que está publicado.` : `Cobras ${formatMoney(app.agreed_cents)} cuando lo den por bueno y verifiquemos que está publicado.`}</Notice></div>
       )}
       {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
         <div className="mt-6"><Notice tone="info" title="Tu plazo para entregar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice></div>

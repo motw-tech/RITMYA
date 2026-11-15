@@ -616,14 +616,26 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato" });
+  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()), platform: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().max(20).optional()) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato", platform: "Red" });
   const creator = await findCreator(p.data.who);
   if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
+  const admin = createAdminClient();
+  const [{ data: camp }, { data: prevApp }] = await Promise.all([
+    admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("campaign_applications").select("platform").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
+  ]);
+  if (!camp) return { error: "Campaña no encontrada." };
+  // Red (auditoría 15/11/2026: antes siempre TikTok): la elegida, la de su propuesta anterior o la única de la campaña.
+  const nets = camp.platforms ?? ["tiktok"];
+  const platform = p.data.platform ?? prevApp?.platform ?? (nets.length === 1 ? nets[0] : null);
+  if (!platform || !(nets as string[]).includes(platform)) return { error: "Elige en qué red propone.", fieldErrors: { platform: "Obligatoria." } };
+  // El precio se escribe como lo ve el artista (con su servicio dentro), igual que la contraoferta, y se guarda en neto.
+  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), Number(camp.organizations?.service_pct ?? 0));
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
-  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message, p_format: p.data.format });
+  const { error } = await admin.rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: net, p_message: message, p_format: p.data.format, p_platform: platform as never });
   if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: Math.round(p.data.price_eur * 100) });
+  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: net, shown_cents: Math.round(p.data.price_eur * 100), platform });
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
   revalidatePath("/app/creador/campanas");
   revalidatePath("/app/artista", "layout");

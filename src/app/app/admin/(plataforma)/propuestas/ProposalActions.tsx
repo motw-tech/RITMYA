@@ -25,8 +25,8 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
           <a className="btn-secondary" href={whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>
         </div>
         <p className="help">
-          El cliente la ve cuando está «Enviada» (en borrador solo la ves tú). Para aceptarla escribe el email del destinatario, si lo
-          tiene. Desde ahí se guarda en PDF.
+          El cliente la ve cuando está «Enviada» (en borrador solo la ves tú). Para aceptarla tiene que escribir el email del
+          destinatario: sin email solo puede escribirnos. Desde ahí se guarda en PDF.
         </p>
       </div>
 
@@ -34,7 +34,7 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
         <>
           <div className="border-t border-border pt-4">
             <label className="label" htmlFor="proposal-message">Enviar por correo{email ? ` a ${email}` : ""}</label>
-            {email ? (
+            {email && status !== "accepted" ? (
               <>
                 <textarea id="proposal-message" className="input min-h-20" maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Mensaje (opcional). Si lo dejas vacío, va un texto corto de presentación." />
                 <ConfirmButton
@@ -48,6 +48,8 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
                 />
                 {expired && <p className="help text-danger">Ha caducado: cambia la fecha de validez para enviarla.</p>}
               </>
+            ) : status === "accepted" ? (
+              <p className="help">Ya está aceptada: no hace falta volver a enviarla.</p>
             ) : (
               <p className="help">Añade su email en el formulario y guarda para enviarla desde aquí. También puedes copiar el enlace.</p>
             )}

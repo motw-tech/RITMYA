@@ -4,13 +4,15 @@ import { FormMsg } from "@/components/app/FormMsg";
 import type { ActionState } from "@/lib/action-state";
 import { proposeForCreatorAdmin, sendVideoLinkAdmin } from "./actions";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
+import { platformLabel } from "@/lib/platforms";
 
 /**
  * Actuar en nombre de un creador (decisiones del 07/11/2026): presentar su propuesta o enviar el enlace de su vídeo.
  * El creador y el artista ven que lo hizo Ritmya.
  */
 /** `formats`: los de la campaña (13/11/2026); con ellos, la propuesta lleva el formato que hará el creador. */
-export function OnBehalfForms({ campaignId, accepted, formats = [] }: { campaignId: string; accepted: { id: string; name: string }[]; formats?: Format[] }) {
+/** `platforms`: las redes de la campaña; con más de una, se elige en cuál propone (si no, la de su propuesta o la única). */
+export function OnBehalfForms({ campaignId, accepted, formats = [], platforms = [] }: { campaignId: string; accepted: { id: string; name: string }[]; formats?: Format[]; platforms?: string[] }) {
   const id = useId();
   const [ps, propose, pp] = useActionState(proposeForCreatorAdmin, {} as ActionState);
   const [vs, send, vp] = useActionState(sendVideoLinkAdmin, {} as ActionState);
@@ -22,8 +24,17 @@ export function OnBehalfForms({ campaignId, accepted, formats = [] }: { campaign
         <div className="flex flex-wrap gap-2">
           <label className="sr-only" htmlFor={`${id}-who`}>Email o @ del creador</label>
           <input id={`${id}-who`} name="who" className="input max-w-60" placeholder="Email o @ del creador" required />
-          <label className="sr-only" htmlFor={`${id}-eur`}>Precio por vídeo en euros</label>
-          <input id={`${id}-eur`} name="price_eur" type="number" min={1} step={1} className="input max-w-32" placeholder="Precio €" required />
+          <label className="sr-only" htmlFor={`${id}-eur`}>Precio por vídeo en euros, como lo ve el artista</label>
+          <input id={`${id}-eur`} name="price_eur" type="number" min={1} step={1} className="input max-w-44" placeholder="Precio € (como lo ve el artista)" title="Como lo ve el artista, con su servicio dentro (igual que la contraoferta)" required />
+          {platforms.length > 1 && (
+            <>
+              <label className="sr-only" htmlFor={`${id}-net`}>Red</label>
+              <select id={`${id}-net`} name="platform" className="input max-w-36" required defaultValue="">
+                <option value="" disabled>Red…</option>
+                {platforms.map((p) => (<option key={p} value={p}>{platformLabel(p)}</option>))}
+              </select>
+            </>
+          )}
           {formats.length > 0 && (
             <>
               <label className="sr-only" htmlFor={`${id}-fmt`}>Formato</label>

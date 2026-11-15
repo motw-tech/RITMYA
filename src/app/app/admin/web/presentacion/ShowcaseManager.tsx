@@ -65,7 +65,7 @@ export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { init
           <Field label="Botón secundario, enlace">{(p) => <input {...p} className="input font-mono text-xs" maxLength={300} {...f("secondary_href")} />}</Field>
         </div>
       </div>
-      <SaveBar ed={ed} previewPath="/#creadores" busy={busy > 0} />
+      <SaveBar ed={ed} previewPath="/" busy={busy > 0} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { memberCan } from "@/lib/campaign-rules";
 import { Banner, EmptyState, LinkRow, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
@@ -64,12 +65,12 @@ export default async function ArtistHome() {
     campCount("pending_review"),
     supabase.from("campaigns").select("id", head).eq("org_id", org.id).neq("status", "draft"),
     orgBalance(org.id),
-    supabase.from("campaign_applications").select("id, campaign_id, creator_id, proposed_cents, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "requested").order("created_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_applications").select("id, campaign_id, creator_id, proposed_cents, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "requested").neq("campaigns.selection_mode", "ritmya").order("created_at", { ascending: false }).limit(LIST),
     supabase.from("campaign_applications").select("id, campaign_id, creator_id, counter_cents, decided_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "countered").order("decided_at", { ascending: false }).limit(LIST),
-    supabase.from("campaign_videos").select("id, campaign_id, creator_id, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "submitted").order("created_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_videos").select("id, campaign_id, creator_id, created_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "submitted").neq("campaigns.review_mode", "ritmya").order("created_at", { ascending: false }).limit(LIST),
     supabase.from("campaign_videos").select("id, campaign_id, creator_id, decided_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "changes_requested").order("decided_at", { ascending: false }).limit(LIST),
     // Publicaciones que la verificación automática no pudo confirmar (#326): mismo criterio que el menú y la campaña.
-    supabase.from("campaign_videos").select("id, campaign_id, creator_id, publication_submitted_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null).order("publication_submitted_at", { ascending: false }).limit(LIST),
+    supabase.from("campaign_videos").select("id, campaign_id, creator_id, publication_submitted_at, campaigns!inner(org_id, name)", { count: "exact" }).eq("campaigns.org_id", org.id).eq("status", "approved").neq("campaigns.review_mode", "ritmya").eq("publication_status", "submitted").not("verification", "is", null).order("publication_submitted_at", { ascending: false }).limit(LIST),
     // Fuera de plazo: la regla común de SQL (application_overdue), igual que el admin y la tarea de plazos.
     admin.rpc("org_overdue_applications", { p_org: org.id, p_limit: LIST }),
   ]);
@@ -87,8 +88,10 @@ export default async function ArtistHome() {
   const n = (q: { count: number | null }, rows: unknown[]) => q.count ?? rows.length;
   const nPending = n(pendingQ, pending);
   const nProps = n(propsQ, props);
-  const nToReview = n(toReviewQ, toReview);
-  const nPubReview = n(pubReviewQ, pubReview);
+  // Vídeos y publicaciones: solo cuentan para quien puede decidirlos (el responsable o un miembro con el permiso).
+  const canVideos = memberCan(bundle.membership, "videos");
+  const nToReview = canVideos ? n(toReviewQ, toReview) : 0;
+  const nPubReview = canVideos ? n(pubReviewQ, pubReview) : 0;
   const nCounters = n(countersQ, counters);
   const nChanges = n(changesQ, changes);
   const creatorIds = [...props, ...counters, ...toReview, ...changes, ...pubReview, ...overdue].map((x) => x.creator_id);
@@ -135,14 +138,14 @@ export default async function ArtistHome() {
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
-            {toReview.map((v) => (
+            {canVideos && toReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-ok/15 text-ok", "Vídeo")}
                 <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-muted">· {ageEs(v.created_at)}</span>{lateReply(v.created_at)}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
-            {pubReview.map((v) => (
+            {canVideos && pubReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Publicación")}
                 <span className="min-w-[12rem] flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-muted"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>

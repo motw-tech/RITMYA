@@ -106,7 +106,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       </section>
       {past.length > 0 && (
         <section className="mt-8" aria-labelledby="anteriores">
-          <h2 id="anteriores" className="mb-3 text-sm font-bold ">Pausadas, terminadas o rechazadas</h2>
+          <h2 id="anteriores" className="mb-3 text-sm font-bold ">Pausadas, terminadas o en las que esta vez no has entrado</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{past.map(card)}</div>
         </section>
       )}

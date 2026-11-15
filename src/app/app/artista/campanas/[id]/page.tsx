@@ -388,7 +388,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           <div className="p-5">
             {tab === "propuestas" && (
               <>
-                <p className="mb-4 text-xs text-muted">{cpmFixed ? `Esta campaña paga ${price$(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                <p className="mb-4 text-xs text-muted">{cpmFixed ? `En esta campaña el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
@@ -397,7 +397,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </div>
                 ) : (
                   <>
-                  <p className="mb-1 text-xs text-muted">Ves las cifras de cada creador; su nombre, su @ y su perfil, al aceptar su propuesta.</p>
+                  <p className="mb-1 text-xs text-muted">De cada creador ves su nombre, su @, sus cifras y el precio que propone.</p>
                   <ul className="divide-y divide-border">
                     {[...pendingProps, ...countered].map((a) => {
                       const isCounter = a.status === "countered";
@@ -535,7 +535,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               unpaid ? (
                                 <>Vídeo aceptado: <strong className="text-foreground">{price$(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo al verificarse la publicación.</>
                               ) : (
-                              <>Coste del vídeo: <strong className="text-foreground">{price$(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-foreground">{price$(charge)}</strong> (con la comisión del modelo anterior)</> : null}</>
+                              <>Coste del vídeo: <strong className="text-foreground">{price$(price)}</strong>{charge != null ? <> · cargado a tu saldo: <strong className="text-foreground">{money(charge)}</strong></> : null}</>
                               )
                             ) : v.status === "cancelled" ? (
                               <>Anulado: el cargo se devolvió a la bolsa y a tu saldo.</>
@@ -562,7 +562,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
                             </div>
                           )}
-                          {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={gp(price)} paid={!unpaid} /></div>}
+                          {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={unpaid ? gp(price) : g(charge ?? price)} paid={!unpaid} /></div>}
                         </li>
                       );
                     })}
@@ -600,7 +600,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{price$(app?.agreed_cents ?? null)}</td>
                               <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
-                              <td className="text-right font-semibold text-ok">{formatMoney((gp(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
+                              <td className="text-right font-semibold text-ok">{formatMoney((g(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
                               <td className="text-right text-muted">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
@@ -608,7 +608,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         {otherCharges !== 0 && (
                           <tr>
                             <td className="py-2 font-medium text-foreground/80">Otros cargos</td><td /><td />
-                            <td className="text-right font-semibold text-ok">{price$(otherCharges)}</td>
+                            <td className="text-right font-semibold text-ok">{money(otherCharges)}</td>
                             <td className="text-right text-muted">{c.budget_cents ? `${Math.round((otherCharges / c.budget_cents) * 100)} %` : "—"}</td>
                           </tr>
                         )}
@@ -616,8 +616,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       <tfoot className="border-t border-foreground/20 text-sm font-semibold">
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
-                          {/* Vídeos y otros cargos, como precios (+ %); premios y bonus, euros reales. */}
-                          <td className="text-right text-ok">{formatMoney((gp([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
+                          {/* Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); premios y bonus, euros reales. */}
+                          <td className="text-right text-ok">{formatMoney((g([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
                           <td className="text-right text-muted">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
                         </tr>
                       </tfoot>

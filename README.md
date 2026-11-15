@@ -15,11 +15,14 @@ Stack: Next.js 16 (App Router) · React 19 · Supabase (Postgres, Auth, Storage)
 
 ## El dinero (modelo actual)
 
+Las cifras y reglas vigentes están en `docs/precios-y-comisiones.md` y `docs/referidos.md`; esto es el resumen técnico.
+
+
 1. **Ingreso de la organización**: Ritmya registra el ingreso y descuenta en el mismo momento su **% de servicio** (`organizations.service_pct`, 20 % por defecto) como movimiento aparte. Lo que queda es saldo para campañas.
-2. **Bolsa de la campaña**: va íntegra a creadores. Cada vídeo aprobado descuenta **exactamente el precio acordado** con ese creador (sin comisiones dentro de la campaña).
+2. **Bolsa de la campaña**: va a creadores y a la bolsa de premios (5 % del total con tope de 150 €). Cada vídeo aprobado descuenta el precio acordado con ese creador; de ese precio, Ritmya descuenta al creador su comisión del 10 % al cobrar. El artista ve los precios por vídeo con +20 % y su saldo y cargos con el servicio dentro (÷ 0,80); nunca ve comisiones.
 3. **Aprobar un vídeo** (función `approve_video`): en una transacción crea el movimiento del creador, el cargo a la organización, marca el vídeo y genera la comisión de referido. Comprueba propuesta aceptada del mismo creador y campaña, bolsa, saldo de la organización (más su `credit_limit_cents`) y máximo de vídeos por creador.
-4. **Cobro del creador** (`request_payout`): reserva todo su saldo disponible en un cobro; al retirar se descuenta el **% de gestión** (`config.commissions.creator_withdraw_pct`, 10 % por defecto). Estados: pedido → factura recibida → pagado; pedido/factura → rechazado. Pagado y rechazado son finales.
-5. **Referidos**: un solo nivel; % de la primera campaña del invitado y otro menor de por vida (`referral_first_pct`, `referral_lifetime_pct`).
+4. **Cobro del creador** (`request_payout`): reserva todo su saldo disponible en un cobro; si cobra antes del plazo (30 días), se descuenta un **% de gestión** de esa parte (`early_payout_pct`, 7,5 %); esperando, no se descuenta nada. Estados: pedido → factura recibida → pagado; pedido/factura → rechazado. Pagado y rechazado son finales.
+5. **Referidos**: un solo nivel. Creadores: 2,5 % de lo que cobra cada invitado en sus 3 primeras campañas (5 % desde el 6.º invitado). Artistas: 10 / 5 / 2,5 % de lo que invierte el invitado en los meses 1–3 / 4–6 / 7–12. Ver `docs/referidos.md`.
 6. **Correcciones**: nada se borra. Los ingresos se anulan con contra-asiento, los movimientos se cancelan (si eran un vídeo, se devuelve el cargo a la organización) y las facturas se anulan.
 
 7. **Recargas con pasarela** (#49): con `PAYMENT_PROVIDER=redsys|adyen` y sus claves, el artista añade saldo desde «Saldo y facturas». Se crea un pedido (`payment_orders`), el pago se hace en la pasarela y su notificación firmada (`/api/pagos/redsys` o `/api/pagos/adyen`) llama a `complete_payment_order`, que registra el ingreso y su % de servicio con `org_transaction` (idempotente por pedido: una notificación repetida no duplica nada). Sin pasarela configurada el botón no aparece y el admin registra los ingresos a mano.

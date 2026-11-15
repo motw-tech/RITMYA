@@ -151,6 +151,9 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) {
       // El máximo por vídeo de accept_application va en neto: a la organización (y al admin, que ve como ella), en bruto.
       if (error.hint === "above_campaign_max" && c.suggested_max_cents != null) return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo y este precio lo supera.` };
+      // Los demás mensajes de accept_application llevan precios en neto: a la organización, sin cifras.
+      if (by === "org" && error.hint === "sin_bolsa") return { ok: false, error: "Su precio ya no cabe en lo que queda libre de la bolsa. Amplía la bolsa o haz una contraoferta más baja." };
+      if (by === "org" && error.hint === "changed") return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
       return { ok: false, error: dbErrorMessage(error) };
     }
     const r = data as { price_cents: number; delivery_days: number; deadline_at: string; deadline_capped?: boolean };
@@ -158,7 +161,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
     // Ritmya acepta en nombre del creador la contraoferta que tenía pendiente (auditoría 14/11/2026).
     const counter = app.status === "countered";
-    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `${counter ? "Ritmya ha aceptado en tu nombre la contraoferta" : "Han aceptado tu propuesta"} de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(r.price_cents, app.markup_pct, app.creator_fee_pct)}. Tienes ${term} para subir tu vídeo desde Mis vídeos.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `${counter ? "Ritmya ha aceptado en tu nombre la contraoferta" : "Han aceptado tu propuesta"} de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(r.price_cents, app.markup_pct, app.creator_fee_pct)}. Tienes ${term} para publicar tu vídeo y pegar el enlace en Mis vídeos.`, cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha aceptado a ${who} en ${c.name}`, `Ritmya ha aceptado a ${who} en «${c.name}» a ${orgFmt(r.price_cents)} por vídeo${counter ? " (la contraoferta, en nombre del creador)" : ""}.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
     return { ok: true, info: `Aceptado a ${fmt(r.price_cents)} por vídeo. Tiene ${term} para subir su vídeo.` };
   }
@@ -231,7 +234,7 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
   const [{ data: c }, { data: cr }] = await Promise.all([admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle(), admin.from("creators").select("display_name").eq("user_id", creatorId).maybeSingle()]);
   const who = cr?.display_name ?? "Un creador";
   const name = c?.name ?? "la campaña";
-  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}»${feeNote(r.price_cents, own.markup_pct, own.creator_fee_pct)}. Tienes ${term} para publicar tu vídeo y pegar el enlace en la campaña.`, cta: { label: "Subir mi vídeo", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
+  mailCreator(creatorId, () => ({ subject: `¡Estás dentro! ${name}`, text: `Has aceptado ${formatMoney(creatorShareCents(r.price_cents, own.markup_pct))} por vídeo en «${name}»${feeNote(r.price_cents, own.markup_pct, own.creator_fee_pct)}. Tienes ${term} para publicar tu vídeo y pegar el enlace en la campaña.`, cta: { label: "Ver la campaña", href: `${siteUrl()}/app/creador/campanas/${campaignId}` } }), `campaign:${campaignId}`);
   if (c) await notifyOrg(c.org_id, `${who} ha aceptado tu contraoferta`, `${who} ha aceptado tu contraoferta de ${(await orgPriceMoney(c.org_id))(r.price_cents)} por vídeo en «${name}». Ya está dentro y le corre el plazo para entregar el vídeo.`, `/app/artista/campanas/${campaignId}?t=creadores`, { kind: "counter_accepted", panel: false });
   return { ok: true, price_cents: r.price_cents };
 }
@@ -335,8 +338,8 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     v.creator_id,
     () =>
       status === "changes_requested"
-        ? { subject: `Cambios en tu vídeo · ${name}`, text: `Piden cambios en tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. Súbelo de nuevo desde Mis vídeos cuando lo tengas.`, cta: { label: "Mis vídeos", href: videosHref } }
-        : { subject: `Vídeo no aprobado · ${name}`, text: `No han aprobado tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. Puedes grabar otro distinto y subirlo.`, cta: { label: "Mis vídeos", href: videosHref } },
+        ? { subject: `Cambios en tu vídeo · ${name}`, text: `Piden cambios en tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. Rehazlo, publícalo y pega el enlace nuevo en Mis vídeos.`, cta: { label: "Mis vídeos", href: videosHref } }
+        : { subject: `Vídeo no aprobado · ${name}`, text: `No han aprobado tu vídeo de «${name}»${comment ? `: ${comment}` : ""}. En esta campaña ya no cuenta.`, cta: { label: "Mis vídeos", href: videosHref } },
     `video:${videoId}`,
   );
   return { ok: true, info: status === "changes_requested" ? "Cambios pedidos: se lo hemos enviado al creador." : "Vídeo rechazado: se lo hemos enviado al creador." };
@@ -413,7 +416,9 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
   // Mensaje para la organización: en bruto.
   const { data: co } = await admin.from("campaigns").select("org_id").eq("id", r.campaign_id).maybeSingle();
   const fmt = co ? await orgPriceMoney(co.org_id) : formatMoney;
-  return { ok: true, info: paid ? `Aprobación anulada: ${fmt(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${fmt(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
+  // Lo que vuelve al saldo, como en Saldo y facturas (÷ 0,80); lo comprometido en la bolsa, como precio.
+  const back = co ? await orgMoney(co.org_id) : formatMoney;
+  return { ok: true, info: paid ? `Aprobación anulada: ${back(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${fmt(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
 }
 
 /* ---------- Dinero de la organización ---------- */

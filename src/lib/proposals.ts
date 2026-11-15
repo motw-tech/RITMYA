@@ -153,6 +153,24 @@ export function serviceLine(prices: ServicePrices, key: ProposalServiceKey, disc
   return { kind: "service", service: key, label, detail, unit_cents: unit, ...(list > unit ? { list_cents: list } : {}), qty: 1, discount };
 }
 
+/**
+ * Al editar una propuesta, el servicio guardado conserva su precio (migración 20261110160000: si después cambian los
+ * precios en Ajustes, la propuesta no cambia). Solo se recalcula si se elige otro servicio.
+ */
+export function keepSavedServicePrice(lines: ProposalLine[], saved: ProposalLine[] | null | undefined): ProposalLine[] {
+  const old = (saved ?? []).find((l) => l.kind === "service");
+  if (!old) return lines;
+  return lines.map((l) => {
+    if (l.kind !== "service" || l.service !== old.service) return l;
+    const { list_cents: _drop, ...rest } = l;
+    void _drop;
+    return { ...rest, unit_cents: old.unit_cents, ...(old.list_cents != null ? { list_cents: old.list_cents } : {}) };
+  });
+}
+
+/** Tope de la bolsa de premios en céntimos a partir de Ajustes (prize_pool_max_eur; 0 = sin tope). */
+export const prizeCapFromConfig = (maxEur: number | null | undefined): number => (Number(maxEur) > 0 ? Math.round(Number(maxEur) * 100) : Number.MAX_SAFE_INTEGER);
+
 /** «1.150 € + IVA (1.391,50 € con IVA)»: el total en correos y avisos. */
 export function proposalTotalText(totalCents: number): string {
   return `${formatMoney(totalCents)} + IVA (${formatMoney(totalCents + Math.round((totalCents * VAT_PCT) / 100))} con IVA)`;
