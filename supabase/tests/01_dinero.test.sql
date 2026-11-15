@@ -104,19 +104,17 @@ select isnt(public.submit_video('11111111-1111-1111-1111-111111111111', 'ccccccc
 select throws_like($$ select public.submit_video('11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-cccccccccccc', null, '11111111-1111-1111-1111-111111111111/videos/borrador-3.mp4', null, null) $$,
   '%máximo por creador%', '#132 no se sube más del máximo de vídeos');
 select is((public.campaign_budget('cccccccc-cccc-cccc-cccc-cccccccccccc') ->> 'free_cents')::int, 5000, '#133 libre = bolsa − gastado − pendiente');
--- Saldo: 140 € quedan; subimos el precio acordado a 200 € para probar el control de saldo (#41).
+-- Saldo: 140 € quedan; subimos el precio acordado a 200 €. La bolsa es lo que se gasta (16/11/2026): el saldo de la
+-- organización no bloquea, solo la bolsa de la campaña.
 update public.campaign_applications set agreed_cents = 20000 where creator_id = '11111111-1111-1111-1111-111111111111';
-update public.campaigns set budget_cents = null where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
-  '%saldo suficiente%', '#41 no se aprueba un vídeo que deja el saldo en negativo');
-update public.organizations set credit_limit_cents = 10000 where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 14000::bigint, 'quedan 140 € de saldo y el vídeo cuesta 200 €');
 update public.campaigns set budget_cents = 25000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   '%bolsa suficiente%', 'la bolsa de la campaña se respeta');
 update public.campaigns set budget_cents = 30000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select lives_ok($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
-  'con crédito y bolsa suficientes se aprueba');
-select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), -6000::bigint, 'el saldo usa el crédito permitido');
+  'con bolsa suficiente se aprueba aunque el saldo no llegue y sin crédito');
+select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), -6000::bigint, 'el saldo queda en negativo: lo que la organización tiene que ingresar');
 
 -- Vídeo con propuesta de otra campaña (#9)
 insert into public.campaign_applications (id, campaign_id, creator_id, status, proposed_cents, agreed_cents) values

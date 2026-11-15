@@ -130,7 +130,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
       const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, org?.service_pct))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. Los vídeos solo se pueden aprobar con saldo: añade saldo antes de que lleguen.`;
+      if (free != null && free + credit < 0) info = `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, org?.service_pct))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}. La bolsa se gasta igual: la diferencia quedará pendiente de ingresar en tu saldo.`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);

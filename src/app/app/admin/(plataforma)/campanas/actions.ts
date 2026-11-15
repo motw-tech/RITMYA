@@ -430,7 +430,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (to === "approved" && c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
     const credit = org?.credit_limit_cents ?? 0;
-    if (!freeError && free != null && Number(free) + credit < 0) info.push(`Ojo: la bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: no podrá aprobar vídeos hasta que añada saldo.`);
+    if (!freeError && free != null && Number(free) + credit < 0) info.push(`Ojo: la bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: se puede gastar igual y su saldo quedará en negativo hasta que ingrese la diferencia.`);
   }
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
