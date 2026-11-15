@@ -244,7 +244,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         {artist ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
         {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
-          <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): los vídeos solo se podrán aprobar mientras haya saldo.</p>
+          <p className="help text-warn">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): la bolsa se gasta igual y la diferencia quedará pendiente de ingresar.</p>
         )}
       </div>
       {/* Panel del artista (10/11/2026): sin CPM a la vista (lo fija Ritmya); en su lugar, las views estimadas con el presupuesto. */}

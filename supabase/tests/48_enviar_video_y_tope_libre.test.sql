@@ -33,10 +33,10 @@ create temp table r as
     'https://www.tiktok.com/@creadora.q/video/7480000000000000001', 'tiktok', '7480000000000000001', 'tiktok:7480000000000000001', 'creadora.q') as j;
 select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'submitted',
   'con la organización a 0 € el enlace se envía igual y queda en revisión');
-select throws_like($$ select public.approve_video((select (j ->> 'video_id')::uuid from r), '48333333-3333-3333-3333-333333333333', 'org', null) $$,
-  '%saldo suficiente%', 'para darle el visto bueno, la organización necesita saldo');
-select ok((select earning_id is null and publication_status = 'submitted' from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)),
-  'mientras, ni se verifica ni se paga');
+select lives_ok($$ select public.approve_video((select (j ->> 'video_id')::uuid from r), '48333333-3333-3333-3333-333333333333', 'org', null) $$,
+  'y el artista le da el visto bueno igual: la bolsa es lo que se gasta (16/11/2026)');
+select is((select status from public.campaign_videos where id = (select (j ->> 'video_id')::uuid from r)), 'approved',
+  'queda aprobado aunque la organización esté a 0 €');
 
 -- ---------- 2. Tope por lo libre ----------
 select throws_like($$ select public.apply_to_campaign('48111111-1111-1111-1111-111111111111', '48dddddd-dddd-dddd-dddd-dddddddddddd', 30000, null) $$,
