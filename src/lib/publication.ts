@@ -17,10 +17,20 @@ export const PUBLICATION_STATUS: Record<PublicationStatus, { label: string; tone
 
 /** Etapa visible de un vídeo para el artista y el creador: borrador, aprobado, publicado, verificado. */
 export function videoStage(v: { status: string; publication_status: string | null }): { label: string; tone: string } {
-  if (v.status === "submitted") return { label: "Borrador en revisión", tone: "bg-warn/15 text-warn" };
+  if (v.status === "submitted") return { label: "Vídeo en revisión", tone: "bg-warn/15 text-warn" };
   if (v.status !== "approved") return { label: "", tone: "" };
   const st = PUBLICATION_STATUS[(v.publication_status ?? "pending") as PublicationStatus] ?? PUBLICATION_STATUS.pending;
   return { label: st.label, tone: st.tone };
+}
+
+/**
+ * Enlace del vídeo para revisarlo antes de aprobarlo. Desde el 07/11/2026 no hay borradores: el creador manda el enlace
+ * de su vídeo publicado y se guarda como publicación (published_url), no en video_url. Ya aprobado, el enlace lo enseña
+ * el panel de la publicación.
+ */
+export function reviewLink(v: { status: string; video_url?: string | null; published_url?: string | null }): string | null {
+  if (v.video_url) return v.video_url;
+  return v.status === "approved" || v.status === "cancelled" ? null : v.published_url ?? null;
 }
 
 /** Datos de una publicación leídos de la red (Apify). */

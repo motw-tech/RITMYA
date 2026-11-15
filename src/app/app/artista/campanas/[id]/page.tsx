@@ -31,7 +31,7 @@ import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "
 import { ReportButton } from "@/components/app/ReportButton";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
-import { videoStage, type PublicationStatus } from "@/lib/publication";
+import { reviewLink, videoStage, type PublicationStatus } from "@/lib/publication";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { after } from "next/server";
@@ -526,7 +526,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <p className="text-xs text-muted">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
-                              {v.video_url && (() => { const pl = platformOf(v.video_url); return <a href={v.video_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
+                              {reviewLink(v) && (() => { const url = reviewLink(v)!; const pl = platformOf(url); return <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
                               {v.file_path && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
                             </div>
                           </div>
