@@ -3562,6 +3562,7 @@ export type Database = {
       campaign_availability: { Args: { p_campaign: string }; Returns: string }
       campaign_bonus_charged: { Args: { p_campaign: string }; Returns: number }
       campaign_budget: { Args: { p_campaign: string }; Returns: Json }
+      campaign_budget_funded: { Args: { p_campaign: string }; Returns: number }
       campaign_committed: {
         Args: { p_campaign: string; p_except?: string }
         Returns: number
@@ -3677,6 +3678,10 @@ export type Database = {
       confirm_payout_batch: {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
+      }
+      cover_campaign_budgets: {
+        Args: { p_cents: number; p_org: string }
+        Returns: number
       }
       cpm_price_cents: {
         Args: { p_cpm: number; p_median: number }
@@ -4007,6 +4012,7 @@ export type Database = {
         Args: { p_n: number; p_year: number }
         Returns: string
       }
+      fund_campaign_budget: { Args: { p_campaign: string }; Returns: number }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
@@ -4112,6 +4118,7 @@ export type Database = {
         Returns: boolean
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
+      org_free_cents: { Args: { p_org: string }; Returns: number }
       org_gross_cents: {
         Args: { p_net: number; p_org: string }
         Returns: number
