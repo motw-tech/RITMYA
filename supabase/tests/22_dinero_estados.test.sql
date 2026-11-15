@@ -11,7 +11,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(30);
+select plan(31);
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
 alter table public.campaigns alter column max_videos_per_creator drop default;
@@ -102,7 +102,9 @@ select is((select string_agg(status || ':' || coalesce(payment_pending_at::text,
   'quedan rechazados y sin pago pendiente (cumplen videos_values)');
 -- Como en la baja real (src/lib/account-deletion.ts): sus propuestas aceptadas se retiran y dejan de reservar su precio.
 update public.campaign_applications set status = 'withdrawn' where creator_id = 'c2222222-2222-2222-2222-222222222222' and status = 'accepted';
-select is(public.campaign_committed('c2000000-0000-4000-a000-0000000000c1', null), 0::bigint, 'y la campaña ya no tiene nada comprometido');
+select is(public.campaign_committed('c2000000-0000-4000-a000-0000000000c1', null), public.campaign_agreed_reserved('c2000000-0000-4000-a000-0000000000c1'),
+  'de quien se dio de baja ya no queda nada comprometido (solo la reserva de la otra creadora)');
+select is(public.campaign_agreed_reserved('c2000000-0000-4000-a000-0000000000c1'), 5000::bigint, 'la otra creadora conserva su reserva de 50 €');
 
 -- ---------- 2 + 3. Referidos ----------
 insert into public.earnings (id, creator_id, kind, status, amount_cents, campaign_name, description, available_at) values
