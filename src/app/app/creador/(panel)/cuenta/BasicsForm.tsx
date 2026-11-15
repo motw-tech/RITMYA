@@ -106,7 +106,7 @@ export function BasicsForm({ userId, initial, disabled }: { userId: string; init
           </select>
         </div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={pending || disabled || state === "uploading"}>{pending ? "Guardando…" : "Guardar"}</button>
         <FormMessage msg={msg} />
       </div>

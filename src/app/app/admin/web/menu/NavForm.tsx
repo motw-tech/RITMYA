@@ -31,9 +31,9 @@ function Links({ title, help, items, onChange, max, unavailable }: { title: stri
             <div key={i}>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
                 <input className="input" value={l.label} maxLength={40} onChange={(e) => set(i, { label: e.target.value })} placeholder="Texto" aria-label={`${title}: texto del enlace ${i + 1}`} />
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <select
-                    className="input"
+                    className="input min-w-0"
                     value={known ? l.href : "custom"}
                     aria-label={`${title}: destino del enlace ${i + 1}`}
                     onChange={(e) => {
@@ -56,7 +56,7 @@ function Links({ title, help, items, onChange, max, unavailable }: { title: stri
                     ref={(el) => {
                       urlInputs.current[i] = el;
                     }}
-                    className="input font-mono text-xs"
+                    className="input min-w-0 font-mono text-xs"
                     value={l.href}
                     maxLength={300}
                     onChange={(e) => set(i, { href: e.target.value })}

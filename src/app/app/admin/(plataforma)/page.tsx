@@ -305,7 +305,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
             <ul className="divide-y divide-border">
               {videos.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} {ritmyaReviews.has(v.campaign_id) && <span className="badge bg-foreground/[0.07] text-muted">aprueba Ritmya</span>} <span className="text-xs text-muted">· subido {waitingFor(v.updated_at)}</span></span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} {ritmyaReviews.has(v.campaign_id) && <span className="badge bg-foreground/[0.07] text-muted">aprueba Ritmya</span>} <span className="text-xs text-muted">· subido {waitingFor(v.updated_at)}</span></span>
                   <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Revisar</Link>
                 </li>
               ))}

@@ -45,7 +45,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
             <div className="flex flex-wrap items-center gap-4">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand/20 text-xl font-semibold text-brand">{(s.profile.full_name || access.email).trim().charAt(0).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-lg font-semibold">{s.profile.full_name || access.email}</p>
+                <p className="text-lg font-semibold [overflow-wrap:anywhere]">{s.profile.full_name || access.email}</p>
                 <p className="truncate text-sm text-subtle">{access.email} · entra con {access.provider === "email" ? "email y contraseña" : access.provider === "apple" ? "Apple" : access.provider === "google" ? "Google" : access.provider}</p>
               </div>
             </div>

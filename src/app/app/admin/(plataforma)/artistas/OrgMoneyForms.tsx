@@ -144,7 +144,7 @@ function OrgInvoiceUploadForm({ orgId, deposits, onSaved }: { orgId: string; dep
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   return (
-    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <input type="hidden" name="org_id" value={orgId} />
       {path && <input type="hidden" name="file_path" value={path} />}
       <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs hover:border-brand sm:col-span-2">
@@ -248,7 +248,7 @@ function OrgInvoiceIssueForm({ orgId, orgName, deposits, blocked, onSaved }: { o
   const cents = eurosToCents(base);
   const vat = cents != null && cents > 0 ? computeVat(mode === "total" ? baseFromTotal(cents, DEFAULT_VAT_PCT) : cents, DEFAULT_VAT_PCT) : null;
   return (
-    <form onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2">
+    <form onSubmit={keepOnSubmit(action)} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <input type="hidden" name="org_id" value={orgId} />
       {blocked && <p role="alert" className="text-xs text-danger sm:col-span-2">{blocked}</p>}
       <div className="sm:col-span-2">

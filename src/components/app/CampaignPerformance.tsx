@@ -32,7 +32,7 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
 
   return (
     <div className="text-sm">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
         <div className={tile}><p className={`text-xs font-medium ${muted}`}>Views</p><p className="text-xl font-semibold">{formatNumber(views)}</p></div>
         <div className={tile}><p className={`text-xs font-medium ${muted}`}>CPM real</p><p className="text-xl font-semibold">{cpm != null ? formatMoney(cpm) : "—"}</p></div>
         <div className={tile}><p className={`text-xs font-medium ${muted}`}>Publicados</p><p className="text-xl font-semibold">{published}/{approved.length}</p></div>
@@ -43,7 +43,7 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
           : `Las views aparecen cuando los creadores publican sus vídeos aprobados y los medimos (cada día durante ${measureDays} días).`}
       </p>
       {byCreator.size > 0 && (
-        <table className="mt-3 w-full text-xs">
+        <div className="mt-3 overflow-x-auto"><table className="w-full text-xs [&_td+td]:pl-3 [&_th+th]:pl-3">
           <thead className={`text-left ${muted}`}><tr><th className="py-1">Creador</th><th className="text-right">Vídeos</th><th className="text-right">Views</th><th className="text-right">CPM</th></tr></thead>
           <tbody className={`divide-y ${line}`}>
             {[...byCreator.entries()].sort((a, b) => b[1].views - a[1].views).map(([id, r]) => {
@@ -58,7 +58,7 @@ export function CampaignPerformance({ videos, names, light = false, measureDays 
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
       {top.length > 0 && (
         <div className="mt-3">

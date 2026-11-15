@@ -128,13 +128,13 @@ export default async function CreatorMoney() {
             {earnings.length ? (
               <ul className="divide-y divide-border text-sm">
                 {earnings.map((e) => (
-                  <li key={e.id} className="flex items-center gap-3 py-2.5">
-                    <div className="min-w-0 flex-1">
+                  <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="font-medium">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
                       <p className="text-xs text-subtle">{formatDateEs(e.created_at)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
                     </div>
                     <span className={`text-xs ${e.status === "available" && !e.payout_id ? "text-ok" : e.status === "paid" || e.payout_id ? "text-subtle" : e.status === "cancelled" ? "text-danger" : "text-warn"}`}>{earningStatusText(e)}</span>
-                    <span className={`w-20 text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
+                    <span className={`shrink-0 whitespace-nowrap text-right font-semibold ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
                   </li>
                 ))}
               </ul>

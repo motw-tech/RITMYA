@@ -94,7 +94,7 @@ export function TaskBoard({ initial, admins, me, readOnly = false }: { initial: 
       )}
       {readOnly && <p className="mb-3 text-xs text-muted">Solo lectura: cambiar las tareas exige el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
       <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {TASK_COLUMNS.map((c) => {
           const list = sorted(tasks, c.key);
           const showLine = (beforeId: string | null) => dragId && drop?.col === c.key && drop.beforeId === beforeId;
@@ -320,7 +320,7 @@ function TaskCard({
           setEditing(true);
         }}
       >
-        <span className={task.status === "done" ? "line-through" : ""}>{task.title}</span>
+        <span className={`[overflow-wrap:anywhere] ${task.status === "done" ? "line-through" : ""}`}>{task.title}</span>
       </button>
       {task.notes && <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-muted">{task.notes}</p>}
       <div className="mt-2 flex items-center gap-1">

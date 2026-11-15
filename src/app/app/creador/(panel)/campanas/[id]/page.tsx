@@ -172,12 +172,12 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <SectionTitle icon="shield">Reglas</SectionTitle>
             <ul className="divide-y divide-border text-sm">
               {rules.map((r, i) => (
-                <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" />{r}</li>
+                <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>
               ))}
               <li className="flex items-center justify-between py-2 text-foreground/80"><span>Redes</span><strong className="text-foreground">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
               <li className="flex items-center justify-between py-2 text-foreground/80"><span>Plazo para entregar el vídeo</span><strong className="text-foreground">{deliveryLabel(c.delivery_days)}</strong></li>
               {c.end_date && <li className="flex items-center justify-between py-2 text-foreground/80"><span>Termina</span><strong className="text-foreground">{formatDateEs(c.end_date)}</strong></li>}
-              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-foreground/80"><span>Hashtags obligatorios</span><strong className="text-right text-foreground">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
+              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-foreground/80"><span>Hashtags obligatorios</span><strong className="min-w-0 text-right text-foreground [overflow-wrap:anywhere]">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
               {/* Sin CPM para el creador (reunión del 09/11/2026): solo ve lo que cobra. */}
               {/* Bonus por vídeo de campañas anteriores a la bolsa de premios: solo el que se fijó al aceptarle. */}
               {c.prize_pool_pct == null && v.isIn && <BonusHint target={app?.bonus_target_views ?? null} cents={app?.bonus_cents ?? null} bonusDay={flow.bonus_day} />}

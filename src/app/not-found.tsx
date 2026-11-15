@@ -6,7 +6,7 @@ export const metadata = { title: "Página no encontrada" };
 /** 404 propio (#286): misma estética que la web pública y un camino de vuelta. */
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 py-20 text-center">
+    <main className="flex min-h-dvh flex-1 flex-col items-center justify-center px-4 py-20 text-center">
       <Logo />
       <p className="font-display mt-10 text-6xl font-extrabold text-brand">404</p>
       <h1 className="font-display mt-3 text-2xl font-extrabold sm:text-3xl">Esta página no existe</h1>

@@ -122,7 +122,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                 </Link>
                 <nav aria-label={`Accesos de ${c.name}`} className="grid grid-cols-4 divide-x divide-border border-t border-border text-[11px] font-semibold text-foreground/80">
                   {([["propuestas", "Propuestas", "referrals"], ["creadores", "Creadores", "user"], ["videos", "Vídeos", "videos"], ["dinero", "Dinero", "money"]] as const).map(([k, l, ic]) => (
-                    <Link key={k} href={`/app/artista/campanas/${c.id}?t=${k}`} className="flex min-h-11 items-center justify-center gap-1 py-2 transition hover:bg-foreground/[0.05] hover:text-foreground"><Icon name={ic} size={12} /> {l}</Link>
+                    <Link key={k} href={`/app/artista/campanas/${c.id}?t=${k}`} className="flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 transition min-[380px]:flex-row min-[380px]:gap-1 hover:bg-foreground/[0.05] hover:text-foreground"><Icon name={ic} size={12} /> {l}</Link>
                   ))}
                 </nav>
               </div>

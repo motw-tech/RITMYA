@@ -56,7 +56,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
   const site = siteUrl().replace(/^https?:\/\//, "");
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 print:bg-white print:p-0">
+    <main className="min-h-dvh bg-background px-4 py-8 print:bg-white print:p-0">
       {/* A4 con márgenes al imprimir; sin botones ni fondo. */}
       <style>{"@page { size: A4; margin: 16mm 14mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
       <article className="mx-auto max-w-3xl rounded-[var(--radius-card,16px)] border border-border bg-surface px-5 py-8 shadow-sm sm:px-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">

@@ -140,9 +140,9 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
           {invoices?.length ? (
             <ul className="divide-y divide-border text-sm">
               {invoices.map((i) => (
-                <li key={i.id} className="flex items-center gap-3 py-2.5">
+                <li key={i.id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <Icon name="invoice" size={18} className="text-muted" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-muted"> (IVA incl.)</span> : null}</p>
                     <p className="text-xs text-muted">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}</p>
                   </div>

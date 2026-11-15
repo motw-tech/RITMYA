@@ -133,7 +133,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
       <div>
         <label className="label" htmlFor="cp-suggested_override_eur">Precio sugerido manual (€)</label>
         <div className="flex gap-2">
-          <input {...f("suggested_override_eur")} type="number" step="0.01" min={0} className="input" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Vacío = el calculado" />
+          <input {...f("suggested_override_eur")} type="number" step="0.01" min={0} className="input min-w-0" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Vacío = el calculado" />
           {override !== "" && <button type="button" className="btn-ghost shrink-0 px-2 text-xs" onClick={() => setOverride("")}>Volver al calculado</button>}
         </div>
         <p className="help">Calculado: {formatEur(v.suggested_computed_cents)} ({v.suggested_pricing_label}). Si pones un valor, se usa ese y no cambia al revisar estadísticas o cuentas.</p>

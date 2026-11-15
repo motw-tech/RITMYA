@@ -80,7 +80,7 @@ export default async function LegalPage() {
             </nav>
           </div>
         </aside>
-        <div className="max-w-3xl text-muted lg:col-span-9 [&_h2]:mt-12 [&_h2]:first:mt-0 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+        <div className="min-w-0 max-w-3xl text-muted [overflow-wrap:anywhere] lg:col-span-9 [&_h2]:mt-12 [&_h2]:first:mt-0 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
         {LEGAL_SECTIONS.map((s) => (
           <section key={s.id} aria-labelledby={s.id}>
             <h2 id={s.id}>{s.title}</h2>

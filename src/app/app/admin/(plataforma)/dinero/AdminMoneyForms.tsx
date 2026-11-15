@@ -288,7 +288,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
   const id = (n: string) => `${uid}-${n}`;
   const cents = Math.round((Number(amount.replace(",", ".")) || 0) * 100);
   return (
-    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
       {creatorId ? <input type="hidden" name="creator_id" value={creatorId} /> : <div className="sm:col-span-2 lg:col-span-6"><CreatorCombobox invalid={!!state.fieldErrors?.creator_id} /><FieldError state={state} name="creator_id" /></div>}
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>

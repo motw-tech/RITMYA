@@ -95,7 +95,7 @@ export default async function CreatorStats() {
         <SectionTitle icon="money" aside={rows.length ? `${rows.length} filas` : undefined}>Ganancias por sound y campaña</SectionTitle>
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[32rem] text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
               <thead className="text-left text-xs font-medium text-dim">
                 <tr><th scope="col" className="py-2">Sound</th><th scope="col">Campaña</th><th scope="col" className="text-right">Vídeos</th><th scope="col" className="text-right">Precio fijo</th><th scope="col" className="text-right">Bonus</th><th scope="col" className="text-right">Total</th></tr>
               </thead>

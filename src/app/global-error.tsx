@@ -10,7 +10,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   return (
     <html lang="es" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 py-20 text-center">
+        <main className="flex min-h-dvh flex-1 flex-col items-center justify-center px-4 py-20 text-center">
           <p className="font-display text-3xl font-extrabold">Ritmya</p>
           <h1 className="font-display mt-8 text-2xl font-extrabold">Algo ha fallado</h1>
           <p className="mt-2 max-w-md text-sm text-muted">La página no ha podido cargarse. Vuelve a intentarlo en unos segundos; si sigue pasando, escríbenos a hola@ritmya.com.</p>

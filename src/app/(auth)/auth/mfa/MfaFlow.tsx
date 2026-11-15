@@ -83,7 +83,7 @@ export function MfaFlow({ mode, factors = [], next, adding = false }: { mode: "e
       <div>
         <label className="mb-1.5 block text-sm font-semibold" htmlFor="mfa-code">Código de 6 cifras</label>
         <input
-          className="vz-auth-input text-center text-lg tracking-[0.4em]"
+          className="vz-auth-input text-center !text-lg tracking-[0.4em]"
           id="mfa-code"
           name="code"
           inputMode="numeric"

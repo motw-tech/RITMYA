@@ -109,7 +109,7 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
           <li key={m.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(m.full_name ?? m.email)[0]?.toUpperCase()}</span>
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{m.full_name ?? m.email}{m.isMe ? <span className="ml-1 text-xs text-muted">(tú)</span> : null}</p>
+              <p className="font-medium [overflow-wrap:anywhere]">{m.full_name ?? m.email}{m.isMe ? <span className="ml-1 text-xs text-muted">(tú)</span> : null}</p>
               <p className="truncate text-xs text-muted">{m.email}</p>
               {m.role === "member" && (manage && !m.isMe ? (
                 <label className="mt-1 flex min-h-11 items-center gap-2 text-xs text-foreground/80">

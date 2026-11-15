@@ -192,7 +192,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </p>
         </>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary text-xs" disabled={pending || cpmMissing} onClick={submit}>{pending ? "Enviando…" : `Enviar propuesta de ${formatEur(price * 100)}`}</button>
         <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
       </div>

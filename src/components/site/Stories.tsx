@@ -31,9 +31,9 @@ function Card({ c, i, example }: { c: StoryCard; i: number; example: boolean }) 
         {c.kind === "result" && c.stats && c.stats.length > 0 && (
           <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
             {c.stats.slice(0, 4).map((s) => (
-              <div key={s.label} className="rounded-xl bg-white/12 px-3 py-2 backdrop-blur-sm">
+              <div key={s.label} className="min-w-0 rounded-xl bg-white/12 px-3 py-2 backdrop-blur-sm">
                 <dt className="text-[11px] uppercase tracking-wide text-white/80">{s.label}</dt>
-                <dd className="text-lg font-bold leading-tight">{s.value}</dd>
+                <dd className="break-words text-base font-bold leading-tight sm:text-lg">{s.value}</dd>
               </div>
             ))}
           </dl>
@@ -111,7 +111,7 @@ export function Stories({ content, preview = false }: { content: StoriesContent;
   const arrow = "flex h-10 w-10 items-center justify-center rounded-full bg-brand-ink text-white shadow-[0_6px_16px_color-mix(in_srgb,var(--brand)_35%,transparent)] transition hover:scale-105 hover:bg-foreground active:scale-95 motion-reduce:transition-none";
 
   return (
-    <section id="historias" className="scroll-mt-16 overflow-hidden bg-surface py-16 sm:py-24" aria-labelledby="historias-titulo">
+    <section id="historias" className="scroll-mt-20 overflow-hidden bg-surface py-16 sm:py-24" aria-labelledby="historias-titulo">
       <div className="mx-auto max-w-5xl px-4 text-center sm:px-6" data-reveal>
         <h2 id="historias-titulo" className="text-4xl font-bold leading-[1.02] tracking-tight sm:text-6xl">
           {content.title}

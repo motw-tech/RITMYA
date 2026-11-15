@@ -60,7 +60,7 @@ export function OnBehalfForms({ campaignId, accepted, formats = [], platforms = 
               {accepted.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
             </select>
             <label className="sr-only" htmlFor={`${id}-url`}>Enlace del vídeo</label>
-            <input id={`${id}-url`} name="url" className="input min-w-64 flex-1" placeholder="https://www.tiktok.com/@…/video/…" required inputMode="url" />
+            <input id={`${id}-url`} name="url" className="input min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-64" placeholder="https://www.tiktok.com/@…/video/…" required inputMode="url" />
             <button className="btn-secondary" disabled={vp}>{vp ? "Enviando…" : "Enviar enlace"}</button>
           </div>
           <FormMsg state={vs} />

@@ -59,7 +59,7 @@ export function NavLinks({ items, groups }: { items?: NavItem[]; groups?: NavGro
     return (
       <nav className="flex gap-4 overflow-x-auto px-2 pb-2 md:flex-col md:gap-5 md:px-3 md:pb-0" aria-label="Panel">
         {groups.map((g) => (
-          <div key={g.title} className="flex gap-0.5 md:flex-col">
+          <div key={g.title} className="flex shrink-0 gap-0.5 md:flex-col">
             <p className="hidden px-2 pb-1 text-[11px] font-medium text-muted md:block">{g.title}</p>
             <span className="self-center pr-1 text-[11px] font-medium text-muted md:hidden">{g.title}</span>
             {render(g.items)}

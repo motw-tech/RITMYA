@@ -139,9 +139,9 @@ function ContactBox({ supportEmail, whatsapp }: { supportEmail: string; whatsapp
           <h2 id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold"><Icon name="bell" size={16} className="text-brand" /> ¿No se resuelve?</h2>
           <p className="mt-1 text-sm text-subtle">Cuéntanos qué pasa. Respondemos en menos de 24 h laborables.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {whatsapp && <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="whatsapp" size={14} /> WhatsApp</a>}
-          <a href={`mailto:${supportEmail}`} className="btn-ghost text-xs">{supportEmail}</a>
+          <a href={`mailto:${supportEmail}`} className="btn-ghost max-w-full break-all text-xs">{supportEmail}</a>
         </div>
       </div>
       <form

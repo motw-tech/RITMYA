@@ -40,7 +40,7 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         setLocalErr(null);
         keepOnSubmit(action)(e);
       }}
-      className="grid gap-2 text-xs sm:grid-cols-4"
+      className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-4"
       noValidate
     >
       <input type="hidden" name="id" value={id} />

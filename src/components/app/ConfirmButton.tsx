@@ -55,7 +55,7 @@ export function ConfirmButton({
     );
   }
   const panel = popover
-    ? "absolute right-0 top-full z-30 mt-1 flex w-72 max-w-[80vw] flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-surface p-3 text-left text-xs whitespace-normal shadow-lg"
+    ? "fixed inset-x-4 bottom-[calc(1rem+var(--vz-tabbar,0px))] z-50 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-30 sm:mt-1 sm:w-72 sm:max-w-[80vw] flex flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-surface p-3 text-left text-xs whitespace-normal shadow-lg"
     : "inline-flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-warn/40 bg-warn/5 px-2 py-1.5 text-xs";
   const group = (
     <span role="group" aria-label="Confirmación" className={panel} onKeyDown={(e) => { if (e.key === "Escape") setArmed(false); }}>

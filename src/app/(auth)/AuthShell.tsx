@@ -13,7 +13,7 @@ import { FloatingCards } from "./FloatingCards";
 export async function AuthShell({ children, videos, logo, ageNote, motion = true }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean }) {
   const inApp = await isAppRequest();
   return (
-    <div className="vz-auth relative flex min-h-screen flex-col overflow-hidden">
+    <div className="vz-auth relative flex min-h-dvh flex-col overflow-hidden">
       <div className="vz-auth-dots absolute inset-0" aria-hidden />
       <div className="vz-auth-glow absolute left-1/2 top-1/2 h-[70vh] w-[90vw] -translate-x-1/2 -translate-y-1/2" aria-hidden />
       <FloatingCards items={videos} motion={motion} />

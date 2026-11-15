@@ -93,13 +93,13 @@ export default async function CreatorReferrals() {
             {referred.length ? (
               <ul className="divide-y divide-border text-sm">
                 {referred.map((r) => (
-                  <li key={r.user_id} className="flex items-center gap-3 py-2.5">
-                    <div className="min-w-0 flex-1">
+                  <li key={r.user_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                    <div className="min-w-0 flex-1 basis-40">
                       <p className="font-medium">{r.display_name || "Creador"}</p>
                       <p className="text-xs text-subtle">Invitado n.º {rank.get(r.user_id)} · {pct((rank.get(r.user_id) ?? 0) > commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)} · se unió el {r.referred_at ? formatDateEs(r.referred_at) : "—"}</p>
                     </div>
                     {r.gone ? <span className="inline-flex items-center rounded-full bg-foreground/[0.07] px-2.5 py-1 text-xs font-semibold text-foreground/80">Dado de baja</span> : <StatusPill status={r.review_status} />}
-                    <span className="w-20 text-right font-semibold">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
+                    <span className="shrink-0 whitespace-nowrap text-right font-semibold">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
                   </li>
                 ))}
               </ul>
