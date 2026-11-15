@@ -58,7 +58,8 @@ export function availabilityReason(a: Availability, endDate: string | null): str
 export const isLiveApplication = (status: string | null | undefined) => status === "requested" || status === "countered" || status === "accepted";
 
 /** Vídeos que cuentan para el máximo por creador (los sustituidos, rechazados o anulados no). */
-export const countsForMax = (status: string) => status === "submitted" || status === "changes_requested" || status === "approved";
+// «Cambios pedidos» no cuenta: el enlace nuevo lo sustituye (submit_video_link), igual que en SQL.
+export const countsForMax = (status: string) => status === "submitted" || status === "approved";
 
 /**
  * ¿Puede subir un borrador (o una nueva versión) ahora? Misma regla en la ficha de campaña, «Mis vídeos» y «Te toca»
@@ -71,11 +72,17 @@ export function uploadState(
   freeCents: number | null,
   app: { status: string; agreed_cents: number | null } | null | undefined,
   approved: boolean,
+  /** ¿Sigue viva su reserva? Sí mientras no tenga un vídeo en revisión o aprobado (application_reserved_cents en SQL). */
+  reservationLive = true,
 ): { isIn: boolean; canUpload: boolean; budgetShort: boolean } {
   const isIn = app?.status === "accepted";
   // «cerrada» con la campaña en marcha = su organización está en pausa: como una campaña pausada.
   const running = (c.status === "approved" || c.status === "active") && availability !== "terminada" && availability !== "cerrada";
-  const budgetShort = isIn && c.budget_cents != null && freeCents != null && (freeCents <= 0 || freeCents < (app?.agreed_cents ?? 0));
+  // Su precio está reservado en la bolsa desde que se le aceptó (12/11/2026): para él cuenta como libre. Si no, una
+  // campaña llena de reservas no le dejaría enviar su vídeo (submit_video_link sí le deja). Igual en
+  // creator_pending_counts.
+  const own = isIn && reservationLive ? (app?.agreed_cents ?? 0) : 0;
+  const budgetShort = isIn && c.budget_cents != null && freeCents != null && (freeCents + own <= 0 || freeCents + own < (app?.agreed_cents ?? 0));
   return { isIn, canUpload: isIn && running && approved, budgetShort };
 }
 

@@ -303,10 +303,26 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
    * de las revocaciones de Sign in with Apple que fallaron al borrar una cuenta (App Store 5.1.1(v)).
    */
   limpieza: async () => {
-    const files = await cleanPrivateStorage();
-    const events = await closePastEvents();
-    const { retryAppleRevocations } = await import("@/lib/apple-auth");
-    const apple = await retryAppleRevocations();
-    return { ...files, events_closed: events.closed, apple_revocations: apple, errors: (Number(files.errors) || 0) + events.errors + apple.errors };
+    // Cada parte por separado (runParts): si falla la limpieza de archivos, los eventos y Apple se hacen igual.
+    let errors = 0;
+    const out = await runParts([
+      ["archivos", async () => {
+        const files = await cleanPrivateStorage();
+        errors += Number(files.errors) || 0;
+        return { ...files };
+      }],
+      ["eventos", async () => {
+        const events = await closePastEvents();
+        errors += events.errors;
+        return { events_closed: events.closed };
+      }],
+      ["revocaciones de Apple", async () => {
+        const { retryAppleRevocations } = await import("@/lib/apple-auth");
+        const apple = await retryAppleRevocations();
+        errors += apple.errors;
+        return { apple_revocations: apple };
+      }],
+    ]);
+    return { ...out, errors };
   },
 };

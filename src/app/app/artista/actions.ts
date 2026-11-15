@@ -254,6 +254,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!orgId.success) return { error: "Organización no válida." };
   const g = await orgGuard({ orgId: orgId.data });
   if (!g.ok) return { error: g.error };
+  // Hasta que Ritmya acepte la cuenta no se envían campañas (como dicen el registro y los términos).
+  const { data: rev } = await createAdminClient().from("organizations").select("review_status").eq("id", orgId.data).maybeSingle();
+  if (rev?.review_status !== "approved") return { error: "Estamos revisando tu cuenta: podrás enviar campañas en cuanto la aceptemos. Te avisamos por email." };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).
@@ -280,7 +283,7 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   const svc = await campaignServicesRow(services, p.data.budget_eur);
   const { data, error } = await admin
     .from("campaigns")
-    .insert({ ...row, ...svc, org_id: g.orgId, status: "pending_review", platform_pct: 0, creator_pct: 0, created_by: g.s.userId, submitted_by: g.s.userId, submitted_at: now })
+    .insert({ ...row, ...svc, max_videos_per_creator: 1, org_id: g.orgId, status: "pending_review", platform_pct: 0, creator_pct: 0, created_by: g.s.userId, submitted_by: g.s.userId, submitted_at: now })
     .select("id")
     .single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear la campaña.") };
@@ -497,7 +500,9 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
     const finalRole = await ensureProfile(userId, "artist", name, { created });
     if (finalRole !== "artist") return fail("Ese email ya tiene una cuenta que no es de equipo. Usa otro email.");
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "No se pudo crear la cuenta.");
+    // El error de Supabase Auth viene en inglés y con detalles internos: se registra y se da un mensaje claro.
+    reportError("inviteTeammate: crear la cuenta", e);
+    return fail("No se ha podido crear la cuenta de esa persona. Revisa el email o inténtalo de nuevo en unos minutos.");
   }
   // La misma persona puede estar ya en el equipo con otra fila (p. ej. con el email anterior a un cambio): se busca
   // por cuenta, no solo por email, para no duplicarla (una fila por persona y organización).

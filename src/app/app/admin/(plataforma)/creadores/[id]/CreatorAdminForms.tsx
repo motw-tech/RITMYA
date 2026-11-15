@@ -133,7 +133,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
       <div>
         <label className="label" htmlFor="cp-suggested_override_eur">Precio sugerido manual (€)</label>
         <div className="flex gap-2">
-          <input {...f("suggested_override_eur")} type="number" step="0.01" min={0} className="input" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Vacío = el calculado" />
+          <input {...f("suggested_override_eur")} type="number" step="0.01" min={0} className="input min-w-0" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Vacío = el calculado" />
           {override !== "" && <button type="button" className="btn-ghost shrink-0 px-2 text-xs" onClick={() => setOverride("")}>Volver al calculado</button>}
         </div>
         <p className="help">Calculado: {formatEur(v.suggested_computed_cents)} ({v.suggested_pricing_label}). Si pones un valor, se usa ese y no cambia al revisar estadísticas o cuentas.</p>
@@ -260,7 +260,14 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
       <input type="hidden" name="id" value={creatorId} />
       <p>{accountState === "active" ? <>Tiene <strong>{availableLabel}</strong> disponibles. Puedes pedir el cobro en su nombre: lo verá en su panel como pedido por Ritmya.</> : <>Cuenta {accountState === "deleted" ? "dada de baja" : "bloqueada"} con <strong>{availableLabel}</strong> disponibles: ya no puede pedir el cobro desde su panel.</>}</p>
       {hasFiscal ? (
-        <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={`Se crea un cobro de ${availableLabel} (sin comisión) a su ${paypal ? "cuenta de PayPal" : "IBAN"}. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
+        <>
+          {accountState === "active" && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="early" value="1" /> Cobro anticipado (incluye lo que aún no ha cumplido el plazo, con su % de gestión, como si lo pidiera él)
+            </label>
+          )}
+          <ConfirmButton label="Crear el cobro en su nombre" pending={pending} confirmLabel="Sí, crear el cobro" effect={accountState === "active" ? `Se crea el cobro con las mismas reglas que si lo pidiera desde su panel (plazo de cobro y, si es anticipado, su % de gestión) a su ${paypal ? "cuenta de PayPal" : "IBAN"}. Después se paga desde Dinero → Cobros.` : `Se crea un cobro de ${availableLabel} (sin comisión) a su ${paypal ? "cuenta de PayPal" : "IBAN"}. Después se paga desde Dinero → Cobros, como cualquier otro.`} />
+        </>
       ) : (
         <p className="text-warn">No tiene datos de cobro (NIF y {paypal ? "email de PayPal" : "IBAN"}): rellénalos en «Datos de cobro» o pídeselos antes de crear el cobro.</p>
       )}

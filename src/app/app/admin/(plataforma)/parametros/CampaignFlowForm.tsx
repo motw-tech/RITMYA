@@ -32,7 +32,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
         <div className="sm:col-span-2">
           <label className="label" htmlFor="flow-pay_on">Cuándo se abona el vídeo al creador</label>
           <select id="flow-pay_on" className="input" value={v.pay_on} onChange={(e) => set({ pay_on: e.target.value === "publication" ? "publication" : "approval" })}>
-            <option value="approval">Al aprobar el borrador (como hasta ahora)</option>
+            <option value="approval">Al aprobar el vídeo</option>
             <option value="publication">Al verificar la publicación</option>
           </select>
           <p className="help">Pendiente de decidir (flujo de campaña). Con «al verificar», el precio queda comprometido en la bolsa al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>

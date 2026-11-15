@@ -1,6 +1,7 @@
 import "server-only";
 import { renderInvoicePdf } from "@/lib/invoice-pdf";
 import { issuerMissing, readInvoiceIssuer, type InvoiceClient } from "@/lib/invoices";
+import { getInvoiceBank } from "@/lib/config";
 import type { Tables } from "@/lib/database.generated";
 
 type InvoiceRow = Pick<Tables<"org_invoices">, "number" | "issued_at" | "concept" | "base_cents" | "vat_pct" | "vat_cents" | "total_cents" | "issuer" | "client" | "status">;
@@ -24,6 +25,9 @@ function readClient(v: unknown): InvoiceClient {
 export async function invoicePdfResponse(row: InvoiceRow): Promise<{ ok: true; response: Response } | { ok: false; error: string }> {
   if (row.base_cents == null || row.vat_cents == null) return { ok: false, error: "Esta factura no tiene desglose para generar el PDF." };
   const issuer = readInvoiceIssuer(row.issuer);
+  // Facturas emitidas antes de copiar los datos bancarios en el emisor (las de antes del 13/11/2026): la forma de pago
+  // con los datos bancarios de ahora, para que se puedan pagar (no cambia ningún dato fiscal de la factura).
+  if (!issuer.bank) issuer.bank = await getInvoiceBank().catch(() => undefined);
   const missing = issuerMissing(issuer);
   if (missing) return { ok: false, error: missing };
   const client = readClient(row.client);

@@ -35,7 +35,8 @@ export async function reauthenticate(s: SessionInfo, password: string | undefine
     return null;
   }
   if (await authenticatedWithin(15)) return null;
-  return "Por seguridad, cierra sesión, vuelve a entrar (con tu enlace o con tu red social) y repítelo en los 15 minutos siguientes.";
+  // Sin contraseña: también en la app (donde no se ofrece el enlace por email), la recuperación sirve para crearla.
+  return "Por seguridad: vuelve a entrar y repítelo en los 15 minutos siguientes, o crea tu contraseña con «¿Has olvidado tu contraseña?» en la pantalla de entrar (te mandamos un enlace por email).";
 }
 
 /** Borra las cookies de sesión de Supabase (sb-*) del navegador, p. ej. tras borrar la cuenta. */

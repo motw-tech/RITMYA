@@ -6,7 +6,6 @@ import { getOrgForCampaign } from "@/lib/orgs";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -18,7 +17,9 @@ export default async function ArtistCampaignReport({ params }: { params: Promise
   const s = await requireRole("artist");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
+  // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
+  // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
+  const supabase = createAdminClient();
   const [bundle, { data: campaign }, videos, theme, flow] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),

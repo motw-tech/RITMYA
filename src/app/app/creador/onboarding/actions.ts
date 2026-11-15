@@ -1,4 +1,5 @@
 "use server";
+import { birthDateError, missingDemographics } from "@/lib/creator/demographics";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -141,6 +142,8 @@ export async function finishAccountsStep(): Promise<ActionResult> {
   const s = await requireRole("creator");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
+  // Sin saltarse pasos (auditoría 15/11/2026): el paso 1 (datos y edad) tiene que estar hecho.
+  if (st.step < 2) return fail("Antes completa los pasos anteriores del asistente.");
   const { count, error } = await createAdminClient().from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId).neq("link_status", "unlinked");
   if (error) return fail(toUserError(error, "onboarding: cuentas"));
   if (!count) return fail("Añade al menos una cuenta.");
@@ -157,6 +160,7 @@ export async function saveNiche(input: { niches: string[]; content_language: str
   }
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
+  if (st.step < 3) return fail("Antes completa los pasos anteriores del asistente.");
   const { error } = await createAdminClient().from("creators").update({ niches: p.data.niches, content_language: p.data.content_language }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "onboarding: nicho"));
   const e = await advanceTo(s.userId, 4);
@@ -174,6 +178,11 @@ export async function savePrice(input: { price_eur: number; audience_country: st
   const { count, error: accErr } = await createAdminClient().from("creator_accounts").select("id", { count: "exact", head: true }).eq("creator_id", s.userId).neq("link_status", "unlinked");
   if (accErr) return fail(toUserError(accErr, "onboarding: cuentas"));
   if (!count) return fail("Añade al menos una cuenta en el paso 2 antes de enviar tu perfil.");
+  // Y los datos del paso 1 (ciudad, fecha de nacimiento con 18+ y género), aunque se llame a esta acción directamente.
+  const { data: me } = await createAdminClient().from("creators").select("city, birth_date, gender").eq("user_id", s.userId).maybeSingle();
+  if (!me || missingDemographics(me)) return fail("Completa tu ciudad, fecha de nacimiento y género en el paso 1 antes de enviar tu perfil.");
+  const ageProblem = birthDateError(me.birth_date!);
+  if (ageProblem) return fail(ageProblem);
   const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur }, { onboarding: true });
   if (!r.ok) return fail(r.error ?? "No se ha podido guardar.", r.field);
   revalidatePath("/app/creador", "layout");

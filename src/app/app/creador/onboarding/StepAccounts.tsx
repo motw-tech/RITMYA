@@ -52,13 +52,13 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
         <ul className="divide-y divide-white/10 rounded-lg border border-white/10" aria-label="Cuentas añadidas">
           {accounts.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <div>
-                <p className="font-medium">{platformLabel(a.platform)} · @{a.handle}</p>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium [overflow-wrap:anywhere]">{platformLabel(a.platform)} · @{a.handle}</p>
                 <p className="text-xs text-dim">
                   {formatNumber(a.followers)} seguidores · mediana {formatNumber(a.median_views_30d)} views{a.videos_30d != null ? ` · ${a.videos_30d} vídeos en 30 días` : ""} · {a.verified ? "medida automáticamente" : a.measured_at && a.raw ? "medida, con pocos vídeos" : "cifras declaradas"}
                 </p>
               </div>
-              <button type="button" className="vz-text-btn text-xs text-dim hover:text-[#ff8a73]" disabled={pending} onClick={() => run(() => removeAccount(a.id), () => setAccounts((xs) => xs.filter((x) => x.id !== a.id)))} aria-label={`Quitar ${platformLabel(a.platform)} @${a.handle}`}>
+              <button type="button" className="vz-text-btn shrink-0 text-xs text-dim hover:text-[#ff8a73]" disabled={pending} onClick={() => run(() => removeAccount(a.id), () => setAccounts((xs) => xs.filter((x) => x.id !== a.id)))} aria-label={`Quitar ${platformLabel(a.platform)} @${a.handle}`}>
                 Quitar
               </button>
             </li>

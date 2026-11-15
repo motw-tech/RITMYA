@@ -48,18 +48,18 @@ export default async function ArtistEvents() {
             const pending = count(e.id, "pending");
             const accepted = count(e.id, "accepted");
             return (
-              <Link key={e.id} href={`/app/artista/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
+              <Link key={e.id} href={`/app/artista/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-brand/50">
                 <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" rounded="rounded-none" lazy />
                 <div className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-semibold group-hover:text-brand">{e.title}</p>
-                      <p className="truncate text-xs text-white/60">{eventKindLabel(e.kind)} · {e.city} · {formatEventDate(e.starts_at)}</p>
+                      <p className="truncate text-xs text-muted">{eventKindLabel(e.kind)} · {e.city} · {formatEventDate(e.starts_at)}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
                   </div>
-                  <p className="text-xs text-white/70">
-                    <strong className="text-white">{accepted}</strong> de {e.spots} plazas ocupadas · {spotsLeft(e.spots, accepted)} libres
+                  <p className="text-xs text-foreground/80">
+                    <strong className="text-foreground">{accepted}</strong> de {e.spots} plazas ocupadas · {spotsLeft(e.spots, accepted)} libres
                     {pending ? <> · <span className="text-warn">{pending} solicitud{pending > 1 ? "es" : ""} por responder</span></> : null}
                   </p>
                   {e.status === "draft" && e.review_note && <p className="text-xs text-warn"><Icon name="alert" size={12} className="inline" /> Ritmya te pide cambios</p>}

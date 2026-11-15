@@ -19,11 +19,11 @@ export default async function ArtistHelpPage() {
           {categories.map((cat) => (
             <Panel key={cat}>
               <SectionTitle icon="help">{cat}</SectionTitle>
-              <div className="divide-y divide-white/10">
+              <div className="divide-y divide-border">
                 {help.faq.filter((f) => f.category === cat).map((f, i) => (
                   <details key={i} className="group py-1">
-                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm font-semibold text-white/90 marker:text-brand">{fill(f.q)}</summary>
-                    <p className="whitespace-pre-wrap pb-3 text-sm text-white/70">{fill(f.a)}</p>
+                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm font-semibold text-foreground marker:text-brand">{fill(f.q)}</summary>
+                    <p className="whitespace-pre-wrap pb-3 text-sm text-foreground/80">{fill(f.a)}</p>
                   </details>
                 ))}
               </div>
@@ -32,7 +32,7 @@ export default async function ArtistHelpPage() {
         </div>
         <Panel className="h-fit">
           <SectionTitle icon="whatsapp">¿No lo encuentras?</SectionTitle>
-          <p className="text-sm text-white/70">Escríbenos y te respondemos personas, no un bot.</p>
+          <p className="text-sm text-foreground/80">Escríbenos y te respondemos personas, no un bot.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {panel.support_email && <a href={`mailto:${panel.support_email}`} className="btn-secondary min-h-11 text-xs">{panel.support_email}</a>}
             {panel.support_whatsapp && <a href={`https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="btn-primary min-h-11 text-xs">WhatsApp</a>}

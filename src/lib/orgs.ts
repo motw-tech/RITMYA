@@ -1,7 +1,6 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole, type SessionInfo } from "@/lib/auth";
 import { memberCan, PERMISSION_DENIED, type OrgPermission } from "@/lib/campaign-rules";
@@ -108,14 +107,15 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
 
 /** Campañas visibles para la organización: nunca los borradores que prepara Ritmya (#139). */
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
-  const supabase = await createClient();
+  // Desde el servidor (auditoría 14/11/2026): el artista no lee campaigns con su sesión. orgId sale siempre de su bundle.
+  const supabase = createAdminClient();
   // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas».
   return must(await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false }), "campañas") ?? [];
 }
 
 /** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). Lanza si falla. */
 export async function getOrgCampaignList(orgId: string) {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const res = await supabase
     .from("campaigns")
     .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")
@@ -134,9 +134,11 @@ export async function assertMember(userId: string, orgId: string, opts: { allowP
   const admin = createAdminClient();
   const [{ data }, { data: org }] = await Promise.all([
     admin.from("organization_members").select("*").eq("user_id", userId).eq("org_id", orgId).eq("status", "active").maybeSingle(),
-    admin.from("organizations").select("status").eq("id", orgId).maybeSingle(),
+    admin.from("organizations").select("status, review_status").eq("id", orgId).maybeSingle(),
   ]);
   if (!data || !org) throw new Error("No perteneces a esta organización.");
+  // Cuenta rechazada por Ritmya (auditoría 15/11/2026): puede entrar y verlo todo, pero no actuar.
+  if (org.review_status === "rejected") throw new Error("No hemos podido aceptar tu cuenta: escríbenos desde Ayuda si crees que es un error.");
   if (org.status !== "active" && !opts.allowPaused) throw new Error("Tu organización está pausada: habla con Ritmya.");
   return data;
 }
@@ -191,11 +193,15 @@ export const ORG_NOTICES_LIMIT = 100;
  */
 export async function orgPendingCounts(orgId: string, userId: string): Promise<{ todo: number; unread: number }> {
   const admin = createAdminClient();
+  // Solo lo que esta persona puede decidir (auditoría 15/11/2026): sin las campañas en las que decide Ritmya y, sin el
+  // permiso de vídeos, sin vídeos ni publicaciones.
+  const { data: me } = await admin.from("organization_members").select("role, can_review_videos").eq("org_id", orgId).eq("user_id", userId).eq("status", "active").maybeSingle();
+  const canVideos = !!me && memberCan(me, "videos");
   const [{ count: approvals }, { count: proposals }, { count: videos }, { count: publications }, { data: recent }] = await Promise.all([
     admin.from("campaigns").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("status", "pending_approval"),
-    admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested"),
-    admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted"),
-    admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").eq("publication_status", "submitted").not("verification", "is", null),
+    admin.from("campaign_applications").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "requested").neq("campaigns.selection_mode", "ritmya"),
+    admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "submitted").neq("campaigns.review_mode", "ritmya"),
+    admin.from("campaign_videos").select("id, campaigns!inner(org_id)", { count: "exact", head: true }).eq("campaigns.org_id", orgId).eq("status", "approved").neq("campaigns.review_mode", "ritmya").eq("publication_status", "submitted").not("verification", "is", null),
     // Los últimos avisos con su lectura por esta persona en la misma consulta (sin leer = sin fila de lectura).
     admin
       .from("org_notifications")
@@ -207,7 +213,7 @@ export async function orgPendingCounts(orgId: string, userId: string): Promise<{
       .limit(ORG_NOTICES_LIMIT),
   ]);
   const unread = (recent ?? []).filter((n) => !n.org_notification_reads?.length).length;
-  return { todo: (approvals ?? 0) + (proposals ?? 0) + (videos ?? 0) + (publications ?? 0), unread };
+  return { todo: (approvals ?? 0) + (proposals ?? 0) + (canVideos ? (videos ?? 0) + (publications ?? 0) : 0), unread };
 }
 
 /** Responsables activos de una organización (para avisos de equipo). */

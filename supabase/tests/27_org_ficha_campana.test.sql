@@ -10,6 +10,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(10);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -60,7 +63,8 @@ select is((public.set_earning_status((select earning_id from public.campaign_vid
   'cancelar a mano el movimiento del vídeo también anula su bonus');
 select is((select status || ':' || bonus_status from public.campaign_videos where id = 'e7000000-0000-4000-a000-0000000000d2'), 'cancelled:void',
   'el vídeo queda anulado y su bonus también');
-select is(public.campaign_committed('e7000000-0000-4000-a000-0000000000c1'), 0::bigint, 'ya no queda nada comprometido en la bolsa');
+-- Sin vídeos en revisión ni aprobados, la propuesta aceptada vuelve a reservar su precio (50 €): puede enviar otro.
+select is(public.campaign_committed('e7000000-0000-4000-a000-0000000000c1'), 5000::bigint, 'de los vídeos ya no queda nada: solo la reserva de su propuesta');
 select is(public.campaign_spent('e7000000-0000-4000-a000-0000000000c1'), 0::bigint, 'y los cargos se han devuelto');
 
 -- ---------- 2. Cancelar la campaña: quién estaba dentro ----------

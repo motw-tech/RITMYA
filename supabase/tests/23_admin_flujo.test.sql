@@ -12,6 +12,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(27);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -43,7 +46,8 @@ select throws_like($$ select public.reverse_org_transaction((select id from publ
                                                             'a2644444-4444-4444-4444-444444444444', 'Ingreso que no llegó') $$,
   '%comprometidos%', 'anular un ingreso no puede dejar sin cubrir lo comprometido');
 select is((select count(*)::int from public.org_transactions where org_id = 'a2600000-0000-4000-a000-0000000000aa' and reversal_of is not null), 0, 'y no se anota nada');
-update public.organizations set credit_limit_cents = 10000 where id = 'a2600000-0000-4000-a000-0000000000aa';
+-- Comprometidos 160 €: el vídeo aprobado (80 €) y la propuesta aceptada de la otra creadora (80 €, reserva al aceptar).
+update public.organizations set credit_limit_cents = 20000 where id = 'a2600000-0000-4000-a000-0000000000aa';
 select lives_ok($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'a2600000-0000-4000-a000-0000000000aa' and kind = 'deposit'),
                                                         'a2644444-4444-4444-4444-444444444444', 'Ingreso que no llegó') $$,
   'con crédito suficiente para cubrirlo sí se anula');

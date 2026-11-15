@@ -32,7 +32,7 @@ export default async function HomePage() {
     getPricingParams(),
     getCreatorMinimum(),
   ]);
-  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
+  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
@@ -88,7 +88,7 @@ export default async function HomePage() {
         <Container className="flex flex-col gap-5 py-8 lg:flex-row lg:items-center lg:gap-10">
           <p className="r-mono shrink-0 text-[11px] text-brand-ink">En cada campaña</p>
           <ul className="flex flex-wrap gap-2.5">
-            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}`, "Sin exclusividad"].map((t) => (
+            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : ""}`, "Sin exclusividad"].map((t) => (
               <li key={t} className="r-chip">
                 {t}
               </li>

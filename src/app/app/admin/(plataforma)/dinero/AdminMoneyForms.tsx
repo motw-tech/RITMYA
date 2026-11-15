@@ -7,7 +7,60 @@ import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { reviewStatusLabel } from "@/lib/admin-labels";
 import { formatMoney } from "@/lib/pricing";
 import type { ReviewStatus } from "@/lib/database.types";
-import { addEarning, decideMoneyApproval, returnPayout, searchCreators, setEarningStatus, setLinkStatus, setPayoutStatus, signedPrivateUrl } from "./actions";
+import { createClient } from "@/lib/supabase/client";
+import { addEarning, attachCreatorInvoice, decideMoneyApproval, prepareCreatorInvoice, returnPayout, searchCreators, setEarningStatus, setLinkStatus, setPayoutStatus, signedPrivateUrl } from "./actions";
+
+/** Ritmya sube la factura de un creador a su cobro (la que mandó por email, p. ej.): queda como si la subiera él. */
+export function CreatorInvoiceUpload({ payoutId, replacing = false }: { payoutId: string; replacing?: boolean }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [number, setNumber] = useState("");
+  const [msg, setMsg] = useState<ActionState>({});
+  const [pending, start] = useTransition();
+  if (!open) {
+    return (
+      <span className="flex flex-col items-start gap-1">
+        <button type="button" className="vz-text-btn text-xs text-subtle hover:text-white" onClick={() => setOpen(true)}>{replacing ? "Sustituir la factura en su nombre" : "Subir la factura en su nombre"}</button>
+        <FormMsg state={msg} className="text-xs" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <label className="sr-only" htmlFor={`${id}-file`}>Factura del creador</label>
+      <input id={`${id}-file`} type="file" accept="application/pdf,image/jpeg,image/png" className="text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <label className="sr-only" htmlFor={`${id}-num`}>Número de factura</label>
+      <input id={`${id}-num`} className="input max-w-36 text-xs" placeholder="Nº de factura" maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} />
+      <button
+        type="button"
+        className="btn-primary text-xs"
+        disabled={!file || pending}
+        onClick={() =>
+          start(async () => {
+            if (!file) return;
+            setMsg({});
+            const prep = await prepareCreatorInvoice(payoutId, { size: file.size, type: file.type });
+            if (!prep.ok) return setMsg({ error: prep.error });
+            const { error } = await createClient().storage.from("privado").uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type });
+            if (error) return setMsg({ error: "No se ha podido subir la factura. Inténtalo de nuevo." });
+            const r = await attachCreatorInvoice(payoutId, prep.path, number);
+            setMsg(r);
+            if (r.ok) {
+              setFile(null);
+              setNumber("");
+              setOpen(false);
+            }
+          })
+        }
+      >
+        {pending ? "Subiendo…" : "Adjuntar factura"}
+      </button>
+      <button type="button" className="btn-ghost text-xs" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>
+      <FormMsg state={msg} className="w-full text-xs" />
+    </span>
+  );
+}
 
 /** Abre un archivo del bucket privado con una URL firmada (la consulta queda registrada). */
 export function PrivateFileLink({ path, label = "Abrir" }: { path: string; label?: string }) {
@@ -235,7 +288,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
   const id = (n: string) => `${uid}-${n}`;
   const cents = Math.round((Number(amount.replace(",", ".")) || 0) * 100);
   return (
-    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+    <form ref={formRef} onSubmit={keepOnSubmit(action)} className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
       {creatorId ? <input type="hidden" name="creator_id" value={creatorId} /> : <div className="sm:col-span-2 lg:col-span-6"><CreatorCombobox invalid={!!state.fieldErrors?.creator_id} /><FieldError state={state} name="creator_id" /></div>}
       <div>
         <label className="label" htmlFor={id("kind")}>Tipo</label>

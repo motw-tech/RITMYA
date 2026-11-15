@@ -82,7 +82,19 @@ export function discountCents(amountCents: number, d: Discount | null | undefine
 }
 
 /** Líneas con su subtotal, descuento y total; el descuento general; el total; y lo que incluye el presupuesto. */
-export function computeProposal(lines: readonly ProposalLine[], discount: Discount | null | undefined, prizePct: number): ProposalTotals {
+/** Tope de los premios por campaña (docs/precios-y-comisiones.md: 5 % del total, máximo 150 €). */
+export const PROPOSAL_PRIZE_CAP_CENTS = 15000;
+
+/**
+ * Totales de la propuesta. El presupuesto de campaña va entero a la campaña: los descuentos salen de nuestro margen
+ * (ritmyaMarginCents). Los premios, su % con el tope de 150 € (auditoría 14/11/2026).
+ */
+export function computeProposal(
+  lines: readonly ProposalLine[],
+  discount: Discount | null | undefined,
+  prizePct: number,
+  prizeCapCents: number = PROPOSAL_PRIZE_CAP_CENTS,
+): ProposalTotals {
   const computed = lines.map((l): ComputedLine => {
     const subtotal = Math.max(0, int(l.unit_cents)) * Math.max(0, int(l.qty));
     const d = discountCents(subtotal, l.discount);
@@ -97,6 +109,8 @@ export function computeProposal(lines: readonly ProposalLine[], discount: Discou
   const vat = Math.round((total * VAT_PCT) / 100);
   const listSavings = computed.reduce((s, l) => s + l.list_saving_cents, 0);
   const budget = computed.filter((l) => l.kind === "budget").reduce((s, l) => s + l.subtotal_cents, 0);
+  // floor, como la reserva de premios en SQL (campaign_prize_reserved).
+  const prizes = Math.min(Math.floor((budget * clampPct(prizePct)) / 100), Math.max(0, int(prizeCapCents)));
   return {
     lines: computed,
     subtotal_cents: subtotal,
@@ -108,7 +122,7 @@ export function computeProposal(lines: readonly ProposalLine[], discount: Discou
     gross_cents: gross,
     savings_cents: gross - total + listSavings,
     budget_cents: budget,
-    prizes_cents: Math.round((budget * clampPct(prizePct)) / 100),
+    prizes_cents: prizes,
     views: estimatedViews(budget || null),
   };
 }
@@ -138,6 +152,24 @@ export function serviceLine(prices: ServicePrices, key: ProposalServiceKey, disc
   const list = key === "all" ? servicePriceCents(prices, "trend") + servicePriceCents(prices, "profiles") : 0;
   return { kind: "service", service: key, label, detail, unit_cents: unit, ...(list > unit ? { list_cents: list } : {}), qty: 1, discount };
 }
+
+/**
+ * Al editar una propuesta, el servicio guardado conserva su precio (migración 20261110160000: si después cambian los
+ * precios en Ajustes, la propuesta no cambia). Solo se recalcula si se elige otro servicio.
+ */
+export function keepSavedServicePrice(lines: ProposalLine[], saved: ProposalLine[] | null | undefined): ProposalLine[] {
+  const old = (saved ?? []).find((l) => l.kind === "service");
+  if (!old) return lines;
+  return lines.map((l) => {
+    if (l.kind !== "service" || l.service !== old.service) return l;
+    const { list_cents: _drop, ...rest } = l;
+    void _drop;
+    return { ...rest, unit_cents: old.unit_cents, ...(old.list_cents != null ? { list_cents: old.list_cents } : {}) };
+  });
+}
+
+/** Tope de la bolsa de premios en céntimos a partir de Ajustes (prize_pool_max_eur; 0 = sin tope). */
+export const prizeCapFromConfig = (maxEur: number | null | undefined): number => (Number(maxEur) > 0 ? Math.round(Number(maxEur) * 100) : Number.MAX_SAFE_INTEGER);
 
 /** «1.150 € + IVA (1.391,50 € con IVA)»: el total en correos y avisos. */
 export function proposalTotalText(totalCents: number): string {
@@ -231,7 +263,20 @@ export function proposalSlug(name: string): string {
   return slugify(name) || "propuesta";
 }
 
-/** El enlace libre: el nombre tal cual o, si ya lo usa otra propuesta, con -2, -3… («alo», «alo-2»). */
+/**
+ * Enlace de una propuesta (auditoría 14/11/2026): el nombre y una parte aleatoria de 10 caracteres («alo-k3x9p2q8m7»),
+ * para que no se pueda adivinar probando nombres. Base 36 con crypto: ~51 bits.
+ */
+export function proposalToken(base: string): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let rand = Array.from(bytes, (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+  // Siempre con alguna cifra: así un enlace aleatorio no se confunde con un nombre cuya última palabra tenga 10 letras
+  // («sello-recordings»), que es como la migración del 14/11 reconoce los enlaces viejos.
+  if (!/[0-9]/.test(rand)) rand = rand.slice(0, 9) + String(bytes[9] % 10);
+  return `${base}-${rand}`;
+}
+
+/** El enlace libre: el nombre tal cual o, si ya lo usa otra propuesta, con -2, -3… («alo», «alo-2»). Ya no se usa para las nuevas. */
 export function freeSlug(base: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   if (!used.has(base)) return base;

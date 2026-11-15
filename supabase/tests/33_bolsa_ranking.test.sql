@@ -12,6 +12,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(36);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -35,7 +38,7 @@ insert into public.organizations (id, name, service_pct) values ('f3aaaaaa-aaaa-
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('f3aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f3555555-5555-5555-5555-555555555555', 'br-org@test.local', 'owner', 'active');
 update public.config set value = value || '{"pay_on": "approval", "publish_days": 3}' where key = 'campaigns';
-update public.config set value = value || '{"prize_pool_pct": 20, "prize_first_pct": 10, "prize_second_pct": 6, "prize_third_pct": 4}' where key = 'commissions';
+update public.config set value = value || '{"prize_pool_pct": 20, "prize_first_pct": 10, "prize_second_pct": 6, "prize_third_pct": 4, "prize_pool_max_eur": 0}' where key = 'commissions';
 select public.org_transaction('f3aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 200000, 'Transferencia', 0, 'f3666666-6666-6666-6666-666666666666', null);
 
 -- A: campaña nueva (nace aprobada) con bolsa de 1.000 €. B: bolsa pequeña. C: se cancela. L: del sistema anterior.

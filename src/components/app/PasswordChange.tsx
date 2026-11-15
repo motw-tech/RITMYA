@@ -70,7 +70,7 @@ export function PasswordChange({ hasPassword }: { hasPassword: boolean }) {
         })}
         {passwordTooLong(next) && <li className="text-danger">Máximo 72 caracteres</li>}
       </ul>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary text-sm" disabled={pending || !allOk}>{pending ? "Guardando…" : hasPassword ? "Cambiar contraseña" : "Crear contraseña"}</button>
         {msg && (
           <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>

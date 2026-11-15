@@ -66,7 +66,7 @@ export default async function CreatorHome() {
       first: { pill: pill(late ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn", late ? "Fuera de plazo" : "Tu vídeo"), text: <>Publica tu vídeo y pega el enlace en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {late ? "el plazo terminó el" : "antes del"} {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Enviar vídeo" },
       counter: { pill: pill("bg-brand/15 text-brand", "Contraoferta"), text: <>Te ofrecen {formatMoney(t.cents)} por vídeo en <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Responder" },
       event: { pill: pill("bg-ok/15 text-ok", "Evento"), text: <>Te han aceptado en <strong>{t.campaignName}</strong>{t.deadline ? <span className="text-xs text-subtle"> · {formatDateTimeEs(t.deadline)}</span> : null}</>, href: `/app/creador/eventos/${t.campaignId}`, cta: "Ver evento" },
-      changes: { pill: pill("bg-white/10 text-white/80", "Cambios pedidos"), text: <>Te piden cambios en tu vídeo de <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir nueva versión" },
+      changes: { pill: pill("bg-foreground/[0.07] text-foreground/80", "Cambios pedidos"), text: <>Te piden cambios en tu vídeo de <strong>{t.campaignName}</strong>{t.since ? <span className="text-xs text-subtle"> · {ageEs(t.since)}</span> : null}</>, href: `/app/creador/campanas/${t.campaignId}`, cta: "Subir nueva versión" },
     }[t.kind];
     return (
       <li key={`${t.kind}:${t.id}`} className="flex flex-wrap items-center gap-3 py-3 text-sm">
@@ -119,7 +119,7 @@ export default async function CreatorHome() {
       {todo.length > 0 && (
         <Panel className="mb-6">
           <SectionTitle icon="bell" aside={`${todo.length} pendiente${todo.length > 1 ? "s" : ""}`}>Te toca</SectionTitle>
-          <ul className="divide-y divide-white/10">{todo.map(todoRow)}</ul>
+          <ul className="divide-y divide-border">{todo.map(todoRow)}</ul>
         </Panel>
       )}
 
@@ -133,18 +133,18 @@ export default async function CreatorHome() {
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
           <SectionTitle icon="check" aside={`${doneCount}/${checklist.length} completados`}>Para empezar a ganar dinero</SectionTitle>
-          <ul className="divide-y divide-white/10">
+          <ul className="divide-y divide-border">
             {checklist.map((c) => (
               <li key={c.label}>
                 <Link href={c.href} className="group flex items-center gap-3 py-3">
-                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${c.done ? "bg-ok text-white" : "border border-white/20 text-dim"}`}>
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${c.done ? "bg-ok text-white" : "border border-foreground/20 text-dim"}`}>
                     <Icon name={c.done ? "check" : "arrow"} size={14} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block text-sm font-semibold ${c.done ? "text-white/70 line-through decoration-white/40" : ""}`}>{c.label}<span className="sr-only">{c.done ? " (hecho)" : " (pendiente)"}</span></span>
+                    <span className={`block text-sm font-semibold ${c.done ? "text-foreground/80 line-through decoration-white/40" : ""}`}>{c.label}<span className="sr-only">{c.done ? " (hecho)" : " (pendiente)"}</span></span>
                     <span className="block truncate text-xs text-subtle">{c.text}</span>
                   </span>
-                  {!c.done && <Icon name="chevron" size={16} className="-rotate-90 text-dim group-hover:text-white" />}
+                  {!c.done && <Icon name="chevron" size={16} className="-rotate-90 text-dim group-hover:text-foreground" />}
                 </Link>
               </li>
             ))}

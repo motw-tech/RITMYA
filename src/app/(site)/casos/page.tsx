@@ -36,10 +36,10 @@ export default async function CasosPage() {
                 <p className="r-mono text-[11px] text-brand-ink">{c.song || "Campaña"}</p>
                 <h2 className="mt-4 text-3xl">{c.artist}</h2>
                 <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-[var(--rule)] pt-6 sm:grid-cols-4">
-                  {c.creators != null && (<div><dt className="r-mono text-[10px] text-muted">Creadores</dt><dd className="font-display mt-1 text-2xl font-semibold">{formatInt(c.creators)}</dd></div>)}
-                  {c.videos != null && (<div><dt className="r-mono text-[10px] text-muted">Vídeos</dt><dd className="font-display mt-1 text-2xl font-semibold">{formatInt(c.videos)}</dd></div>)}
-                  {c.views != null && (<div><dt className="r-mono text-[10px] text-muted">Views</dt><dd className="font-display mt-1 text-2xl font-semibold">{formatInt(c.views)}</dd></div>)}
-                  {c.cpm_eur != null && (<div><dt className="r-mono text-[10px] text-muted">CPM</dt><dd className="font-display mt-1 text-2xl font-semibold">{formatDecimal(c.cpm_eur, 2)} €</dd></div>)}
+                  {c.creators != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Creadores</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.creators)}</dd></div>)}
+                  {c.videos != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Vídeos</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.videos)}</dd></div>)}
+                  {c.views != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Views</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.views)}</dd></div>)}
+                  {c.cpm_eur != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">CPM</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatDecimal(c.cpm_eur, 2)} €</dd></div>)}
                 </dl>
                 {c.note && <p className="mt-6 text-base text-muted">{c.note}</p>}
               </li>

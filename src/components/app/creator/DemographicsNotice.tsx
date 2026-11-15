@@ -40,7 +40,7 @@ export function DemographicsNotice() {
         action={
           <div className="flex items-center gap-2">
             <Link href="/app/creador/cuenta#datos" className="btn-primary text-xs">Completar</Link>
-            <button type="button" className="vz-text-btn text-xs text-dim hover:text-white" onClick={dismiss}>Ahora no</button>
+            <button type="button" className="vz-text-btn text-xs text-dim hover:text-foreground" onClick={dismiss}>Ahora no</button>
           </div>
         }
       >

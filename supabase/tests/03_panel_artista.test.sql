@@ -11,6 +11,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(39);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Prueba el abono al aprobar el vídeo (desde el 07/11/2026 el valor por defecto es al publicarse).
 update public.config set value = value || '{"pay_on": "approval"}'::jsonb where key = 'campaigns';
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.

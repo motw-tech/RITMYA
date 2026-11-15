@@ -45,7 +45,7 @@ export default async function AdminEventDetail({ params }: { params: Promise<{ i
       {e.status === "cancelled" && <Card className="mb-6" title="Cancelado"><p className="text-sm">{e.cancel_reason ?? "Sin motivo."} · {formatDateTimeEs(e.closed_at)}</p></Card>}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Datos">
-          <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-sm">
+          <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-sm sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-y-2 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere] [&_dd]:mb-1 sm:[&_dd]:mb-0">
             <dt className="text-muted">Organización</dt><dd><Link href={`/app/admin/artistas/${e.org_id}`} className="text-brand hover:underline">{org?.name ?? "—"}</Link></dd>
             <dt className="text-muted">Fecha</dt><dd>{formatEventDate(e.starts_at)}</dd>
             <dt className="text-muted">Apuntarse hasta</dt><dd>{formatEventDate(e.apply_by)}</dd>

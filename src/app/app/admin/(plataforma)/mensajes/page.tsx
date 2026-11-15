@@ -71,7 +71,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
               <li key={m.id}>
                 <Card className={m.handled ? "opacity-80" : ""}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-medium">
+                    <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
                       {m.name} <span className="text-muted">· {m.email} · {m.kind}</span>
                     </p>
                     <span className="text-xs text-muted">{formatDateTimeEs(m.created_at)}</span>

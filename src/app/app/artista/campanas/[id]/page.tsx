@@ -24,7 +24,6 @@ import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
 import { Decide, ExtendBudget } from "./Decide";
@@ -74,7 +73,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
+  // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
+  // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
+  const supabase = createAdminClient();
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
   // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
@@ -259,10 +260,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     // Ciudad y edad del creador (13/11/2026); el género no se enseña al artista.
     const age = ageFromBirthDate(x?.birth_date);
     return (
-      <p className="truncate text-xs text-white/60">
+      <p className="truncate text-xs text-muted">
         {m ? (
           <>
-            {m.url ? <a href={m.url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">@{m.handle}</a> : <span className="font-medium text-white/80">@{m.handle}</span>}
+            {m.url ? <a href={m.url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">@{m.handle}</a> : <span className="font-medium text-foreground/80">@{m.handle}</span>}
             {` · ${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}`}
           </>
         ) : "sin cuenta"}
@@ -276,13 +277,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   /** Descripción breve del perfil (para las propuestas). */
   const summaryLine = (uid: string) => {
     const t = summaryOf(uid);
-    return t ? <p className="mt-0.5 text-xs text-white/75">{t}</p> : null;
+    return t ? <p className="mt-0.5 text-xs text-foreground/80">{t}</p> : null;
   };
   const creatorLine = (uid: string) => {
     const m = main(uid);
     const x = cr(uid);
     return (
-      <p className="truncate text-xs text-white/60">
+      <p className="truncate text-xs text-muted">
         {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views medias` : "sin cuenta"}
         {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
         {m?.url ? <> · <a href={m.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver perfil</a></> : null}
@@ -292,13 +293,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
   return (
     <>
-      <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
+      <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
 
       {/* El layout avisa de la pausa de la organización activa; si la campaña es de otra pausada, el aviso va aquí. */}
       {orgPaused && activeOrg?.org.id !== bundle.org.id && (
         <div className="mb-4">
           <Notice tone="warn" title={`${bundle.org.name} está en pausa`}>
-            Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, puedes <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">añadir saldo</Link>; si no, escríbenos.
+            Mientras esté en pausa no se pueden crear ni decidir campañas, vídeos ni publicaciones. Si es por falta de saldo, revisa <Link href={`/app/artista/dinero?org=${bundle.org.id}`} className="underline">Saldo y facturas</Link>; si no, escríbenos.
           </Notice>
         </div>
       )}
@@ -306,14 +307,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Ritmya">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
       {/* Cabecera */}
-      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
         <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
         <div className="flex flex-col gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
             <CampaignFormatBadges c={c} />
             <CampaignServiceBadges c={c} />
-            <span className="text-[11px] text-white/60">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
+            <span className="text-[11px] text-muted">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
             <span className="ml-auto flex flex-wrap gap-2">
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
               {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
@@ -322,9 +323,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             </span>
           </div>
           <div>
-            {activeOrg?.org.id !== bundle.org.id && <p className="mb-1 text-xs font-semibold text-white/60">Campaña de {bundle.org.name}</p>}
-            <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
-            <p className="mt-1 text-sm text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
+            {activeOrg?.org.id !== bundle.org.id && <p className="mb-1 text-xs font-semibold text-muted">Campaña de {bundle.org.name}</p>}
+            <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">{c.name}</h1>
+            <p className="mt-1 text-sm text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, vídeos, creadores); el dinero, después. */}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -333,9 +334,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           </div>
           {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
           <BudgetProgress bar={bar} />
-          <details className="rounded-xl border border-white/10 px-4 py-3 text-sm">
+          <details className="rounded-xl border border-border px-4 py-3 text-sm">
             <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-white/75">
+            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-foreground/80">
               <li>{ritmyaPicks ? "Ritmya elige a los creadores entre los que proponen su precio." : "Los creadores proponen su precio por vídeo: lo aceptas, haces una contraoferta o lo rechazas."}</li>
               <li>{`Cada creador aceptado publica un vídeo en TikTok con tu sound${c.delivery_days ? ` en ${c.delivery_days} día${c.delivery_days === 1 ? "" : "s"}` : ""} y pega el enlace.`}</li>
               <li>{ritmyaReviews ? "Ritmya comprueba cada vídeo; si está bien, su precio se descuenta del presupuesto." : "Compruebas cada vídeo («Publicación correcta» o «No cumple»): al darlo por bueno, su precio se descuenta del presupuesto."}</li>
@@ -359,10 +360,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
             <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>Usa las pestañas de abajo.</Notice>
           ) : (
-            <p className="text-xs text-white/60">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
+            <p className="text-xs text-muted">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
           )}
           {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
-            <p className="text-xs text-white/60">
+            <p className="text-xs text-muted">
               Servicios de Ritmya: {SERVICE_KEYS.filter((k) => services[k]).map((k) => SERVICE_INFO[k].label).join(", ") || "ninguno"}
               {/* La cuota es el precio que viste al contratarla: tal cual, sin pasar a bruto. */}
               {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${["draft", "pending_review", "pending_approval"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
@@ -376,28 +377,28 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {/* Gestión */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
-          <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 pt-2">
+          <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-border px-2 pt-2">
             {TABS.map((tb) => (
-              <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-white/[.06] text-white" : "text-white/60 hover:text-white"}`}>
+              <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-foreground/[0.05] text-foreground" : "text-muted hover:text-foreground"}`}>
                 <Icon name={tb.icon} size={14} /> {tb.label}
-                {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-white/10 text-white/80" : "bg-brand text-white"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
+                {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-foreground/[0.07] text-foreground/80" : "bg-brand text-white"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
               </Link>
             ))}
           </nav>
           <div className="p-5">
             {tab === "propuestas" && (
               <>
-                <p className="mb-4 text-xs text-white/60">{cpmFixed ? `Esta campaña paga ${price$(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                <p className="mb-4 text-xs text-muted">{cpmFixed ? `En esta campaña el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
-                {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-white/[.04] px-3 py-2 text-xs text-white/70">{openNo ?? fullNo}</p>}
+                {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">
+                  <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">
                     {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Ritmya la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
                   </div>
                 ) : (
                   <>
-                  <p className="mb-1 text-xs text-white/60">Ves las cifras de cada creador; su nombre, su @ y su perfil, al aceptar su propuesta.</p>
-                  <ul className="divide-y divide-white/10">
+                  <p className="mb-1 text-xs text-muted">De cada creador ves su nombre, su @, sus cifras y el precio que propone.</p>
+                  <ul className="divide-y divide-border">
                     {[...pendingProps, ...countered].map((a) => {
                       const isCounter = a.status === "countered";
                       const perVideo = (isCounter ? a.counter_cents : a.proposed_cents) ?? 0;
@@ -416,13 +417,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
-                              <p className="text-[11px] text-white/60">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
-                              <p className="font-display text-2xl font-extrabold">{price$(perVideo)}</p>
-                              <p className="text-[11px] text-white/60">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
+                              <p className="text-[11px] text-muted">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
+                              <p className="text-2xl font-semibold">{price$(perVideo)}</p>
+                              <p className="text-[11px] text-muted">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
                             </div>
                           </div>
-                          <p className="mt-2 rounded-lg bg-white/[.03] px-3 py-2 text-xs text-white/70">
-                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-white">{price$(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, toOrgPrice(perVideo, pct))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
+                          <p className="mt-2 rounded-lg bg-foreground/[0.04] px-3 py-2 text-xs text-foreground/80">
+                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-foreground">{price$(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, toOrgPrice(perVideo, pct))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
@@ -434,7 +435,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </>
                 )}
                 {closedApps.length > 0 && (
-                  <details className="mt-4 text-xs text-white/60">
+                  <details className="mt-4 text-xs text-muted">
                     <summary className="min-h-11 cursor-pointer py-3">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
                     <ul className="mt-2 space-y-1">
                       {closedApps.map((a) => (
@@ -448,7 +449,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             {tab === "creadores" &&
               (accepted.length ? (
-                <ul className="divide-y divide-white/10">
+                <ul className="divide-y divide-border">
                   {accepted.map((a) => {
                     const mine = lite.filter((v) => v.application_id === a.id);
                     const late = overdueOf(a);
@@ -461,16 +462,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {creatorLine(a.creator_id)}
                           </div>
                           <div className="text-right text-xs">
-                            <p className="font-semibold text-white">{a.format ? `${formatLabel(a.format)} · ` : ""}{price$(a.agreed_cents)} / vídeo</p>
-                            <p className="text-white/60">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
+                            <p className="font-semibold text-foreground">{a.format ? `${formatLabel(a.format)} · ` : ""}{price$(a.agreed_cents)} / vídeo</p>
+                            <p className="text-muted">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>
                         {a.deadline_at && (() => {
                           const delivered = mine.some(countsForDeadline);
                           // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
-                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-white/60">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
+                          if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
                           return (
-                            <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-white/60"}`}>
+                            <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-muted"}`}>
                               {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
                             </p>
                           );
@@ -484,7 +485,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   })}
                 </ul>
               ) : (
-                <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
+                <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
               ))}
 
             {tab === "videos" && (
@@ -493,8 +494,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 {/* Filtros en la URL (#248) */}
                 <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
                   {VIDEO_FILTERS.map((f, i) => (
-                    <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>
-                      {f.label} <span className="ml-1 text-white/60">{filterCounts[i] ?? 0}</span>
+                    <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>
+                      {f.label} <span className="ml-1 text-muted">{filterCounts[i] ?? 0}</span>
                     </Link>
                   ))}
                   {creatorFilter && (
@@ -504,7 +505,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   )}
                 </div>
                 {vids.length ? (
-                  <ul className="divide-y divide-white/10">
+                  <ul className="divide-y divide-border">
                     {vids.map((v) => {
                       const vs = VIDEO_STATUS[v.status];
                       const app = all.find((a) => a.id === v.application_id);
@@ -522,27 +523,27 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <Avatar uid={v.creator_id} size={32} />
                             <div className="min-w-0 flex-1 basis-40">
                               <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${videoStage(v).tone || vs.tone}`}>{videoStage(v).label || vs.label}</span></p>
-                              <p className="text-xs text-white/60">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
+                              <p className="text-xs text-muted">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
                               {v.video_url && (() => { const pl = platformOf(v.video_url); return <a href={v.video_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
                               {v.file_path && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
                             </div>
                           </div>
-                          <p className="mt-2 text-xs text-white/70">
+                          <p className="mt-2 text-xs text-foreground/80">
                             {v.status === "approved" ? (
                               unpaid ? (
-                                <>Vídeo aceptado: <strong className="text-white">{price$(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo al verificarse la publicación.</>
+                                <>Vídeo aceptado: <strong className="text-foreground">{price$(price)}</strong> comprometidos en la bolsa. Se cargan a tu saldo al verificarse la publicación.</>
                               ) : (
-                              <>Coste del vídeo: <strong className="text-white">{price$(price)}</strong>{charge != null && charge !== price ? <> · cargado a tu saldo: <strong className="text-white">{price$(charge)}</strong> (con la comisión del modelo anterior)</> : null}</>
+                              <>Coste del vídeo: <strong className="text-foreground">{price$(price)}</strong>{charge != null ? <> · cargado a tu saldo: <strong className="text-foreground">{money(charge)}</strong></> : null}</>
                               )
                             ) : v.status === "cancelled" ? (
                               <>Anulado: el cargo se devolvió a la bolsa y a tu saldo.</>
                             ) : price != null && (v.status === "submitted" || v.status === "changes_requested") ? (
                               flow.pay_on === "publication" ? (
-                                <>Si lo apruebas: <strong className="text-white">{price$(price)}</strong> quedan comprometidos en la bolsa y se cargan al verificarse la publicación</>
+                                <>Si lo apruebas: <strong className="text-foreground">{price$(price)}</strong> quedan comprometidos en la bolsa y se cargan al verificarse la publicación</>
                               ) : (
-                                <>Si lo apruebas: cargo a la bolsa <strong className="text-white">{price$(price)}</strong></>
+                                <>Si lo apruebas: cargo a la bolsa <strong className="text-foreground">{price$(price)}</strong></>
                               )
                             ) : v.status === "rejected" && (v.org_comment ?? "").startsWith("Aprobación anulada") ? (
                               // org_reverse_video de un borrador sin pagar: pasa a rechazado sin mover dinero.
@@ -561,16 +562,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
                             </div>
                           )}
-                          {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={gp(price)} paid={!unpaid} /></div>}
+                          {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={unpaid ? gp(price) : g(charge ?? price)} paid={!unpaid} /></div>}
                         </li>
                       );
                     })}
                   </ul>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">{filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
+                  <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
                 )}
                 {pages > 1 && (
-                  <nav aria-label="Páginas de vídeos" className="mt-4 flex items-center justify-between text-xs text-white/60">
+                  <nav aria-label="Páginas de vídeos" className="mt-4 flex items-center justify-between text-xs text-muted">
                     {page > 1 ? <Link href={videosHref({ p: String(page - 1) })} className="btn-ghost min-h-11 text-xs">← Anteriores</Link> : <span />}
                     <span>Página {page} de {pages}</span>
                     {page < pages ? <Link href={videosHref({ p: String(page + 1) })} className="btn-ghost min-h-11 text-xs">Siguientes →</Link> : <span />}
@@ -581,15 +582,15 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             {tab === "dinero" && (
               <>
-                <p className="mb-4 text-xs text-white/60">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
+                <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
                 {accepted.length || charged.size || bonusOf.size ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full min-w-[32rem] text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
                       <caption className="sr-only">Dinero por creador</caption>
-                      <thead className="text-left text-[11px] uppercase tracking-wide text-white/60">
+                      <thead className="text-left text-xs font-medium text-muted">
                         <tr><th scope="col" className="py-2">Creador</th><th scope="col" className="text-right">€/vídeo</th><th scope="col" className="text-right">Aprobados</th><th scope="col" className="text-right">Cobrado</th><th scope="col" className="text-right">% de la bolsa</th></tr>
                       </thead>
-                      <tbody className="divide-y divide-white/10">
+                      <tbody className="divide-y divide-border">
                         {[...new Set([...accepted.map((a) => a.creator_id), ...lite.filter((v) => v.status === "approved").map((v) => v.creator_id), ...bonusOf.keys()])].map((uid) => {
                           const app = all.find((a) => a.creator_id === uid && a.status === "accepted") ?? all.find((a) => a.creator_id === uid);
                           const bonus = bonusOf.get(uid) ?? 0;
@@ -599,34 +600,34 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{price$(app?.agreed_cents ?? null)}</td>
                               <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
-                              <td className="text-right font-semibold text-ok">{formatMoney((gp(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-white/60">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
-                              <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
+                              <td className="text-right font-semibold text-ok">{formatMoney((g(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
+                              <td className="text-right text-muted">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
                         })}
                         {otherCharges !== 0 && (
                           <tr>
-                            <td className="py-2 font-medium text-white/70">Otros cargos</td><td /><td />
-                            <td className="text-right font-semibold text-ok">{price$(otherCharges)}</td>
-                            <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((otherCharges / c.budget_cents) * 100)} %` : "—"}</td>
+                            <td className="py-2 font-medium text-foreground/80">Otros cargos</td><td /><td />
+                            <td className="text-right font-semibold text-ok">{money(otherCharges)}</td>
+                            <td className="text-right text-muted">{c.budget_cents ? `${Math.round((otherCharges / c.budget_cents) * 100)} %` : "—"}</td>
                           </tr>
                         )}
                       </tbody>
-                      <tfoot className="border-t border-white/20 text-sm font-semibold">
+                      <tfoot className="border-t border-foreground/20 text-sm font-semibold">
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
-                          {/* Vídeos y otros cargos, como precios (+ %); premios y bonus, euros reales. */}
-                          <td className="text-right text-ok">{formatMoney((gp([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
-                          <td className="text-right text-white/60">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
+                          {/* Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); premios y bonus, euros reales. */}
+                          <td className="text-right text-ok">{formatMoney((g([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
+                          <td className="text-right text-muted">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
                         </tr>
                       </tfoot>
                     </table>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-white/60">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
+                  <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no se ha gastado nada. Cada vídeo que apruebes aparecerá aquí con su desglose.</div>
                 )}
                 {legacyCharges && (
-                  <p className="mt-4 text-xs text-white/60">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
+                  <p className="mt-4 text-xs text-muted">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
                 )}
               </>
             )}
@@ -637,16 +638,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           {prizes && (
             <Panel>
               <SectionTitle icon="money">Bolsa de premios</SectionTitle>
-              {prizes === "error" ? <p className="text-sm text-white/60">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
+              {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
             </Panel>
           )}
           <Panel>
             <SectionTitle icon="stats">Resultados</SectionTitle>
-            <CampaignPerformance videos={approvedFull} servicePct={pct} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
+            <CampaignPerformance videos={approvedFull} servicePct={pct} showCpm={false} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
           </Panel>
           <Panel>
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>
-            <p className="whitespace-pre-wrap text-sm text-white/75">{c.brief || "Sin brief todavía."}</p>
+            <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief || "Sin brief todavía."}</p>
             {(c.sound_url || c.material_url) && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={platformOf(c.sound_url).icon} size={12} /> Sound</a>}
@@ -654,7 +655,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               </div>
             )}
             {c.rules && (
-              <ul className="mt-3 space-y-1 text-xs text-white/70">
+              <ul className="mt-3 space-y-1 text-xs text-foreground/80">
                 {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>)}
               </ul>
             )}

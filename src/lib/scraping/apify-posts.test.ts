@@ -40,4 +40,11 @@ describe("fetchPosts", () => {
     const r = await fetchPosts("tiktok", [link("2")]);
     expect(r.get(link("2").url)).toEqual({ found: false });
   });
+  it("un lote de varios enlaces sin ningún dato es un fallo de la lectura, no «no encontrado» (auditoría 14/11/2026)", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    items = [];
+    const r = await fetchPosts("tiktok", [link("1"), link("2")]);
+    expect(r.get(link("1").url)?.error).toBeTruthy();
+    expect(r.get(link("2").url)?.error).toBeTruthy();
+  });
 });

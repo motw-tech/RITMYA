@@ -83,7 +83,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
             <div className="flex h-16 min-w-40 items-center justify-center rounded-xl border border-border bg-background px-4">
               {t.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={t.logo_url} alt="" style={{ height: t.logo_height }} className="w-auto" />
+                <img src={t.logo_url} alt="" style={{ height: t.logo_height }} className="w-auto max-w-full object-contain" />
               ) : (
                 <span className="font-display text-xl font-bold" style={{ color: t.foreground }}>{t.site_name.toLowerCase()}</span>
               )}
@@ -120,7 +120,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
             <div className="mb-5 flex items-center justify-between">
               {t.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={t.logo_url} alt="" style={{ height: Math.min(t.logo_height || 24, 24) }} className="w-auto" />
+                <img src={t.logo_url} alt="" style={{ height: Math.min(t.logo_height || 24, 24) }} className="w-auto max-w-full object-contain" />
               ) : (
                 <span className="font-display font-bold">{t.site_name.toLowerCase()}</span>
               )}

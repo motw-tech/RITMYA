@@ -38,10 +38,10 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
     />
   );
   const tabs = (
-    <nav className="mb-4 flex gap-1 border-b border-border text-sm" aria-label="Vistas">
+    <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-border text-sm" aria-label="Vistas">
       {([["organizaciones", "Organizaciones"], ["cerrados", `Cerrados pendientes${dealsCount ? ` (${dealsCount})` : ""}`]] as const).map(([v, label]) => (
         <Link key={v} href={v === "organizaciones" ? "/app/admin/artistas" : "/app/admin/artistas?vista=cerrados"} aria-current={f.vista === v ? "page" : undefined}
-          className={`-mb-px border-b-2 px-3 py-2 ${f.vista === v ? "border-brand font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}>
+          className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 ${f.vista === v ? "border-brand font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}>
           {label}
         </Link>
       ))}

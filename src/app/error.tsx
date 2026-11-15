@@ -9,7 +9,7 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
     console.error("[ritmya] error de página", error.digest ?? "", error.message);
   }, [error]);
   return (
-    <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 py-20 text-center">
+    <main className="flex min-h-dvh flex-1 flex-col items-center justify-center px-4 py-20 text-center">
       <Logo />
       <h1 className="font-display mt-10 text-2xl font-extrabold sm:text-3xl">Algo ha fallado</h1>
       <p className="mt-2 max-w-md text-sm text-muted">No hemos podido cargar esta página. Vuelve a intentarlo en unos segundos; si sigue pasando, escríbenos a hola@ritmya.com.</p>

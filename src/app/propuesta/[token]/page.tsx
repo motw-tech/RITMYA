@@ -3,12 +3,13 @@ import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getTheme } from "@/lib/config";
+import { getCommissions, getTheme } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
 import { formatMoney, formatNumber, VIEWS_CPM } from "@/lib/pricing";
-import { computeProposal, discountText, listDiscountPct, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
+import { computeProposal, discountText, listDiscountPct, prizeCapFromConfig, VAT_PCT, PROPOSAL_TOKEN_RE, readGeneralDiscount, readLines, todayMadrid } from "@/lib/proposals";
 import { AcceptButton, PrintButton } from "./ProposalButtons";
+import { getSession } from "@/lib/auth";
 
 /** Propuesta por su enlace (clave de servicio: la tabla solo la leen los admins). */
 const load = cache(async (token: string) => {
@@ -36,14 +37,17 @@ const day = (ymd: string) => formatDateEs(`${ymd}T12:00:00Z`);
 /** Página pública de una propuesta comercial: con la marca, lista para imprimir o guardar en PDF y aceptar. */
 export default async function ProposalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [p, theme] = await Promise.all([load(token), getTheme()]);
+  const [p, theme, viewer, commissions] = await Promise.all([load(token), getTheme(), getSession().catch(() => null), getCommissions()]);
+  // Los borradores solo los ve el admin (auditoría 14/11/2026).
+  if (p && p.status === "draft" && viewer?.profile.role !== "admin") notFound();
   if (!p) {
     const moved = await movedTo(token);
     if (moved) permanentRedirect(`/propuesta/${moved}`);
     notFound();
   }
   const general = readGeneralDiscount(p);
-  const t = computeProposal(readLines(p.lines), general, Number(p.prize_pct));
+  const cap = prizeCapFromConfig(commissions.prize_pool_max_eur);
+  const t = computeProposal(readLines(p.lines), general, Number(p.prize_pct), cap);
   const today = todayMadrid();
   const expired = p.status !== "accepted" && p.valid_until < today;
   const who = p.recipient_company || p.recipient_name;
@@ -52,7 +56,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
   const site = siteUrl().replace(/^https?:\/\//, "");
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 print:bg-white print:p-0">
+    <main className="min-h-dvh bg-background px-4 py-8 print:bg-white print:p-0">
       {/* A4 con márgenes al imprimir; sin botones ni fondo. */}
       <style>{"@page { size: A4; margin: 16mm 14mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
       <article className="mx-auto max-w-3xl rounded-[var(--radius-card,16px)] border border-border bg-surface px-5 py-8 shadow-sm sm:px-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
@@ -139,7 +143,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
               <div className="rounded-xl bg-background p-4 print:border print:border-border">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Premios para creadores</p>
                 <p className="font-display mt-1 text-2xl font-bold">{formatMoney(t.prizes_cents)}</p>
-                <p className="mt-1 text-xs text-muted">El {formatNumber(Number(p.prize_pct))} % del presupuesto premia a los mejores creadores del ranking de la campaña: compiten por hacerlo mejor.</p>
+                <p className="mt-1 text-xs text-muted">El {formatNumber(Number(p.prize_pct))} % del presupuesto{cap < Number.MAX_SAFE_INTEGER ? ` (hasta ${formatMoney(cap)})` : ""} premia a los mejores creadores del ranking de la campaña: compiten por hacerlo mejor.</p>
               </div>
             </div>
             <ul className="mt-4 space-y-1.5 text-sm">
@@ -163,10 +167,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
             <p className="font-medium text-ok">Propuesta aceptada{p.accepted_at ? ` el ${formatDateEs(p.accepted_at)}` : ""}. ¡Gracias! Te escribimos para ponerla en marcha.</p>
           ) : expired ? (
             <p className="text-sm">Esta propuesta caducó el {day(p.valid_until)}. Escríbenos y te preparamos una nueva.</p>
+          ) : p.status !== "sent" || !p.recipient_email ? (
+            // Borrador (solo lo ve el admin) o sin email: no se puede aceptar desde aquí (acceptProposal lo rechazaría).
+            <p className="text-sm">¿Te encaja? Escríbenos y la ponemos en marcha.</p>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-4">
               <p className="text-sm">¿Te encaja? Acéptala y te escribimos para ponerla en marcha.</p>
-              <AcceptButton token={token} total={total} />
+              <AcceptButton token={token} total={total} askEmail />
             </div>
           )}
           <div className="mt-4 border-t border-border pt-4">

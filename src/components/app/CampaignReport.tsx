@@ -20,7 +20,7 @@ import type { CampaignPrizeInfo } from "@/lib/prize-data";
  * el informe ni lo contiene, y los contenedores del panel (rejilla, márgenes, alturas) se aplanan.
  */
 const REPORT_CSS = `
-.rpt{--background:#fbf8f3;--surface:#ffffff;--foreground:#14213d;--muted:#5b6475;--border:#e6e1d8;--text-subtle:#5b6475;--text-dim:#5b6475;color-scheme:light;background:#ffffff;color:var(--foreground);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rpt{--background:#fbf8f3;--surface:#ffffff;--foreground:#14213d;--muted:#5b6475;--border:#e6e1d8;--text-subtle:#5b6475;--text-dim:#5b6475;--brand-ink:#c7462a;--brand-soft:#ffe9e3;--ok:#15803d;--warn:#b45309;color-scheme:light;background:#ffffff;color:var(--foreground);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rpt-section{break-inside:avoid;page-break-inside:avoid}
 .rpt tr{break-inside:avoid;page-break-inside:avoid}
 .rpt thead{display:table-header-group}
@@ -104,7 +104,8 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     ...(kpis.comments != null ? [{ label: "Comentarios", value: formatNumber(kpis.comments) }] : []),
     ...(kpis.shares != null ? [{ label: "Compartidos", value: formatNumber(kpis.shares) }] : []),
     { label: "Inversión", value: <>{formatMoney(shownInvestment)}{admin && <span className="block font-sans text-xs font-normal text-muted">neto {formatMoney(kpis.investmentCents)}</span>}</>, hint: kpis.prizesCents ? `vídeos ${formatMoney(price(kpis.videosCents))} + premios ${formatMoney(kpis.prizesCents)}` : "pagado por los vídeos" },
-    { label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" },
+    // El CPM solo en el informe del admin: el artista no lo ve (reglas del 14/11/2026).
+    ...(admin ? [{ label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" }] : []),
   ];
 
   const prizeTop =
@@ -123,7 +124,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
         <PrintReportButton />
       </div>
 
-      <article className="rpt mx-auto max-w-[980px] rounded-2xl border border-border p-6 shadow-sm sm:p-10" aria-label={`Informe de la campaña ${c.name}`}>
+      <article className="rpt mx-auto max-w-[980px] rounded-2xl border border-border p-4 shadow-sm sm:p-10" aria-label={`Informe de la campaña ${c.name}`}>
         {/* Cabecera con la marca */}
         <header className="rpt-section flex flex-wrap items-center justify-between gap-4 border-b-4 border-brand pb-4">
           <Logo href={homeHref} image={logo} />
@@ -155,11 +156,11 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
         {/* KPIs */}
         <section className="rpt-section mt-8">
           <h2 className="font-display text-lg font-bold">Resultados</h2>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:grid-cols-4">
             {tiles.map((t) => (
               <div key={t.label} className="rounded-xl border border-border px-4 py-3">
                 <p className="text-[11px] uppercase tracking-wide text-muted">{t.label}</p>
-                <p className="font-display text-2xl font-extrabold">{t.value}</p>
+                <p className="font-display text-xl font-extrabold sm:text-2xl">{t.value}</p>
                 {t.hint && <p className="text-[11px] text-muted">{t.hint}</p>}
               </div>
             ))}

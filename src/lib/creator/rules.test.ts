@@ -14,9 +14,16 @@ describe("subir vídeos: misma regla en la ficha, Mis vídeos y Te toca (D1-4)",
   it("campaña llena o sin bolsa para otros sigue admitiendo a los que ya están dentro", () => {
     expect(uploadState(camp, "llena", 5000, app, true).canUpload).toBe(true);
   });
-  it("lo libre no cubre su precio: bolsa corta", () => {
-    expect(uploadState(camp, "abierta", 2000, app, true).budgetShort).toBe(true);
-    expect(uploadState(camp, "sin_bolsa", 0, app, true).budgetShort).toBe(true);
+  it("su precio está reservado: aunque lo libre sea 0 (bolsa llena de reservas) puede enviar el suyo", () => {
+    expect(uploadState(camp, "abierta", 2000, app, true).budgetShort).toBe(false);
+    expect(uploadState(camp, "sin_bolsa", 0, app, true).budgetShort).toBe(false);
+  });
+  it("con un vídeo ya enviado su reserva ya no existe: lo libre tiene que cubrir otro", () => {
+    expect(uploadState(camp, "abierta", 2000, app, true, false).budgetShort).toBe(true);
+    expect(uploadState(camp, "abierta", 5000, app, true, false).budgetShort).toBe(false);
+  });
+  it("solo con la bolsa por debajo de lo comprometido (libre negativo, p. ej. tras bajarla) es corta", () => {
+    expect(uploadState(camp, "sin_bolsa", -1000, app, true).budgetShort).toBe(true);
   });
   it("sin bolsa definida nunca es corta", () => {
     expect(uploadState({ status: "active", budget_cents: null }, "abierta", null, app, true).budgetShort).toBe(false);

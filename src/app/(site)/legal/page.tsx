@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Container, Hero } from "@/components/site/ui";
 import { MiniMarkdown } from "@/components/site/MiniMarkdown";
-import { fillVars, getCommissions, getLegal, getNav, getPageMeta, getPanelContent, LEGAL_SECTIONS } from "@/lib/config";
+import { fillVars, getCommissions, getCreatorMinimum, getLegal, getNav, getPageMeta, getPanelContent, LEGAL_SECTIONS } from "@/lib/config";
 import { formatMoney } from "@/lib/pricing";
 import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
 import { formatPct } from "@/lib/format";
@@ -20,7 +20,7 @@ const num = (n: number) => formatPct(n).replace(" %", "");
   Las comisiones salen de Parámetros. Secciones con ancla: #aviso, #privacidad, #cookies, #terminos, #terminos-artistas.
 */
 export default async function LegalPage() {
-  const [legal, nav, commissions, meta, panel] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal"), getPanelContent()]);
+  const [legal, nav, commissions, meta, panel, minimum] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal"), getPanelContent(), getCreatorMinimum()]);
   const email = legal.holder_email || nav.footer_email;
   const vars = {
     titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
@@ -46,6 +46,11 @@ export default async function LegalPage() {
     premio_3: num(commissions.prize_third_pct),
     // Mínimo de cobro real (Admin → Panel de creador), con su formato: «25 €».
     cobro_minimo: formatMoney(Math.round(panel.payout_min_eur * 100)),
+    // Tope de la bolsa de premios (Parámetros) y las mismas variables que la home (auditoría 15/11/2026).
+    tope_premios: Number(commissions.prize_pool_max_eur) > 0 ? formatMoney(Math.round(Number(commissions.prize_pool_max_eur) * 100)) : "lo que dé ese %",
+    cobro_100: num(100 - commissions.creator_fee_pct),
+    minimo_seguidores: minimum.min_followers.toLocaleString("es-ES"),
+    minimo_views: minimum.min_avg_views.toLocaleString("es-ES"),
   };
   const holder = [
     ["Titular", legal.holder_name],
@@ -75,7 +80,7 @@ export default async function LegalPage() {
             </nav>
           </div>
         </aside>
-        <div className="max-w-3xl text-muted lg:col-span-9 [&_h2]:mt-12 [&_h2]:first:mt-0 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+        <div className="min-w-0 max-w-3xl text-muted [overflow-wrap:anywhere] lg:col-span-9 [&_h2]:mt-12 [&_h2]:first:mt-0 [&_h2]:scroll-mt-20 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
         {LEGAL_SECTIONS.map((s) => (
           <section key={s.id} aria-labelledby={s.id}>
             <h2 id={s.id}>{s.title}</h2>

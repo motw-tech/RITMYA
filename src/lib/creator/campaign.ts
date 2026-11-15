@@ -118,7 +118,7 @@ export async function creatorCampaignView<T = undefined>(
   const availRows = availabilityRows([id]);
   availRows.catch(() => {}); // si la campaña no existe no se espera: que el fallo no quede sin atender
   const [{ data: c }, b, { data: app }, { data: videos }, params] = await Promise.all([
-    supabase.rpc("creator_campaigns", { p_id: id }).maybeSingle(),
+    createAdminClient().rpc("creator_campaigns_for", { p_creator: userId, p_id: id }).maybeSingle(),
     bundle,
     supabase.from("campaign_applications").select("*").eq("campaign_id", id).eq("creator_id", userId).maybeSingle(),
     supabase.from("campaign_videos").select("*").eq("campaign_id", id).eq("creator_id", userId).order("created_at", { ascending: false }),
@@ -137,10 +137,8 @@ export async function creatorCampaignView<T = undefined>(
   const avail = availabilityFrom([c], await availRows);
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
-  // Su precio está reservado en la bolsa desde que se le aceptó hasta que envía el vídeo (12/11/2026): para él cuenta como
-  // libre (si no, una campaña llena de reservas no le dejaría enviar el suyo).
-  const ownReserved = app?.status === "accepted" && app.agreed_cents && !mine.some((v) => v.status === "submitted" || v.status === "approved") ? app.agreed_cents : 0;
-  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free != null ? free + ownReserved : null, app, creator?.review_status === "approved");
+  // La reserva de su propio precio la suma uploadState (también en Mis vídeos y en «Te toca»).
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved", !mine.some((v) => v.status === "submitted" || v.status === "approved"));
   const extra = onBase?.(c, isIn || mine.length > 0);
   const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
   // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.

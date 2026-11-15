@@ -39,13 +39,13 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
         </label>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {QUICK.map((t) => (
-            <button key={t} type="button" className="vz-text-btn rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-subtle hover:border-brand hover:text-white" onClick={() => setQ(t)}>{t}</button>
+            <button key={t} type="button" className="vz-text-btn rounded-full border border-border px-2.5 py-1 text-[11px] text-subtle hover:border-brand hover:text-foreground" onClick={() => setQ(t)}>{t}</button>
           ))}
         </div>
       </div>
 
       <section aria-labelledby={`${id}-faq`}>
-        <h2 id={`${id}-faq`} className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide"><Icon name="help" size={16} className="text-brand" /> Preguntas frecuentes</h2>
+        <h2 id={`${id}-faq`} className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon name="help" size={16} className="text-brand" /> Preguntas frecuentes</h2>
         {!term && (
           <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Categorías">
             {categories.map((c) => (
@@ -57,31 +57,31 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
         )}
         <div aria-live="polite">
           {list.length ? (
-            <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-surface">
+            <div className="divide-y divide-border rounded-xl border border-border bg-surface">
               {list.map((f) => (
                 <details key={f.q} className="group px-5">
                   <summary className="flex items-center justify-between gap-4 py-4 text-sm font-semibold">
                     <span>{f.q}</span>
                     <Icon name="chevron" size={16} className="vz-acc-icon shrink-0 text-dim transition" />
                   </summary>
-                  <div className="pb-4 text-sm leading-relaxed text-white/75">{f.a}</div>
+                  <div className="pb-4 text-sm leading-relaxed text-foreground/80">{f.a}</div>
                 </details>
               ))}
             </div>
           ) : (
-            <p className="rounded-2xl border border-dashed border-white/15 px-5 py-8 text-center text-sm text-subtle">Nada con “{q}”. Prueba con otra palabra o escríbenos abajo.</p>
+            <p className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-subtle">Nada con “{q}”. Prueba con otra palabra o escríbenos abajo.</p>
           )}
         </div>
       </section>
 
       {useful.length > 0 && (
         <section aria-labelledby={`${id}-guides`}>
-          <h2 id={`${id}-guides`} className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide"><Icon name="videos" size={16} className="text-brand" /> Guías</h2>
+          <h2 id={`${id}-guides`} className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon name="videos" size={16} className="text-brand" /> Guías</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {guideSections.map((sec) => (
-              <div key={sec} className="rounded-2xl border border-white/10 bg-surface p-4">
-                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-dim">{sec}</h3>
-                <ul className="divide-y divide-white/10">
+              <div key={sec} className="rounded-xl border border-border bg-surface p-4">
+                <h3 className="mb-2 text-xs font-medium text-muted">{sec}</h3>
+                <ul className="divide-y divide-border">
                   {useful.filter((g) => g.section === sec).map((g) => (
                     <li key={g.title}>
                       {g.href ? (
@@ -96,25 +96,25 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
             ))}
           </div>
           {openGuide && (
-            <div id={`${id}-guide`} ref={guideRef} tabIndex={-1} className="mt-4 rounded-2xl border border-brand/30 bg-brand/5 p-5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" role="region" aria-label={openGuide.title}>
+            <div id={`${id}-guide`} ref={guideRef} tabIndex={-1} className="mt-4 rounded-xl border border-brand/30 bg-brand/5 p-5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" role="region" aria-label={openGuide.title}>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">{openGuide.section}</p>
+                  <p className="text-xs font-medium text-brand">{openGuide.section}</p>
                   <h3 className="mt-1 text-base font-bold">{openGuide.title}</h3>
                 </div>
-                <button type="button" className="vz-text-btn text-dim hover:text-white" onClick={() => setOpenGuide(null)} aria-label="Cerrar la guía"><Icon name="close" size={18} /></button>
+                <button type="button" className="vz-text-btn text-dim hover:text-foreground" onClick={() => setOpenGuide(null)} aria-label="Cerrar la guía"><Icon name="close" size={18} /></button>
               </div>
-              <p className="mt-3 whitespace-pre-line leading-relaxed text-white/75">{openGuide.text}</p>
+              <p className="mt-3 whitespace-pre-line leading-relaxed text-foreground/80">{openGuide.text}</p>
             </div>
           )}
         </section>
       )}
 
       <section aria-labelledby={`${id}-rules`}>
-        <h2 id={`${id}-rules`} className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide"><Icon name="shield" size={16} className="text-brand" /> Normas</h2>
+        <h2 id={`${id}-rules`} className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon name="shield" size={16} className="text-brand" /> Normas</h2>
         <ul className="grid gap-2 sm:grid-cols-2">
           {rules.map((r, i) => (
-            <li key={i} className="flex items-start gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-white/75">
+            <li key={i} className="flex items-start gap-2 rounded-xl border border-border px-4 py-3 text-sm text-foreground/80">
               <Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /> {r}
             </li>
           ))}
@@ -133,15 +133,15 @@ function ContactBox({ supportEmail, whatsapp }: { supportEmail: string; whatsapp
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   return (
-    <section className="rounded-2xl border border-white/10 bg-surface p-5 sm:p-6" aria-labelledby={`${id}-title`}>
+    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6" aria-labelledby={`${id}-title`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id={`${id}-title`} className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide"><Icon name="bell" size={16} className="text-brand" /> ¿No se resuelve?</h2>
+          <h2 id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold"><Icon name="bell" size={16} className="text-brand" /> ¿No se resuelve?</h2>
           <p className="mt-1 text-sm text-subtle">Cuéntanos qué pasa. Respondemos en menos de 24 h laborables.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {whatsapp && <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="whatsapp" size={14} /> WhatsApp</a>}
-          <a href={`mailto:${supportEmail}`} className="btn-ghost text-xs">{supportEmail}</a>
+          <a href={`mailto:${supportEmail}`} className="btn-ghost max-w-full break-all text-xs">{supportEmail}</a>
         </div>
       </div>
       <form

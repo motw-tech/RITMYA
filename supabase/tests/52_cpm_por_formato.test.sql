@@ -8,6 +8,9 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
 select plan(25);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 
 -- Modelo actual: sin sobreprecio; redondeo a 1 €, mínimo 10 € (la base de datos lo lee de Parámetros).
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';

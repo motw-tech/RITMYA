@@ -24,9 +24,16 @@ update public.creators c set review_status = 'approved', referred_by = '44000000
 
 create or replace function pg_temp.inv(n int) returns uuid language sql as $$ select ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid $$;
 create or replace function pg_temp.camp(k text) returns uuid language sql as $$ select md5('camp-' || k)::uuid $$;
+-- earnings.campaign_id tiene clave ajena: las campañas de prueba existen (en marcha, sin bolsa de premios).
+insert into public.organizations (id, name) values ('44aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello referidos');
+insert into public.campaigns (id, org_id, name, status)
+select pg_temp.camp(k), '44aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña ' || k, 'active'
+  from unnest(array['a', 'b', 'c', 'd', 'e', 'f1', 'f2', 'f3', 'f4', 'g']) k;
 create or replace function pg_temp.earn(p_creator uuid, p_campaign uuid) returns uuid language sql as $$
-  insert into public.earnings (creator_id, kind, amount_cents, campaign_name, campaign_id, description, status)
-  values (p_creator, 'video', 10000, 'Campaña de prueba', p_campaign, 'Vídeo', 'available') returning id;
+  -- clock_timestamp(): dentro de la transacción now() es el mismo para todos y el orden de las campañas (por la fecha
+  -- del primer cobro) se decidiría por el id.
+  insert into public.earnings (creator_id, kind, amount_cents, campaign_name, campaign_id, description, status, created_at)
+  values (p_creator, 'video', 10000, 'Campaña de prueba', p_campaign, 'Vídeo', 'available', clock_timestamp()) returning id;
 $$;
 create or replace function pg_temp.ref(p_creator uuid, p_campaign uuid) returns int language sql as $$
   select (public.create_referral_commission(pg_temp.earn(p_creator, p_campaign), null) ->> 'cents')::int;

@@ -79,6 +79,10 @@ vi.mock("@/lib/campaign-flow", () => ({
   notifyBudgetThreshold: vi.fn(async () => undefined),
   campaignBudget: async () => ({ budget_cents: 100000, spent_cents: 50000 }),
   orgBalance: async () => 20000,
+  // Avisos al artista en bruto (auditoría 14/11/2026).
+  // En bruto con un 20 % de servicio (÷ 0,80): 24 € netos se ven a 30 €.
+  orgMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
+  orgLeftMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
 }));
 vi.mock("@/lib/scraping/apify-posts", () => ({ apifyConfigured: () => false, fetchPosts: vi.fn() }));
 vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({ auto_verify: false, publish_grace_hours: 24, bonus_day: 45 }) }));
@@ -152,7 +156,7 @@ describe("sendOnce en los avisos programados", () => {
 describe("evaluateBonuses · avisos de cargo y de bonus perdido (G6)", () => {
   it("avisa a la organización del cargo del bonus y al creador, una sola vez, del bonus anulado o perdido", async () => {
     rpcResults = {
-      v1: { data: { result: "reached", charged: true, cents: 3000 } },
+      v1: { data: { result: "reached", charged: true, cents: 2400 } },
       v2: { data: { result: "missed" } },
       v3: { data: { result: "void", reason: "creator_deleted" } },
     };
@@ -160,6 +164,7 @@ describe("evaluateBonuses · avisos de cargo y de bonus perdido (G6)", () => {
     await evaluateBonuses();
     const charges = orgNotices.filter((n) => n.kind === "charge").map((n) => n.title);
     expect(charges).toHaveLength(1);
+    // El artista ve el cargo en bruto (2.400 c netos → 30 €), como en Saldo y facturas.
     expect(charges[0]).toMatch(/^Cargo de 30\s€ · bonus por views en Campaña$/);
     await evaluateBonuses();
     // El aviso de bonus perdido sale una sola vez aunque se relance; a una cuenta dada de baja, ninguno.

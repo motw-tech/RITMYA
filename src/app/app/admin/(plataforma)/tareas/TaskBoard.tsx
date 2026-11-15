@@ -15,7 +15,8 @@ const sorted = (tasks: AdminTask[], col: AdminTaskStatus) => tasks.filter((t) =>
  * columna se calcula el hueco según la altura del cursor y se marca con una línea. Los cambios se ven al momento y
  * se guardan después; si fallan, se deshacen. En móvil o con teclado: «Mover a…» y las flechas de cada tarjeta.
  */
-export function TaskBoard({ initial, admins, me }: { initial: AdminTask[]; admins: Admin[]; me: string }) {
+/** `readOnly`: admin sin «Gestionar» (las acciones lo exigen): ve el tablero sin editar, mover ni crear. */
+export function TaskBoard({ initial, admins, me, readOnly = false }: { initial: AdminTask[]; admins: Admin[]; me: string; readOnly?: boolean }) {
   const [tasks, setTasks] = useState(initial);
   const [prevInitial, setPrevInitial] = useState(initial);
   if (initial !== prevInitial) {
@@ -60,7 +61,7 @@ export function TaskBoard({ initial, admins, me }: { initial: AdminTask[]; admin
   }
 
   function onDragOver(e: React.DragEvent<HTMLElement>, col: AdminTaskStatus) {
-    if (!dragId) return;
+    if (!dragId || readOnly) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     // Primera tarjeta cuya mitad queda por debajo del cursor: el hueco va delante de ella.
@@ -75,6 +76,7 @@ export function TaskBoard({ initial, admins, me }: { initial: AdminTask[]; admin
 
   function onDrop(e: React.DragEvent<HTMLElement>, col: AdminTaskStatus) {
     e.preventDefault();
+    if (readOnly) return setDragId(null);
     const id = dragId ?? e.dataTransfer.getData("text/plain");
     if (id && drop?.col === col) move(id, col, drop.beforeId);
     setDragId(null);
@@ -90,7 +92,9 @@ export function TaskBoard({ initial, admins, me }: { initial: AdminTask[]; admin
           {error}
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {readOnly && <p className="mb-3 text-xs text-muted">Solo lectura: cambiar las tareas exige el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
+      <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {TASK_COLUMNS.map((c) => {
           const list = sorted(tasks, c.key);
           const showLine = (beforeId: string | null) => dragId && drop?.col === c.key && drop.beforeId === beforeId;
@@ -147,16 +151,17 @@ export function TaskBoard({ initial, admins, me }: { initial: AdminTask[]; admin
                 ))}
                 {showLine(null) && <DropLine />}
               </ul>
-              <NewTask
+              {!readOnly && <NewTask
                 col={c.key}
                 admins={admins}
                 me={me}
                 onCreated={(task) => setTasks((prev) => (prev.some((x) => x.id === task.id) ? prev : [...prev, task]))}
-              />
+              />}
             </section>
           );
         })}
       </div>
+      </fieldset>
     </div>
   );
 }
@@ -315,7 +320,7 @@ function TaskCard({
           setEditing(true);
         }}
       >
-        <span className={task.status === "done" ? "line-through" : ""}>{task.title}</span>
+        <span className={`[overflow-wrap:anywhere] ${task.status === "done" ? "line-through" : ""}`}>{task.title}</span>
       </button>
       {task.notes && <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-muted">{task.notes}</p>}
       <div className="mt-2 flex items-center gap-1">

@@ -10,7 +10,7 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { mailInfo, proposalMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs } from "@/lib/dates";
-import { proposalTotalText, computeProposal, draftDiscount, draftLines, freeSlug, proposalSlug, PROPOSAL_SERVICE_KEYS, todayMadrid, type ProposalDraft } from "@/lib/proposals";
+import { proposalTotalText, computeProposal, draftDiscount, draftLines, keepSavedServicePrice, prizeCapFromConfig, proposalSlug, proposalToken, PROPOSAL_SERVICE_KEYS, readLines, todayMadrid, type ProposalDraft } from "@/lib/proposals";
 import { invalid, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -61,7 +61,7 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
     return { error: `No se pudieron leer los precios (${e instanceof Error ? e.message : "error"}). Inténtalo de nuevo.` };
   }
   const draft: ProposalDraft = { budget_eur: d.budget_eur, budget_discount: d.budget_discount, service: d.service, service_discount: d.service_discount, extras: d.extras, discount: d.discount };
-  const lines = draftLines(draft, prices);
+  let lines = draftLines(draft, prices);
   if (!lines.length) return { error: "Añade al menos el presupuesto, un servicio o un concepto." };
   const general = draftDiscount(d.discount);
   const admin = createAdminClient();
@@ -75,10 +75,15 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
     if (error) return { error: dbErrorMessage(error) };
     if (!data) return { error: "Esta propuesta ya no existe." };
     before = data;
+    // Aceptada: es lo que firmó el cliente; no se cambia (auditoría 15/11/2026).
+    if (data.status === "accepted") return { error: "Esta propuesta ya está aceptada: no se puede cambiar. Si hace falta otra, crea una nueva." };
+    // Enviada: el cliente la acepta escribiendo su email; sin email no podría.
+    if (data.status === "sent" && !d.recipient_email) return { error: "Está enviada: el email del destinatario es obligatorio para que pueda aceptarla.", fieldErrors: { recipient_email: "Obligatorio en una propuesta enviada." } };
     prizePct = Number(data.prize_pct);
     servicePct = Number(data.service_pct);
+    lines = keepSavedServicePrice(lines, readLines(data.lines));
   }
-  const totals = computeProposal(lines, general, prizePct);
+  const totals = computeProposal(lines, general, prizePct, prizeCapFromConfig(commissions.prize_pool_max_eur));
   const row = {
     recipient_name: d.recipient_name,
     recipient_company: d.recipient_company || null,
@@ -106,9 +111,7 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
   let data: { id: string } | null = null;
   let error: Parameters<typeof dbErrorMessage>[0] = null;
   for (let attempt = 0; attempt < 5 && !data; attempt++) {
-    const taken = await admin.from("proposals").select("token").or(`token.eq.${base},token.like.${base}-%`);
-    if (taken.error) return { error: dbErrorMessage(taken.error) };
-    const r = await admin.from("proposals").insert({ ...row, token: freeSlug(base, (taken.data ?? []).map((x) => x.token)), created_by: s.userId }).select("id").single();
+    const r = await admin.from("proposals").insert({ ...row, token: proposalToken(base), created_by: s.userId }).select("id").single();
     data = r.data;
     error = r.error;
     if (error && error.code !== "23505") break;
@@ -152,6 +155,17 @@ export async function setProposalStatus(id: string, status: "draft" | "sent" | "
   if (denied) return { error: denied };
   if (!uuid().safeParse(id).success || !["draft", "sent", "accepted"].includes(status)) return { error: "Datos no válidos." };
   const admin = createAdminClient();
+  // Aceptada: lo que firmó el cliente no vuelve a borrador ni a enviada (auditoría 15/11/2026).
+  const { data: was } = await admin.from("proposals").select("status").eq("id", id).maybeSingle();
+  if (was?.status === "accepted" && status !== "accepted") return { error: "Esta propuesta ya está aceptada: no se puede cambiar de estado. Si hace falta otra, crea una nueva." };
+  // Enviada = el cliente puede aceptarla desde el enlace escribiendo su email (auditoría 14/11/2026): sin email no hay
+  // con qué comprobarlo.
+  if (status === "sent") {
+    const { data: cur } = await admin.from("proposals").select("recipient_email, valid_until").eq("id", id).maybeSingle();
+    if (cur && !cur.recipient_email) return { error: "Falta el email del destinatario: añádelo y guarda antes de marcarla como enviada." };
+    // Caducada: el cliente solo vería «caducó». Primero se cambia la fecha de validez.
+    if (cur && cur.valid_until < todayMadrid()) return { error: "Ha caducado: cambia la fecha de validez y guarda antes de marcarla como enviada." };
+  }
   const now = new Date().toISOString();
   const patch = status === "accepted" ? { status, accepted_at: now } : status === "sent" ? { status, sent_at: now, accepted_at: null } : { status, accepted_at: null };
   const { data, error } = await admin.from("proposals").update(patch).eq("id", id).select("id").maybeSingle();
@@ -172,4 +186,25 @@ export async function deleteProposal(id: string): Promise<ActionState> {
   if (data) await audit(s.userId, "proposal.delete", "proposal", id, { recipient: data.recipient_company || data.recipient_name, total_cents: data.total_cents });
   revalidatePath("/app/admin/propuestas");
   redirect("/app/admin/propuestas");
+}
+
+
+/**
+ * Enlace nuevo para una propuesta (auditoría 14/11/2026): el anterior deja de funcionar. Para las propuestas creadas con
+ * el enlace solo con el nombre, que se podía adivinar. Hay que volver a enviarlo.
+ */
+export async function regenerateProposalLink(id: string): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const admin = createAdminClient();
+  const { data: p } = await admin.from("proposals").select("id, token, recipient_company, recipient_name, status").eq("id", id).maybeSingle();
+  if (!p) return { error: "Propuesta no encontrada." };
+  if (p.status === "accepted") return { error: "Ya está aceptada: no hace falta otro enlace." };
+  const token = proposalToken(proposalSlug(p.recipient_company || p.recipient_name));
+  const { error } = await admin.from("proposals").update({ token, previous_token: null }).eq("id", id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "proposal.link_regenerated", "proposal", id, { from: p.token, to: token });
+  revalidatePath(`/app/admin/propuestas/${id}`);
+  return { ok: true, info: "Enlace nuevo creado: el anterior ya no funciona. Envíalo otra vez." };
 }

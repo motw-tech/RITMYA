@@ -48,7 +48,7 @@ export function InvoiceUpload({ payoutId, userId, replacing }: { payoutId: strin
   if (!open) {
     return (
       <div className="flex flex-col items-start gap-1">
-        <button type="button" className="vz-text-btn text-xs text-subtle hover:text-white" onClick={() => setOpen(true)}>¿Te equivocaste? Sustituir la factura</button>
+        <button type="button" className="vz-text-btn text-xs text-subtle hover:text-foreground" onClick={() => setOpen(true)}>¿Te equivocaste? Sustituir la factura</button>
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );

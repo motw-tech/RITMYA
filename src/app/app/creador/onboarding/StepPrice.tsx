@@ -10,7 +10,7 @@ import { MinimumPanel } from "./MinimumPanel";
 import { creatorMinimumStatus, type CreatorMinimum } from "@/lib/creator/minimum";
 
 /**
- * Paso 4: audiencia y lo que va a cobrar. Solo informativo (reunión del 09/11/2026): el rango (×0,5 y ×2 del precio
+ * Paso 4: audiencia y lo que va a cobrar. Solo informativo (reunión del 09/11/2026): el rango (40–140 % del precio
  * de referencia) sale de creatorPricing, la misma función que valida el servidor al guardar (#112). Se guarda el
  * precio de referencia (o el mínimo si no hay cifras medidas).
  */

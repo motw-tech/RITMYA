@@ -18,7 +18,7 @@ import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
 import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
-import { AddEarningForm, ApprovalActions, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
+import { AddEarningForm, ApprovalActions, CreatorInvoiceUpload, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 import { ExportCard } from "./ExportCard";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
@@ -129,7 +129,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      {p.method === "paypal" ? <><strong className="text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)} · </> : null}
+                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
@@ -150,6 +150,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                     canPay={canPay}
                     paypal={p.method === "paypal" ? (p.destination ?? paypalOf.get(p.creator_id) ?? "su cuenta de PayPal") : null}
                   />
+                  {canPay && p.method !== "paypal" && (p.status === "requested" || p.status === "invoice_received") && !p.batch_id && !p.transfer_provider_ref && (
+                    <CreatorInvoiceUpload payoutId={p.id} replacing={!!p.invoice_path} />
+                  )}
                 </div>
               );
             })}

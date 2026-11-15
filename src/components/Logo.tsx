@@ -16,9 +16,9 @@ export function Logo({ className = "", href = "/", image }: { className?: string
   if (image?.src) {
     const h = image.height || 28;
     return (
-      <Link href={href} className={`inline-flex items-center ${className}`} style={{ height: h }}>
+      <Link href={href} className={`inline-flex min-w-0 max-w-[calc(100vw-6.5rem)] items-center ${className}`} style={{ height: h }}>
         {/* Alto fijo (el header no salta al cargar); el ancho sale de la proporción de la imagen. */}
-        <Image src={image.src} alt={name} height={h} width={h * 5} priority unoptimized={/\.svg($|\?)/i.test(image.src)} style={{ height: h, width: "auto" }} />
+        <Image src={image.src} alt={name} height={h} width={h * 5} priority unoptimized={/\.svg($|\?)/i.test(image.src)} className="max-h-14 max-w-full object-contain object-left" style={{ height: h, width: "auto" }} />
       </Link>
     );
   }

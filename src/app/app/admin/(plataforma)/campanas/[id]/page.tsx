@@ -237,7 +237,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
                       {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} />
+                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} />
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
                       </div>}
@@ -282,7 +282,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           </Card>
           {canManage && !["finished", "cancelled"].includes(c.status) && (
             <Card title="En nombre de un creador">
-              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} />
+              <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} platforms={c.platforms ?? ["tiktok"]} />
             </Card>
           )}
           <History type="campaign" id={c.id} />

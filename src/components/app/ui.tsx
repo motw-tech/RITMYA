@@ -25,9 +25,9 @@ export function PageTitle({ title, intro, actions, back, meta }: { title: string
       {meta && meta.length > 0 && (
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px]">
           {meta.map((m) => (
-            <div key={m.label} className="flex items-baseline gap-1.5">
+            <div key={m.label} className="flex min-w-0 items-baseline gap-1.5">
               <dt className="text-xs text-muted">{m.label}</dt>
-              <dd className="font-medium">{m.value}</dd>
+              <dd className="min-w-0 font-medium [overflow-wrap:anywhere]">{m.value}</dd>
             </div>
           ))}
         </dl>

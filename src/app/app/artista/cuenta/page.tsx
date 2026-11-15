@@ -43,18 +43,18 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
           {/* Mi cuenta (reunión del 09/11/2026): quién eres y con qué organización, acceso, sesión y, al final, borrar. */}
           <Panel>
             <div className="flex flex-wrap items-center gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand/20 font-display text-xl font-extrabold text-brand">{(s.profile.full_name || access.email).trim().charAt(0).toUpperCase()}</span>
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand/20 text-xl font-semibold text-brand">{(s.profile.full_name || access.email).trim().charAt(0).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-lg font-semibold">{s.profile.full_name || access.email}</p>
+                <p className="text-lg font-semibold [overflow-wrap:anywhere]">{s.profile.full_name || access.email}</p>
                 <p className="truncate text-sm text-subtle">{access.email} · entra con {access.provider === "email" ? "email y contraseña" : access.provider === "apple" ? "Apple" : access.provider === "google" ? "Google" : access.provider}</p>
               </div>
             </div>
             {(mine ?? []).length > 0 && (
-              <ul className="mt-4 divide-y divide-white/10 border-t border-white/10 text-sm">
+              <ul className="mt-4 divide-y divide-border border-t border-border text-sm">
                 {(mine ?? []).map((m) => (
                   <li key={m.org_id} className="flex items-center justify-between gap-3 py-3">
                     <span className="min-w-0 truncate">{(m.organizations as { name?: string } | null)?.name ?? "Organización"}</span>
-                    <span className="flex shrink-0 items-center gap-3"><span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs">{MEMBER_ROLE_LABEL[m.role as keyof typeof MEMBER_ROLE_LABEL] ?? m.role}</span><Link href="/app/artista/organizacion" className="text-xs text-brand underline">Datos y equipo</Link></span>
+                    <span className="flex shrink-0 items-center gap-3"><span className="rounded-full bg-foreground/[0.07] px-2.5 py-0.5 text-xs">{MEMBER_ROLE_LABEL[m.role as keyof typeof MEMBER_ROLE_LABEL] ?? m.role}</span><Link href="/app/artista/organizacion" className="text-xs text-brand underline">Datos y equipo</Link></span>
                   </li>
                 ))}
               </ul>

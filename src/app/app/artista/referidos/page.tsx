@@ -69,14 +69,14 @@ export default async function ArtistReferrals() {
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="link">Tu enlace para artistas y sellos</SectionTitle>
-            <p className="mb-4 text-sm text-white/60">Quien se dé de alta como artista o sello con este enlace queda vinculado a {org.name} durante su primer año.</p>
+            <p className="mb-4 text-sm text-muted">Quien se dé de alta como artista o sello con este enlace queda vinculado a {org.name} durante su primer año.</p>
             {org.referral_code ? <ShareLink link={artistReferralLink(org.referral_code)} code={org.referral_code} /> : <p className="text-sm text-danger">Tu organización aún no tiene enlace. Escríbenos.</p>}
           </Panel>
 
           <Panel>
             <SectionTitle icon="referrals">Cuentas que has traído</SectionTitle>
             {invited.length ? (
-              <ul className="divide-y divide-white/10 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {invited.map((o) => {
                   const t = tierOf(o.referred_at ?? o.created_at);
                   return (
@@ -103,10 +103,10 @@ export default async function ArtistReferrals() {
           {credits.length > 0 && (
             <Panel>
               <SectionTitle icon="money">Últimos abonos</SectionTitle>
-              <ul className="divide-y divide-white/10 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {credits.slice(0, 10).map((t) => (
                   <li key={t.id} className="flex items-center gap-3 py-2">
-                    <span className="min-w-0 flex-1 truncate text-white/80">{t.reason}</span>
+                    <span className="min-w-0 flex-1 truncate text-foreground/80">{t.reason}</span>
                     <span className={`font-semibold ${t.amount_cents < 0 ? "text-danger" : "text-ok"}`}>{formatMoney(shown(t.amount_cents))}</span>
                   </li>
                 ))}

@@ -25,7 +25,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
   const pct = (v: number, min: number, max: number) => `${((v - min) / Math.max(max - min, 1)) * 100}%`;
   return (
     <div className="grid gap-4 lg:grid-cols-12">
-      <div className="r-card space-y-10 p-7 lg:col-span-6 sm:p-9">
+      <div className="r-card space-y-10 p-5 lg:col-span-6 sm:p-9">
         <div>
           <label className="flex items-baseline justify-between gap-4" htmlFor="budget">
             <span className="r-mono text-[11px] text-muted">Presupuesto de la campaña</span>
@@ -48,7 +48,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
           </p>
         </div>
       </div>
-      <div className="r-card relative overflow-hidden p-7 lg:col-span-6 sm:p-9">
+      <div className="r-card relative overflow-hidden p-5 lg:col-span-6 sm:p-9">
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_100%_0%,color-mix(in_srgb,var(--brand)_14%,transparent),transparent_70%)]" />
         <p className="sr-only" role="status">
           {announced}
@@ -65,7 +65,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
             ].map(([k, v, big]) => (
               <tr key={String(k)} className="border-b border-[var(--rule)] last:border-0">
                 <th scope="row" className="r-mono py-4 text-left text-[11px] font-normal text-muted">{k}</th>
-                <td className={`font-display py-4 text-right tracking-tight ${big ? "text-4xl font-semibold text-foreground" : "text-xl"}`}>{v}</td>
+                <td className={`font-display py-4 text-right tracking-tight ${big ? "text-3xl font-semibold text-foreground sm:text-4xl" : "text-xl"}`}>{v}</td>
               </tr>
             ))}
           </tbody>

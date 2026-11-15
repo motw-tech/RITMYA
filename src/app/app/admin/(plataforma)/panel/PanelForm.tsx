@@ -122,7 +122,7 @@ export function PanelForm({ initial, defaults, version: initialVersion }: { init
           {rules.items.map((r, i) => (
             <div key={i}>
               <div className="flex gap-2">
-                <input className="input" aria-label={`Norma ${i + 1}`} value={r.t} onChange={(e) => rules.update(i, { t: e.target.value })} />
+                <input className="input min-w-0" aria-label={`Norma ${i + 1}`} value={r.t} onChange={(e) => rules.update(i, { t: e.target.value })} />
                 <RowTools i={i} n={rules.items.length} what="la norma" onMove={(d) => rules.move(i, d)} onRemove={() => rules.remove(i)} />
               </div>
               <RowError errors={errors} prefix={`help_rules.${i}`} />

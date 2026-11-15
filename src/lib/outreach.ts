@@ -394,7 +394,7 @@ export function renderStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig)
 }
 
 /** Envía un paso a un contacto y lo registra. Devuelve el error si lo hubo. */
-export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): Promise<{ ok: boolean; error?: string }> {
+export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): Promise<{ ok: boolean; error?: string; config?: boolean }> {
   const admin = db();
   if (!lead.email) return { ok: false, error: "Sin email" };
   if (await isSuppressed(lead.email)) {
@@ -424,12 +424,17 @@ export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachCon
       .update(step === 1 ? { status: "sent", sent_at: now, follow_up_at: followUp, last_error: null, attempts: lead.attempts + 1 } : { status: "followed_up", follow_up_sent_at: now, last_error: null })
       .eq("id", lead.id);
   } else {
-    const permanent = /42[02]|invalid|not valid|rejected/i.test(res.error ?? "");
+    // Error del remitente o de la cuenta de Resend (auditoría 14/11/2026): no es culpa del contacto. No se le toca y la
+    // pasada se para (send), en vez de marcar como rebotados a todos los de la tanda.
+    const err = res.error ?? "";
+    if (/from|domain|api[ _-]?key|unauthori[sz]ed|forbidden|40[13]/i.test(err)) return { ok: false, error: err, config: true };
+    const permanent = /42[02]|invalid|not valid|rejected/i.test(err);
     await admin
       .from("outreach_leads")
       .update({ attempts: lead.attempts + 1, last_error: (res.error ?? "Error").slice(0, 500), ...(permanent || lead.attempts + 1 >= 3 ? { status: "bounced" } : {}) })
       .eq("id", lead.id);
-    if (permanent) await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "bounced" });
+    // Sin pisar una baja anterior («unsubscribed»): esa no se puede deshacer desde el admin.
+    if (permanent) await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "bounced" }, { onConflict: "email", ignoreDuplicates: true });
   }
   return { ok, error: res.error };
 }
@@ -470,6 +475,7 @@ export async function send(opts: { deadline?: number } = {}): Promise<Record<str
         continue;
       }
       const r = await sendStep(lead, 2, cfg);
+      if (r.config) return { ...out, errors: out.errors + 1, stopped: `Envío parado: error de configuración del correo (${r.error})` };
       if (r.ok) {
         out.follow_ups += 1;
         budget -= 1;
@@ -485,6 +491,7 @@ export async function send(opts: { deadline?: number } = {}): Promise<Record<str
         continue;
       }
       const r = await sendStep(lead, 1, cfg);
+      if (r.config) return { ...out, errors: out.errors + 1, stopped: `Envío parado: error de configuración del correo (${r.error})` };
       if (r.ok) {
         out.first += 1;
         budget -= 1;
@@ -507,8 +514,18 @@ export async function unsubscribe(token: string): Promise<boolean> {
   const admin = db();
   const { data: lead } = await admin.from("outreach_leads").select("id, email, status").eq("token", token).maybeSingle();
   if (!lead) return false;
-  if (lead.email) await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "unsubscribed" });
-  if (lead.status !== "signed_up") await admin.from("outreach_leads").update({ status: "unsubscribed", follow_up_at: null }).eq("id", lead.id);
+  // La baja manda sobre cualquier otro motivo (rebote o exclusión manual). Si no se puede guardar, no se dice «listo».
+  if (lead.email) {
+    const { error } = await admin.from("outreach_suppressions").upsert({ email: lead.email.toLowerCase(), reason: "unsubscribed" });
+    if (error) {
+      reportError("captación: baja", error);
+      return false;
+    }
+  }
+  if (lead.status !== "signed_up") {
+    const { error } = await admin.from("outreach_leads").update({ status: "unsubscribed", follow_up_at: null }).eq("id", lead.id);
+    if (error) reportError("captación: baja (contacto)", error);
+  }
   return true;
 }
 

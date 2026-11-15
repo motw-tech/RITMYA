@@ -33,8 +33,8 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const [bundle, supabase, params] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
   const review = bundle?.creator.review_status;
   const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
-    // creator_campaigns(): abiertas + en las que tiene o tuvo propuesta, sin las notas internas de la organización.
-    supabase.rpc("creator_campaigns").order("created_at", { ascending: false }),
+    // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
+    createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
   ]);
@@ -59,7 +59,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const card = (c: Campaign) => {
     const app = appOf(c.id);
     const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-    const st = app ? applicationStatusOf(app, c.status) : null;
+    // Rechazado: el creador lo ve como «Esta vez no», igual que en la ficha (ApplyButton).
+    const base = app ? applicationStatusOf(app, c.status) : null;
+    const st = base && app?.status === "rejected" && base.label === "Rechazado" ? { ...base, label: "Esta vez no", tone: "bg-foreground/[0.07] text-foreground/80" } : base;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
     return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} range={formatSummary(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null, params)} />;
   };
@@ -76,9 +78,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       ) : null}
       {all.length > 0 && (
         <nav aria-label="Filtrar por formato" className="mb-6 flex flex-wrap gap-2 text-xs">
-          <Link href="/app/creador/campanas" aria-current={!typeFilter ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${!typeFilter ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>Todas</Link>
+          <Link href="/app/creador/campanas" aria-current={!typeFilter ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-md border px-3 font-medium ${!typeFilter ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-foreground/80 hover:text-foreground"}`}>Todas</Link>
           {FORMATS.map((t) => (
-            <Link key={t} href={`/app/creador/campanas?tipo=${t}`} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold ${typeFilter === t ? "bg-brand text-white" : "bg-white/10 text-white/70 hover:text-white"}`}>
+            <Link key={t} href={`/app/creador/campanas?tipo=${t}`} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 font-medium ${typeFilter === t ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-foreground/80 hover:text-foreground"}`}>
               <Icon name={FORMAT_INFO[t].icon} size={14} /> {FORMAT_INFO[t].label}
             </Link>
           ))}
@@ -86,12 +88,12 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       )}
       {mine.length > 0 && (
         <section className="mb-8" aria-labelledby="tus-campanas">
-          <h2 id="tus-campanas" className="mb-3 text-sm font-bold uppercase tracking-wide">Tus campañas</h2>
+          <h2 id="tus-campanas" className="mb-3 text-sm font-semibold">Tus campañas</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{mine.map(card)}</div>
         </section>
       )}
       <section aria-labelledby="abiertas">
-        <h2 id="abiertas" className={mine.length || past.length ? "mb-3 text-sm font-bold uppercase tracking-wide" : "sr-only"}>Abiertas</h2>
+        <h2 id="abiertas" className={mine.length || past.length ? "mb-3 text-sm font-semibold" : "sr-only"}>Abiertas</h2>
         {open.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{open.map(card)}</div>
         ) : mine.length || past.length ? (
@@ -104,7 +106,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       </section>
       {past.length > 0 && (
         <section className="mt-8" aria-labelledby="anteriores">
-          <h2 id="anteriores" className="mb-3 text-sm font-bold uppercase tracking-wide">Pausadas, terminadas o rechazadas</h2>
+          <h2 id="anteriores" className="mb-3 text-sm font-bold ">Pausadas, terminadas o en las que esta vez no has entrado</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{past.map(card)}</div>
         </section>
       )}
@@ -129,7 +131,7 @@ function formatSummary(c: Campaign, accounts: { platform: string; median_views_3
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {
   return (
-    <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
+    <Link href={`/app/creador/campanas/${c.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
       <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
@@ -138,7 +140,7 @@ function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Ca
             <p className="truncate text-xs text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</p>
             <div className="mt-1.5"><CampaignFormatBadges c={c} /></div>
           </div>
-          {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/70">{state}</span> : null}
+          {status ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span> : state ? <span className="shrink-0 rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[11px] font-semibold text-foreground/80">{state}</span> : null}
         </div>
         {net != null && <BudgetProgress compact percentOnly bar={campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, spent - prizeReservedCents(c)), pct)} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-subtle">

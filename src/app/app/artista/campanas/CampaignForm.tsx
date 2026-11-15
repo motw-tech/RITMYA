@@ -2,13 +2,11 @@
 import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState } from "react";
-import type { Campaign } from "@/lib/database.types";
+import type { ArtistCampaignView } from "@/lib/artist-campaign-view";
 import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
-import { toOrgGross, toOrgPrice, toOrgPriceCpm } from "@/lib/economics";
-import type { PricingParams } from "@/lib/pricing";
 import type { ServicePrices } from "@/lib/campaign-services";
 
 /**
@@ -16,13 +14,12 @@ import type { ServicePrices } from "@/lib/campaign-services";
  * porcentajes ni estado. `mode`: "new" (propuesta nueva), "direct" (antes de publicarse: se guarda y vuelve a
  * revisión) o "request" (publicada: propuesta de cambios que Ritmya aprueba; la bolsa va por «Ampliar bolsa»).
  * `paused`: la organización está en pausa; el formulario se muestra desactivado (la acción lo rechazaría).
- * Importes en bruto (reunión del 06/11/2026): bolsa, CPM, orientación y saldo se enseñan y se escriben con el % de
- * servicio de la organización (`servicePct`) dentro; la acción los pasa a neto antes de guardarlos.
+ * Importes en bruto (reunión del 06/11/2026): bolsa, orientación y saldo se enseñan y se escriben con el servicio de la
+ * organización dentro; la acción los pasa a neto antes de guardarlos. La conversión se hace en el servidor
+ * (artistCampaignView, auditoría 14/11/2026): aquí no llegan el % de servicio, el CPM ni los premios.
  */
-export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, freeBalanceCents, creditCents = 0, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; servicePct: number; campaign?: Campaign; freeBalanceCents: number; creditCents?: number; paused?: boolean; canBudget?: boolean; pricing?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">; servicePrices?: ServicePrices }) {
+export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; servicePrices?: ServicePrices }) {
   const { readOnly } = usePanel();
-  // La campaña como la ve el artista: los importes con el servicio dentro.
-  const campaign = stored && { ...stored, budget_cents: toOrgGross(stored.budget_cents, servicePct), cpm_eur: toOrgPriceCpm(stored.cpm_eur, servicePct), suggested_min_cents: toOrgPrice(stored.suggested_min_cents, servicePct), suggested_max_cents: toOrgPrice(stored.suggested_max_cents, servicePct) };
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
   const back = campaign ? `/app/artista/campanas/${campaign.id}` : "/app/artista/campanas";
@@ -45,9 +42,9 @@ export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, fre
                 }
               : !canBudget
                 ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Pídeselo si la campaña la necesita." }
-                : { editable: true, balanceCents: toOrgGross(freeBalanceCents + creditCents, servicePct), balanceLabel: creditCents > 0 ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }
+                : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }
           }
-          servicePct={servicePct}
+          artist
           // El CPM lo fija Ritmya al revisar la campaña (reunión del 07/11/2026), no el artista.
           cpm={{ editable: false, note: "El CPM, si la campaña va por CPM, lo fija Ritmya al revisarla según tu proyecto. Si no, cada creador propone su precio y tú decides." }}
           errors={state.fieldErrors}
@@ -68,7 +65,7 @@ export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, fre
           </div>
         )}
       </fieldset>
-      <p id="campaign-form-help" className="text-xs text-white/60 sm:col-span-2">
+      <p id="campaign-form-help" className="text-xs text-muted sm:col-span-2">
         {mode === "new"
           ? "Al enviarla, Ritmya la revisa (brief, bolsa y fechas) antes de publicarla. Los creadores no la ven hasta entonces. Te avisamos por email."
           : mode === "direct"
@@ -78,7 +75,7 @@ export function OrgCampaignForm({ mode, orgId, servicePct, campaign: stored, fre
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary min-h-11" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : mode === "new" ? "Enviar a Ritmya" : mode === "direct" ? "Guardar y enviar a revisión" : "Enviar cambios a Ritmya"}</button>
         <Link href={back} className="btn-ghost min-h-11">Cancelar</Link>
-        {readOnly && <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>}
+        {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         {state.ok && <p role="status" className="text-sm text-ok">{state.info ?? "Guardado."}</p>}
       </div>

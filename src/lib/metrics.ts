@@ -31,10 +31,20 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
 
   const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
+  // La decisión del admin manda (auditoría 15/11/2026): una cuenta rechazada no se vuelve a vincular sola, y una que está
+  // en revisión sigue en revisión.
+  if (existing && sameHandle && existing.link_status === "rejected") throw new AccountError("Revisamos esta cuenta y no la pudimos aceptar. Si crees que es un error, escríbenos desde Ayuda.");
   const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
   // Sin código en la bio (reunión del 09/11/2026): la cuenta que el creador escribe queda vinculada; las cifras las
-  // lee Apify. Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior).
-  if (!existing || !sameHandle || existing.link_status !== "linked") Object.assign(patch, { link_status: "linked", link_code: null, link_note: null, link_requested_at: null, linked_at: new Date().toISOString() });
+  // lee Apify. Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior). Un creador ya
+  // aprobado que cambia de cuenta la deja en revisión: no cuenta para su precio hasta que Ritmya la vea.
+  if (!existing || !sameHandle || (existing.link_status !== "linked" && existing.link_status !== "pending")) {
+    const { data: cr } = await admin.from("creators").select("review_status").eq("user_id", creatorId).maybeSingle();
+    const review = cr?.review_status === "approved" && !!existing && existing.link_status !== "unlinked" && !sameHandle;
+    Object.assign(patch, review
+      ? { link_status: "pending", link_code: null, link_note: null, link_requested_at: new Date().toISOString(), linked_at: null }
+      : { link_status: "linked", link_code: null, link_note: null, link_requested_at: null, linked_at: new Date().toISOString() });
+  }
   const { data: account, error } = await admin.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" }).select().single();
   if (error || !account) {
     reportError("saveAccount", error, { creatorId, platform });
@@ -101,7 +111,8 @@ export async function storeManualAccount(creatorId: string, platform: Platform, 
  * automáticamente (creatorPricing, la misma función que usan el asistente y Mi cuenta, #32 #100 #112).
  */
 export function computeSuggested(accounts: CreatorAccount[], audienceCountry: string | null | undefined, params: PricingParams): { computed: number | null; factor: number; verified: boolean } {
-  const p = creatorPricing(accounts.filter((a) => a.link_status !== "unlinked"), audienceCountry, params);
+  // Solo las cuentas vinculadas: las que están en revisión o rechazadas no suben (ni bajan) su precio.
+  const p = creatorPricing(accounts.filter((a) => a.link_status === "linked"), audienceCountry, params);
   return { computed: p.confirmed?.cents ?? null, factor: p.factor, verified: !!p.confirmed };
 }
 

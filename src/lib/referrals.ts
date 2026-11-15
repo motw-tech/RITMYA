@@ -33,7 +33,7 @@ async function inviteLinkRow(code: string): Promise<{ code: string; label: strin
 /** Organización dueña de un código de invitación de artistas (organizations.referral_code), si está activa. */
 async function referrerOrg(code: string): Promise<{ id: string; name: string } | null> {
   const { data } = await createAdminClient().from("organizations").select("id, name, status, review_status").eq("referral_code", code.toLowerCase()).maybeSingle();
-  return data && data.review_status !== "rejected" ? { id: data.id, name: data.name } : null;
+  return data && data.review_status !== "rejected" && data.status === "active" ? { id: data.id, name: data.name } : null;
 }
 
 /**

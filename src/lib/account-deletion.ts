@@ -4,7 +4,6 @@ import { checked, logActivity, reportError } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
 import { notifyOrg } from "@/lib/notify";
-import { siteUrl } from "@/lib/env";
 import { revokeAppleTokens } from "@/lib/apple-auth";
 
 /**
@@ -77,7 +76,10 @@ export async function removeCreatorAccount(
 
   if (!hasHistory) {
     const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+    reportError("baja de cuenta", error, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
     await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason, apple });
     return { ok: true, mode: "deleted" };
   }
@@ -107,9 +109,15 @@ export async function removeCreatorAccount(
     .from("creators")
     .update({ display_name: "Creador dado de baja", avatar_url: null, niches: [], review_status: "suspended", review_note: "Cuenta dada de baja", fiscal: payouts > 0 || balanceCents > 0 ? undefined : null })
     .eq("user_id", userId);
-  if (e1) return { ok: false, error: e1.message };
+  if (e1) {
+    reportError("baja de cuenta", e1, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
-  if (e2) return { ok: false, error: e2.message };
+  if (e2) {
+    reportError("baja de cuenta", e2, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
@@ -151,7 +159,7 @@ async function notifyOrgsOfLeave(userId: string, name: string, campaignIds: stri
   if (error) return reportError("baja: avisar a las organizaciones", error, { userId });
   for (const c of camps ?? []) {
     try {
-      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dado de baja su cuenta y deja la campaña «${c.name}». Sus vídeos en revisión se descartan.`, `${siteUrl()}/app/artista/campanas/${c.id}`);
+      await notifyOrg(c.org_id, `${name} ha dejado ${c.name}`, `${name} ha dado de baja su cuenta y deja la campaña «${c.name}». Sus vídeos en revisión se descartan.`, `/app/artista/campanas/${c.id}?t=creadores`);
     } catch (e) {
       reportError("baja: avisar a la organización", e, { userId, campaignId: c.id });
     }
@@ -204,7 +212,10 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
     await admin.from("organization_members").update({ status: "removed", full_name: null, email: `baja-${userId}@usuarios.viralizamos.invalid` }).eq("user_id", userId),
   );
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
-  if (e2) return { ok: false, error: e2.message };
+  if (e2) {
+    reportError("baja de cuenta", e2, { userId });
+    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+  }
   const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
@@ -225,7 +236,8 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
         "baja de artista",
         { name: o.name, email: "hola@ritmya.com" },
         `La única persona activa de ${o.name} ha borrado su cuenta. La organización queda pausada: revisa sus campañas en marcha y, si queda saldo, devuélvelo cuando lo pidan.`,
-        `${siteUrl()}/app/admin/artistas/${o.id}`,
+        // Solo la ruta: contactNotificationMail antepone siteUrl().
+        `/app/admin/artistas/${o.id}`,
       );
     }
   }

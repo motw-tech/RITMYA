@@ -11,6 +11,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(15);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('43111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a43-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora PayPal"}', now(), now()),
@@ -28,7 +31,8 @@ set local role authenticated;
 select throws_ok($$ select service_pct from public.organizations where id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$, '42501', null, 'el miembro no puede leer el % de servicio');
 select is((select name from public.organizations where id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Sello 43', 'pero sí el resto de datos de su organización');
 select is((select count(*)::int from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'fee'), 0, 'no ve el movimiento de servicio');
-select ok((select count(*) from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and kind = 'deposit') = 1, 'sí ve su ingreso');
+-- Auditoría 14/11/2026: los movimientos guardan importes en neto; el artista los lee en el servidor, no con su sesión.
+select is((select count(*)::int from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 0, 'tampoco lee sus movimientos con su sesión');
 select throws_ok($$ select service_pct from public.org_transactions where org_id = '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$, '42501', null, 'ni el % guardado en cada ingreso');
 select throws_ok($$ select public.org_money_summary('43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') $$, '42501', null, 'ni el resumen con la comisión');
 reset role;

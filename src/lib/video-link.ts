@@ -103,17 +103,30 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
   }
   notifyLater("sendVideoLink", async () => {
     const email = await allowed("videoMail", `${campaignId}:${creatorId}`);
-    const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", campaignId).maybeSingle();
+    const { data: c } = await admin.from("campaigns").select("id, name, org_id, review_mode").eq("id", campaignId).maybeSingle();
     if (!c) return;
     const name = await creatorDisplayName(creatorId, by.kind === "creator" ? by.name : null);
     const { notifyOrg } = await import("@/lib/campaign-flow");
+    // «Gestionad las aprobaciones por mí»: lo revisa Ritmya (auditoría 14/11/2026). A la organización solo se le informa
+    // y el aviso para revisarlo va al equipo de Ritmya.
+    const ritmya = c.review_mode === "ritmya";
     await notifyOrg(
       c.org_id,
-      failed ? `Nuevo enlace en ${c.name}` : `Vídeo por revisar en ${c.name}`,
-      failed ? `${name} ha enviado un enlace nuevo de su vídeo para «${c.name}».` : `${name} ha publicado su vídeo para «${c.name}». Revísalo: dale el visto bueno o pídele que lo rehaga.`,
+      failed ? `Nuevo enlace en ${c.name}` : ritmya ? `Vídeo nuevo en ${c.name}` : `Vídeo por revisar en ${c.name}`,
+      failed
+        ? `${name} ha enviado un enlace nuevo de su vídeo para «${c.name}».`
+        : ritmya
+          ? `${name} ha publicado su vídeo para «${c.name}». Lo revisa Ritmya: te avisamos cuando esté aprobado.`
+          : `${name} ha publicado su vídeo para «${c.name}». Revísalo: dale el visto bueno o pídele que lo rehaga.`,
       `${siteUrl()}/app/artista/campanas/${c.id}?t=videos`,
-      { wait: true, email, onlyVideoReviewers: !failed },
+      { wait: true, email: email && !ritmya, onlyVideoReviewers: !failed && !ritmya },
     );
+    if (ritmya && !failed && email) {
+      const { adminRecipients, sendEmail, simpleMail } = await import("@/lib/email");
+      for (const to of await adminRecipients()) {
+        await sendEmail(simpleMail(to, `Vídeo por revisar en ${c.name}`, `${name} ha publicado su vídeo para «${c.name}» y la campaña la revisa Ritmya: dale el visto bueno o pide que lo rehaga.`, { label: "Revisar el vídeo", href: `${siteUrl()}/app/admin/campanas/${c.id}` }));
+      }
+    }
   });
   revalidatePath("/app/creador/videos");
   revalidatePath(`/app/creador/campanas/${campaignId}`);

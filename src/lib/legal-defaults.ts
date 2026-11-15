@@ -4,7 +4,7 @@ import type { LegalContent, LegalSectionId } from "@/lib/site-content";
  * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
  * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
  */
-export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-13";
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-14";
 
 /**
  * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
@@ -19,7 +19,7 @@ export function effectiveLegalDate(legal: Pick<LegalContent, "updated_at" | "sec
 /**
  * Textos legales por defecto (markdown sencillo: párrafos, "- " listas, "### " subtítulos, **negrita** y [enlaces](/ruta)).
  * Se pueden sustituir desde Admin → Web → Legal. Variables disponibles (se rellenan al mostrar):
- *   {titular} {email} {comision_servicio} {comision_creador} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_creador} {referidos_creador_top} {referidos_artista_1} {referidos_artista_2} {referidos_artista_3} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {cobro_minimo}
+ *   {titular} {email} {comision_servicio} {comision_creador} {comision_retirada} (cobro anticipado) {plazo_cobro} {referidos_creador} {referidos_creador_top} {referidos_artista_1} {referidos_artista_2} {referidos_artista_3} {bonus_bolsa} {premio_1} {premio_2} {premio_3} {tope_premios} {cobro_minimo} {cobro_100} {minimo_seguidores} {minimo_views}
  * Describen lo que hace hoy la plataforma; revisarlos con un asesor antes de lanzar.
  */
 export const LEGAL_DEFAULTS: Record<LegalSectionId, string> = {
@@ -31,12 +31,13 @@ El acceso a la web es gratuito y supone aceptar este aviso legal. Los contenidos
 {titular}. Contacto: {email}.
 
 ### Qué datos tratamos y para qué
-- **Cuenta y perfil:** nombre, email, país, redes vinculadas y datos de tu perfil, para darte acceso y gestionar tu participación en campañas. Base: ejecución del contrato.
+- **Cuenta y perfil:** nombre, email, país, ciudad, fecha de nacimiento, género, redes vinculadas y el resto de datos de tu perfil, para darte acceso, comprobar que eres mayor de edad y proponerte las campañas que encajan contigo (los artistas pueden buscar creadores por ciudad, edad y género). Base: ejecución del contrato.
 - **Campañas:** propuestas, vídeos y mensajes con artistas, para gestionar cada campaña. Base: ejecución del contrato.
 - **Métricas públicas:** leemos datos públicos de tus perfiles vinculados (seguidores y views de tus vídeos recientes) para comprobar que cumples el mínimo para entrar en la plataforma, sugerirte un precio y verificar los vídeos. Base: interés legítimo y ejecución del contrato. Puedes oponerte escribiendo a {email}; sin métricas no podemos sugerirte precio.
 - **Cobros y facturación:** datos fiscales (nombre o razón social, NIF, dirección), el IBAN o, si eres particular, el email de tu cuenta de PayPal, y las facturas que subes para cobrar; y los ingresos de saldo de artistas y sellos. Base: ejecución del contrato y obligaciones legales fiscales y mercantiles.
 - **Programa de referidos:** quién te invitó o a quién invitaste, para calcular las comisiones de referido. Base: ejecución del contrato.
 - **Contacto:** los datos del formulario de contacto, para responderte. Base: tu consentimiento, que puedes retirar en cualquier momento.
+- **Captación de creadores:** si no tienes cuenta, podemos haber recogido de tu perfil público de TikTok tu nombre de usuario, tus métricas públicas y el email de contacto que muestras en él, para escribirte una vez (y como mucho un recordatorio) invitándote a Ritmya. Base: interés legítimo. Puedes oponerte respondiendo al email o escribiendo a {email}: no te volvemos a escribir y solo guardamos lo necesario para no hacerlo.
 
 ### Quién trata tus datos por nuestra cuenta
 No vendemos ni cedemos tus datos. Los tratan, como encargados y con contrato, estos proveedores:
@@ -53,6 +54,7 @@ Las transferencias a EE. UU. se amparan en el Marco de Privacidad de Datos UE-EE
 La mayoría nos los das tú al registrarte y usar la plataforma. Además:
 - **Si entras o te registras con Apple, Google, Discord u otra red que ofrezcamos**, ese proveedor nos envía tu nombre, tu email, tu foto de perfil y un identificador de tu cuenta en él, solo para crear tu cuenta y dejarte entrar. No recibimos tu contraseña ni accedemos a tus publicaciones, contactos o mensajes. Puedes quitarnos el acceso desde la configuración de tu cuenta en esa red. Con Apple guardamos además los tokens que nos da Apple, solo para revocarlos si borras tu cuenta.
 - **Métricas públicas** de los perfiles que vinculas, como se explica arriba.
+- **Tu perfil público de TikTok**, si te escribimos para invitarte sin que tengas cuenta (captación de creadores, arriba).
 - **La pasarela de pago** nos confirma el resultado de cada recarga (importe, fecha y referencia de la operación, nunca el número de tarjeta).
 
 ### Cuánto tiempo los guardamos
@@ -84,12 +86,12 @@ Puedes pedir acceso, rectificación, supresión, oposición, limitación y porta
 Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de página. Si algún día usamos cookies que necesiten tu consentimiento, te lo pediremos antes y podrás retirarlo desde ese mismo enlace.`,
 
   terminos: `- Ritmya es para mayores de 18 años. Tu cuenta pasa una revisión: mientras tanto puedes entrar y verlo todo, pero no apuntarte a campañas.
-- Propones tu precio por vídeo en cada campaña. El artista (o Ritmya, si se lo encarga) lo acepta o te hace una contraoferta; del precio aceptado, Ritmya descuenta su comisión del {comision_creador} % y tú cobras el resto por cada vídeo de esa campaña (si propones 100 €, cobras 90 € con una comisión del 10 %). Si la campaña tiene un CPM fijado, propones tu precio dentro de una banda según tu media de views (CPM ±0,20 € por cada 1.000 views, con el redondeo y los mínimos y máximos de la plataforma): la ves antes de proponer.
-- No hay borradores ni aprobación previa: publicas el vídeo en tu cuenta vinculada siguiendo el brief de la campaña (canción, hashtags y pautas) y pegas el enlace en tu panel.
+- Propones tu precio por vídeo en cada campaña. El artista (o Ritmya, si se lo encarga) lo acepta o te hace una contraoferta; del precio aceptado, Ritmya descuenta su comisión del {comision_creador} % y tú cobras el resto por cada vídeo de esa campaña (si propones 100 €, cobras {cobro_100} €). Si la campaña va por CPM, eliges el formato del vídeo y propones tu precio con un máximo que depende de tu media de views y de ese formato (con el redondeo y los mínimos y máximos de la plataforma): lo ves antes de proponer.
+- Haces un vídeo por campaña: lo publicas en tu cuenta vinculada siguiendo el brief (canción, hashtags y pautas) y pegas el enlace en tu panel. El vídeo queda en revisión: el artista (o Ritmya) lo da por bueno o te pide rehacerlo. Se paga cuando está aprobado y se comprueba que sigue publicado.
 - Comprobamos que el vídeo está publicado en tu cuenta, con la canción de la campaña y dentro de sus fechas. Cuando lo verificamos, el importe se suma a tu saldo. Si no cumple, o lo borras o lo haces privado antes de que termine la campaña, puede no pagarse o descontarse.
 - Cada campaña dura un mes desde que se publica.
 - Para cobrar añades tus datos fiscales (solo hacen falta para cobrar). Si eres particular te pagamos por PayPal, sin factura; si eres autónomo o empresa, por transferencia a tu IBAN y con tu factura. Puedes pedir el cobro cuando tu saldo disponible llega al mínimo que ves en tu panel (actualmente, {cobro_minimo}). Lo que lleva {plazo_cobro} días en tu saldo se cobra entero; si lo pides antes, se descuenta un {comision_retirada} % de gestión solo de lo que aún no los ha cumplido, y lo ves antes de confirmarlo.
-- Bolsa de premios: en cada campaña, el {bonus_bolsa} % del presupuesto total (lo que paga el artista, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado en relación con su media habitual. El 1.º recibe el {premio_1} %, el 2.º el {premio_2} % y el 3.º el {premio_3} % de ese presupuesto total. Solo cuentan los vídeos verificados. Se reparte al cerrar la campaña y se suma a tu saldo. Las cuentas suspendidas o dadas de baja no reciben premio.
+- Bolsa de premios: en cada campaña, el {bonus_bolsa} % del presupuesto total (lo que paga el artista, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado en relación con su media habitual. El 1.º recibe el {premio_1} %, el 2.º el {premio_2} % y el 3.º el {premio_3} % de ese presupuesto total. La bolsa de premios tiene un máximo de {tope_premios} por campaña, repartido en la misma proporción. Solo cuentan los vídeos verificados. Se reparte al cerrar la campaña y se suma a tu saldo. Las cuentas suspendidas o dadas de baja no reciben premio.
 - Si invitas a otros creadores, recibes un {referidos_creador} % de lo que cobren tus 5 primeros invitados en sus 3 primeras campañas y, del 6.º invitado en adelante, un {referidos_creador_top} % de lo que cobren en sus 3 primeras campañas. Lo paga Ritmya, no tu invitado.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Te pagamos el saldo que tengas; los vídeos sin verificar y los premios aún no repartidos ya no se pagan.
 - No hay exclusividad: puedes trabajar con quien quieras.
@@ -100,8 +102,8 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Cada campaña se revisa antes de publicarse y dura un mes desde que se publica.
 - La bolsa se paga por adelantado como saldo y el importe ya incluye el servicio de Ritmya. Cada vídeo verificado se carga a tu saldo al precio aceptado.
 - Ves el usuario y las métricas de cada creador que se propone y aceptas, rechazas o haces una contraoferta, salvo que hayas encargado a Ritmya la selección.
-- Bolsa de premios: el {bonus_bolsa} % de cada campaña (de lo que pagas, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado ({premio_1} %, {premio_2} % y {premio_3} %). Lo que no se adjudique vuelve a tu saldo.
-- Si fijas un CPM en la campaña, cada creador cobra su media de views / 1.000 × ese CPM (con el redondeo y los mínimos y máximos de la plataforma) en lugar del precio que proponga.
+- Bolsa de premios: el {bonus_bolsa} % de cada campaña (de lo que pagas, con el servicio de Ritmya incluido) se reserva para premiar a los 3 creadores con mejor resultado ({premio_1} %, {premio_2} % y {premio_3} %), con un máximo de {tope_premios} por campaña. Lo que no se adjudique vuelve a tu saldo.
+- En las campañas en las que el precio depende de las views, Ritmya fija la referencia al revisarla según el formato del vídeo. Cada creador propone su precio con un máximo según su media de views y tú decides (o Ritmya, si se lo encargas).
 - El saldo que no uses sigue disponible para próximas campañas. Para devoluciones o cancelaciones, escríbenos a {email}.
 - Si traes a otra cuenta de artista o sello con tu enlace de «Invita y gana», te abonamos en tu saldo un {referidos_artista_1} % de lo que ingrese en sus 3 primeros meses, un {referidos_artista_2} % en los meses 4 a 6 y un {referidos_artista_3} % en los meses 7 a 12; después, nada. Lo paga Ritmya, no la cuenta invitada.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Si eras la única persona de tu organización, la organización queda pausada y conservamos sus movimientos el tiempo que exige la ley; el saldo pendiente te lo devolvemos si nos lo pides.

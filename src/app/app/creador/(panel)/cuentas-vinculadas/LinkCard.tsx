@@ -37,9 +37,9 @@ export function LinkCard({ platform, account, disabled }: { platform: PlatformIn
     });
 
   return (
-    <div className={`rounded-2xl border p-5 ${connected ? "border-ok/40 bg-ok/5" : "border-white/10 bg-surface"}`}>
+    <div className={`rounded-xl border p-5 ${connected ? "border-ok/40 bg-ok/5" : "border-border bg-surface"}`}>
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10" style={{ color: platform.color }}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-foreground" style={{ color: platform.color.toLowerCase() === "#ffffff" ? undefined : platform.color }}>
           <Icon name={platform.icon} size={20} />
         </span>
         <div className="min-w-0 flex-1">

@@ -56,13 +56,13 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
           <p id={`${id}-title`} className="font-semibold">Esto borra tu cuenta y tus datos personales. No se puede deshacer.</p>
           <p className="mt-1 text-subtle">Si ya has cobrado o tienes vídeos aprobados, conservamos esos registros (sin tus datos de contacto) porque la ley obliga a guardar los justificantes de pago. Si tienes un cobro en curso, escríbenos antes. Escribe <strong>BORRAR</strong>{hasPassword ? " y tu contraseña" : ""} para confirmar.{!hasPassword && " Por seguridad, tienes que haber entrado hace menos de 15 minutos."}</p>
           {(awaiting || lostBonus) && (
-            <div className="mt-3 space-y-2 rounded-lg bg-black/20 p-3 text-xs">
+            <div className="mt-3 space-y-2 rounded-lg bg-background p-3 text-xs">
               {awaiting && <p>Tienes <strong>{awaiting}</strong> en vídeos aprobados que aún no se han pagado (sin publicar, con el enlace pendiente de verificar o esperando el pago). Si borras la cuenta, no se pagan: espera a tenerlos en tu saldo si quieres cobrarlos.</p>}
               {lostBonus && <p>Pierdes <strong>{lostBonus}</strong> de bonus por vídeo en juego (campañas anteriores): al borrar la cuenta se anulan.</p>}
             </div>
           )}
           {balance && (
-            <div className="mt-3 space-y-2 rounded-lg bg-black/20 p-3 text-xs">
+            <div className="mt-3 space-y-2 rounded-lg bg-background p-3 text-xs">
               <p>
                 Tienes <strong>{balance.label}</strong> sin cobrar ({balance.available} disponibles y {balance.pending} pendientes). Lo mejor es pedir el cobro en <a href="/app/creador/dinero" className="underline">Mi dinero</a> antes de borrar la cuenta; si no llegas al mínimo o parte está pendiente, puedes esperar o escribirnos.
               </p>

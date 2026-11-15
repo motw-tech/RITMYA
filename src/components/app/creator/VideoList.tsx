@@ -21,9 +21,9 @@ const isSystemNote = (note: string) => SYSTEM_NOTES.some((p) => note.startsWith(
 export function VideoList({ videos, campaignId, userId, platform, canResubmit, showCaption = false, bonusDay = 30, startDate = null, publishBlock = null, fee = null }: { /** Sobreprecio y comisión de su propuesta: lo que le llega por vídeo (11/11/2026). */ fee?: { markupPct: number | null; feePct: number | null } | null; videos: CampaignVideo[]; campaignId: string; userId: string; platform: string; canResubmit: boolean; showCaption?: boolean; bonusDay?: number; startDate?: string | null; publishBlock?: string | null }) {
   if (!videos.length) return <p className="text-sm text-subtle">Aún no has subido ningún vídeo.</p>;
   return (
-    <ul className="divide-y divide-white/10 text-sm">
+    <ul className="divide-y divide-border text-sm">
       {videos.map((v) => {
-        const vs = VIDEO_STATUS[v.status] ?? { label: v.status, tone: "bg-white/10 text-white/70" };
+        const vs = VIDEO_STATUS[v.status] ?? { label: v.status, tone: "bg-foreground/[0.07] text-foreground/80" };
         return (
           <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <Icon name="videos" size={18} className="text-dim" />

@@ -6,6 +6,8 @@
 export const GENDERS = [
   ["mujer", "Mujer"],
   ["hombre", "Hombre"],
+  // Grupos (dúos, bandas, colectivos): tarea del 13/11/2026 «hombre, mujer, grupo, otro».
+  ["grupo", "Grupo"],
   ["otro", "Otro"],
   ["no_dice", "Prefiero no decirlo"],
 ] as const;

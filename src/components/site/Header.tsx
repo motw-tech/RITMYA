@@ -102,7 +102,7 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
           </svg>
         </button>
       </div>
-      <div id="menu-movil" hidden={!open} className="border-t border-[var(--rule)] bg-[var(--background)] px-4 pb-6 pt-2 xl:hidden">
+      <div id="menu-movil" hidden={!open} className="border-t border-[var(--rule)] bg-[var(--background)] px-4 pb-6 pt-2 max-h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain xl:hidden">
         <nav className="flex flex-col" aria-label="Principal móvil">
           {nav.header.map((n, i) => (
             <Link key={n.href + n.label} href={n.href} onClick={() => setOpenAt(null)} className="flex items-baseline gap-4 border-b border-[var(--rule)] py-4 text-2xl font-semibold tracking-tight">

@@ -7,9 +7,9 @@ import type { Msg } from "@/lib/creator/result";
 import { submitVideoLink } from "./actions";
 
 /**
- * Envío de un vídeo a la campaña (reunión del 07/11/2026: sin borradores ni aprobación). El creador lo publica en su
- * red con el sound y los hashtags de la campaña y pega aquí el enlace; lo comprobamos y, si está bien, se le paga al
- * precio pactado. En modo compacto se abre con un botón y, al enviar, se cierra dejando la confirmación a la vista.
+ * Envío de un vídeo a la campaña. El creador lo publica en su red con el sound y los hashtags de la campaña y pega aquí
+ * el enlace; queda en revisión (12/11/2026) y, cuando el artista o Ritmya lo da por bueno y comprobamos la publicación,
+ * se le paga al precio pactado. En modo compacto se abre con un botón y, al enviar, se cierra dejando la confirmación a la vista.
  */
 export function VideoSubmit({ campaignId, platform, compact }: { campaignId: string; userId?: string; platform: string; resubmitOf?: string; compact?: boolean }) {
   const router = useRouter();
@@ -23,7 +23,7 @@ export function VideoSubmit({ campaignId, platform, compact }: { campaignId: str
   if (!open) {
     return (
       <div className="flex flex-col items-end gap-1">
-        <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setOpen(true); }}>Enviar otro vídeo</button>
+        <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setOpen(true); }}>Enviar un enlace nuevo</button>
         <FormMessage msg={msg} className="text-xs" />
       </div>
     );
@@ -42,10 +42,10 @@ export function VideoSubmit({ campaignId, platform, compact }: { campaignId: str
     });
 
   return (
-    <div className="w-full space-y-3 rounded-xl border border-white/15 bg-black/30 p-4 text-sm">
+    <div className="w-full space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
       <p className="font-semibold">Enviar tu vídeo</p>
       <p className="text-xs text-subtle">
-        Publícalo en tu cuenta vinculada de {net} con el sound y los hashtags de la campaña y pega aquí el enlace. Comprobamos que está publicado y te lo pagamos al precio acordado.
+        Publícalo en tu cuenta vinculada de {net} con el sound y los hashtags de la campaña y pega aquí el enlace. Queda en revisión: cuando el artista (o Ritmya) lo da por bueno, comprobamos que está publicado y te lo pagamos al precio acordado.
       </p>
       <div>
         <label className="label" htmlFor={`${id}-url`}>Enlace del vídeo publicado en {net}</label>

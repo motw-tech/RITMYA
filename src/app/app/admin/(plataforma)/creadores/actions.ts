@@ -486,11 +486,18 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { error: denied };
-  const parsed = z.object({ id: uuid() }).safeParse(Object.fromEntries(formData));
+  const parsed = z.object({ id: uuid(), early: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Identificador no válido." };
-  const { getCommissions } = await import("@/lib/config");
-  const com = await getCommissions();
-  const { data, error } = await createAdminClient().rpc("admin_request_payout", { p_creator: parsed.data.id, p_actor: s.userId, p_fee_pct: com.creator_withdraw_pct });
+  const { getCommissions, getPanelContent } = await import("@/lib/config");
+  const admin = createAdminClient();
+  const [com, panel, { data: prof }] = await Promise.all([getCommissions(), getPanelContent(), admin.from("profiles").select("status").eq("id", parsed.data.id).maybeSingle()]);
+  // Creador activo (auditoría 15/11/2026): con sus mismas reglas que si lo pidiera él (plazo de cobro, % de gestión si es
+  // anticipado y mínimo del panel). Dados de baja o suspendidos (no pueden pedirlo): todo su disponible, sin comisión.
+  // La baja de cuenta deja el perfil suspendido: «activo» es no suspendido.
+  const active = !!prof && prof.status !== "suspended";
+  const { data, error } = active
+    ? await admin.rpc("creator_request_payout", { p_creator: parsed.data.id, p_early_pct: com.early_payout_pct, p_min_cents: Math.round(panel.payout_min_eur * 100), p_wait_days: com.payout_wait_days, p_early: parsed.data.early === "1" })
+    : await admin.rpc("admin_request_payout", { p_creator: parsed.data.id, p_actor: s.userId, p_fee_pct: com.creator_withdraw_pct });
   if (error) {
     if (error.hint === "no_fiscal") return { error: "No tiene datos de cobro completos (NIF y, según su tipo, IBAN o email de PayPal): rellénalos o pídeselos antes de crear el cobro." };
     if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
@@ -498,11 +505,11 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
     return { error: dbErrorMessage(error) };
   }
   const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
-  await audit(s.userId, "payout.requested_for_deleted", "payout", r.payout_id, { creator_id: parsed.data.id, amount_cents: r.amount_cents, fee_cents: r.fee_cents, net_cents: r.net_cents });
+  await audit(s.userId, active ? "payout.requested_by_admin" : "payout.requested_for_deleted", "payout", r.payout_id, { creator_id: parsed.data.id, amount_cents: r.amount_cents, fee_cents: r.fee_cents, net_cents: r.net_cents, early: active && parsed.data.early === "1" });
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/admin");
-  return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar (sin comisión). Págalo desde Dinero → Cobros.` };
+  return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar${r.fee_cents ? ` (${formatMoney(r.fee_cents)} de gestión por cobro anticipado)` : ""}. Págalo desde Dinero → Cobros.` };
 }
 
 

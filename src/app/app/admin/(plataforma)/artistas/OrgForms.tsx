@@ -224,7 +224,7 @@ export function MemberRow({ id, orgId, name, email, role, status, canReviewVideo
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <div className="min-w-0 flex-1">
         <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{memberStatusLabel[status]}</span>}{role === "owner" || canReviewVideos ? <span className="badge ml-1 bg-border text-xs">Aprueba vídeos</span> : <span className="badge ml-1 bg-border text-xs text-muted">No aprueba vídeos</span>}</p>
-        <p className="text-xs text-muted">{email}</p>
+        <p className="break-all text-xs text-muted">{email}</p>
       </div>
       {extra}
       {link ? (

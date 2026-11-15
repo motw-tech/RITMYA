@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow, CtaBand, Features, Hero, Section } from "@/components/site/ui";
 import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
-import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
+import { formatEur, formatInt, formatPct } from "@/lib/format";
 import { estimateCampaign } from "@/lib/site-economics";
 import { prizeSplit } from "@/lib/prizes";
 import { pageMetadata } from "@/lib/seo";
@@ -45,7 +45,7 @@ export default async function ArtistasPage() {
             { title: "Presupuesto cerrado", text: "Pones el presupuesto de la campaña, todo incluido, y trabajas con esa cifra. Lo que no se gaste queda en tu saldo para la siguiente." },
             { title: "Precio por creador, claro", text: "Cada creador propone su precio por vídeo y tú aceptas, haces una contraoferta o rechazas. Si fijas un máximo por vídeo, nadie lo supera." },
             { title: "Todo en tu panel", text: "Propuestas, creadores dentro, vídeos publicados, resultados y avance de cada campaña, en una pantalla y con tu equipo." },
-            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
+            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""} premia a los 3 creadores cuyo mejor vídeo rinde más frente a su propia media (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
           ]}
         />
       </Section>
@@ -61,7 +61,6 @@ export default async function ArtistasPage() {
                   ...(e.prizeReservedEur > 0 ? [["Premios para los 3 mejores vídeos", formatEur(e.prizeReservedEur), false] as const] : []),
                   [`Vídeos a ${formatEur(EXAMPLE_PRICE)}`, `~${formatInt(e.videos)}`, true],
                   ["Views estimadas", `~${formatInt(e.views)}`, false],
-                  ["CPM previsto", `≈ ${formatDecimal(e.cpmEur, 1)} €`, false],
                 ].map(([k, v, strong]) => (
                   <tr key={String(k)} className="border-b border-[var(--rule)] last:border-0">
                     <th scope="row" className="r-mono py-4 text-left text-[11px] font-normal text-muted">{k}</th>

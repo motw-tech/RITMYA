@@ -33,17 +33,20 @@ const uploadableByKey = cache(async (userId: string, key: string): Promise<Set<s
   const out = new Set<string>();
   if (!campaignIds.length) return out;
   const admin = createAdminClient();
-  const [{ data: camps, error: e1 }, { data: apps, error: e2 }, { data: creator, error: e3 }] = await Promise.all([
+  const [{ data: camps, error: e1 }, { data: apps, error: e2 }, { data: creator, error: e3 }, { data: sent, error: e4 }] = await Promise.all([
     admin.from("campaigns").select("id, status, end_date, budget_cents, max_creators").in("id", campaignIds),
     admin.from("campaign_applications").select("campaign_id, status, agreed_cents").eq("creator_id", userId).in("campaign_id", campaignIds),
     admin.from("creators").select("review_status").eq("user_id", userId).maybeSingle(),
+    // Con un vídeo en revisión o aprobado, su reserva ya no existe (pasó a ser el vídeo).
+    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).in("campaign_id", campaignIds).in("status", ["submitted", "approved"]),
   ]);
-  for (const e of [e1, e2, e3]) if (e) reportError("creatorTodo: campañas", e, { userId });
+  for (const e of [e1, e2, e3, e4]) if (e) reportError("creatorTodo: campañas", e, { userId });
+  const withVideo = new Set((sent ?? []).map((v) => v.campaign_id));
   const avail = await availabilityOf(camps ?? []);
   for (const c of camps ?? []) {
     const a = avail.get(c.id);
     const app = (apps ?? []).find((x) => x.campaign_id === c.id);
-    const u = uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, app, creator?.review_status === "approved");
+    const u = uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, app, creator?.review_status === "approved", !withVideo.has(c.id));
     if (u.canUpload && !u.budgetShort) out.add(c.id);
   }
   return out;

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignStatusMail, mailsInfo, sendEmails } from "@/lib/email";
-import { decideApplication, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
+import { closeCampaign, decideApplication, finishCampaign, issueStrike, orgBalance, removeCreatorFromCampaign, reviewVideo } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
@@ -14,7 +14,7 @@ import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
+import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
@@ -116,7 +116,8 @@ const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
   brief: d.brief || null,
   rules: d.rules || null,
   delivery_days: d.delivery_days,
-  max_videos_per_creator: d.max_videos_per_creator ?? null,
+  // Un vídeo por creador y campaña (reunión del 13/11/2026): también al editar, venga lo que venga del formulario.
+  max_videos_per_creator: 1,
   budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
   // Campañas nuevas: CPM por formato y sin CPM único. Las anteriores conservan su CPM único (o ninguno).
   cpm_eur: d.cpm_mode === "format" ? null : (d.cpm_eur ?? null),
@@ -188,7 +189,7 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   } catch (e) {
     return { error: (e as Error).message };
   }
-  const { data, error } = await admin.from("campaigns").insert({ ...row, created_by: s.userId }).select("id").single();
+  const { data, error } = await admin.from("campaigns").insert({ ...row, max_videos_per_creator: 1, created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear") };
   await audit(s.userId, "campaign.create", "campaign", data.id, { after: row });
   // El resultado del aviso se enseña en la ficha (no se pierde en la redirección) (#172).
@@ -268,7 +269,14 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     spentCents = Number((setData as { spent_cents?: number } | null)?.spent_cents ?? 0);
   }
   const { error } = await admin.from("campaigns").update(rest).eq("id", id.data);
-  if (error) return { error: dbErrorMessage(error) };
+  if (error) {
+    // No se guarda a medias: si la bolsa ya había cambiado, vuelve a la de antes.
+    if (nextBudget !== before.budget_cents) {
+      const { error: undoError } = await admin.rpc("admin_set_campaign_budget", { p_campaign: id.data, p_actor: s.userId, p_budget: before.budget_cents ?? undefined });
+      if (undoError) reportError("updateCampaign: deshacer la bolsa", undoError, { campaign: id.data });
+    }
+    return { error: dbErrorMessage(error) };
+  }
   // Fin adelantado en una campaña publicada: los plazos abiertos de los creadores no pasan del nuevo fin (como
   // decideChangeRequest y accept_application).
   if (published && next.end_date && (!before.end_date || next.end_date < before.end_date)) {
@@ -318,11 +326,19 @@ async function notifyCreators(ids: string[], campaign: { id: string; name: strin
  * leído (dos admins a la vez no se pisan), «aprobar» deja constancia en org_decided_by, y pausar, cancelar o
  * terminar dejan coherentes propuestas y vídeos y avisan a los afectados.
  */
+function revalidateAfterStatus(id: string) {
+  revalidatePath(`/app/admin/campanas/${id}`);
+  revalidatePath("/app/admin/campanas");
+  revalidatePath("/app/admin");
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+}
+
 export async function setCampaignStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p =z.object({ id: uuid(), status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]) }).safeParse(Object.fromEntries(formData));
+  const p =z.object({ id: uuid(), status: z.enum(["draft", "pending_review", "pending_approval", "approved", "active", "paused", "finished", "cancelled"]), reason: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
@@ -332,6 +348,23 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   const from = c.status as CampaignStatus;
   if (from === to) return { error: `La campaña ya está «${CAMPAIGN_STATUS[to].label}».` };
   if (!canTransition(from, to)) return { error: `No se puede pasar de «${CAMPAIGN_STATUS[from].label}» a «${CAMPAIGN_STATUS[to].label}».` };
+  // Cancelar o terminar una campaña publicada: las mismas funciones que usa la organización (auditoría 15/11/2026), con
+  // la organización bloqueada frente a aprobaciones a la vez, el motivo para los creadores y el registro «por el admin».
+  const actor = { id: s.userId, name: s.profile.full_name || s.email, email: s.email };
+  const published = from === "approved" || from === "active" || from === "paused";
+  if (to === "cancelled" && from !== "draft") {
+    if ((p.data.reason ?? "").length < 3) return { error: "Escribe el motivo de la cancelación: se lo enviamos a los creadores.", fieldErrors: { reason: "Obligatorio para cancelar." } };
+    const r = await closeCampaign(actor, "admin", c.id, p.data.reason!);
+    if (!r.ok) return { error: r.error };
+    revalidateAfterStatus(c.id);
+    return { ok: true, info: r.info };
+  }
+  if (to === "finished" && published) {
+    const r = await finishCampaign(actor, c.id, "admin");
+    if (!r.ok) return { error: r.error };
+    revalidateAfterStatus(c.id);
+    return { ok: true, info: r.info };
+  }
   // Publicarla (aprobarla en nombre de la organización o enviársela para aprobar) exige brief (#F12).
   if (to === "approved" || to === "pending_approval") {
     const noBrief = briefProblem(c.brief);
@@ -470,7 +503,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p = z.object({ id: uuid(), campaign_id: uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: optionalNumber(z.number().min(1).max(100000)), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(formData));
+  const p = z.object({ id: uuid(), campaign_id: uuid(), action: z.enum(["accept", "counter", "reject"]), counter_eur: optionalNumber(z.number().min(1).max(100000)), note: z.string().trim().max(500).optional(), expected_cents: optionalInt(1, 1_000_000_000) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, LABELS);
   const d = p.data;
   // La propuesta tiene que ser de esa campaña (#157).
@@ -480,7 +513,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
   const shown = Math.round((d.counter_eur ?? 0) * 100);
   const pct = Number(app.campaigns?.organizations?.service_pct ?? 0);
-  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" });
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");
@@ -529,7 +562,7 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   void _id; void _ca; void _ua; void _n; void _da; void _db; void _pb; void _pa; void _rn; void _sb; void _sa; void _cr; void _sf; void _sfs;
   // Fijar la bolsa exige «Mover dinero» (como al crear o editar): sin él, la copia sale sin bolsa.
   const keepBudget = c.budget_cents == null || hasPermission(s.profile, "money.adjust");
-  const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
+  const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), max_videos_per_creator: 1, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
   await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name, budget_dropped: !keepBudget });
   const aviso = keepBudget ? "" : `Copia creada sin bolsa (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
@@ -608,14 +641,26 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()) }).safeParse(Object.fromEntries(formData));
-  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato" });
+  const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()), platform: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().max(20).optional()) }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato", platform: "Red" });
   const creator = await findCreator(p.data.who);
   if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
+  const admin = createAdminClient();
+  const [{ data: camp }, { data: prevApp }] = await Promise.all([
+    admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("campaign_applications").select("platform").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
+  ]);
+  if (!camp) return { error: "Campaña no encontrada." };
+  // Red (auditoría 15/11/2026: antes siempre TikTok): la elegida, la de su propuesta anterior o la única de la campaña.
+  const nets = camp.platforms ?? ["tiktok"];
+  const platform = p.data.platform ?? prevApp?.platform ?? (nets.length === 1 ? nets[0] : null);
+  if (!platform || !(nets as string[]).includes(platform)) return { error: "Elige en qué red propone.", fieldErrors: { platform: "Obligatoria." } };
+  // El precio se escribe como lo ve el artista (con su servicio dentro), igual que la contraoferta, y se guarda en neto.
+  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), Number(camp.organizations?.service_pct ?? 0));
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
-  const { error } = await createAdminClient().rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: Math.round(p.data.price_eur * 100), p_message: message, p_format: p.data.format });
+  const { error } = await admin.rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: net, p_message: message, p_format: p.data.format, p_platform: platform as never });
   if (error) return { error: dbErrorMessage(error) };
-  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: Math.round(p.data.price_eur * 100) });
+  await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: net, shown_cents: Math.round(p.data.price_eur * 100), platform });
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);
   revalidatePath("/app/creador/campanas");
   revalidatePath("/app/artista", "layout");
@@ -633,5 +678,5 @@ export async function sendVideoLinkAdmin(_prev: ActionState, formData: FormData)
   const r = await sendVideoLink(p.data.creator_id, p.data.campaign_id, p.data.url, { kind: "admin", actorId: s.userId });
   if (!r.ok) return { error: r.error ?? "No se ha podido enviar." };
   await audit(s.userId, "video.link_by_admin", "campaign", p.data.campaign_id, { creator_id: p.data.creator_id, video_id: r.videoId ?? null });
-  return { ok: true, info: "Enlace enviado en su nombre. Se comprueba la publicación en unos minutos." };
+  return { ok: true, info: "Enlace enviado en su nombre. Queda en revisión: al darle el visto bueno se comprueba la publicación." };
 }

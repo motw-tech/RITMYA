@@ -12,3 +12,5 @@ Se pueden ejecutar más de una vez. **No** se aplican solas.
 - `maximo-por-video.sql`: el máximo por vídeo de la campaña pasa a ser un tope real (también para las propuestas presentadas desde el admin).
 - `contraoferta-siempre.sql`: el artista (o Ritmya) puede hacer contraoferta también en las campañas con CPM.
 - `servicio-20-total.sql`: servicio al 20 % del total y precio de los avisos al artista (+20 %). Ver docs/precios-y-comisiones.md.
+- `auditoria-14-11.sql`: el artista y el creador ya no leen campañas, propuestas ni vídeos con su sesión (lo hace el servidor), `creator_campaigns_for` solo para el servidor y la bolsa nueva con su % de premios con tope. **Pegar justo después de desplegar** el código que la acompaña, no antes.
+- `verificacion-15-11.sql`: contador del menú del creador con su propia reserva, sin el aviso falso de «respuesta a tu contraoferta» y texto de `accept_counter`. Pegar después de `auditoria-14-11.sql`.

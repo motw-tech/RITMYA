@@ -1,12 +1,14 @@
 import { EVENTS_ENABLED } from "@/lib/events";
 import { redirect } from "next/navigation";
-import { CreatorShell, type PanelNavGroup, type SideLink } from "@/components/app/creator/CreatorShell";
-import { statusText } from "@/components/app/creator/ui";
+import { CreatorShell, type PanelNavGroup, type PanelTab, type SideLink } from "@/components/app/creator/CreatorShell";
+import { isAppRequest } from "@/lib/in-app";
+import { Notice, statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
-import { requireRole } from "@/lib/auth";
+import Link from "next/link";
+import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
 import { creatorPendingCounts } from "@/lib/creator/todo";
@@ -44,9 +46,19 @@ const groups = (todo: { campaigns: number; videos: number }): PanelNavGroup[] =>
   },
 ];
 
+/** Barra inferior de la app de iOS (solo allí): los apartados de cada día; el resto, en «Más». */
+const APP_TABS: PanelTab[] = [
+  { href: "/app/creador" },
+  { href: "/app/creador/campanas" },
+  { href: "/app/creador/videos", label: "Vídeos" },
+  { href: "/app/creador/dinero", label: "Dinero" },
+];
+
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
-  const [bundle, theme, panel, todo] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId)]);
+  const [bundle, theme, panel, todo, inApp, access] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId), isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
+  // Alta desde el admin con enlace de acceso: sin contraseña no puede entrar con email. Se le pide crearla.
+  const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
   const { creator } = bundle;
   const sideLinks: SideLink[] = [];
@@ -61,7 +73,14 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       sideLinks={sideLinks}
       signOutAction={signOut}
       viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
+      tabs={inApp ? APP_TABS : undefined}
+      autoTheme={inApp}
     >
+      {needsPassword && (
+        <Notice tone="info" title="Crea tu contraseña">
+          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/creador/cuenta" className="underline">Mi cuenta</Link>.
+        </Notice>
+      )}
       {children}
       {s.viewingAs && (
         <Suspense>

@@ -55,7 +55,7 @@ export function PasswordField({
       <div className="relative">
         <input
           ref={inputRef}
-          className="vz-auth-input pr-20"
+          className="vz-auth-input !pr-20"
           id={id}
           name={name}
           type={show ? "text" : "password"}
@@ -70,7 +70,7 @@ export function PasswordField({
         />
         <button
           type="button"
-          className="absolute inset-y-0 right-2 my-auto h-7 rounded-md px-2 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white"
+          className="absolute inset-y-0 right-1.5 my-auto h-9 rounded-md px-2 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white"
           aria-pressed={show}
           aria-controls={id}
           onClick={() => setShow((v) => !v)}

@@ -12,6 +12,9 @@ update public.config set value = value || '{"creator_markup_pct": 10, "creator_f
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(37);
+-- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
+-- vídeos por creador).
+alter table public.campaigns alter column max_videos_per_creator drop default;
 -- Tests del modelo anterior al sobreprecio al creador (20261106130000): se prueban con el sobreprecio a 0 %.
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
@@ -153,7 +156,7 @@ select pg_temp.new_video(4);
 select is((public.approve_video((select id from vids where n = 4), 'e5333333-3333-3333-3333-333333333333', 'org', null) ->> 'paid')::boolean, false,
   'con abono al publicar el vídeo queda aprobado sin pagar');
 select throws_like($$ select public.org_transaction('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -(public.org_balance('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa'))::int,
-  'Devolución', null, null, null) $$, '%comprometidos%', 'E4 no se puede devolver el saldo comprometido');
+  'Devolución', null, null, null) $$, '%Como máximo puedes devolver%', 'E4 no se puede devolver el saldo comprometido');
 select lives_ok($$ select public.org_transaction('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -1000, 'Devolución', null, null, null) $$,
   'E4 sí lo que queda libre');
 select throws_like($$ select public.add_earning('e5111111-1111-1111-1111-111111111111', 'bonus',

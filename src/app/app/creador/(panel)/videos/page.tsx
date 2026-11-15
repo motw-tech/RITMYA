@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
@@ -35,7 +36,7 @@ export default async function CreatorVideos() {
     creatorReview(s.userId),
   ]);
   const ids = [...new Set([...(apps ?? []).filter((a) => a.status === "accepted").map((a) => a.campaign_id), ...(videos ?? []).map((v) => v.campaign_id)])];
-  const { data: campaigns } = ids.length ? await supabase.rpc("creator_campaigns").in("id", ids) : { data: [] as Campaign[] };
+  const { data: campaigns } = ids.length ? await createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).in("id", ids) : { data: [] as Campaign[] };
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
   const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
@@ -50,7 +51,8 @@ export default async function CreatorVideos() {
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
-    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved"), orgPaused: !!a?.orgPaused };
+    const live = !videosOf(c.id).some((v) => v.status === "submitted" || v.status === "approved");
+    return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved", live), orgPaused: !!a?.orgPaused };
   };
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
   const publishBlock = publishBlockText(review?.review_status);
@@ -70,7 +72,7 @@ export default async function CreatorVideos() {
 
       {running.length ? (
         <section className="mt-6 space-y-6" aria-labelledby="en-curso">
-          <h2 id="en-curso" className="text-sm font-bold uppercase tracking-wide">En curso</h2>
+          <h2 id="en-curso" className="text-sm font-semibold">En curso</h2>
           {running.map((c) => (
             <CampaignVideos key={c.id} c={c} app={appOf(c.id)!} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable upload={uploadOf(c)} profileBlock={profileBlock} publishBlock={publishBlock} />
           ))}
@@ -87,7 +89,7 @@ export default async function CreatorVideos() {
 
       {past.length > 0 && (
         <section className="mt-8 space-y-6" aria-labelledby="anteriores">
-          <h2 id="anteriores" className="text-sm font-bold uppercase tracking-wide">Anteriores</h2>
+          <h2 id="anteriores" className="text-sm font-semibold">Anteriores</h2>
           {past.map((c) => (
             <CampaignVideos key={c.id} c={c} app={appOf(c.id)} videos={videosOf(c.id)} userId={s.userId} flow={flow} editable={false} publishBlock={publishBlock} />
           ))}
@@ -129,7 +131,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
       {editable && !upload?.canUpload && <p className="mb-3 text-xs text-subtle">{profileBlock ?? (upload?.orgPaused ? "En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa." : "Esta campaña ya no admite vídeos nuevos; aquí tienes los que enviaste.")}</p>}
       {!editable && c.status === "paused" && app?.status === "accepted" && <p className="mb-3 text-xs text-subtle">En pausa: podrás enviar vídeos cuando se reanude; tu plazo se alarga lo que dure la pausa.</p>}
       {editable && upload?.canUpload && upload.budgetShort && <p className="mb-3 text-xs text-subtle">La bolsa de esta campaña está agotada: lo que queda libre no cubre otro vídeo a tu precio. No puedes enviar más vídeos hasta que el artista amplíe la bolsa o se libere dinero.</p>}
-      {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-white/[.03] p-3 text-xs text-white/70">{c.brief}</p>}
+      {editable && c.brief && <p className="mb-3 whitespace-pre-wrap rounded-lg bg-foreground/[0.03] p-3 text-xs text-foreground/80">{c.brief}</p>}
       {videos.length > 0 && <VideoList fee={app ? { markupPct: app.markup_pct, feePct: app.creator_fee_pct } : null} videos={videos} campaignId={c.id} userId={userId} platform={platform} canResubmit={canSubmit} showCaption bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlock} />}
     </Panel>
   );

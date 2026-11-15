@@ -10,14 +10,21 @@ import { proposalTotalText, PROPOSAL_TOKEN_RE, todayMadrid } from "@/lib/proposa
 import type { ActionState } from "@/lib/action-state";
 
 /** El cliente acepta la propuesta desde el enlace: solo si sigue siendo válida y no estaba aceptada. Avisa a los admins. */
-export async function acceptProposal(token: string): Promise<ActionState> {
+export async function acceptProposal(token: string, email?: string): Promise<ActionState> {
   if (typeof token !== "string" || !(token.length <= 120 && PROPOSAL_TOKEN_RE.test(token))) return { error: "Enlace no válido." };
   const admin = createAdminClient();
+  // Solo las enviadas, y quien acepta escribe el email al que se envió (auditoría 14/11/2026): el enlace solo no basta.
+  const { data: cur } = await admin.from("proposals").select("status, recipient_email").eq("token", token).maybeSingle();
+  if (!cur || cur.status === "draft") return { error: "Esta propuesta no está disponible." };
+  if (!cur.recipient_email) return { error: "Esta propuesta no se puede aceptar desde aquí: escríbenos y la cerramos contigo." };
+  if (String(email ?? "").trim().toLowerCase() !== cur.recipient_email.trim().toLowerCase()) {
+    return { error: "Escribe el email al que te enviamos la propuesta." };
+  }
   const { data, error } = await admin
     .from("proposals")
     .update({ status: "accepted", accepted_at: new Date().toISOString() })
     .eq("token", token)
-    .neq("status", "accepted")
+    .eq("status", "sent")
     .gte("valid_until", todayMadrid())
     .select("id, recipient_name, recipient_company, total_cents")
     .maybeSingle();

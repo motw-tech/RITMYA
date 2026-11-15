@@ -5,7 +5,6 @@ import { formatMoney } from "@/lib/pricing";
 import { closeCampaign, mailAdmins } from "@/lib/campaign-flow";
 import { cancelEvent, closeEvent } from "@/lib/event-flow";
 import { mailInfo, memberRemovedMail, sendEmail } from "@/lib/email";
-import { siteUrl } from "@/lib/env";
 
 /**
  * Borrado desde el admin «aunque tenga cosas pendientes» (reunión del 10/11/2026): primero se explica qué hay
@@ -183,7 +182,7 @@ export async function leaveOrganizations(userId: string, rows: Membership[]): Pr
       if (pe) reportError("baja: pausar organización", pe, { orgId: m.orgId });
       else {
         paused.push(m.orgName);
-        mailAdmins("organización sin equipo", { name: "Ritmya", email: "hola@ritmya.com" }, `${m.orgName} se ha quedado sin nadie en el equipo (baja desde el admin) y queda pausada.`, `${siteUrl()}/app/admin/artistas/${m.orgId}`);
+        mailAdmins("organización sin equipo", { name: "Ritmya", email: "hola@ritmya.com" }, `${m.orgName} se ha quedado sin nadie en el equipo (baja desde el admin) y queda pausada.`, `/app/admin/artistas/${m.orgId}`);
       }
     }
   }

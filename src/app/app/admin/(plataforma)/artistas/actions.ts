@@ -1,4 +1,6 @@
 "use server";
+import { fetchAll } from "@/lib/paginate";
+import type { Json } from "@/lib/database.generated";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -14,7 +16,7 @@ import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { getCommissions, getInvoiceIssuer } from "@/lib/config";
-import { DEFAULT_VAT_PCT, eurosToCents, issuerMissing } from "@/lib/invoices";
+import { DEFAULT_VAT_PCT, baseFromTotal, eurosToCents, issuerMissing } from "@/lib/invoices";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
@@ -180,13 +182,20 @@ async function notifyOrgPause(orgId: string, paused: boolean) {
     "/app/artista",
     { kind: paused ? "org_paused" : "org_resumed" },
   );
-  const { data: apps, error } = await admin
-    .from("campaign_applications")
-    .select("creator_id, campaigns!inner(id, name, org_id, status)")
-    .eq("status", "accepted")
-    .eq("campaigns.org_id", orgId)
-    .in("campaigns.status", ["approved", "active", "paused"]);
-  if (error) return reportError("pausa de organización: creadores", error, { orgId });
+  // Todas las participaciones, por páginas (con más de 1000, el resto se quedaba sin aviso).
+  let apps: { creator_id: string; campaigns: unknown }[];
+  try {
+    apps = await fetchAll((a, b) => admin
+      .from("campaign_applications")
+      .select("creator_id, campaigns!inner(id, name, org_id, status)")
+      .eq("status", "accepted")
+      .eq("campaigns.org_id", orgId)
+      .in("campaigns.status", ["approved", "active", "paused"])
+      .order("id")
+      .range(a, b));
+  } catch (error) {
+    return reportError("pausa de organización: creadores", error, { orgId });
+  }
   const pairs = (apps ?? []).map((a) => ({ creator: a.creator_id, campaign: a.campaigns as unknown as { id: string; name: string } }));
   if (!pairs.length) return;
   const ids = [...new Set(pairs.map((x) => x.creator))];
@@ -593,11 +602,14 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
       issued_at: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
       status: z.enum(["pending", "paid"]).default("pending"),
       deposit_id: z.union([z.literal(""), uuid()]).optional(),
+      amount_mode: z.enum(["base", "total"]).default("base"),
     })
     .safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { ...LABELS, concept: "Concepto", base_eur: "Base imponible" });
   const d = p.data;
-  const base = eurosToCents(d.base_eur);
+  // «total»: lo escrito ya lleva el IVA (lo que ha pagado el artista); la base sale de ahí.
+  const written = eurosToCents(d.base_eur);
+  const base = written != null && written > 0 && d.amount_mode === "total" ? baseFromTotal(written, DEFAULT_VAT_PCT) : written;
   if (base == null || base <= 0 || base > 100_000_000) return { error: "Revisa la base imponible.", fieldErrors: { base_eur: "Escribe un importe mayor que 0 (p. ej. 1.000,00)." } };
   const issuer = await getInvoiceIssuer();
   const missing = issuerMissing(issuer);
@@ -608,7 +620,8 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
     p_concept: d.concept,
     p_base_cents: base,
     p_vat_pct: DEFAULT_VAT_PCT,
-    p_issuer: { ...issuer },
+    // Copia del emisor (con sus datos bancarios) tal cual se guarda en la factura.
+    p_issuer: JSON.parse(JSON.stringify(issuer)) as Json,
     p_issued_at: d.issued_at || madridYmd(new Date()),
     p_status: d.status,
     p_deposit: d.deposit_id || undefined,
