@@ -38,7 +38,7 @@ select is((select shown::int from credits c join public.org_transactions d on d.
   'meses 4–6: el 5 %');
 select is((select count(*)::int from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51dddddd-dddd-dddd-dddd-dddddddddddd'), 0,
   'pasados 12 meses: nada');
-select is((select reason from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+select is((select c.reason from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
   'Referido: 10 % del ingreso de Artista nuevo (1.000 €)', 'el concepto dice de quién y cuánto');
 
 -- Si se anula el ingreso, se anula el abono.

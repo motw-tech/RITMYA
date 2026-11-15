@@ -8,8 +8,7 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
-update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20, "prize_pool_pct": 0}'::jsonb where key = 'commissions';
--- Sin bolsa de premios (prize_pool_pct 0): estos tests son de antes de la reserva de premios en cada campaña.
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(30);
@@ -101,6 +100,8 @@ select is((public.release_creator_commitments('c2222222-2222-2222-2222-222222222
 select is((select string_agg(status || ':' || coalesce(payment_pending_at::text, '-'), ',' order by id) from public.campaign_videos
             where id in ('c2000000-0000-4000-a000-0000000000d2', 'c2000000-0000-4000-a000-0000000000d3')), 'rejected:-,rejected:-',
   'quedan rechazados y sin pago pendiente (cumplen videos_values)');
+-- Como en la baja real (src/lib/account-deletion.ts): sus propuestas aceptadas se retiran y dejan de reservar su precio.
+update public.campaign_applications set status = 'withdrawn' where creator_id = 'c2222222-2222-2222-2222-222222222222' and status = 'accepted';
 select is(public.campaign_committed('c2000000-0000-4000-a000-0000000000c1', null), 0::bigint, 'y la campaña ya no tiene nada comprometido');
 
 -- ---------- 2 + 3. Referidos ----------

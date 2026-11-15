@@ -8,8 +8,7 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
-update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20, "prize_pool_pct": 0}'::jsonb where key = 'commissions';
--- Sin bolsa de premios (prize_pool_pct 0): estos tests son de antes de la reserva de premios en cada campaña.
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(27);
@@ -47,7 +46,8 @@ select throws_like($$ select public.reverse_org_transaction((select id from publ
                                                             'a2644444-4444-4444-4444-444444444444', 'Ingreso que no llegó') $$,
   '%comprometidos%', 'anular un ingreso no puede dejar sin cubrir lo comprometido');
 select is((select count(*)::int from public.org_transactions where org_id = 'a2600000-0000-4000-a000-0000000000aa' and reversal_of is not null), 0, 'y no se anota nada');
-update public.organizations set credit_limit_cents = 10000 where id = 'a2600000-0000-4000-a000-0000000000aa';
+-- Comprometidos 160 €: el vídeo aprobado (80 €) y la propuesta aceptada de la otra creadora (80 €, reserva al aceptar).
+update public.organizations set credit_limit_cents = 20000 where id = 'a2600000-0000-4000-a000-0000000000aa';
 select lives_ok($$ select public.reverse_org_transaction((select id from public.org_transactions where org_id = 'a2600000-0000-4000-a000-0000000000aa' and kind = 'deposit'),
                                                         'a2644444-4444-4444-4444-444444444444', 'Ingreso que no llegó') $$,
   'con crédito suficiente para cubrirlo sí se anula');

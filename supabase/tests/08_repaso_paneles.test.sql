@@ -7,8 +7,7 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
-update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20, "prize_pool_pct": 0}'::jsonb where key = 'commissions';
--- Sin bolsa de premios (prize_pool_pct 0): estos tests son de antes de la reserva de premios en cada campaña.
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(30);
@@ -82,7 +81,8 @@ select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), (p
 select is(public.campaign_availability('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), 'sin_bolsa', 'la campaña sale como bolsa agotada');
 select throws_like($$ select pg_temp.new_video(4, 'f8eeeeee-cccc-cccc-cccc-cccccccccc02') $$, '%bolsa de esta campaña está agotada%',
   'y submit_video responde lo mismo que ve el creador');
-select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc03'), 100000::bigint, 'campaña sin movimientos: todo libre');
+-- Desde la reserva al aceptar (20261112120000), la propuesta aceptada de 100 € ocupa su precio aunque no haya vídeo.
+select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc03'), 90000::bigint, 'campaña sin vídeos: libre todo menos la propuesta aceptada');
 
 -- ---------- Fuera de plazo: una sola regla (#330) ----------
 update public.campaign_applications set deadline_at = now() - interval '1 day'
