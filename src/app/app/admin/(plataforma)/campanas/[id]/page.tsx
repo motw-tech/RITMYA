@@ -1,3 +1,4 @@
+import { reviewLink } from "@/lib/publication";
 import Link from "next/link";
 import { OnBehalfForms } from "../OnBehalfForms";
 import { notFound } from "next/navigation";
@@ -263,7 +264,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${vs.light}`}>{vs.label}</span>
                         <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
-                        {v.video_url && <a href={v.video_url} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(v.video_url)} ↗</a>}
+                        {reviewLink(v) && <a href={reviewLink(v)!} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(reviewLink(v)!)} ↗</a>}
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}

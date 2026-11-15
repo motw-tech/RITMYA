@@ -194,15 +194,15 @@ export function VideoReview({ id, campaignId, status, priceLabel, creatorName, p
       <label className="sr-only" htmlFor={`${uid}-comment`}>Comentario para el creador</label>
       <input id={`${uid}-comment`} name="comment" className="input max-w-52 text-xs" placeholder="Comentario para el creador" maxLength={1000} />
       {!canApprove ? (
-        <button type="button" className="btn-primary px-3 text-xs" disabled title="Aprobar exige el permiso «Mover dinero»">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
+        <button type="button" className="btn-primary px-3 text-xs" disabled title="Aprobar exige el permiso «Mover dinero»">{payOn === "publication" ? "Aprobar vídeo" : "Aprobar y pagar"}</button>
       ) : priceLabel ? (
         payOn === "publication" ? (
-          <ConfirmButton label="Aprobar borrador" name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar borrador" effect={<><strong>{priceLabel}</strong> quedan comprometidos en la bolsa; se cargan a la organización cuando se verifique la publicación y a {creatorName ?? "el creador"} le llega ese precio menos su comisión.</>} />
+          <ConfirmButton label="Aprobar vídeo" name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar vídeo" effect={<><strong>{priceLabel}</strong> quedan comprometidos en la bolsa; se cargan a la organización cuando se verifique la publicación y a {creatorName ?? "el creador"} le llega ese precio menos su comisión.</>} />
         ) : (
           <ConfirmButton label={`Aprobar y pagar ${priceLabel}`} name="status" value="approved" className="btn-primary px-3 text-xs" pending={pending} confirmLabel="Sí, aprobar y pagar" effect={<>Se cargan <strong>{priceLabel}</strong> a la bolsa y al saldo de la organización; a {creatorName ?? "el creador"} le llega ese precio menos su comisión.</>} />
         )
       ) : (
-        <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar borrador" : "Aprobar y pagar"}</button>
+        <button type="button" className="btn-primary px-3 text-xs" disabled title="Sin propuesta aceptada: no se puede aprobar">{payOn === "publication" ? "Aprobar vídeo" : "Aprobar y pagar"}</button>
       )}
       {changesBlocked ? <span className="text-xs text-muted">{changesBlocked}</span> : <button name="status" value="changes_requested" className="btn-secondary px-3 text-xs" disabled={pending}>Pedir cambios</button>}
       {!canApprove && <span className="w-full text-xs text-muted">Aprobar exige el permiso «Mover dinero»: puedes pedir cambios o rechazar.</span>}
