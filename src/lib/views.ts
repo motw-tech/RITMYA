@@ -9,7 +9,7 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignHandles, checkPublication, measureOutcome, priorityBatches, removedNoticeText, reviewNoticeKey, staleDecision, verifyNotice, type PostStats } from "@/lib/publication";
 import { bonusLostText, bonusNotice } from "@/lib/bonus";
 import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
-import { apifyConfigured, fetchPosts } from "@/lib/scraping/apify-posts";
+import { anyPostsConfigured, fetchPosts, postsConfigured } from "@/lib/scraping/apify-posts";
 import { campaignBudget, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance, orgLeftMoney, orgMoney } from "@/lib/campaign-flow";
 import { sendOnce } from "@/lib/cron/run";
 import { deliverableEmail, userEmail } from "@/lib/notify";
@@ -19,7 +19,8 @@ import { fetchAll } from "@/lib/paginate";
  * Vídeos publicados: verificación del enlace (#291), medición de views (#146, #117) y bonus a 30 días (#289).
  * Lo usan las tareas programadas (/api/cron/*) y la acción del creador al pegar el enlace. Todo lo que toca
  * dinero o estados pasa por funciones SQL transaccionales (verify_publication, record_video_metrics,
- * evaluate_video_bonus); aquí se leen las redes con Apify y se envían los avisos.
+ * evaluate_video_bonus); aquí se leen las redes (TikTok con Chartex; Instagram y YouTube con Apify) y se envían los avisos.
+ * La medición se guarda con p_source = 'apify', que en la base de datos significa «lectura automática» (sea cual sea el proveedor).
  */
 
 const db = () => createAdminClient();
@@ -104,12 +105,12 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   if (prefetched && fetchedUrl != null && fetchedUrl !== v.published_url) return { result: "skipped", notes: [] };
   const url = v.published_url;
   const flow = await getCampaignFlow();
-  if (!flow.auto_verify || !apifyConfigured()) {
-    const notes = ["Verificación automática desactivada: revisión manual."];
+  const link = parseVideoLink(url);
+  if (!flow.auto_verify || (link && !postsConfigured(link.platform))) {
+    const notes = [flow.auto_verify ? `Sin lectura automática de ${link?.platform === "tiktok" ? "TikTok (falta la clave de Chartex)" : "esta red (falta APIFY_TOKEN)"}: revisión manual.` : "Verificación automática desactivada: revisión manual."];
     await markForReview(v.id, url, notes);
     return { result: "review", notes };
   }
-  const link = parseVideoLink(url);
   if (!link) {
     const notes = ["Enlace que no sabemos leer: revisión manual."];
     await markForReview(v.id, url, notes);
@@ -120,7 +121,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   try {
     post = prefetched ?? (await fetchPosts(link.platform, [link])).get(link.url) ?? { found: false };
   } catch (e) {
-    reportError("verifyPublication: Apify", e, { videoId });
+    reportError("verifyPublication: lectura de la red", e, { videoId });
     return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
   }
   // Error puntual de la red con este enlace: no es «no encontrado»; se reintenta más tarde.
@@ -236,13 +237,14 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
   const counts: Record<string, number> = {};
   const count = (r: VerifyResult) => (counts[r.result] = (counts[r.result] ?? 0) + 1);
   const flow = await getCampaignFlow();
-  const auto = flow.auto_verify && apifyConfigured();
+  const auto = flow.auto_verify;
 
   // Lotes: por red, hasta `batch` enlaces con id en una ejecución; los cortos sin id, de uno en uno.
   const groups = new Map<VideoPlatform, { id: string; url: string; link: ParsedVideoLink }[]>();
   const chunks: { platform: VideoPlatform | null; items: { id: string; url: string | null; link: ParsedVideoLink | null }[] }[] = [];
   for (const v of data ?? []) {
-    const link = auto && v.published_url ? parseVideoLink(v.published_url) : null;
+    const parsed = auto && v.published_url ? parseVideoLink(v.published_url) : null;
+    const link = parsed && postsConfigured(parsed.platform) ? parsed : null;
     if (!link || !v.published_url) chunks.push({ platform: null, items: [{ id: v.id, url: v.published_url, link: null }] });
     else groups.set(link.platform, [...(groups.get(link.platform) ?? []), { id: v.id, url: v.published_url, link }]);
   }
@@ -274,7 +276,7 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
     try {
       posts = await fetchPosts(chunk.platform, chunk.items.map((x) => x.link!), { maxSecs: Math.floor((left - 30_000) / 1000) });
     } catch (e) {
-      reportError("verifyPendingPublications: Apify", e, { platform: chunk.platform, n: chunk.items.length });
+      reportError("verifyPendingPublications: lectura de la red", e, { platform: chunk.platform, n: chunk.items.length });
     }
     for (const x of chunk.items) {
       if (!posts) {
@@ -292,7 +294,7 @@ export async function verifyPendingPublications(opts: { limit?: number; batch?: 
     }
   }
   // errors: lo que lee el registro de tareas (itemErrors) para marcar la ejecución «con errores» (#313).
-  return { checked: (data?.length ?? 0) - deferred, deferred, ...counts, errors: counts.error ?? 0, apify: apifyConfigured(), ms: Date.now() - started };
+  return { checked: (data?.length ?? 0) - deferred, deferred, ...counts, errors: counts.error ?? 0, lectura: anyPostsConfigured(), ms: Date.now() - started };
 }
 
 /**
@@ -307,7 +309,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   const deadline = started + (opts.budgetMs ?? CRON_BUDGET_MS);
   const max = opts.max ?? 5000;
   const batch = opts.batch ?? 40;
-  if (!apifyConfigured()) return { measured: 0, skipped: "sin APIFY_TOKEN" };
+  if (!anyPostsConfigured()) return { measured: 0, skipped: "sin CHARTEX_APP_ID/CHARTEX_APP_TOKEN (TikTok) ni APIFY_TOKEN (Instagram y YouTube)" };
   const admin = db();
   // Lo que toca medir lo decide SQL (videos_to_measure, G2): bonus en juego → diarios → semanales. Se lee entero, por
   // páginas (PostgREST corta en 1000), ANTES de medir: medir cambia views_measured_at y movería las páginas.
@@ -320,9 +322,12 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
     if ((data ?? []).length < pageSize) break;
   }
   const items: { id: string; link: ParsedVideoLink }[] = [];
+  // Vídeos de una red sin lector configurado (p. ej. Instagram sin APIFY_TOKEN): no se miden ni cuentan como «no encontrado».
+  let unconfigured = 0;
   for (const v of due.slice(0, max)) {
     const link = v.published_url ? parseVideoLink(v.published_url) : null;
-    if (link) items.push({ id: v.id, link });
+    if (link && postsConfigured(link.platform)) items.push({ id: v.id, link });
+    else if (link) unconfigured++;
   }
   let measured = 0;
   let notFound = 0;
@@ -345,7 +350,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
       res = await fetchPosts(platform, chunk.map((x) => x.link), { maxSecs: Math.floor((left - 30_000) / 1000) });
     } catch (e) {
       errors += chunk.length;
-      reportError("measurePublishedVideos: Apify", e, { platform, n: chunk.length });
+      reportError("measurePublishedVideos: lectura de la red", e, { platform, n: chunk.length });
       return;
     }
     for (const x of chunk) {
@@ -388,7 +393,7 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
     while (next < batches.length) await measureBatch(batches[next++]);
   };
   await Promise.all(Array.from({ length: Math.min(Math.max(1, opts.parallel ?? 3), batches.length) }, worker));
-  return { due: due.length, measured, not_found: notFound, found_without_views: noViews, removed, errors, deferred, ms: Date.now() - started };
+  return { due: due.length, measured, not_found: notFound, found_without_views: noViews, removed, errors, deferred, sin_lector: unconfigured, ms: Date.now() - started };
 }
 
 /**

@@ -36,6 +36,9 @@ const serverSchema = z.object({
   REQUIRE_ADMIN_MFA: z.enum(["true", "false"]).optional().or(z.literal("")),
   RESEND_API_KEY: optional,
   EMAIL_FROM: optional,
+  // Chartex (TikTok: perfiles, verificación de enlaces y views diarias): App ID y App Token del API Dashboard.
+  CHARTEX_APP_ID: optional,
+  CHARTEX_APP_TOKEN: optional,
   APIFY_TOKEN: optional,
   APIFY_TIKTOK_ACTOR: optional,
   APIFY_INSTAGRAM_ACTOR: optional,

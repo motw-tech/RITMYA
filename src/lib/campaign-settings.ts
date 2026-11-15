@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *    este valor, el resto del flujo ya está preparado.
  *  · publish_days: días para publicar tras la aprobación del borrador; publish_grace_hours: margen al verificar.
  *  · bonus_day: día (desde la publicación) en que se calcula el bonus.
- *  · auto_verify: verificar los enlaces automáticamente con Apify (si hay APIFY_TOKEN).
+ *  · auto_verify: verificar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify), si hay clave.
  */
 export interface CampaignFlowSettings {
   pay_on: "approval" | "publication";

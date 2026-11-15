@@ -110,7 +110,10 @@ async function computeHealth(): Promise<HealthItem[]> {
   const enabled = await getEnabledProviders();
   items.push({ ok: !!enabled && enabled.size > 0, label: "Acceso con redes (Supabase)", detail: enabled ? (enabled.size ? `Activados: ${Array.from(enabled).join(", ")}` : "Ningún proveedor activado en Supabase → Authentication → Providers.") : "No se pudo consultar Supabase." });
 
-  items.push({ ok: !!process.env.APIFY_TOKEN, label: "Lectura automática de perfiles (Apify)", detail: process.env.APIFY_TOKEN ? "Configurado." : "Sin APIFY_TOKEN: los creadores introducen sus cifras a mano (previsto para más adelante)." });
+  // TikTok se lee con Chartex (las dos claves); Instagram y YouTube, con Apify.
+  const missingChartex = [!process.env.CHARTEX_APP_ID?.trim() && "CHARTEX_APP_ID", !process.env.CHARTEX_APP_TOKEN?.trim() && "CHARTEX_APP_TOKEN"].filter(Boolean);
+  items.push({ ok: missingChartex.length === 0, label: "Lectura automática de TikTok (Chartex)", detail: missingChartex.length ? `Falta ${missingChartex.join(" y ")}: no se leen perfiles de TikTok, sus enlaces se revisan a mano y no se miden sus views.` : "Configurado." });
+  items.push({ ok: !!process.env.APIFY_TOKEN, label: "Lectura automática de Instagram y YouTube (Apify)", detail: process.env.APIFY_TOKEN ? "Configurado." : "Sin APIFY_TOKEN: Instagram y YouTube se revisan a mano y no se miden sus views." });
 
   // Tareas programadas, pasarela y remesas (#313).
   items.push(cronSecretCheck(), paymentCheck(), sepaCheck());

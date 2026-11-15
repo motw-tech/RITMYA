@@ -84,7 +84,7 @@ vi.mock("@/lib/campaign-flow", () => ({
   orgMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
   orgLeftMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
 }));
-vi.mock("@/lib/scraping/apify-posts", () => ({ apifyConfigured: () => false, fetchPosts: vi.fn() }));
+vi.mock("@/lib/scraping/apify-posts", () => ({ apifyConfigured: () => false, postsConfigured: () => false, anyPostsConfigured: () => false, fetchPosts: vi.fn() }));
 vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({ auto_verify: false, publish_grace_hours: 24, bonus_day: 45 }) }));
 vi.mock("@/lib/db", () => ({ reportError: vi.fn(), toJson: (v: unknown) => v }));
 

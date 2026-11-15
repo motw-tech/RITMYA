@@ -52,7 +52,7 @@ export default async function AdminParams() {
           {flowVersion === undefined || !flow.ok ? (
             <p role="alert" className="text-sm text-danger">No se ha podido leer el flujo actual: recarga la página antes de cambiarlo.</p>
           ) : (
-            <CampaignFlowForm initial={flow.flow} version={flowVersion} apify={!!process.env.APIFY_TOKEN} />
+            <CampaignFlowForm initial={flow.flow} version={flowVersion} readers={{ tiktok: !!process.env.CHARTEX_APP_ID?.trim() && !!process.env.CHARTEX_APP_TOKEN?.trim(), others: !!process.env.APIFY_TOKEN }} />
           )}
         </Card>
         <Card title="Servicios de Ritmya (cuota fija por campaña)">

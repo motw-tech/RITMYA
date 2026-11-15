@@ -36,7 +36,7 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
   if (existing && sameHandle && existing.link_status === "rejected") throw new AccountError("Revisamos esta cuenta y no la pudimos aceptar. Si crees que es un error, escríbenos desde Ayuda.");
   const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
   // Sin código en la bio (reunión del 09/11/2026): la cuenta que el creador escribe queda vinculada; las cifras las
-  // lee Apify. Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior). Un creador ya
+  // lee Chartex (TikTok) o Apify (Instagram y YouTube). Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior). Un creador ya
   // aprobado que cambia de cuenta la deja en revisión: no cuenta para su precio hasta que Ritmya la vea.
   if (!existing || !sameHandle || (existing.link_status !== "linked" && existing.link_status !== "pending")) {
     const { data: cr } = await admin.from("creators").select("review_status").eq("user_id", creatorId).maybeSingle();
@@ -54,7 +54,7 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
 }
 
 /**
- * Mide una cuenta con Apify, la guarda y recalcula el precio sugerido del creador.
+ * Mide una cuenta (TikTok con Chartex; Instagram y YouTube con Apify), la guarda y recalcula el precio sugerido del creador.
  * Usado por el onboarding (el propio creador) y por el admin (refrescar).
  */
 export async function measureAndStoreAccount(creatorId: string, platform: Platform, handle: string) {
@@ -148,6 +148,8 @@ export function scrapeErrorMessage(e: unknown): string {
       case "bad_handle":
       case "unsupported":
         return e.message;
+      case "pending":
+        return "Estamos dando de alta tu cuenta en nuestro medidor. Vuelve a intentarlo en una hora.";
       case "no_data":
         return "No hemos encontrado vídeos públicos en ese perfil. Comprueba el usuario o introduce tus cifras a mano.";
       default:

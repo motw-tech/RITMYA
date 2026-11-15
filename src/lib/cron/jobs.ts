@@ -229,7 +229,7 @@ async function runParts(parts: [string, () => Promise<Record<string, unknown>>][
 export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> = {
   /** Diario (mañana): captación de creadores — registros, búsquedas en TikTok y correos hasta el límite del día. */
   captacion: () => outreachJob(),
-  /** Diario: views de los vídeos publicados (Apify). */
+  /** Diario: views de los vídeos publicados (TikTok con Chartex; Instagram y YouTube con Apify). */
   views: () => measurePublishedVideos(),
   /**
    * Diario: primero paga las publicaciones verificadas que esperaban saldo de la organización (abono al publicar) y

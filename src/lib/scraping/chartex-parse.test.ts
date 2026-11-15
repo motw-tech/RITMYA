@@ -1,0 +1,219 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  chartexItems,
+  chartexVideoToPost,
+  chartexVideoToRaw,
+  dateWindow,
+  hashtagsFromText,
+  matchChartexPosts,
+  parseChartexDate,
+  parseChartexProfile,
+  tiktokIdDate,
+} from "@/lib/scraping/chartex-parse";
+import { summarizeTikTokProfile } from "@/lib/profile-summary";
+
+// Respuestas de ejemplo de la documentación de Chartex (https://chartex.com/apidocs), recortadas.
+const METADATA = {
+  data: {
+    username: "khaby.lame",
+    author_name: "Khabane lame",
+    username_total_followers: 162664751,
+    following_count: 81,
+    video_count: 1352,
+    private_account: false,
+    bio: "Se vuoi ridere sei nel posto giusto😎",
+    median_views: 9650000,
+    last_updated_date: "2026-09-30",
+  },
+};
+
+const video = (id: string, date: string, views: number, extra: Record<string, unknown> = {}) => ({
+  rank: 1,
+  tiktok_sound_id: "7678009071777139487",
+  tiktok_video_id: id,
+  tiktok_video_likes: 307600,
+  tiktok_video_comments: 7307,
+  tiktok_video_saves: 11100,
+  tiktok_video_shares: 6721,
+  tiktok_video_views: views,
+  formatted_create_date: date,
+  duration: 31,
+  tiktok_name_of_sound: "original sound",
+  song_name: "I'll Never Let You Go (feat. 9ver)",
+  tiktok_video_description: "They were there yesterday, I promise 🤨 #learnfromkhaby #comedy #Comedy ",
+  on_screen_text: null,
+  ...extra,
+});
+
+const VIDEOS = {
+  data: {
+    count: 298,
+    next: "https://api.chartex.com/external/v1/tiktok/accounts/khaby.lame/video-statistics/?limit=1&page=2",
+    previous: null,
+    items: [video("7678009073421405471", "25 Aug 2026", 3300000), video("7177832058478234885", "16 Dec 2022", 23192071)],
+  },
+};
+
+const NOW = new Date("2026-09-01T12:00:00Z");
+const link = (id: string, handle = "khaby.lame") => ({ platform: "tiktok" as const, externalId: id, handle, url: `https://www.tiktok.com/@${handle}/video/${id}` });
+
+describe("fechas", () => {
+  it("saca la fecha y hora de publicación del id del vídeo", () => {
+    expect(tiktokIdDate("7678009073421405471", NOW)?.toISOString()).toBe("2026-08-25T16:36:34.000Z");
+    expect(tiktokIdDate("7177832058478234885", NOW)?.toISOString()).toBe("2022-12-16T19:34:18.000Z");
+  });
+  it("no se inventa una fecha con un id raro o del futuro", () => {
+    expect(tiktokIdDate(null)).toBeNull();
+    expect(tiktokIdDate("abc")).toBeNull();
+    expect(tiktokIdDate("123")).toBeNull();
+    expect(tiktokIdDate("7678009073421405471", new Date("2025-01-01T00:00:00Z"))).toBeNull();
+  });
+  it("entiende formatted_create_date («25 Aug 2026») y fechas ISO", () => {
+    expect(parseChartexDate("25 Aug 2026")?.toISOString()).toBe("2026-08-25T00:00:00.000Z");
+    expect(parseChartexDate("1 Sept 2026")?.toISOString()).toBe("2026-09-01T00:00:00.000Z");
+    expect(parseChartexDate("2026-08-26T08:00:00Z")?.toISOString()).toBe("2026-08-26T08:00:00.000Z");
+    expect(parseChartexDate("ayer")).toBeNull();
+    expect(parseChartexDate(null)).toBeNull();
+  });
+  it("ventana de fechas de los enlaces con un día de margen", () => {
+    expect(dateWindow([link("7678009073421405471"), link("7177832058478234885")], NOW)).toEqual({ min: "2022-12-15", max: "2026-08-26" });
+    expect(dateWindow([{ ...link("1"), externalId: null }], NOW)).toBeNull();
+  });
+});
+
+describe("hashtagsFromText", () => {
+  it("saca los hashtags del texto, en minúsculas y sin repetir", () => {
+    expect(hashtagsFromText("Nuevo baile #Canción #fyp #canción y #2026_tour.")).toEqual(["canción", "fyp", "2026_tour"]);
+    expect(hashtagsFromText(null)).toEqual([]);
+    expect(hashtagsFromText("sin hashtags")).toEqual([]);
+  });
+});
+
+describe("chartexVideoToPost", () => {
+  it("convierte un vídeo de la cuenta en PostStats", () => {
+    const p = chartexVideoToPost(VIDEOS.data.items[0], "Khaby.Lame", NOW);
+    expect(p).toEqual({
+      found: true,
+      externalId: "7678009073421405471",
+      url: "https://www.tiktok.com/@khaby.lame/video/7678009073421405471",
+      handle: "khaby.lame",
+      views: 3300000,
+      likes: 307600,
+      comments: 7307,
+      shares: 6721,
+      publishedAt: new Date("2026-08-25T16:36:34.000Z"),
+      caption: "They were there yesterday, I promise 🤨 #learnfromkhaby #comedy #Comedy",
+      hashtags: ["learnfromkhaby", "comedy"],
+      musicId: "7678009071777139487",
+      musicTitle: "original sound",
+    });
+  });
+  it("usa el autor y la URL que da Chartex si vienen (vídeos de un sonido)", () => {
+    const p = chartexVideoToPost(video("7177832058478234885", "16 Dec 2022", 5, { username: "Cristineni34", tiktok_video_url: "https://www.tiktok.com/@cristineni34/video/7177832058478234885", tiktok_video_description: undefined, description: "hola #es" }), "otra", NOW);
+    expect(p?.handle).toBe("cristineni34");
+    expect(p?.url).toBe("https://www.tiktok.com/@cristineni34/video/7177832058478234885");
+    expect(p?.hashtags).toEqual(["es"]);
+  });
+  it("sin contador de views no inventa uno; sin id no es un vídeo", () => {
+    expect(chartexVideoToPost(video("7678009073421405471", "25 Aug 2026", 0, { tiktok_video_views: null }), "x", NOW)?.views).toBeNull();
+    expect(chartexVideoToPost({ tiktok_video_views: 10 }, "x", NOW)).toBeNull();
+  });
+});
+
+describe("parseChartexProfile", () => {
+  it("da seguidores, bio y los vídeos con views y fecha", () => {
+    const p = parseChartexProfile(METADATA, VIDEOS, "khaby.lame", NOW);
+    expect(p.followers).toBe(162664751);
+    expect(p.bio).toBe("Se vuoi ridere sei nel posto giusto😎");
+    expect(p.privateAccount).toBe(false);
+    expect(p.videos).toEqual([
+      { views: 3300000, publishedAt: new Date("2026-08-25T16:36:34.000Z") },
+      { views: 23192071, publishedAt: new Date("2022-12-16T19:34:18.000Z") },
+    ]);
+    expect(p.raw).toHaveLength(2);
+  });
+  it("respuestas vacías o con otra forma no rompen", () => {
+    expect(parseChartexProfile(null, {}, "x", NOW)).toEqual({ followers: null, bio: null, privateAccount: false, videos: [], raw: [] });
+    expect(chartexItems({ data: { items: [null, 3, { tiktok_video_id: "1" }] } })).toEqual([{ tiktok_video_id: "1" }]);
+  });
+  it("el raw tiene la forma de Apify y sirve para el resumen del perfil del artista", () => {
+    const raw = chartexVideoToRaw(VIDEOS.data.items[0], "khaby.lame", NOW);
+    expect(raw).toMatchObject({ source: "chartex", id: "7678009073421405471", playCount: 3300000, diggCount: 307600, createTimeISO: "2026-08-25T16:36:34.000Z", videoMeta: { duration: 31 }, hashtags: [{ name: "learnfromkhaby" }, { name: "comedy" }] });
+    // Chartex no dice si el sonido es original: no se rellena musicOriginal.
+    expect((raw?.musicMeta as Record<string, unknown>).musicOriginal).toBeUndefined();
+    const summary = summarizeTikTokProfile(parseChartexProfile(METADATA, VIDEOS, "khaby.lame", NOW).raw, "khaby.lame", NOW);
+    expect(summary).not.toBeNull();
+  });
+});
+
+describe("matchChartexPosts", () => {
+  it("empareja por id; un vídeo antiguo que no está es «no encontrado»", () => {
+    const { posts, missingRecent } = matchChartexPosts([link("7678009073421405471"), link("7177832058478234880")], VIDEOS.data.items, "khaby.lame", NOW);
+    expect(posts.get(link("7678009073421405471").url)?.views).toBe(3300000);
+    expect(posts.get(link("7177832058478234880").url)).toEqual({ found: false });
+    expect(missingRecent).toBe(false);
+  });
+  it("un vídeo recién publicado que Chartex aún no tiene es un error puntual (se reintenta, no quita pagos)", () => {
+    const recent = new Date("2026-08-26T10:00:00Z");
+    const { posts, missingRecent } = matchChartexPosts([link("7678009073421405472")], [], "khaby.lame", recent);
+    expect(posts.get(link("7678009073421405472").url)?.found).toBe(false);
+    expect(posts.get(link("7678009073421405472").url)?.error).toContain("Chartex");
+    expect(missingRecent).toBe(true);
+  });
+});
+
+describe("fetchTikTokPosts (llamadas a Chartex)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+  const load = async () => {
+    vi.doMock("server-only", () => ({}));
+    vi.stubEnv("CHARTEX_APP_ID", "app-id-de-prueba");
+    vi.stubEnv("CHARTEX_APP_TOKEN", "token-de-prueba");
+    return import("@/lib/scraping/chartex");
+  };
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("manda las cabeceras de Chartex y pide los vídeos de la cuenta en la ventana de fechas", async () => {
+    const fetchMock = vi.fn(async () => reply(200, VIDEOS));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link("7678009073421405471")]);
+    expect(r.get(link("7678009073421405471").url)?.views).toBe(3300000);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toContain("/external/v1/tiktok/accounts/khaby.lame/video-statistics/");
+    expect(url.searchParams.get("min_create_date")).toBe("2026-08-24");
+    expect(url.searchParams.get("max_create_date")).toBe("2026-08-26");
+    expect(init.headers).toMatchObject({ "X-APP-ID": "app-id-de-prueba", "X-APP-TOKEN": "token-de-prueba" });
+    // La clave nunca va en la URL.
+    expect(String(url)).not.toContain("token-de-prueba");
+  });
+
+  it("una cuenta que Chartex no tiene se da de alta y sus enlaces quedan como error (no «no encontrado»)", async () => {
+    const fetchMock = vi.fn(async (u: URL | string) => (String(u).endsWith("/tiktok/accounts/add/") ? reply(201, { data: { status: "added" } }) : reply(404, { detail: "Not found" })));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link("7177832058478234885", "nueva")]);
+    expect(r.get(link("7177832058478234885", "nueva").url)?.error).toContain("dado de alta");
+    const add = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/tiktok/accounts/add/")) as unknown as [URL, RequestInit];
+    expect(JSON.parse(String(add[1].body))).toEqual({ identifier: "nueva" });
+  });
+
+  it("credenciales que no valen lanzan (como un fallo de Apify), sin la clave en el mensaje", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply(401, { detail: "Invalid credentials" })));
+    const { fetchTikTokPosts } = await load();
+    const err = await fetchTikTokPosts([link("7678009073421405471")]).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain("401");
+    expect((err as Error).message).not.toContain("token-de-prueba");
+  });
+
+  it("un fallo puntual de TikTok (424) deja el enlace como error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply(424, { detail: "Platform did not return data" })));
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link("7678009073421405471")]);
+    expect(r.get(link("7678009073421405471").url)?.error).toContain("424");
+  });
+});

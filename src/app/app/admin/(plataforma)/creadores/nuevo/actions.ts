@@ -1,4 +1,5 @@
 "use server";
+import { scrapingEnabled } from "@/lib/scraping/apify";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -74,8 +75,8 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   const { error: pe } = await admin.from("profiles").update({ country: d.country }).eq("id", userId);
   if (pe) return partial("no se guardó el país", dbErrorMessage(pe));
 
-  // Cuenta: medición automática si se pide y hay token; si no, cifras manuales.
-  const wantMeasure = d.measure === "on" && !!process.env.APIFY_TOKEN;
+  // Cuenta: medición automática si se pide y hay lector para la red (TikTok: Chartex; resto: Apify); si no, cifras manuales.
+  const wantMeasure = d.measure === "on" && scrapingEnabled(d.platform);
   let measureError: string | null = null;
   if (wantMeasure) {
     try {

@@ -65,7 +65,7 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
             const prev = previous.find((p) => p.creator_id === u.creator_id && p.id !== u.id);
             const fromAccount = acc?.mean_views_30d && acc.videos_30d ? Math.round(acc.mean_views_30d * acc.videos_30d) : undefined;
             const prefill: Audience = hasData(own) ? own : { ...((prev?.audience as Audience) ?? {}), ...(fromAccount ? { views_30d: fromAccount } : {}) };
-            const prefillFrom = hasData(own) ? undefined : [prev ? `la revisión del ${formatDateEs(prev.reviewed_at ?? "")}` : "", fromAccount ? "las views de su cuenta (Apify)" : ""].filter(Boolean).join(" y ") || undefined;
+            const prefillFrom = hasData(own) ? undefined : [prev ? `la revisión del ${formatDateEs(prev.reviewed_at ?? "")}` : "", fromAccount ? "las views de su cuenta (lectura automática)" : ""].filter(Boolean).join(" y ") || undefined;
             return (
               <Card key={u.id}>
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
