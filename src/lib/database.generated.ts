@@ -1305,6 +1305,10 @@ export type Database = {
           fiscal: Json | null
           gender: string | null
           invited_via: string | null
+          macro: boolean
+          macro_fee_pct: number | null
+          macro_price_cents: number | null
+          macro_since: string | null
           metrics_verified: boolean
           niches: string[]
           onboarding_step: number
@@ -1337,6 +1341,10 @@ export type Database = {
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
+          macro?: boolean
+          macro_fee_pct?: number | null
+          macro_price_cents?: number | null
+          macro_since?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1369,6 +1377,10 @@ export type Database = {
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
+          macro?: boolean
+          macro_fee_pct?: number | null
+          macro_price_cents?: number | null
+          macro_since?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -3842,6 +3854,7 @@ export type Database = {
         }[]
       }
       creator_fee_pct: { Args: never; Returns: number }
+      creator_macro_cap: { Args: { p_creator: string }; Returns: number }
       creator_has_linked: {
         Args: {
           p_creator: string

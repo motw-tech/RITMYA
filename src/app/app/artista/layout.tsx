@@ -43,6 +43,8 @@ export default async function ArtistLayout({ children }: { children: React.React
       items: [
         // Total pendiente de decidir en el menú (#152).
         { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
+        // Macroinfluencers (16/11/2026): creadores grandes con precio fijo, justo debajo de sus campañas.
+        { href: "/app/artista/macroinfluencers", label: "Macroinfluencers", icon: "sparkles" },
         // Eventos y conciertos: solicitudes por responder en el menú.
         ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const, badge: eventsTodo ? String(eventsTodo) : undefined }] : []),
         { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },

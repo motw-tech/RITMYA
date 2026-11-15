@@ -539,3 +539,43 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
   revalidatePath("/app/creador/dinero");
   return { ok: true };
 }
+
+
+const macroSchema = z.object({
+  id: uuid(),
+  macro: z.enum(["on"]).optional(),
+  macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
+  macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
+});
+
+/**
+ * Macroinfluencer (16/11/2026): precio fijo por vídeo pactado por Ritmya (lo que cobra el creador, en cualquier campaña)
+ * y, si se quiere, una comisión especial (vacía = la general). Quitar la marca deja al creador con el precio normal.
+ * Las propuestas ya hechas conservan su precio y su comisión.
+ */
+export async function setCreatorMacro(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const parsed = macroSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, { macro_price_eur: "Precio fijo", macro_fee_pct: "Comisión especial" });
+  const d = parsed.data;
+  const on = d.macro === "on";
+  if (on && d.macro_price_eur == null) return { error: "Indica el precio fijo por vídeo.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
+  const gone = await deletedCreatorError(d.id);
+  if (gone) return { error: gone };
+  const admin = createAdminClient();
+  const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct").eq("user_id", d.id).maybeSingle();
+  if (e1) return { error: dbErrorMessage(e1) };
+  if (!before) return { error: "Creador no encontrado." };
+  const patch: TablesUpdate<"creators"> = on
+    ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null }
+    : { macro: false, macro_price_cents: null, macro_fee_pct: null };
+  const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, on ? (before.macro ? "creator.macro_updated" : "creator.macro_on") : "creator.macro_off", "creator", d.id, { before, after: patch });
+  revalidatePath("/app/admin/creadores");
+  revalidatePath(`/app/admin/creadores/${d.id}`);
+  revalidatePath("/app/artista/macroinfluencers");
+  return { ok: true, info: on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : "Ya no es macroinfluencer." };
+}

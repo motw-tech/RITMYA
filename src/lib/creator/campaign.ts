@@ -165,6 +165,19 @@ export async function creatorCampaignView<T = undefined>(
       if (first) ranges[k] = { minCents: first.minCents, maxCents: first.maxCents, startCents: first.startCents, confirmed: true };
     }
   }
+  // Macroinfluencer (16/11/2026): su precio fijo manda en cualquier campaña (sin CPM, banda ni máximo de la campaña).
+  // Puede proponer menos; nunca más de lo libre. La base de datos lo vuelve a comprobar.
+  const macroCents = creator?.macro ? creator.macro_price_cents : null;
+  if (macroCents != null) {
+    const max = free != null ? Math.min(macroCents, Math.max(free, 0)) : macroCents;
+    const min = Math.min(params.min_eur * 100, max);
+    const fixed = { minCents: min, maxCents: max, startCents: max };
+    for (const p of platforms) ranges[p.value] = { ...fixed, confirmed: true };
+    if (formats) {
+      for (const p of platforms) formats.bands[p.value] = Object.fromEntries(formatList.map((f) => [f, { ...fixed, median: 0 }]));
+      formats.campaignMaxCents = macroCents;
+    }
+  }
 
   let reason: string | undefined;
   if (creator?.review_status === "suspended") reason = SUSPENDED_TEXT;

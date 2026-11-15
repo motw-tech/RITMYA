@@ -12,6 +12,7 @@ import { createCreator } from "./actions";
 export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }) {
   const [state, action, pending] = useActionState(createCreator, {} as ActionState);
   const [measure, setMeasure] = useState(scrapingEnabled);
+  const [macro, setMacro] = useState(false);
   const f = (name: string) => ({ id: `nc-${name}`, name, ...fieldA11y(state, name) });
   return (
     <form onSubmit={keepOnSubmit(action)} className="card grid max-w-3xl gap-4 sm:grid-cols-2" noValidate>
@@ -110,6 +111,27 @@ export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }
         <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked />
         Acepta campañas UGC de marcas
       </label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2" htmlFor="nc-macro">
+        <input id="nc-macro" type="checkbox" name="macro" className="mt-0.5" checked={macro} onChange={(e) => setMacro(e.target.checked)} />
+        <span>
+          <span className="font-medium">Es macroinfluencer</span>
+          <span className="block text-xs text-muted">Precio fijo por vídeo pactado con Ritmya, en cualquier campaña. Los artistas lo ven en «Macroinfluencers».</span>
+        </span>
+      </label>
+      {macro && (
+        <>
+          <div>
+            <label className="label" htmlFor="nc-macro_price_eur">Precio fijo por vídeo (€, lo que cobra)</label>
+            <input className="input" type="number" step="1" min={1} required {...f("macro_price_eur")} />
+            <FieldError state={state} name="macro_price_eur" />
+          </div>
+          <div>
+            <label className="label" htmlFor="nc-macro_fee_pct">Comisión especial (%)</label>
+            <input className="input" type="number" step="0.5" min={0} max={50} placeholder="Vacío = la general" {...f("macro_fee_pct")} />
+            <FieldError state={state} name="macro_fee_pct" />
+          </div>
+        </>
+      )}
       <div className="sm:col-span-2">
         <label className="label" htmlFor="nc-internal_note">Nota interna</label>
         <textarea className="input min-h-20" {...f("internal_note")} />

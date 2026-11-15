@@ -43,7 +43,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, macro, macro_price_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
@@ -60,7 +60,19 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // máximo por vídeo y lo libre); como poco, el mínimo global. La base de datos lo vuelve a comprobar.
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   const format = p.data.format ?? null;
-  if (byFormat) {
+  const macroCents = creator?.macro ? creator.macro_price_cents : null;
+  if (macroCents != null) {
+    // Macroinfluencer (16/11/2026): su precio fijo, en cualquier campaña; puede proponer menos, nunca más de lo libre.
+    if (byFormat) {
+      if (!format) return fail("Elige el formato que harás: " + campaignFormats(c).map((f) => FORMAT_INFO[f].label.toLowerCase()).join(", ") + ".");
+      if (!campaignFormats(c).includes(format) || byFormat[format] == null) return fail("Esta campaña no admite ese formato.");
+    }
+    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+    const free = freeData == null ? null : Number(freeData);
+    if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
+    if (cents > macroCents) return fail(`Tu precio fijo es ${formatMoney(macroCents)} por vídeo: propón ese importe o menos.`);
+    if (free != null && cents > free) return fail(`En esta campaña quedan ${formatMoney(free)} libres para vídeos: tu precio no puede pasar de ahí.`);
+  } else if (byFormat) {
     if (!format) return fail("Elige el formato que harás: " + campaignFormats(c).map((f) => FORMAT_INFO[f].label.toLowerCase()).join(", ") + ".");
     if (!campaignFormats(c).includes(format) || byFormat[format] == null) return fail("Esta campaña no admite ese formato.");
     const { data: band, error: bandError } = await admin.rpc("campaign_format_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform, p_format: format }).maybeSingle();

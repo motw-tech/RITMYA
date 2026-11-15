@@ -4,7 +4,7 @@ import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/component
 import { requireRole } from "@/lib/auth";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { must } from "@/lib/must";
 import { authEmails } from "@/lib/admin-data";
@@ -72,7 +72,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
     const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
     redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params });
   }
-  const [creatorsRes, accountsRes, profilesRes, emails, minimums] = await Promise.all([
+  const [creatorsRes, accountsRes, profilesRes, emails, minimums, macrosRes] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
     ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as { id: string; country: string | null; status: string }[], error: null }),
@@ -82,7 +82,10 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
       reportError("admin creadores: mínimo", e);
       return null as Map<string, MinimumRow> | null;
     }),
+    // Macroinfluencers (16/11/2026): siempre a mano arriba (son pocos), con su precio fijo.
+    admin.from("creators").select("user_id, display_name, macro_price_cents, macro_fee_pct").eq("macro", true).order("display_name"),
   ]);
+  const macros = must(macrosRes, "macroinfluencers") ?? [];
   const byId = new Map((must(creatorsRes, "creadores") ?? []).map((c) => [c.user_id, c]));
   const creators = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
   const accByCreator = new Map<string, CreatorAccount[]>();
@@ -92,6 +95,19 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
+      {macros.length > 0 && (
+        <div className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
+          <p className="text-xs font-medium text-muted">Macroinfluencers ({macros.length}) · precio fijo por vídeo</p>
+          <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+            {macros.map((m) => (
+              <li key={m.user_id}>
+                <Link href={`/app/admin/creadores/${m.user_id}`} className="font-medium hover:underline">{m.display_name || "(sin nombre)"}</Link>{" "}
+                <span className="text-muted">{m.macro_price_cents != null ? formatMoney(m.macro_price_cents) : "—"}{m.macro_fee_pct != null ? ` · comisión ${Number(m.macro_fee_pct)} %` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {f.pendiente && (
           <p className="w-full text-sm">
@@ -150,6 +166,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium hover:underline">
                         {c.display_name || "(sin nombre)"}
                       </Link>
+                      {c.macro && <span className="badge ml-1.5 bg-brand-soft text-brand-ink">Macro</span>}
                       <div className="text-xs text-muted">{emails.get(c.user_id) ?? ""}{p?.country ? ` · ${p.country}` : ""}{c.city ? ` · ${c.city}` : ""}{ageFromBirthDate(c.birth_date) != null ? ` · ${ageFromBirthDate(c.birth_date)} años` : ""}{genderLabel(c.gender) ? ` · ${genderLabel(c.gender)}` : ""}{p?.status === "suspended" && !gone ? " · acceso bloqueado" : ""}</div>
                     </td>
                     <td className="px-4 py-2">
