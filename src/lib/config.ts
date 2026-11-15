@@ -381,7 +381,7 @@ export async function readCreatorMinimum(): Promise<{ ok: true; minimum: Creator
  */
 export async function getInvoiceIssuer(): Promise<InvoiceIssuer> {
   const [legal, nav] = await Promise.all([getLegal(), getNav()]);
-  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "", iban: legal.holder_iban ?? "" });
+  return readInvoiceIssuer({ legal_name: legal.holder_name ?? "", tax_id: legal.holder_nif ?? "", address: legal.holder_address ?? "", email: legal.holder_email || nav.footer_email || "", iban: legal.holder_iban?.trim() || process.env.SEPA_DEBTOR_IBAN?.trim() || "" });
 }
 
 /* ---------- Panel de creador ---------- */
