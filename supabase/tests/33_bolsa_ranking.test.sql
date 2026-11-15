@@ -38,7 +38,7 @@ insert into public.organizations (id, name, service_pct) values ('f3aaaaaa-aaaa-
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('f3aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f3555555-5555-5555-5555-555555555555', 'br-org@test.local', 'owner', 'active');
 update public.config set value = value || '{"pay_on": "approval", "publish_days": 3}' where key = 'campaigns';
-update public.config set value = value || '{"prize_pool_pct": 20, "prize_first_pct": 10, "prize_second_pct": 6, "prize_third_pct": 4}' where key = 'commissions';
+update public.config set value = value || '{"prize_pool_pct": 20, "prize_first_pct": 10, "prize_second_pct": 6, "prize_third_pct": 4, "prize_pool_max_eur": 0}' where key = 'commissions';
 select public.org_transaction('f3aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 200000, 'Transferencia', 0, 'f3666666-6666-6666-6666-666666666666', null);
 
 -- A: campaña nueva (nace aprobada) con bolsa de 1.000 €. B: bolsa pequeña. C: se cancela. L: del sistema anterior.

@@ -8,7 +8,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
-update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
+update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20, "prize_pool_pct": 0}'::jsonb where key = 'commissions';
+-- Sin bolsa de premios (prize_pool_pct 0): estos tests son de antes de la reserva de premios en cada campaña.
 alter table public.organizations alter column service_pct set default 20;
 
 select plan(37);
@@ -156,7 +157,7 @@ select pg_temp.new_video(4);
 select is((public.approve_video((select id from vids where n = 4), 'e5333333-3333-3333-3333-333333333333', 'org', null) ->> 'paid')::boolean, false,
   'con abono al publicar el vídeo queda aprobado sin pagar');
 select throws_like($$ select public.org_transaction('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -(public.org_balance('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa'))::int,
-  'Devolución', null, null, null) $$, '%comprometidos%', 'E4 no se puede devolver el saldo comprometido');
+  'Devolución', null, null, null) $$, '%Como máximo puedes devolver%', 'E4 no se puede devolver el saldo comprometido');
 select lives_ok($$ select public.org_transaction('e5eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'refund', -1000, 'Devolución', null, null, null) $$,
   'E4 sí lo que queda libre');
 select throws_like($$ select public.add_earning('e5111111-1111-1111-1111-111111111111', 'bonus',

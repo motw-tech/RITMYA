@@ -32,7 +32,7 @@ create temp table credits as
    where t.org_id = '51aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and t.kind = 'adjustment' and t.reversal_of is null;
 select is((select shown::int from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 10000,
   'meses 1–3: el 10 % del ingreso (100 € de 1.000 €), tal cual lo ve en su saldo');
-select is((select amount_cents from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 8000,
+select is((select c.amount_cents from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 8000,
   'guardado en neto con su servicio del 20 % (80 €), como cualquier ajuste');
 select is((select shown::int from credits c join public.org_transactions d on d.id = c.referral_source where d.org_id = '51cccccc-cccc-cccc-cccc-cccccccccccc'), 5000,
   'meses 4–6: el 5 %');

@@ -24,6 +24,11 @@ update public.creators c set review_status = 'approved', referred_by = '44000000
 
 create or replace function pg_temp.inv(n int) returns uuid language sql as $$ select ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid $$;
 create or replace function pg_temp.camp(k text) returns uuid language sql as $$ select md5('camp-' || k)::uuid $$;
+-- earnings.campaign_id tiene clave ajena: las campañas de prueba existen (en marcha, sin bolsa de premios).
+insert into public.organizations (id, name) values ('44aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello referidos');
+insert into public.campaigns (id, org_id, name, status)
+select pg_temp.camp(k), '44aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña ' || k, 'active'
+  from unnest(array['a', 'b', 'c', 'd', 'e', 'f1', 'f4', 'g']) k;
 create or replace function pg_temp.earn(p_creator uuid, p_campaign uuid) returns uuid language sql as $$
   insert into public.earnings (creator_id, kind, amount_cents, campaign_name, campaign_id, description, status)
   values (p_creator, 'video', 10000, 'Campaña de prueba', p_campaign, 'Vídeo', 'available') returning id;
