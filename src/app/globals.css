@@ -351,10 +351,12 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 }
 
 /*
-  Panel de admin con estilo Attio (reunión del 07/11/2026): neutro, denso, bordes finos y el color solo en estados y
-  botones principales. Todo va dentro de .admin-ui (el Shell del admin), así los paneles de creador y artista no cambian.
+  Paneles con estilo Attio: el admin desde la reunión del 07/11/2026 (.admin-ui) y los paneles de creador y artista
+  desde el 10/11/2026 (.vz-panel, en CreatorShell). Neutro, denso, bordes finos, tipografía de texto en los títulos y el
+  color de la marca solo en estados, avisos y el botón principal.
 */
-.admin-ui {
+.admin-ui,
+.vz-panel {
   --background: #f7f7f8;
   --surface: #ffffff;
   --foreground: #1c1d21;
@@ -366,86 +368,106 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
   background: var(--background);
 }
 .admin-ui h1,
+.vz-panel h1,
 .admin-ui h2,
-.admin-ui h3 {
+.vz-panel h2,
+.admin-ui h3,
+.vz-panel h3 {
   font-family: var(--font-sans);
   letter-spacing: -0.01em;
 }
-.admin-ui .card {
+.admin-ui .card,
+.vz-panel .card {
   @apply p-5 shadow-[0_1px_2px_rgba(16,17,20,0.04)];
 }
 .admin-ui .btn-primary,
+.vz-panel .btn-primary,
 .admin-ui .btn-secondary,
-.admin-ui .btn-ghost {
+.vz-panel .btn-secondary,
+.admin-ui .btn-ghost,
+.vz-panel .btn-ghost {
   @apply gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium;
 }
-.admin-ui .btn-secondary {
+.admin-ui .btn-secondary,
+.vz-panel .btn-secondary {
   @apply border-border bg-surface shadow-[0_1px_1px_rgba(16,17,20,0.05)] hover:bg-background;
 }
-.admin-ui .input {
+.admin-ui .input,
+.vz-panel .input {
   @apply rounded-md px-2.5 py-1.5 text-[13px] focus:ring-brand/20;
 }
-.admin-ui .label {
+.admin-ui .label,
+.vz-panel .label {
   @apply text-[13px] font-medium text-muted;
 }
-.admin-ui .badge {
+.admin-ui .badge,
+.vz-panel .badge {
   @apply rounded-md px-1.5 py-0.5 text-[11px] font-medium;
 }
 /* Tablas: cabecera gris en minúscula, filas finas y resaltado al pasar. */
-.admin-ui table {
+.admin-ui table,
+.vz-panel table {
   @apply text-[13px];
 }
-.admin-ui thead {
+.admin-ui thead,
+.vz-panel thead {
   @apply text-xs font-medium normal-case tracking-normal text-muted;
 }
-.admin-ui thead th {
+.admin-ui thead th,
+.vz-panel thead th {
   @apply font-medium;
 }
-.admin-ui tbody tr {
+.admin-ui tbody tr,
+.vz-panel tbody tr {
   @apply border-t border-border;
 }
-.admin-ui tbody tr:hover {
+.admin-ui tbody tr:hover,
+.vz-panel tbody tr:hover {
   background: color-mix(in srgb, var(--background) 70%, transparent);
 }
 
-/* ---------- App de iOS: tema claro si el iPhone está en modo claro (tarea del 14/11/2026) ----------
-   Solo dentro de la app (CreatorShell añade .vz-auto cuando la página la abre la app). El panel está pintado con
-   text-white, bg-white/10, border-white/10…: Tailwind 4 los resuelve con var(--color-white), así que en modo claro
-   «blanco» pasa a ser el azul noche de la marca (y «negro», blanco) y el panel se invierte sin tocar cada componente.
-   Lo que va sobre un color sólido (botones de marca, avisos de error u ok…) sigue con el texto en blanco. */
-@media (prefers-color-scheme: light) {
-  html:has(body .vz-auto), html:has(body .vz-auto) body { background: #fbf8f3; color-scheme: light; }
-  .vz-dark.vz-auto {
-    --background: #fbf8f3;
-    --surface: #ffffff;
-    --foreground: #14213d;
-    --muted: #5b6475;
-    --border: #e6e1d8;
-    --brand-soft: color-mix(in srgb, var(--brand) 14%, #fff);
-    --text-subtle: #4a5366;
-    --text-dim: #5b6475;
-    --color-white: #14213d;
-    --color-black: #ffffff;
-    color-scheme: light;
+/* Piezas de los paneles de creador y artista en claro (10/11/2026). */
+/* Verde y naranja de los estados un punto más oscuros: el texto pequeño sobre blanco llega a 4,5:1 (con los de la web,
+   ~3:1). */
+.vz-panel { color: var(--foreground); font-size: 14px; --ok: #15803d; --warn: #b45309; }
+.vz-panel .input { background: var(--surface); }
+.vz-panel .vz-tile { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); padding: .85rem 1rem; box-shadow: 0 1px 2px rgba(16,17,20,.04); }
+.vz-panel .vz-chip { display: inline-flex; align-items: center; gap: .35rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); padding: .3rem .65rem; font-size: .78rem; font-weight: 500; color: var(--muted); transition: all .15s; }
+.vz-panel .vz-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+.vz-panel .vz-chip[data-on="true"] { border-color: var(--foreground); background: var(--foreground); color: #fff; }
+.vz-panel .vz-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vz-panel .vz-chip:disabled { cursor: not-allowed; opacity: .45; }
+.vz-panel .vz-step-num { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
+.vz-panel details > summary { list-style: none; cursor: pointer; }
+.vz-panel details > summary::-webkit-details-marker { display: none; }
+.vz-panel details[open] .vz-acc-icon { transform: rotate(180deg); }
+.vz-panel .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), var(--border) var(--pct, 50%)); }
+.vz-panel .text-brand { color: var(--brand-ink); }
+
+/* Fondo de la página detrás del panel claro (lo que asoma en el rebote de iOS, al abrir el teclado o en la app). */
+html:has(body .vz-panel), html:has(body .vz-panel) body { background: #f7f7f8; color-scheme: light; }
+
+/* ---------- App de iOS: oscuro si el iPhone está en modo noche (tarea del 14/11/2026) ----------
+   El panel es claro (estilo Attio). Solo dentro de la app (CreatorShell añade .vz-auto cuando la abre la app) y con el
+   iPhone en modo oscuro, los mismos tokens pasan a oscuro: todo el panel usa foreground, surface, border y muted. Lo que
+   va sobre bg-foreground (chips activos…) invierte su texto, porque ahí foreground pasa a ser claro. */
+@media (prefers-color-scheme: dark) {
+  html:has(body .vz-auto), html:has(body .vz-auto) body { background: #0c0c0e; color-scheme: dark; }
+  .vz-panel.vz-auto {
+    --background: #0c0c0e;
+    --surface: #141416;
+    --foreground: #f4f4f5;
+    --muted: rgba(255, 255, 255, 0.6);
+    --border: rgba(255, 255, 255, 0.1);
+    --brand-soft: color-mix(in srgb, var(--brand) 18%, transparent);
+    --brand-ink: color-mix(in srgb, var(--brand) 78%, #fff);
+    --text-subtle: rgba(255, 255, 255, 0.62);
+    --text-dim: rgba(255, 255, 255, 0.55);
+    --ok: #34c77b;
+    --warn: #f59e0b;
+    color-scheme: dark;
   }
-  .vz-auto :is(.btn-primary, .vz-banner-icon, .vz-step-num, [class~="bg-brand"], [class~="bg-brand-strong"], [class~="bg-danger"], [class~="bg-ok"], [class~="bg-warn"], [class~="bg-foreground"]) { --color-white: #fff; }
-  /* Fondos fijos del panel oscuro (cabecera, menú, barra inferior, avisos flotantes). */
-  .vz-auto :is([class~="bg-[#0c0c0e]"], [class~="bg-[#0c0c0e]/95"]) { background-color: #fbf8f3; }
-  .vz-auto [class~="bg-[#0c0c0e]/90"] { background-color: rgb(251 248 243 / 0.9); }
-  .vz-auto :is([class~="bg-[#141416]"], [class~="bg-[#141416]/95"]) { background-color: #ffffff; }
-  .vz-auto [class~="bg-[#2a1214]"] { background-color: #fdecea; }
-  .vz-auto [class~="bg-[#10251a]"] { background-color: #e8f5ee; }
-  .vz-auto [class~="text-[#ff8a73]"] { color: var(--danger); }
-  .vz-auto [class~="bg-black/70"] { background-color: rgb(20 33 61 / 0.45); }
-  /* Componentes con colores propios del tema oscuro. */
-  .vz-auto .input { background: #ffffff; border-color: #d9d3c8; color: var(--foreground); }
-  .vz-auto .input::placeholder { color: #7a8091; }
-  .vz-auto .btn-secondary { border-color: rgb(20 33 61 / 0.2); color: var(--foreground); }
-  .vz-auto .btn-ghost { color: rgb(20 33 61 / 0.8); }
-  .vz-auto .btn-secondary:hover, .vz-auto .btn-ghost:hover { background: rgb(20 33 61 / 0.06); }
-  .vz-auto .vz-range { background: linear-gradient(90deg, var(--brand) var(--pct, 50%), rgb(20 33 61 / 0.15) var(--pct, 50%)); }
-  .vz-auto .vz-banner { border-color: var(--border); background: linear-gradient(135deg, #ffffff 0%, #f4eee6 60%); }
-  .vz-auto .vz-tile { border-color: var(--border); background: #ffffff; }
-  .vz-auto .vz-chip { border-color: rgb(20 33 61 / 0.18); color: rgb(20 33 61 / 0.75); }
-  .vz-auto .vz-chip[data-on="true"], .vz-auto .vz-chip:hover { color: var(--foreground); }
+  .vz-auto [class~="bg-foreground"], .vz-auto .vz-chip[data-on="true"] { --color-white: #0c0c0e; color: #0c0c0e; }
+  .vz-auto .card, .vz-auto .vz-tile, .vz-auto section { box-shadow: none; }
+  .vz-auto .input option { color: #111; }
 }

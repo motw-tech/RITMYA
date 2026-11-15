@@ -65,7 +65,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           </div>
         )}
       </fieldset>
-      <p id="campaign-form-help" className="text-xs text-white/60 sm:col-span-2">
+      <p id="campaign-form-help" className="text-xs text-muted sm:col-span-2">
         {mode === "new"
           ? "Al enviarla, Ritmya la revisa (brief, bolsa y fechas) antes de publicarla. Los creadores no la ven hasta entonces. Te avisamos por email."
           : mode === "direct"
@@ -75,7 +75,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button className="btn-primary min-h-11" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : mode === "new" ? "Enviar a Ritmya" : mode === "direct" ? "Guardar y enviar a revisión" : "Enviar cambios a Ritmya"}</button>
         <Link href={back} className="btn-ghost min-h-11">Cancelar</Link>
-        {readOnly && <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>}
+        {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         {state.ok && <p role="status" className="text-sm text-ok">{state.info ?? "Guardado."}</p>}
       </div>

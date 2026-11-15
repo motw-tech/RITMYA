@@ -34,7 +34,7 @@ export function ConfirmButton({
       <button type="button" className="vz-text-btn font-semibold text-danger disabled:opacity-50" disabled={pending} onClick={onConfirm} autoFocus>
         {pending ? "…" : confirmLabel}
       </button>
-      <button type="button" className="vz-text-btn text-dim hover:text-white" onClick={() => setArmed(false)}>
+      <button type="button" className="vz-text-btn text-dim hover:text-foreground" onClick={() => setArmed(false)}>
         No
       </button>
     </span>

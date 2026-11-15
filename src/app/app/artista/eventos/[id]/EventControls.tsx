@@ -28,19 +28,19 @@ export function ApplicationDecision({ applicationId, name, acceptBlocked, blocke
   const { readOnly } = usePanel();
   const [arm, setArm] = useState<"accept" | "reject" | null>(null);
   const { pending, msg, run } = useRun();
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
-  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
+  if (blocked) return <p className="text-xs text-muted">{blocked}</p>;
   return (
     <div className="space-y-2 text-xs">
       {!arm ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {!acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setArm("accept")}><Icon name="check" size={12} /> Aceptar</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setArm("reject")}>Rechazar</button>
-          {acceptBlocked && <span className="text-white/60">{acceptBlocked}</span>}
+          {acceptBlocked && <span className="text-muted">{acceptBlocked}</span>}
         </div>
       ) : (
-        <div role="group" aria-label="Confirmación" className="flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-white/[.04] px-3 py-2" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
-          <span className="text-white/80">{arm === "accept" ? <>¿Aceptar a <strong className="text-white">{name}</strong>? Ocupa una plaza y le avisamos por email.</> : <>¿Rechazar la solicitud de <strong className="text-white">{name}</strong>? Le avisamos por email.</>}</span>
+        <div role="group" aria-label="Confirmación" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-foreground/[0.03] px-3 py-2" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
+          <span className="text-foreground/80">{arm === "accept" ? <>¿Aceptar a <strong className="text-foreground">{name}</strong>? Ocupa una plaza y le avisamos por email.</> : <>¿Rechazar la solicitud de <strong className="text-foreground">{name}</strong>? Le avisamos por email.</>}</span>
           <button type="button" autoFocus className={`btn-primary min-h-11 text-xs ${arm === "reject" ? "bg-danger" : ""}`} disabled={pending} aria-busy={pending} onClick={() => run(() => decideEventApplicationOrg({ application_id: applicationId, accept: arm === "accept" }), () => setArm(null))}>{pending ? "Guardando…" : arm === "accept" ? "Sí, aceptar" : "Sí, rechazar"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setArm(null)}>No</button>
         </div>
@@ -56,8 +56,8 @@ export function EventActions({ eventId, cancelNo, closeNo, accepted, pending: pe
   const [arm, setArm] = useState<"cancel" | "close" | null>(null);
   const [reason, setReason] = useState("");
   const { pending, msg, run } = useRun();
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}: no se puede cambiar nada.</p>;
-  if (cancelNo && closeNo) return <p className="text-xs text-white/60">{cancelNo}</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}: no se puede cambiar nada.</p>;
+  if (cancelNo && closeNo) return <p className="text-xs text-muted">{cancelNo}</p>;
   return (
     <div className="space-y-3 text-sm">
       {!arm && (
@@ -67,8 +67,8 @@ export function EventActions({ eventId, cancelNo, closeNo, accepted, pending: pe
         </div>
       )}
       {arm === "close" && (
-        <div role="group" aria-label="Confirmación" className="space-y-2 rounded-xl border border-white/15 bg-white/[.04] p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
-          <p className="text-white/80">Ya no entrarán más solicitudes.{pendingApps ? ` Las ${pendingApps} pendientes se cierran y les avisamos.` : ""} Los aceptados siguen aceptados.</p>
+        <div role="group" aria-label="Confirmación" className="space-y-2 rounded-xl border border-border bg-foreground/[0.03] p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
+          <p className="text-foreground/80">Ya no entrarán más solicitudes.{pendingApps ? ` Las ${pendingApps} pendientes se cierran y les avisamos.` : ""} Los aceptados siguen aceptados.</p>
           <div className="flex gap-2">
             <button type="button" autoFocus className="btn-primary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => run(() => closeEventOrg({ event_id: eventId }), () => setArm(null))}>{pending ? "Guardando…" : "Sí, cerrar"}</button>
             <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setArm(null)}>No</button>
@@ -78,7 +78,7 @@ export function EventActions({ eventId, cancelNo, closeNo, accepted, pending: pe
       {arm === "cancel" && (
         <div role="group" aria-label="Cancelar el evento" className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
           <p className="font-semibold">¿Cancelar el evento?</p>
-          <p className="text-white/75">{accepted ? `Avisamos por email a los ${accepted} creadores aceptados` : "No hay creadores aceptados todavía"}{pendingApps ? ` y a los ${pendingApps} que esperan respuesta` : ""}. No se puede deshacer.</p>
+          <p className="text-foreground/80">{accepted ? `Avisamos por email a los ${accepted} creadores aceptados` : "No hay creadores aceptados todavía"}{pendingApps ? ` y a los ${pendingApps} que esperan respuesta` : ""}. No se puede deshacer.</p>
           <label className="label" htmlFor="ev-cancel-reason">Motivo (lo verán los creadores)</label>
           <textarea id="ev-cancel-reason" className="input min-h-16" value={reason} minLength={MIN_EVENT_REASON} maxLength={EVENT_LIMITS.reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2">
@@ -118,13 +118,13 @@ export function MessageAccepted({ eventId, accepted, blocked }: { eventId: strin
   const { readOnly } = usePanel();
   const [text, setText] = useState("");
   const { pending, msg, run } = useRun();
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
-  if (blocked) return <p className="text-xs text-white/60">{blocked}</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
+  if (blocked) return <p className="text-xs text-muted">{blocked}</p>;
   return (
     <div className="space-y-2 text-xs">
       <label className="label" htmlFor={`msg-${eventId}`}>Escribir a los {accepted} aceptado{accepted === 1 ? "" : "s"}</label>
       <textarea id={`msg-${eventId}`} className="input min-h-24" value={text} maxLength={EVENT_LIMITS.orgMessage} onChange={(e) => setText(e.target.value)} placeholder="Hora de llegada, acreditación, qué traer, cambios de última hora…" aria-describedby={`msg-${eventId}-help`} />
-      <p id={`msg-${eventId}-help`} className="text-white/60">Les llega por email y lo ven en la ficha del evento. No compartimos vuestros emails ni teléfonos. {text.length} / {EVENT_LIMITS.orgMessage}</p>
+      <p id={`msg-${eventId}-help`} className="text-muted">Les llega por email y lo ven en la ficha del evento. No compartimos vuestros emails ni teléfonos. {text.length} / {EVENT_LIMITS.orgMessage}</p>
       <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || text.trim().length < MIN_EVENT_REASON} aria-busy={pending} onClick={() => run(() => messageAcceptedOrg({ event_id: eventId, message: text }), () => setText(""))}>{pending ? "Enviando…" : "Enviar mensaje"}</button>
       <ResultMsg msg={msg} />
     </div>

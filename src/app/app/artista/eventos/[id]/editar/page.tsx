@@ -25,7 +25,7 @@ export default async function EditOrgEvent({ params }: { params: Promise<{ id: s
   const no = canEditEvent(event.status);
   return (
     <>
-      <Link href={`/app/artista/eventos/${event.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver al evento</Link>
+      <Link href={`/app/artista/eventos/${event.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Volver al evento</Link>
       <Banner icon="ticket" title="Editar" highlight="evento" subtitle={event.title} />
       {event.review_note && <div className="mb-6"><Notice tone="warn" title="Ritmya te pide cambios">{event.review_note}</Notice></div>}
       {no ? <Notice tone="info">{no}</Notice> : <Panel><EventForm orgId={event.org_id} event={event} /></Panel>}

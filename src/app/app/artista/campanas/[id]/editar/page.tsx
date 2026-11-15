@@ -38,7 +38,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
   const mode = campaignEditMode(c.status);
   return (
     <>
-      <Link href={`/app/artista/campanas/${c.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-white/60 hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver a la campaña</Link>
+      <Link href={`/app/artista/campanas/${c.id}`} className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Volver a la campaña</Link>
       <Banner icon="campaigns" title={mode === "request" ? "Proponer cambios en" : "Editar"} highlight={c.name} subtitle={`Estado: ${CAMPAIGN_STATUS[c.status].label}. ${mode === "request" ? "La campaña ya está publicada: Ritmya aprueba los cambios antes de que los vean los creadores." : "Todavía no está publicada: al guardar vuelve a revisión de Ritmya."}`} />
       {!mode ? (
         <Notice tone="warn" title="Esta campaña está cerrada">Ya no se puede cambiar.</Notice>

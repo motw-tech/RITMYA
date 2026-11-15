@@ -45,8 +45,8 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
   if (readOnly) {
     return (
       <div className="space-y-2 text-sm">
-        <p className="whitespace-pre-wrap text-white/75">{note || "Sin comentarios para Ritmya."}</p>
-        <p className="text-xs text-white/60">{READ_ONLY_HINT}: no se puede cambiar nada.</p>
+        <p className="whitespace-pre-wrap text-foreground/80">{note || "Sin comentarios para Ritmya."}</p>
+        <p className="text-xs text-muted">{READ_ONLY_HINT}: no se puede cambiar nada.</p>
       </div>
     );
   }
@@ -58,7 +58,7 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
         <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Ritmya.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status === "pending_approval" && hasBudget && !isOwner && <p className="text-xs text-white/60">Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.</p>}
+        {status === "pending_approval" && hasBudget && !isOwner && <p className="text-xs text-muted">Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.</p>}
         {status === "pending_approval" && (hasBudget ? isOwner : true) && (
           <button type="button" className="btn-primary min-h-11" disabled={pending} aria-busy={pending} onClick={() => run(() => decideCampaign({ campaign_id: campaignId, decision: "approve", note: text }))}>
             <Icon name="check" size={16} /> {pending ? "Aprobando…" : "Aprobar campaña"}
@@ -71,15 +71,15 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
           <button type="button" className="btn-ghost min-h-11 text-sm" disabled={pending} onClick={() => run(() => pauseCampaignOrg({ campaign_id: campaignId, pause: true }))}><Icon name="clock" size={14} /> Pausar</button>
         )}
         {status === "paused" && (
-          resumeNo ? <p className="text-xs text-white/60">{resumeNo}</p> : <button type="button" className="btn-secondary min-h-11 text-sm" disabled={pending} onClick={() => run(() => pauseCampaignOrg({ campaign_id: campaignId, pause: false }))}>Reanudar</button>
+          resumeNo ? <p className="text-xs text-muted">{resumeNo}</p> : <button type="button" className="btn-secondary min-h-11 text-sm" disabled={pending} onClick={() => run(() => pauseCampaignOrg({ campaign_id: campaignId, pause: false }))}>Reanudar</button>
         )}
         {!finishNo && isOwner && !arm && <button type="button" className="btn-ghost min-h-11 text-sm" disabled={pending} onClick={() => setArm("finish")}>Terminar campaña</button>}
         {!closed && isOwner && !arm && <button type="button" className="btn-ghost min-h-11 text-sm text-danger" disabled={pending} onClick={() => setArm("cancel")}>Cancelar campaña</button>}
       </div>
-      {!pauseNo && <p className="text-xs text-white/60">En pausa no entran creadores, no se suben vídeos ni se aprueban. Avisamos a los creadores dentro.</p>}
+      {!pauseNo && <p className="text-xs text-muted">En pausa no entran creadores, no se suben vídeos ni se aprueban. Avisamos a los creadores dentro.</p>}
       {arm === "finish" && (
-        <div role="group" aria-label="Confirmación" className="space-y-2 rounded-xl border border-white/15 bg-white/[.04] p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
-          <p className="text-white/80">¿Terminar la campaña ahora, antes de su fecha de fin? {FINISH_EFFECT_ORG}</p>
+        <div role="group" aria-label="Confirmación" className="space-y-2 rounded-xl border border-border bg-foreground/[0.03] p-3 text-xs" onKeyDown={(e) => e.key === "Escape" && setArm(null)}>
+          <p className="text-foreground/80">¿Terminar la campaña ahora, antes de su fecha de fin? {FINISH_EFFECT_ORG}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} autoFocus onClick={() => run(() => finishCampaignOrg({ campaign_id: campaignId }), () => setArm(null))}>{pending ? "Terminando…" : "Sí, terminar la campaña"}</button>
             <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setArm(null)}>No</button>
@@ -92,8 +92,8 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
             <p role="alert" className="text-warn">{cancelNo}</p>
           ) : (
             <>
-              <p className="text-white/80">
-                Al cancelar se cierran <strong className="text-white">{impact.proposals}</strong> propuesta{impact.proposals === 1 ? "" : "s"} abierta{impact.proposals === 1 ? "" : "s"} y salen <strong className="text-white">{impact.creators}</strong> creador{impact.creators === 1 ? "" : "es"} que están dentro; cada uno recibe un email con el motivo. Los vídeos ya aprobados se mantienen y se pagan lo acordado. No se puede deshacer.
+              <p className="text-foreground/80">
+                Al cancelar se cierran <strong className="text-foreground">{impact.proposals}</strong> propuesta{impact.proposals === 1 ? "" : "s"} abierta{impact.proposals === 1 ? "" : "s"} y salen <strong className="text-foreground">{impact.creators}</strong> creador{impact.creators === 1 ? "" : "es"} que están dentro; cada uno recibe un email con el motivo. Los vídeos ya aprobados se mantienen y se pagan lo acordado. No se puede deshacer.
               </p>
               <label htmlFor="cancel-reason" className="label">Motivo (lo verán los creadores)</label>
               <textarea id="cancel-reason" className="input min-h-16" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} autoFocus />
@@ -137,7 +137,7 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
-      <p id="extend-help" className="w-full text-white/60">
+      <p id="extend-help" className="w-full text-muted">
         {/* Margen real (saldo libre + crédito): con el saldo libre en negativo, el crédito ya está en parte usado. */}
         Puedes ampliar al momento hasta {formatMoney(Math.max(room, 0))}{creditCents > 0 ? ` (saldo libre de la organización más ${formatMoney(creditCents)} de crédito permitido)` : " (saldo libre de la organización)"}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : cents ? " Se aplica al momento." : ""}
       </p>

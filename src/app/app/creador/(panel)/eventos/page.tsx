@@ -44,7 +44,7 @@ export default async function CreatorEvents() {
     const st = app && upcoming(e) ? EVENT_APPLICATION_STATUS[app.status] : creatorEventPhase(e, now);
     const left = spotsLeft(e.spots, taken.get(e.id) ?? 0);
     return (
-      <Link key={e.id} href={`/app/creador/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
+      <Link key={e.id} href={`/app/creador/eventos/${e.id}`} className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-brand">
         <CampaignCover image={e.image_url} video={null} className="aspect-[16/10]" rounded="rounded-none" lazy />
         <div className="flex flex-1 flex-col gap-2 p-4">
           <div className="flex items-start justify-between gap-2">
@@ -78,12 +78,12 @@ export default async function CreatorEvents() {
         <>
           {mine.length > 0 && (
             <section className="mb-8" aria-labelledby="tus-eventos">
-              <h2 id="tus-eventos" className="mb-3 text-sm font-bold uppercase tracking-wide">Tus eventos</h2>
+              <h2 id="tus-eventos" className="mb-3 text-sm font-semibold">Tus eventos</h2>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{mine.map(card)}</div>
             </section>
           )}
           <section aria-labelledby="abiertos">
-            <h2 id="abiertos" className={mine.length || past.length ? "mb-3 text-sm font-bold uppercase tracking-wide" : "sr-only"}>Abiertos</h2>
+            <h2 id="abiertos" className={mine.length || past.length ? "mb-3 text-sm font-semibold" : "sr-only"}>Abiertos</h2>
             {open.length ? (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{open.map(card)}</div>
             ) : mine.length || past.length ? (
@@ -94,7 +94,7 @@ export default async function CreatorEvents() {
           </section>
           {past.length > 0 && (
             <section className="mt-8" aria-labelledby="anteriores">
-              <h2 id="anteriores" className="mb-3 text-sm font-bold uppercase tracking-wide">Anteriores</h2>
+              <h2 id="anteriores" className="mb-3 text-sm font-semibold">Anteriores</h2>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{past.map(card)}</div>
             </section>
           )}

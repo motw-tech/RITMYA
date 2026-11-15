@@ -57,7 +57,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
       {toReview.length > 0 && (
         <Panel className="mb-6">
           <SectionTitle icon="bell" aside={pendingTotal ? `${pendingTotal} pendientes` : undefined}>Te toca revisar</SectionTitle>
-          <ul className="divide-y divide-white/10">
+          <ul className="divide-y divide-border">
             {toReview.map((x) => {
               const { c, proposals, vids, pubsToReview, approval, waiting } = x;
               const mine = proposals + vids + pubsToReview + (approval ? 1 : 0);
@@ -67,12 +67,12 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
                   <CampaignCover image={c.cover_url} video={null} className="h-12 w-12 shrink-0" rounded="rounded-lg" sizes="48px" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
-                    <p className="text-xs text-white/60">
+                    <p className="text-xs text-muted">
                       {[approval ? "Campaña esperando tu aprobación" : "", proposals ? `${proposals} propuesta${proposals > 1 ? "s" : ""} de precio` : "", vids ? `${vids} vídeo${vids > 1 ? "s" : ""} por revisar` : "", pubsToReview ? `${pubsToReview} publicaci${pubsToReview > 1 ? "ones" : "ón"} por revisar` : "", waiting ? `${waiting} esperando al creador` : ""].filter(Boolean).join(" · ")}
                     </p>
                   </div>
-                  {mine > 0 && <span className="font-display text-xl font-extrabold text-brand">{mine}<span className="sr-only"> pendientes</span></span>}
-                  <Icon name="chevron" size={16} className="-rotate-90 text-white/50" />
+                  {mine > 0 && <span className="text-xl font-semibold text-brand">{mine}<span className="sr-only"> pendientes</span></span>}
+                  <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
                 </Link>
               </li>
               );
@@ -84,10 +84,10 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Filtrar campañas" className="flex gap-1 text-sm">
           {[["all", "Todas", campaigns.length], ["active", "Abiertas", campaigns.filter((c) => open(c.status)).length], ["closed", "Cerradas", campaigns.filter((c) => !open(c.status)).length]].map(([k, l, count]) => (
-            <Link key={k} href={`/app/artista/campanas?f=${k}`} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-white/10 text-white" : "text-white/60 hover:text-white"}`}>{l} {count}</Link>
+            <Link key={k} href={`/app/artista/campanas?f=${k}`} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>{l} {count}</Link>
           ))}
         </nav>
-        <p className="text-xs text-white/60"><strong className="text-white">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-white">{formatNumber(totalViews)}</strong> views</> : null}</p>
+        <p className="text-xs text-muted"><strong className="text-foreground">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-foreground">{formatNumber(totalViews)}</strong> views</> : null}</p>
       </div>
 
       {filtered.length ? (
@@ -104,25 +104,25 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             // Importes como los ve el artista: con el % de servicio de su organización dentro (reunión del 06/11/2026).
             const pct = bundle?.org.service_pct;
             return (
-              <div key={c.id} className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface transition hover:border-brand/50">
+              <div key={c.id} className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition hover:border-brand/50">
                 {/* La portada no es otro enlace: el título ya lleva a la campaña (#155). */}
                 <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" lazy />
                 <Link href={`/app/artista/campanas/${c.id}`} className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-semibold group-hover:text-brand">{c.name}</p>
-                      <p className="truncate text-xs text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}{c.start_date ? ` · desde ${formatDateEs(c.start_date)}` : ""}{c.end_date ? ` · hasta ${formatDateEs(c.end_date)}` : ""}</p>
+                      <p className="truncate text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}{c.start_date ? ` · desde ${formatDateEs(c.start_date)}` : ""}{c.end_date ? ` · hasta ${formatDateEs(c.end_date)}` : ""}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
                   </div>
                   <div className="flex flex-wrap gap-1"><CampaignFormatBadges c={c} /><CampaignServiceBadges c={c} /></div>
-                  <p className="text-xs text-white/70"><strong className="text-white">{k.accepted}</strong> creadores · <strong className="text-white">{k.approved}</strong> vídeos aprobados{k.requested ? <> · <span className="text-warn">{k.requested} propuestas</span></> : null}{k.submitted ? <> · <span className="text-warn">{k.submitted} vídeos por revisar</span></> : null}</p>
+                  <p className="text-xs text-foreground/80"><strong className="text-foreground">{k.accepted}</strong> creadores · <strong className="text-foreground">{k.approved}</strong> vídeos aprobados{k.requested ? <> · <span className="text-warn">{k.requested} propuestas</span></> : null}{k.submitted ? <> · <span className="text-warn">{k.submitted} vídeos por revisar</span></> : null}</p>
                   <BudgetProgress compact bar={campaignBar(c.budget_cents, prizes, usedVideos, pct)} />
-                  {c.budget_cents == null && <p className="text-xs text-white/60">Sin bolsa definida{spent ? ` · gastado ${formatMoney(toOrgGross(spent, pct))}` : ""}</p>}
+                  {c.budget_cents == null && <p className="text-xs text-muted">Sin bolsa definida{spent ? ` · gastado ${formatMoney(toOrgGross(spent, pct))}` : ""}</p>}
                 </Link>
-                <nav aria-label={`Accesos de ${c.name}`} className="grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 text-[11px] font-semibold text-white/70">
+                <nav aria-label={`Accesos de ${c.name}`} className="grid grid-cols-4 divide-x divide-border border-t border-border text-[11px] font-semibold text-foreground/80">
                   {([["propuestas", "Propuestas", "referrals"], ["creadores", "Creadores", "user"], ["videos", "Vídeos", "videos"], ["dinero", "Dinero", "money"]] as const).map(([k, l, ic]) => (
-                    <Link key={k} href={`/app/artista/campanas/${c.id}?t=${k}`} className="flex min-h-11 items-center justify-center gap-1 py-2 transition hover:bg-white/[.05] hover:text-white"><Icon name={ic} size={12} /> {l}</Link>
+                    <Link key={k} href={`/app/artista/campanas/${c.id}?t=${k}`} className="flex min-h-11 items-center justify-center gap-1 py-2 transition hover:bg-foreground/[0.05] hover:text-foreground"><Icon name={ic} size={12} /> {l}</Link>
                   ))}
                 </nav>
               </div>

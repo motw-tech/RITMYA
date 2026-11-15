@@ -8,11 +8,11 @@ import { formatDateTimeEs, withinDays } from "@/lib/dates";
 import { must } from "@/lib/must";
 
 const ORDER_STATUS: Record<string, { label: string; tone: string }> = {
-  created: { label: "Sin completar", tone: "bg-white/10 text-white/60" },
+  created: { label: "Sin completar", tone: "bg-foreground/[0.07] text-muted" },
   paid: { label: "Pagado", tone: "bg-ok/15 text-ok" },
   failed: { label: "Rechazado", tone: "bg-danger/15 text-danger" },
-  cancelled: { label: "Cancelado", tone: "bg-white/10 text-white/60" },
-  expired: { label: "Caducado", tone: "bg-white/10 text-white/60" },
+  cancelled: { label: "Cancelado", tone: "bg-foreground/[0.07] text-muted" },
+  expired: { label: "Caducado", tone: "bg-foreground/[0.07] text-muted" },
 };
 
 /** Nota que pone la conciliación diaria a los pedidos sin pagar de más de 24 h (#339). */
@@ -61,15 +61,15 @@ export async function TopUpSection({ orgId, returnRef, returnHint }: { orgId: st
           <TopUpForm orgId={orgId} notice={notice} minEur={TOPUP_MIN_CENTS / 100} maxEur={TOPUP_MAX_CENTS / 100} providerLabel={PROVIDER_LABEL[provider]} />
         </Suspense>
         {orders?.length ? (
-          <ul className="divide-y divide-white/10 text-xs">
+          <ul className="divide-y divide-border text-xs">
             {orders.map((o) => {
               // Sin completar en 24 h o cancelado por la conciliación diaria: caducado (#339, #355).
               const status = (o.status === "created" && !withinDays(o.created_at, 1)) || (o.status === "cancelled" && o.error === EXPIRED) ? "expired" : o.status;
               return (
               <li key={o.id} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-white/80">Pedido {o.order_ref} · {formatMoney(o.amount_cents)}</p>
-                  <p className="text-white/45">{formatDateTimeEs(o.created_at)}{(o.status === "failed" || o.status === "cancelled") && o.error && o.error !== EXPIRED ? ` · ${o.error}` : ""}</p>
+                  <p className="font-medium text-foreground/80">Pedido {o.order_ref} · {formatMoney(o.amount_cents)}</p>
+                  <p className="text-muted">{formatDateTimeEs(o.created_at)}{(o.status === "failed" || o.status === "cancelled") && o.error && o.error !== EXPIRED ? ` · ${o.error}` : ""}</p>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${ORDER_STATUS[status]?.tone ?? ""}`}>{ORDER_STATUS[status]?.label ?? status}</span>
               </li>
@@ -77,7 +77,7 @@ export async function TopUpSection({ orgId, returnRef, returnHint }: { orgId: st
             })}
           </ul>
         ) : (
-          <p className="text-xs text-white/45">Tus pagos aparecerán aquí con su estado. El ingreso se suma al saldo en cuanto el banco confirma el pago.</p>
+          <p className="text-xs text-muted">Tus pagos aparecerán aquí con su estado. El ingreso se suma al saldo en cuanto el banco confirma el pago.</p>
         )}
       </div>
     </Panel>

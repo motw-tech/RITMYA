@@ -31,8 +31,8 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
-    <div role="group" aria-label="Confirmación" className="flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-white/[.04] px-3 py-2" onKeyDown={(e) => e.key === "Escape" && onNo()}>
-      <span className="text-white/80">{question}</span>
+    <div role="group" aria-label="Confirmación" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-foreground/[0.03] px-3 py-2" onKeyDown={(e) => e.key === "Escape" && onNo()}>
+      <span className="text-foreground/80">{question}</span>
       <button ref={ref} type="button" className={`btn-primary min-h-11 text-xs ${danger ? "bg-danger" : ""}`} disabled={pending} aria-busy={pending} onClick={onYes}>{pending ? "Guardando…" : yes}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={onNo}>No</button>
     </div>
@@ -54,7 +54,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const { pending, msg, run } = useRun();
   const ids = useId();
   if (status !== "requested" && status !== "countered") return null;
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
   // Rechazar (o retirar la contraoferta) se puede siempre que la propuesta siga abierta, también con la campaña
   // pausada (canRejectProposal); aceptar y contraofertar, solo con la campaña abierta a creadores.
   const isCounter = status === "countered";
@@ -69,8 +69,8 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const expected = proposedCents;
   return (
     <div className="space-y-2 text-xs">
-      {mode === "idle" && blocked && !isCounter && <p className="text-white/60">{blocked}</p>}
-      {mode === "idle" && !blocked && acceptBlocked && !isCounter && <p className="text-white/60">{acceptBlocked}</p>}
+      {mode === "idle" && blocked && !isCounter && <p className="text-muted">{blocked}</p>}
+      {mode === "idle" && !blocked && acceptBlocked && !isCounter && <p className="text-muted">{acceptBlocked}</p>}
       {mode === "idle" && (
         <div className="flex flex-wrap gap-1.5">
           {canDecide && !acceptBlocked && <button type="button" className="btn-primary min-h-11 text-xs" onClick={() => setMode("accept")}><Icon name="check" size={12} /> Aceptar {formatMoney(proposedCents)}</button>}
@@ -80,7 +80,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       )}
       {mode === "accept" && (
         <Confirm
-          question={<>¿Aceptar a <strong className="text-white">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` ${cap(fitPhrase(fitAccept, maxPerCreator, proposedCents ?? 0))}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 && maxPerCreator == null ? " Ojo: ahora no cabe ninguno." : ""}</>}
+          question={<>¿Aceptar a <strong className="text-foreground">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` ${cap(fitPhrase(fitAccept, maxPerCreator, proposedCents ?? 0))}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 && maxPerCreator == null ? " Ojo: ahora no cabe ninguno." : ""}</>}
           yes="Sí, aceptar"
           pending={pending}
           onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"))}
@@ -91,17 +91,17 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: Math.round(counterCents / 100), note: counterNote }), undefined, () => setMode("idle")); }}>
           <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
           <input id={`${ids}-c`} type="number" min={1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
-          <span className="text-white/60">€ por vídeo</span>
+          <span className="text-muted">€ por vídeo</span>
           <label htmlFor={`${ids}-n`} className="sr-only">Nota para el creador (opcional)</label>
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-white/60"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o retirarse.")}</p>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-muted"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o retirarse.")}</p>
         </form>
       )}
       {mode === "reject" && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle")); }}>
-          {isCounter && <p className="w-full text-white/60">Retirar la contraoferta cierra la propuesta (queda rechazada) y se lo decimos al creador.</p>}
+          {isCounter && <p className="w-full text-muted">Retirar la contraoferta cierra la propuesta (queda rechazada) y se lo decimos al creador.</p>}
           <label htmlFor={`${ids}-r`} className="sr-only">Motivo del rechazo (opcional, lo verá el creador)</label>
           <input id={`${ids}-r`} className="input max-w-72" placeholder="Motivo (opcional, lo verá el creador)" value={rejectReason} maxLength={500} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
           <button className="btn-secondary min-h-11 text-xs text-danger" disabled={pending} aria-busy={pending}>{pending ? "Guardando…" : isCounter ? "Retirar y rechazar" : "Confirmar rechazo"}</button>
@@ -127,8 +127,8 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   const { pending, msg, setMsg, run } = useRun();
   const id = useId();
   if (status !== "submitted" && status !== "changes_requested") return null;
-  if (readOnly) return <p className="text-xs text-white/60">{READ_ONLY_HINT}.</p>;
-  if (!canDecide) return <p className="text-xs text-white/60">{VIDEO_PERMISSION_HINT}</p>;
+  if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
+  if (!canDecide) return <p className="text-xs text-muted">{VIDEO_PERMISSION_HINT}</p>;
   const needsComment = (st: "changes_requested" | "rejected") => {
     if (comment.trim().length >= MIN_REVIEW_COMMENT) return false;
     setMsg({ ok: false, text: st === "changes_requested" ? "Escribe qué tiene que cambiar (mínimo 5 caracteres)." : "Explica por qué no lo apruebas (mínimo 5 caracteres)." });
@@ -148,9 +148,9 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Dar por bueno el vídeo? <strong className="text-white">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
+              <>¿Dar por bueno el vídeo? <strong className="text-foreground">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-white">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-foreground">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
           yes={payOn === "publication" ? "Sí, dar por bueno" : "Sí, aprobar y pagar"}
@@ -167,8 +167,8 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>
       )}
-      {blocked && <p id={`${id}-b`} className="text-white/60">{blocked}</p>}
-      {status === "submitted" && changesBlocked && <p className="text-white/60">{changesBlocked}</p>}
+      {blocked && <p id={`${id}-b`} className="text-muted">{blocked}</p>}
+      {status === "submitted" && changesBlocked && <p className="text-muted">{changesBlocked}</p>}
       <ResultMsg msg={msg} />
     </div>
   );
@@ -182,7 +182,7 @@ export function ReverseApproval({ videoId, amountCents, paid = true }: { videoId
   const { pending, msg, run } = useRun();
   const id = useId();
   if (readOnly) return null;
-  if (!open) return <button type="button" className="btn-ghost min-h-11 text-xs text-white/70" onClick={() => setOpen(true)}>Anular aprobación</button>;
+  if (!open) return <button type="button" className="btn-ghost min-h-11 text-xs text-foreground/80" onClick={() => setOpen(true)}>Anular aprobación</button>;
   return (
     <form className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); run(() => reverseVideoOrg({ video_id: videoId, reason }), undefined, () => setOpen(false)); }}>
       <label htmlFor={id} className="sr-only">Motivo de la anulación (lo verá el creador)</label>
@@ -226,7 +226,7 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
           <input id={`${id}-r`} className="input max-w-72" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder={mode === "remove" ? "Motivo de la baja (lo verá el creador)" : "Explica el aviso (lo verá el creador)"} autoFocus />
           <button className={`btn-secondary min-h-11 text-xs ${mode === "remove" ? "text-danger" : "text-warn"}`} disabled={pending || reason.trim().length < 5} aria-busy={pending}>{pending ? "Enviando…" : mode === "remove" ? "Confirmar baja" : "Enviar aviso"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p className="w-full text-white/60">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Ritmya revisa su cuenta."}</p>
+          <p className="w-full text-muted">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Ritmya revisa su cuenta."}</p>
         </form>
       )}
       <ResultMsg msg={msg} />

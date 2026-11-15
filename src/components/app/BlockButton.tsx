@@ -16,7 +16,7 @@ export function BlockButton({ kind, id, label, admin = false }: { kind: "creator
   if (!confirming) {
     return (
       <span className="inline-flex items-center gap-2">
-        <button type="button" className={admin ? "btn-ghost px-2 text-xs" : "text-xs text-subtle underline-offset-2 hover:text-white hover:underline"} onClick={() => (kind === "unblock" ? run() : setConfirming(true))} disabled={pending}>
+        <button type="button" className={admin ? "btn-ghost px-2 text-xs" : "text-xs text-subtle underline-offset-2 hover:text-foreground hover:underline"} onClick={() => (kind === "unblock" ? run() : setConfirming(true))} disabled={pending}>
           {pending ? "…" : label}
         </button>
         {msg && !msg.ok && <span role="alert" className="text-xs text-danger">{msg.text}</span>}

@@ -8,12 +8,12 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 export function BonusHint({ target, cents, bonusDay }: { target: number | null; cents: number | null; bonusDay: number }) {
   if (!target || !cents) return null;
   return (
-    <li className="py-2 text-white/70">
+    <li className="py-2 text-foreground/80">
       <div className="flex items-center justify-between gap-3">
         <span>Bonus por rendimiento</span>
         <strong className="text-brand">+{formatMoney(cents)} por vídeo</strong>
       </div>
-      <p className="mt-0.5 text-xs text-white/45">
+      <p className="mt-0.5 text-xs text-muted">
         Fijado al aceptarte: si un vídeo llega a {formatNumber(target)} views a los {bonusDay} días y sigue publicado. Si no llega, cobras lo pactado igual.
       </p>
     </li>

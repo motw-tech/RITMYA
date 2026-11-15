@@ -42,7 +42,7 @@ export function VideoSubmit({ campaignId, platform, compact }: { campaignId: str
     });
 
   return (
-    <div className="w-full space-y-3 rounded-xl border border-white/15 bg-black/30 p-4 text-sm">
+    <div className="w-full space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
       <p className="font-semibold">Enviar tu vídeo</p>
       <p className="text-xs text-subtle">
         Publícalo en tu cuenta vinculada de {net} con el sound y los hashtags de la campaña y pega aquí el enlace. Queda en revisión: cuando el artista (o Ritmya) lo da por bueno, comprobamos que está publicado y te lo pagamos al precio acordado.

@@ -70,9 +70,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
 
   return (
     <>
-      <Link href="/app/creador/campanas" className="vz-text-btn mb-4 inline-flex items-center gap-1 text-xs text-subtle hover:text-white"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
+      <Link href="/app/creador/campanas" className="vz-text-btn mb-4 inline-flex items-center gap-1 text-xs text-subtle hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
 
-      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-2xl border border-white/10 bg-surface lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
         <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 440px, 100vw" />
         <div className="flex flex-col gap-4 p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
@@ -86,13 +86,13 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {c.end_date && !endedLabel && <span className="text-[11px] text-dim">{ended ? "terminó el" : "hasta el"} {formatDateEs(c.end_date)}</span>}
           </div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{c.name}</h1>
+            <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">{c.name}</h1>
             <p className="mt-1 text-sm text-subtle">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
           </div>
           <div>
             {/* El creador ve cuánto se ha completado la campaña en %, sin euros (12/11/2026); premios desde el inicio. */}
-            <p className="text-[11px] uppercase tracking-wide text-dim">Estado de la campaña</p>
-            {net != null && bar ? <div className="mt-2"><BudgetProgress compact percentOnly bar={bar} /></div> : <p className="font-display text-xl font-extrabold">Abierta</p>}
+            <p className="text-[11px] text-dim">Estado de la campaña</p>
+            {net != null && bar ? <div className="mt-2"><BudgetProgress compact percentOnly bar={bar} /></div> : <p className="text-xl font-semibold">Abierta</p>}
             <p className="mt-1 text-[11px] text-dim">{v.creatorsIn} {v.creatorsIn === 1 ? "creador" : "creadores"} dentro{c.max_creators ? ` · máx. ${c.max_creators}` : ""} · plazo para entregar el vídeo: {deliveryLabel(c.delivery_days)} desde que te aceptan</p>
           </div>
           <div className="mt-auto space-y-3">
@@ -145,7 +145,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="videos">Qué tiene que tener tu vídeo</SectionTitle>
-            <p className="whitespace-pre-wrap text-sm text-white/75">{c.brief || "El artista aún no ha publicado el brief."}</p>
+            <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief || "El artista aún no ha publicado el brief."}</p>
             {(c.sound_url || c.material_url) && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="external" size={14} /> Abrir el sound</a>}
@@ -170,14 +170,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="shield">Reglas</SectionTitle>
-            <ul className="divide-y divide-white/10 text-sm">
+            <ul className="divide-y divide-border text-sm">
               {rules.map((r, i) => (
                 <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" />{r}</li>
               ))}
-              <li className="flex items-center justify-between py-2 text-white/70"><span>Redes</span><strong className="text-white">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
-              <li className="flex items-center justify-between py-2 text-white/70"><span>Plazo para entregar el vídeo</span><strong className="text-white">{deliveryLabel(c.delivery_days)}</strong></li>
-              {c.end_date && <li className="flex items-center justify-between py-2 text-white/70"><span>Termina</span><strong className="text-white">{formatDateEs(c.end_date)}</strong></li>}
-              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-white/70"><span>Hashtags obligatorios</span><strong className="text-right text-white">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
+              <li className="flex items-center justify-between py-2 text-foreground/80"><span>Redes</span><strong className="text-foreground">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
+              <li className="flex items-center justify-between py-2 text-foreground/80"><span>Plazo para entregar el vídeo</span><strong className="text-foreground">{deliveryLabel(c.delivery_days)}</strong></li>
+              {c.end_date && <li className="flex items-center justify-between py-2 text-foreground/80"><span>Termina</span><strong className="text-foreground">{formatDateEs(c.end_date)}</strong></li>}
+              {c.hashtags?.length ? <li className="flex items-center justify-between gap-3 py-2 text-foreground/80"><span>Hashtags obligatorios</span><strong className="text-right text-foreground">{c.hashtags.map((h) => `#${h}`).join(" ")}</strong></li> : null}
               {/* Sin CPM para el creador (reunión del 09/11/2026): solo ve lo que cobra. */}
               {/* Bonus por vídeo de campañas anteriores a la bolsa de premios: solo el que se fijó al aceptarle. */}
               {c.prize_pool_pct == null && v.isIn && <BonusHint target={app?.bonus_target_views ?? null} cents={app?.bonus_cents ?? null} bonusDay={flow.bonus_day} />}

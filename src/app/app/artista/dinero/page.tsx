@@ -113,12 +113,12 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         <Panel>
           <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
           {shownTxs.length ? (
-            <ul className="divide-y divide-white/10 text-sm">
+            <ul className="divide-y divide-border text-sm">
               {shownTxs.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{orgTxLabel(t, t.earning_id ? kinds.get(t.earning_id) : null)}{t.campaign_id ? ` · ${cname(t.campaign_id) ?? "campaña"}` : ""}</p>
-                    <p className="text-xs text-white/60">{formatDateTimeEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}</p>
+                    <p className="text-xs text-muted">{formatDateTimeEs(t.created_at)}{t.reason ? ` · ${t.reason}` : ""}</p>
                   </div>
                   <span className={`font-semibold ${t.shown_cents < 0 ? "text-danger" : "text-ok"}`}>{t.shown_cents > 0 ? "+" : ""}{formatMoney(t.shown_cents)}</span>
                 </li>
@@ -128,7 +128,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
             <EmptyState icon="money" title="Sin movimientos todavía" text="Aquí verás cada ingreso, cada vídeo aprobado y cualquier ajuste, siempre con su motivo." />
           )}
           {pages > 1 && (
-            <nav aria-label="Páginas de movimientos" className="mt-4 flex items-center justify-between text-xs text-white/60">
+            <nav aria-label="Páginas de movimientos" className="mt-4 flex items-center justify-between text-xs text-muted">
               {page > 1 ? <Link href={`/app/artista/dinero?${orgQ}p=${page - 1}`} className="btn-ghost min-h-11 text-xs">← Más recientes</Link> : <span />}
               <span>Página {page} de {pages}</span>
               {page < pages ? <Link href={`/app/artista/dinero?${orgQ}p=${page + 1}`} className="btn-ghost min-h-11 text-xs">Anteriores →</Link> : <span />}
@@ -138,22 +138,22 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
         <Panel>
           <SectionTitle icon="invoice">Facturas de Ritmya</SectionTitle>
           {invoices?.length ? (
-            <ul className="divide-y divide-white/10 text-sm">
+            <ul className="divide-y divide-border text-sm">
               {invoices.map((i) => (
                 <li key={i.id} className="flex items-center gap-3 py-2.5">
-                  <Icon name="invoice" size={18} className="text-white/50" aria-hidden="true" />
+                  <Icon name="invoice" size={18} className="text-muted" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-white/60"> (IVA incl.)</span> : null}</p>
-                    <p className="text-xs text-white/60">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}</p>
+                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-muted"> (IVA incl.)</span> : null}</p>
+                    <p className="text-xs text-muted">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}</p>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-white/10 text-white/60" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-foreground/[0.07] text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
                   {/* Subida o generada por la plataforma: la misma ruta abre el archivo o dibuja el PDF. */}
                   <a href={`/app/artista/archivo?factura=${i.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-white/60">Todavía no hay facturas.</p>
+            <p className="text-sm text-muted">Todavía no hay facturas.</p>
           )}
         </Panel>
       </div>

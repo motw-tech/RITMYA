@@ -6,7 +6,7 @@ import { campaignFormats, FORMAT_INFO } from "@/lib/campaign-formats";
  * Tipo de campaña con su icono (trend de fotos, de baile, lipsync u otro). `tone`: clases de color de la etiqueta
  * (por defecto, la del panel oscuro).
  */
-export function CampaignTypeBadge({ type, tone = "bg-white/10 text-white/80", size = 12 }: { type: string | null | undefined; tone?: string; size?: number }) {
+export function CampaignTypeBadge({ type, tone = "bg-foreground/[0.07] text-foreground/80", size = 12 }: { type: string | null | undefined; tone?: string; size?: number }) {
   const t = contentTypeInfo(type);
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
@@ -19,7 +19,7 @@ export function CampaignTypeBadge({ type, tone = "bg-white/10 text-white/80", si
  * Formatos de la campaña (13/11/2026): una etiqueta por formato (fotos, lip sync, baile). Las campañas anteriores sin
  * formatos enseñan su tipo, como antes.
  */
-export function CampaignFormatBadges({ c, tone = "bg-white/10 text-white/80", size = 12 }: { c: { formats?: string[] | null; content_type?: string | null }; tone?: string; size?: number }) {
+export function CampaignFormatBadges({ c, tone = "bg-foreground/[0.07] text-foreground/80", size = 12 }: { c: { formats?: string[] | null; content_type?: string | null }; tone?: string; size?: number }) {
   const list = campaignFormats(c);
   if (!list.length) return <CampaignTypeBadge type={c.content_type} tone={tone} size={size} />;
   return (

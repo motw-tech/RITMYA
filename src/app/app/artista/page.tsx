@@ -120,7 +120,7 @@ export default async function ArtistHome() {
       <Panel className="mt-6">
         <SectionTitle icon="bell" aside={todo ? `${todo} pendientes` : undefined}>Hoy te toca</SectionTitle>
         {todo ? (
-          <ul className="divide-y divide-white/10 text-sm">
+          <ul className="divide-y divide-border text-sm">
             {pending.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-warn/15 text-warn", "Campaña")}
@@ -131,51 +131,51 @@ export default async function ArtistHome() {
             {props.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Propuesta")}
-                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {price(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-white/60">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(p.creator_id)}</strong> pide {price(p.proposed_cents)}/vídeo en {campName(p.campaign_id)} <span className="text-xs text-muted">· {ageEs(p.created_at)}</span>{lateReply(p.created_at)}</span>
                 <Link href={`/app/artista/campanas/${p.campaign_id}?t=propuestas`} className="btn-secondary min-h-11 text-xs">Decidir</Link>
               </li>
             ))}
             {toReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-ok/15 text-ok", "Vídeo")}
-                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-white/60">· {ageEs(v.created_at)}</span>{lateReply(v.created_at)}</span>
+                <span className="min-w-[12rem] flex-1"><strong>{cname(v.creator_id)}</strong> ha subido un vídeo en {campName(v.campaign_id)} <span className="text-xs text-muted">· {ageEs(v.created_at)}</span>{lateReply(v.created_at)}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
             {pubReview.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Publicación")}
-                <span className="min-w-[12rem] flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-white/60"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
+                <span className="min-w-[12rem] flex-1">Revisa a mano la publicación de <strong>{cname(v.creator_id)}</strong> en {campName(v.campaign_id)}{v.publication_submitted_at ? <span className="text-xs text-muted"> · {ageEs(v.publication_submitted_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos&estado=publicacion`} className="btn-secondary min-h-11 text-xs">Revisar</Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-white/60">No tienes nada pendiente. Te avisamos cuando un creador proponga un precio o suba un vídeo.</p>
+          <p className="text-sm text-muted">No tienes nada pendiente. Te avisamos cuando un creador proponga un precio o suba un vídeo.</p>
         )}
       </Panel>
       {(waiting > 0 || overdue.length > 0) && (
         <Panel className="mt-6">
           <SectionTitle icon="clock" aside={`${waiting + overdue.length}`}>Esperando al creador</SectionTitle>
-          <ul className="divide-y divide-white/10 text-sm">
+          <ul className="divide-y divide-border text-sm">
             {overdue.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-danger/15 text-danger", "Fuera de plazo")}
-                <span className="min-w-0 flex-1"><strong>{cname(a.creator_id)}</strong> no ha entregado en {campName(a.campaign_id)}{a.deadline_at ? <span className="text-xs text-white/60"> · venció {ageEs(a.deadline_at)}</span> : null}</span>
+                <span className="min-w-0 flex-1"><strong>{cname(a.creator_id)}</strong> no ha entregado en {campName(a.campaign_id)}{a.deadline_at ? <span className="text-xs text-muted"> · venció {ageEs(a.deadline_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${a.campaign_id}?t=creadores`} className="btn-secondary min-h-11 text-xs">Ver</Link>
               </li>
             ))}
             {counters.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                 {pill("bg-brand/15 text-brand", "Contraoferta")}
-                <span className="min-w-0 flex-1">Ofreciste {price(a.counter_cents)} a <strong>{cname(a.creator_id)}</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-white/60"> · {ageEs(a.decided_at)}</span> : null}</span>
+                <span className="min-w-0 flex-1">Ofreciste {price(a.counter_cents)} a <strong>{cname(a.creator_id)}</strong> en {campName(a.campaign_id)}{a.decided_at ? <span className="text-xs text-muted"> · {ageEs(a.decided_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${a.campaign_id}?t=propuestas`} className="btn-ghost min-h-11 text-xs">Ver</Link>
               </li>
             ))}
             {changes.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-3">
-                {pill("bg-white/10 text-white/80", "Cambios pedidos")}
-                <span className="min-w-0 flex-1"><strong>{cname(v.creator_id)}</strong> aún no ha reenviado su vídeo de {campName(v.campaign_id)}{v.decided_at ? <span className="text-xs text-white/60"> · {ageEs(v.decided_at)}</span> : null}</span>
+                {pill("bg-foreground/[0.07] text-foreground/80", "Cambios pedidos")}
+                <span className="min-w-0 flex-1"><strong>{cname(v.creator_id)}</strong> aún no ha reenviado su vídeo de {campName(v.campaign_id)}{v.decided_at ? <span className="text-xs text-muted"> · {ageEs(v.decided_at)}</span> : null}</span>
                 <Link href={`/app/artista/campanas/${v.campaign_id}?t=videos&estado=cambios`} className="btn-ghost min-h-11 text-xs">Ver</Link>
               </li>
             ))}
@@ -186,13 +186,13 @@ export default async function ArtistHome() {
         <Panel>
           <SectionTitle icon="campaigns">Últimas campañas</SectionTitle>
           {campaigns.length ? (
-            <ul className="divide-y divide-white/10 text-sm">
+            <ul className="divide-y divide-border text-sm">
               {campaigns.map((c) => (
                 <li key={c.id}>
                   <Link href={`/app/artista/campanas/${c.id}`} className="flex min-h-11 items-center gap-3 py-3 hover:text-brand">
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold">{c.name}</span>
-                      <span className="block truncate text-xs text-white/60">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</span>
+                      <span className="block truncate text-xs text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ") || "—"}</span>
                     </span>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${CAMPAIGN_STATUS[c.status].tone}`}>{CAMPAIGN_STATUS[c.status].label}</span>
                   </Link>
@@ -202,7 +202,7 @@ export default async function ArtistHome() {
           ) : (
             <EmptyState icon="campaigns" title="Todavía no hay campañas" text="Propón tu primera campaña: Ritmya la revisa y la publica para los creadores." action={<Link href="/app/artista/campanas/nueva" className="btn-primary min-h-11">Nueva campaña</Link>} />
           )}
-          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-white/60">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Ritmya.</p>}
+          {(inReviewQ.count ?? 0) > 0 && <p className="mt-3 text-xs text-muted">{inReviewQ.count} campaña{(inReviewQ.count ?? 0) > 1 ? "s" : ""} en revisión por Ritmya.</p>}
         </Panel>
         <div className="space-y-3">
           <LinkRow href="/app/artista/campanas" icon="campaigns" title="Mis campañas" text="Todas, con su estado y sus creadores." />

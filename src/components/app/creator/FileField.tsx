@@ -13,7 +13,7 @@ export function FileField({
   file,
   onFile,
   icon = "upload",
-  className = "flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-white/20 px-3 py-2 text-xs hover:border-brand/60",
+  className = "flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-foreground/20 px-3 py-2 text-xs hover:border-brand/60",
   inputRef,
   children,
   disabled = false,
@@ -51,7 +51,7 @@ export function UploadProgress({ percent, onCancel }: { percent: number | null; 
   if (percent == null) return null;
   return (
     <div className="flex items-center gap-2 text-xs" role="status" aria-live="polite">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Progreso de la subida">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-foreground/[0.07]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Progreso de la subida">
         <span className="block h-full bg-brand transition-[width]" style={{ width: `${percent}%` }} />
       </div>
       <span className="w-10 text-right tabular-nums text-subtle">{percent} %</span>

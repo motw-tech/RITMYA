@@ -23,10 +23,10 @@ export function ShareLink({ link, code }: { link: string; code: string }) {
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-subtle">Tu código: <strong className="font-mono text-white">{code.toUpperCase()}</strong></span>
+        <span className="text-subtle">Tu código: <strong className="font-mono text-foreground">{code.toUpperCase()}</strong></span>
         <span className="text-dim" aria-hidden>·</span>
-        <a className="inline-flex items-center gap-1 rounded-full border border-white/15 px-3 py-1 font-semibold text-white/80 hover:border-brand hover:text-white" href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={14} /> WhatsApp</a>
-        <a className="inline-flex items-center gap-1 rounded-full border border-white/15 px-3 py-1 font-semibold text-white/80 hover:border-brand hover:text-white" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`} target="_blank" rel="noreferrer">Telegram</a>
+        <a className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 font-semibold text-foreground/80 hover:border-brand hover:text-foreground" href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={14} /> WhatsApp</a>
+        <a className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 font-semibold text-foreground/80 hover:border-brand hover:text-foreground" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`} target="_blank" rel="noreferrer">Telegram</a>
       </div>
     </div>
   );

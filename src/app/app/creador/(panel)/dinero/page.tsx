@@ -86,13 +86,13 @@ export default async function CreatorMoney() {
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
-                <p className="text-[11px] uppercase tracking-wide text-dim">Sin comisión</p>
-                <p className="font-display text-lg font-extrabold text-ok">{formatMoney(matured)}</p>
+                <p className="text-xs font-medium text-dim">Sin comisión</p>
+                <p className="text-lg font-semibold text-ok">{formatMoney(matured)}</p>
                 <p className="mt-1 text-xs text-subtle">Lo que ya tiene {waitDays} días, entero.{young ? ` ${formatMoney(young)} aún no los tiene${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
               </div>
-              <div className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm">
-                <p className="text-[11px] uppercase tracking-wide text-dim">Cobro anticipado</p>
-                <p className="font-display text-lg font-extrabold">{formatMoney(earlyNet)}</p>
+              <div className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3 text-sm">
+                <p className="text-xs font-medium text-dim">Cobro anticipado</p>
+                <p className="text-lg font-semibold">{formatMoney(earlyNet)}</p>
                 <p className="mt-1 text-xs text-subtle">Todo ya, con un {feeText} % de comisión sobre lo que tiene menos de {waitDays} días{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}.</p>
                 <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={!canEarly && !openPayout && hasFiscal && young === 0 ? "No tienes nada pendiente de cumplir los días." : undefined} label="Cobrar ahora" /></div>
               </div>
@@ -126,7 +126,7 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="videos">Movimientos</SectionTitle>
             {earnings.length ? (
-              <ul className="divide-y divide-white/10 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {earnings.map((e) => (
                   <li key={e.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
@@ -148,7 +148,7 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="clock">Historial de cobros</SectionTitle>
             {payouts.length ? (
-              <ul className="divide-y divide-white/10 text-sm">
+              <ul className="divide-y divide-border text-sm">
                 {payouts.map((p) => (
                   <li key={p.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
@@ -166,9 +166,9 @@ export default async function CreatorMoney() {
 
           <Panel>
             <SectionTitle icon="help">Cómo funciona el cobro</SectionTitle>
-            <ul className="space-y-3 text-sm text-white/80">
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-white">{minText}</strong> de saldo para retirar.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-white">{feeText} %</strong>. A partir de {waitDays} días, sin comisión.</span></li>
+            <ul className="space-y-3 text-sm text-foreground/80">
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-foreground">{minText}</strong> de saldo para retirar.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-foreground">{feeText} %</strong>. A partir de {waitDays} días, sin comisión.</span></li>
               <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>{paypal ? "Particular: te lo enviamos por PayPal, sin factura. Suele llegar en 24–48 h." : `Autónomo o empresa: subes tu factura a nombre de ${holder || "la empresa titular de Ritmya"} (te damos una plantilla) y te pagamos por transferencia en un máximo de 15 días.`}</span></li>
             </ul>
             {!paypal && <p className="mt-3 text-xs text-subtle">
@@ -187,12 +187,12 @@ function InvoiceDataBlock({ data, fiscal, payoutId }: { data: Awaited<ReturnType
     <div className="flex flex-wrap justify-between gap-x-4 py-1.5"><dt className="text-subtle">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
   );
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[.03] p-4 text-sm">
-      <p className="mb-2 text-xs font-bold uppercase tracking-wide">Datos para tu factura</p>
+    <div className="rounded-xl border border-border bg-foreground/[0.03] p-4 text-sm">
+      <p className="mb-2 text-xs font-semibold">Datos para tu factura</p>
       {data.incomplete ? (
         <p className="text-subtle">Estamos completando nuestros datos fiscales. Escríbenos desde Ayuda y te los enviamos por email para que puedas emitir la factura.</p>
       ) : (
-        <dl className="divide-y divide-white/10">
+        <dl className="divide-y divide-border">
           {row("A nombre de", data.to.name)}
           {row("NIF", data.to.nif)}
           {row("Domicilio", data.to.address)}
