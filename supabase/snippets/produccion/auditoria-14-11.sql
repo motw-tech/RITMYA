@@ -135,15 +135,11 @@ end $$;
 -- =====================================================================================================================
 create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new text)
 returns void language plpgsql as $$
-declare v_def text := replace(pg_get_functiondef(p_fn), E'
-', '');
+declare v_def text := replace(pg_get_functiondef(p_fn), E'\r', '');
 begin
-  -- Sin 
-: las migraciones pueden haberse aplicado con saltos de línea de Windows (CRLF) y los textos de aquí van en LF.
-  p_old := replace(p_old, E'
-', '');
-  p_new := replace(p_new, E'
-', '');
+  -- Sin \r: las migraciones pueden haberse aplicado con saltos de línea de Windows (CRLF) y los textos de aquí van en LF.
+  p_old := replace(p_old, E'\r', '');
+  p_new := replace(p_new, E'\r', '');
   if position(p_new in v_def) > 0 then return; end if;
   if position(p_old in v_def) = 0 then
     raise exception 'patch_fn: no encuentro el texto a sustituir en %', p_fn;
