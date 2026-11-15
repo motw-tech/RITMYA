@@ -1,4 +1,5 @@
 "use server";
+import { fetchAll } from "@/lib/paginate";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
@@ -180,13 +181,20 @@ async function notifyOrgPause(orgId: string, paused: boolean) {
     "/app/artista",
     { kind: paused ? "org_paused" : "org_resumed" },
   );
-  const { data: apps, error } = await admin
-    .from("campaign_applications")
-    .select("creator_id, campaigns!inner(id, name, org_id, status)")
-    .eq("status", "accepted")
-    .eq("campaigns.org_id", orgId)
-    .in("campaigns.status", ["approved", "active", "paused"]);
-  if (error) return reportError("pausa de organización: creadores", error, { orgId });
+  // Todas las participaciones, por páginas (con más de 1000, el resto se quedaba sin aviso).
+  let apps: { creator_id: string; campaigns: unknown }[];
+  try {
+    apps = await fetchAll((a, b) => admin
+      .from("campaign_applications")
+      .select("creator_id, campaigns!inner(id, name, org_id, status)")
+      .eq("status", "accepted")
+      .eq("campaigns.org_id", orgId)
+      .in("campaigns.status", ["approved", "active", "paused"])
+      .order("id")
+      .range(a, b));
+  } catch (error) {
+    return reportError("pausa de organización: creadores", error, { orgId });
+  }
   const pairs = (apps ?? []).map((a) => ({ creator: a.creator_id, campaign: a.campaigns as unknown as { id: string; name: string } }));
   if (!pairs.length) return;
   const ids = [...new Set(pairs.map((x) => x.creator))];

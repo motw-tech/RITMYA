@@ -9,6 +9,7 @@ import { todayMadrid } from "@/lib/creator/rules";
 import { must } from "@/lib/must";
 import { ACCOUNTING_FIELDS, accountingTotals, ENTITY_LABEL, monthLabel, parseAccounting, ritmyaCosts, ritmyaIncome } from "@/lib/accounting";
 import { AddEntryForm, VoidEntryButton } from "./EntryForms";
+import { Pagination, pageRange } from "@/components/app/Pagination";
 
 export const metadata = { title: "Contabilidad" };
 
@@ -19,7 +20,7 @@ const ymd = /^\d{4}-\d{2}-\d{2}$/;
  * los creadores y el resultado de Ritmya (servicio, sobreprecio, cuotas, gestión de cobros − premios, ajustes, referidos y
  * gastos apuntados a mano). Solo admins con «Pagar cobros» o «Mover dinero»; apuntar o anular exige «Mover dinero».
  */
-export default async function AccountingPage({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string }> }) {
+export default async function AccountingPage({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; pagina?: string }> }) {
   const s = await requireRole("admin");
   const canSee = hasPermission(s.profile, "money.pay") || hasPermission(s.profile, "money.adjust");
   if (!canSee) {
@@ -36,12 +37,15 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
   const from = sp.desde && ymd.test(sp.desde) ? sp.desde : `${today.slice(0, 4)}-01-01`;
   const to = sp.hasta && ymd.test(sp.hasta) && sp.hasta >= from ? sp.hasta : today;
   const admin = createAdminClient();
+  const pg = pageRange(sp.pagina, 100);
   const [summaryRes, entriesRes] = await Promise.all([
     admin.rpc("admin_accounting_summary", { p_from: from, p_to: to }),
-    admin.from("accounting_entries").select("*").gte("entry_date", from).lte("entry_date", to).order("entry_date", { ascending: false }).order("created_at", { ascending: false }).limit(200),
+    // Por páginas (auditoría 15/11/2026): con el tope de 200 los más antiguos del rango no se podían ver ni anular.
+    admin.from("accounting_entries").select("*", { count: "exact" }).gte("entry_date", from).lte("entry_date", to).order("entry_date", { ascending: false }).order("created_at", { ascending: false }).order("id").range(pg.from, pg.to),
   ]);
   const summary = parseAccounting(must(summaryRes, "contabilidad"));
   const entries = must(entriesRes, "apuntes") ?? [];
+  const entriesTotal = entriesRes.count ?? entries.length;
   const months = summary.months;
   const t = accountingTotals(months);
   const income = ritmyaIncome(t);
@@ -107,7 +111,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
       </Card>
 
       <details className="card [&[open]>summary]:mb-3">
-        <summary className="cursor-pointer text-sm font-semibold">Apuntes manuales{entries.length ? <span className="ml-1 font-normal text-muted">({entries.length})</span> : null}</summary>
+        <summary className="cursor-pointer text-sm font-semibold">Apuntes manuales{entriesTotal ? <span className="ml-1 font-normal text-muted">({entriesTotal})</span> : null}</summary>
         {canEdit ? <AddEntryForm today={today} /> : <p className="text-sm text-muted">Para apuntar gastos o ingresos necesitas el permiso «Mover dinero».</p>}
         <div className="mt-5 overflow-x-auto">
           {entries.length ? (
@@ -133,6 +137,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
             <p className="text-sm text-muted">No hay apuntes en estas fechas.</p>
           )}
         </div>
+        <Pagination base="/app/admin/contabilidad" params={{ desde: sp.desde, hasta: sp.hasta }} page={pg.page} size={pg.size} total={entriesTotal} shown={entries.length} label="apuntes" />
       </details>
     </>
   );

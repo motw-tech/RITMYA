@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow, CtaBand, Features, Hero, Section } from "@/components/site/ui";
 import { getCommissions, getPageMeta, getPricingParams } from "@/lib/config";
-import { formatDecimal, formatEur, formatInt, formatPct } from "@/lib/format";
+import { formatEur, formatInt, formatPct } from "@/lib/format";
 import { estimateCampaign } from "@/lib/site-economics";
 import { prizeSplit } from "@/lib/prizes";
 import { pageMetadata } from "@/lib/seo";
@@ -61,7 +61,6 @@ export default async function ArtistasPage() {
                   ...(e.prizeReservedEur > 0 ? [["Premios para los 3 mejores vídeos", formatEur(e.prizeReservedEur), false] as const] : []),
                   [`Vídeos a ${formatEur(EXAMPLE_PRICE)}`, `~${formatInt(e.videos)}`, true],
                   ["Views estimadas", `~${formatInt(e.views)}`, false],
-                  ["CPM previsto", `≈ ${formatDecimal(e.cpmEur, 1)} €`, false],
                 ].map(([k, v, strong]) => (
                   <tr key={String(k)} className="border-b border-[var(--rule)] last:border-0">
                     <th scope="row" className="r-mono py-4 text-left text-[11px] font-normal text-muted">{k}</th>
