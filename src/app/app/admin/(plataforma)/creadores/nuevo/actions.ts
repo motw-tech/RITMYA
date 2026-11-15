@@ -36,6 +36,10 @@ const schema = z.object({
   status: z.enum(["pending", "approved"]).default("pending"),
   invite: z.string().optional(),
   internal_note: z.string().trim().max(2000).optional(),
+  // Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra) y comisión especial opcional.
+  macro: z.string().optional(),
+  macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
+  macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
 
 export async function createCreator(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -45,6 +49,9 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   const raw = { ...Object.fromEntries(formData), niches: formData.getAll("niches").map(String) };
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error, LABELS);
+  if (parsed.data.macro === "on" && parsed.data.macro_price_eur == null) {
+    return { error: "Indica el precio fijo por vídeo del macroinfluencer.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
+  }
   const d = parsed.data;
   const known = new Set<string>(NICHES.map(([k]) => k));
   const niches = [...new Set((d.niches ?? []).map((n) => n.toLowerCase()).filter((n) => known.has(n)))].slice(0, 5);
@@ -96,6 +103,7 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
       price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       review_status: d.status,
       onboarding_step: 5,
+      ...(d.macro === "on" ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null } : {}),
     })
     .eq("user_id", userId);
   if (updateError) return partial("no se guardó la ficha", dbErrorMessage(updateError));
@@ -116,6 +124,6 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
     if (error) return partial("no se guardó el precio", dbErrorMessage(error));
   }
 
-  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
+  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, macro_price_cents: d.macro === "on" ? Math.round(d.macro_price_eur! * 100) : null, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
   redirect(`/app/admin/creadores/${userId}`);
 }

@@ -765,6 +765,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null
@@ -821,6 +823,8 @@ export type Database = {
           formats?: string[]
           hashtags?: string[]
           id?: string
+          kind?: string
+          macro_creator_id?: string | null
           material_url?: string | null
           max_creators?: number | null
           max_videos_per_creator?: number | null
@@ -877,6 +881,8 @@ export type Database = {
           formats?: string[]
           hashtags?: string[]
           id?: string
+          kind?: string
+          macro_creator_id?: string | null
           material_url?: string | null
           max_creators?: number | null
           max_videos_per_creator?: number | null
@@ -921,6 +927,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_macro_creator_id_fkey"
+            columns: ["macro_creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
           },
           {
             foreignKeyName: "campaigns_org_decided_by_fkey"
@@ -1305,6 +1318,10 @@ export type Database = {
           fiscal: Json | null
           gender: string | null
           invited_via: string | null
+          macro: boolean
+          macro_fee_pct: number | null
+          macro_price_cents: number | null
+          macro_since: string | null
           metrics_verified: boolean
           niches: string[]
           onboarding_step: number
@@ -1337,6 +1354,10 @@ export type Database = {
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
+          macro?: boolean
+          macro_fee_pct?: number | null
+          macro_price_cents?: number | null
+          macro_since?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -1369,6 +1390,10 @@ export type Database = {
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
+          macro?: boolean
+          macro_fee_pct?: number | null
+          macro_price_cents?: number | null
+          macro_since?: string | null
           metrics_verified?: boolean
           niches?: string[]
           onboarding_step?: number
@@ -3724,6 +3749,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null
@@ -3789,6 +3816,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null

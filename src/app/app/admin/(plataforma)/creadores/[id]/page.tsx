@@ -13,13 +13,13 @@ import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/
 import { primaryAccount } from "@/lib/creators";
 import { must } from "@/lib/must";
 import { fetchAll } from "@/lib/paginate";
-import { getPricingVersion } from "@/lib/config";
+import { getCommissions, getPricingVersion } from "@/lib/config";
 import { approvalChecklist } from "@/lib/creator-review";
 import { accountStatusLabel, adminEarningKindLabel, adminPayoutStatusText, linkStatusLabel, reviewStatusLabel, statsStatusLabel } from "@/lib/admin-labels";
 import { AccessLinkButton } from "../../_shared/AccessLinkButton";
 import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { CreatorAccountRow, CreatorAccountStatusForm, CreatorProfileForm, CreatorReviewForm, DeletedCreatorPayoutForm } from "./CreatorAdminForms";
+import { CreatorAccountRow, CreatorAccountStatusForm, CreatorMacroForm, CreatorProfileForm, CreatorReviewForm, DeletedCreatorPayoutForm } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { earningStatusText, payoutBreakdown } from "@/lib/money";
 import type { CreatorMoneySummary } from "@/lib/database.types";
@@ -161,6 +161,15 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 internal_rating: priv?.internal_rating ?? null,
                 internal_note: priv?.internal_note ?? "",
               }}
+            />
+          </Card>
+
+          <Card title="Macroinfluencer">
+            <CreatorMacroForm
+              creatorId={id}
+              readOnly={!canManage || deleted}
+              generalFeePct={(await getCommissions()).creator_fee_pct}
+              v={{ macro: creator.macro, price_eur: creator.macro_price_cents != null ? creator.macro_price_cents / 100 : null, fee_pct: creator.macro_fee_pct != null ? Number(creator.macro_fee_pct) : null }}
             />
           </Card>
 

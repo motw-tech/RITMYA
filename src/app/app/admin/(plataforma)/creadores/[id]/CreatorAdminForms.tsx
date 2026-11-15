@@ -7,7 +7,7 @@ import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { deleteAccountAdmin, refreshMetrics, requestPayoutForDeleted, setAccountStatus, setReviewStatus, updateAccountAdmin, updateCreatorProfile } from "../actions";
+import { deleteAccountAdmin, refreshMetrics, requestPayoutForDeleted, setAccountStatus, setCreatorMacro, setReviewStatus, updateAccountAdmin, updateCreatorProfile } from "../actions";
 import { formatDateTimeEs } from "@/lib/dates";
 
 /**
@@ -272,6 +272,52 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
         <p className="text-warn">No tiene datos de cobro (NIF y {paypal ? "email de PayPal" : "IBAN"}): rellénalos en «Datos de cobro» o pídeselos antes de crear el cobro.</p>
       )}
       <FormMsg state={state} />
+    </form>
+  );
+}
+
+
+/**
+ * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
+ * las campañas normales) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
+ */
+export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null }; generalFeePct: number; readOnly?: boolean }) {
+  const [state, action, pending] = useActionState(setCreatorMacro, {} as ActionState);
+  const [on, setOn] = useState(v.macro);
+  const f = (name: string) => ({ id: `cm-${name}`, name, ...fieldA11y(state, name) });
+  return (
+    <form onSubmit={keepOnSubmit(action)} className="grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="id" value={creatorId} />
+      <fieldset disabled={readOnly} className="contents">
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="macro" className="mt-0.5" checked={on} onChange={(e) => setOn(e.target.checked)} />
+          <span>
+            <span className="font-medium">Es macroinfluencer</span>
+            <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (+20 % por defecto). En las campañas normales sigue con su precio normal.</span>
+          </span>
+        </label>
+        {on && (
+          <>
+            <div>
+              <label className="label" htmlFor="cm-macro_price_eur">Precio fijo por vídeo (€, lo que cobra el creador)</label>
+              <input {...f("macro_price_eur")} type="number" step="1" min={1} className="input" defaultValue={v.price_eur ?? ""} required />
+              <FieldError state={state} name="macro_price_eur" />
+            </div>
+            <div>
+              <label className="label" htmlFor="cm-macro_fee_pct">Comisión especial (%)</label>
+              <input {...f("macro_fee_pct")} type="number" step="0.5" min={0} max={50} className="input" defaultValue={v.fee_pct ?? ""} placeholder={`Vacío = la general (${generalFeePct} %)`} />
+              <p className="help">Lo que se le descuenta de cada vídeo de sus colaboraciones macro. Vale para las propuestas nuevas.</p>
+              <FieldError state={state} name="macro_fee_pct" />
+            </div>
+          </>
+        )}
+      </fieldset>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button className="btn-primary" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>
+          <FormMsg state={state} okText="Guardado." />
+        </div>
+      )}
     </form>
   );
 }
