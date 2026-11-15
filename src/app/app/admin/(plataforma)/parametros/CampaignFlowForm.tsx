@@ -8,7 +8,7 @@ import { saveCampaignFlow } from "./flow-actions";
 type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day";
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
-export function CampaignFlowForm({ initial, version: initialVersion, apify }: { initial: CampaignFlowSettings; version: string | null; apify: boolean }) {
+export function CampaignFlowForm({ initial, version: initialVersion, readers }: { initial: CampaignFlowSettings; version: string | null; readers: { tiktok: boolean; others: boolean } }) {
   const [v, setV] = useState(initial);
   // Los números se editan como texto y se convierten al guardar: vaciar uno no envía 0.
   const [nums, setNums] = useState<Record<NumKey, string>>({ publish_days: String(initial.publish_days), publish_grace_hours: String(initial.publish_grace_hours), bonus_day: String(initial.bonus_day) });
@@ -44,9 +44,9 @@ export function CampaignFlowForm({ initial, version: initialVersion, apify }: { 
           <label className="label">Verificación automática</label>
           <label className="mt-2 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={v.auto_verify} onChange={(e) => set({ auto_verify: e.target.checked })} />
-            Comprobar los enlaces con Apify
+            Comprobar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify)
           </label>
-          <p className="help">{apify ? "Comprueba que es público, de la cuenta vinculada, con el sound y los hashtags y dentro del plazo. Lo que no se pueda comprobar pasa a revisión manual." : "No hay APIFY_TOKEN: todos los enlaces se revisan a mano."}</p>
+          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada, con el sound y los hashtags y dentro del plazo. Lo que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">

@@ -9,9 +9,12 @@ import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { createCreator } from "./actions";
 
 /** Alta manual de creador: los mismos selectores que la ficha y cada error junto a su campo (#168). */
-export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }) {
+export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: string[] }) {
   const [state, action, pending] = useActionState(createCreator, {} as ActionState);
-  const [measure, setMeasure] = useState(scrapingEnabled);
+  // TikTok se lee con Chartex; Instagram y YouTube, con Apify: la lectura automática depende de la red elegida.
+  const [platform, setPlatform] = useState("tiktok");
+  const scrapingEnabled = scrapingPlatforms.includes(platform);
+  const [measure, setMeasure] = useState(true);
   const [macro, setMacro] = useState(false);
   const f = (name: string) => ({ id: `nc-${name}`, name, ...fieldA11y(state, name) });
   return (
@@ -51,7 +54,7 @@ export function NewCreatorForm({ scrapingEnabled }: { scrapingEnabled: boolean }
       </div>
       <div>
         <label className="label" htmlFor="nc-platform">Plataforma</label>
-        <select className="input" {...f("platform")} defaultValue="tiktok">
+        <select className="input" {...f("platform")} value={platform} onChange={(e) => setPlatform(e.target.value)}>
           <option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option>
         </select>
       </div>

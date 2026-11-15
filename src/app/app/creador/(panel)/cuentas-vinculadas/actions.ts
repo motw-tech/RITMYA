@@ -15,7 +15,7 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
 /*
  * Vinculación de cuentas con un código en la bio (#290): TikTok, Instagram y YouTube. La lectura automática de la
- * bio va por Apify; si no se puede, lo revisa el equipo. Solo el servidor marca una cuenta como vinculada.
+ * bio va por Chartex (TikTok) o Apify (Instagram y YouTube); si no se puede, lo revisa el equipo. Solo el servidor marca una cuenta como vinculada.
  */
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -28,7 +28,7 @@ const refresh = () => {
 };
 
 /**
- * Conecta o actualiza la cuenta (reunión del 09/11/2026): sin código en la bio. Apify lee el perfil y la cuenta queda
+ * Conecta o actualiza la cuenta (reunión del 09/11/2026): sin código en la bio. Chartex (TikTok) o Apify leen el perfil y la cuenta queda
  * vinculada con sus cifras. Cambiar de usuario no se puede mientras la cuenta esté en uso en una campaña (#328).
  */
 export async function connectAccount(input: { platform: string; handle: string }): Promise<ActionResult<{ message: string }>> {
@@ -37,7 +37,7 @@ export async function connectAccount(input: { platform: string; handle: string }
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Escribe tu usuario.");
   const blocked = await creatorCannot(s.userId, "link");
   if (blocked) return fail(blocked);
-  if (!scrapingEnabled()) return fail("Ahora mismo no podemos leer perfiles. Inténtalo más tarde o escríbenos desde Ayuda.");
+  if (!scrapingEnabled(p.data.platform)) return fail("Ahora mismo no podemos leer perfiles. Inténtalo más tarde o escríbenos desde Ayuda.");
   let handle: string;
   try {
     handle = normalizeHandle(p.data.platform, p.data.handle);
@@ -113,7 +113,7 @@ export async function verifyLink(input: { platform: string }): Promise<ActionRes
   if (acc.link_status === "rejected") return fail(`El equipo rechazó esta vinculación${acc.link_note ? `: ${acc.link_note}` : "."} Pulsa «Volver a intentarlo» para conseguir un código nuevo.`);
   const label = platformLabel(acc.platform);
 
-  if (scrapingEnabled()) {
+  if (scrapingEnabled(acc.platform)) {
     if (!(await allowed("verify", acc.id))) return fail("Espera un minuto antes de volver a comprobarlo: los cambios en la bio pueden tardar en verse.");
     if (!(await allowed("verifyDay", s.userId))) return fail("Has comprobado muchas veces hoy. Mañana podrás volver a intentarlo, o escríbenos desde Ayuda.");
     const bio = await fetchBio(acc.platform, acc.handle);

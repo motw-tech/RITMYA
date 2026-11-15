@@ -210,7 +210,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
           <form action={rAction} className="inline">
             <input type="hidden" name="id" value={creatorId} />
             <input type="hidden" name="account_id" value={account.id} />
-            <button className="btn-ghost px-2 text-xs" disabled={rPending}>{rPending ? "Leyendo…" : "· Releer con Apify"}</button>
+            <button className="btn-ghost px-2 text-xs" disabled={rPending}>{rPending ? "Leyendo…" : `· Releer con ${account.platform === "tiktok" ? "Chartex" : "Apify"}`}</button>
           </form>
         )}
         {!readOnly && (

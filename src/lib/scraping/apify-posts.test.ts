@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 let items: unknown[] = [];
 vi.mock("@/lib/scraping/apify", () => ({ runActor: vi.fn(async () => items) }));
+const { fetchTikTokPosts } = vi.hoisted(() => ({ fetchTikTokPosts: vi.fn(async () => new Map()) }));
+vi.mock("@/lib/scraping/chartex", () => ({ chartexConfigured: () => true, fetchTikTokPosts }));
 
 const link = (id: string) => ({ platform: "tiktok" as const, url: `https://www.tiktok.com/@lucia/video/${id}`, externalId: id, handle: "lucia" });
 const ok = (id: string) => ({ id, webVideoUrl: `https://www.tiktok.com/@lucia/video/${id}`, authorMeta: { name: "lucia" }, playCount: 1000 });
@@ -20,7 +22,7 @@ describe("parseItemError", () => {
 
 describe("fetchPosts", () => {
   it("un error puntual del enlace queda como error, no como «no encontrado»", async () => {
-    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
     items = [ok("1"), { error: "Timeout while loading", url: link("2").url }];
     const r = await fetchPosts("tiktok", [link("1"), link("2"), link("3")]);
     expect(r.get(link("1").url)?.found).toBe(true);
@@ -29,22 +31,33 @@ describe("fetchPosts", () => {
     expect(r.get(link("3").url)).toEqual({ found: false });
   });
   it("un error que no dice de qué enlace es no deja ningún enlace como «no encontrado»", async () => {
-    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
     items = [ok("1"), { error: "Rate limited" }];
     const r = await fetchPosts("tiktok", [link("1"), link("2")]);
     expect(r.get(link("2").url)).toEqual({ found: false, error: "Rate limited" });
   });
   it("si el actor dice que el vídeo no existe, es «no encontrado»", async () => {
-    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
     items = [{ error: "Video not found", url: link("2").url }];
     const r = await fetchPosts("tiktok", [link("2")]);
     expect(r.get(link("2").url)).toEqual({ found: false });
   });
   it("un lote de varios enlaces sin ningún dato es un fallo de la lectura, no «no encontrado» (auditoría 14/11/2026)", async () => {
-    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
     items = [];
     const r = await fetchPosts("tiktok", [link("1"), link("2")]);
     expect(r.get(link("1").url)?.error).toBeTruthy();
     expect(r.get(link("2").url)?.error).toBeTruthy();
+  });
+});
+
+describe("fetchPosts por red", () => {
+  it("TikTok va por Chartex (15/11/2026), no por Apify", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { runActor } = await import("@/lib/scraping/apify");
+    vi.mocked(runActor).mockClear();
+    await fetchPosts("tiktok", [link("1")]);
+    expect(fetchTikTokPosts).toHaveBeenCalledTimes(1);
+    expect(runActor).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,14 @@
 import "server-only";
 import type { PostStats } from "@/lib/publication";
 import { runActor } from "@/lib/scraping/apify";
+import { chartexConfigured, fetchTikTokPosts } from "@/lib/scraping/chartex";
 import type { ParsedVideoLink, VideoPlatform } from "@/lib/video-links";
 
 /**
- * Lectura de vídeos publicados concretos con Apify (views, likes, cuenta, fecha, texto y sonido).
- * Un actor por red, configurable por variables de entorno; varios enlaces de la misma red van en una sola
- * ejecución. Sin APIFY_TOKEN no se lee nada: la verificación queda para revisión manual y las views no se miden.
+ * Lectura de vídeos publicados concretos (views, likes, cuenta, fecha, texto y sonido). TikTok va por la API de
+ * Chartex (chartex.ts, desde el 15/11/2026); Instagram y YouTube, por Apify, con un actor por red configurable por
+ * variables de entorno y varios enlaces de la misma red en una sola ejecución. Sin la clave de la red no se lee nada:
+ * la verificación queda para revisión manual y las views no se miden.
  */
 
 const POST_ACTORS: Record<VideoPlatform, string> = {
@@ -16,6 +18,12 @@ const POST_ACTORS: Record<VideoPlatform, string> = {
 };
 
 export const apifyConfigured = () => !!process.env.APIFY_TOKEN;
+
+/** ¿Se pueden leer automáticamente los vídeos de esta red? TikTok con Chartex; Instagram y YouTube con Apify. */
+export const postsConfigured = (platform: VideoPlatform) => (platform === "tiktok" ? chartexConfigured() : apifyConfigured());
+
+/** ¿Hay alguna red que se pueda leer automáticamente? */
+export const anyPostsConfigured = () => chartexConfigured() || apifyConfigured();
 
 type AnyRecord = Record<string, unknown>;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -130,6 +138,12 @@ const errorMatches = (e: { urls: string[] }, link: ParsedVideoLink) =>
  * { found: false, error }: ni verificado ni «no encontrado».
  */
 export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
+  if (platform === "tiktok") return links.length ? fetchTikTokPosts(links) : new Map();
+  return fetchApifyPosts(platform, links, opts);
+}
+
+/** Lectura con Apify (Instagram y YouTube; TikTok solo en los tests del parser de Apify). */
+export async function fetchApifyPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
   const out = new Map<string, PostStats>();
   if (!links.length) return out;
   // maxSecs: tope de la ejecución para no pasarse del tiempo de la tarea programada (#298).

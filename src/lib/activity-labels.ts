@@ -19,7 +19,7 @@ const LABELS: [RegExp, string][] = [
   [/^creator\.anonymized$/, "Creador anonimizado"],
   [/^creator\.account_update$/, "Cuenta social editada"],
   [/^creator\.account_delete$/, "Cuenta social quitada"],
-  [/^creator\.refresh_metrics$/, "Cifras releídas con Apify"],
+  [/^creator\.refresh_metrics$/, "Cifras releídas automáticamente"],
   [/^creator\.iban_changed$/, "IBAN del creador cambiado"],
   [/^creator\.(fiscal|resubmit|submitted)$/, "Cambio hecho por el creador"],
   [/^creator\./, "Creador"],

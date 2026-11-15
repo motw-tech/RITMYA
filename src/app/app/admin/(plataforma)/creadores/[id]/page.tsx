@@ -1,3 +1,4 @@
+import { scrapingEnabled } from "@/lib/scraping/apify";
 import Link from "next/link";
 import { BlocksCard } from "../../BlocksCard";
 import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
@@ -90,7 +91,6 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const norm = (x?: string | null) => (x ?? "").replace(/[\s.-]/g, "").toUpperCase();
   const refFiscal = (referrer?.fiscal ?? null) as { iban?: string; tax_id?: string } | null;
   const sameAsReferrer = !!refFiscal && ((!!norm(fiscal?.iban) && norm(fiscal?.iban) === norm(refFiscal.iban)) || (!!norm(fiscal?.tax_id) && norm(fiscal?.tax_id) === norm(refFiscal.tax_id)));
-  const scrapingEnabled = !!process.env.APIFY_TOKEN;
   const audienceLabel = AUDIENCE_COUNTRIES.find(([c]) => c === creator.audience_country)?.[1] ?? creator.audience_country;
   // Misma cuenta principal que en la lista de creadores (#268).
   const main = primaryAccount(accounts);
@@ -178,7 +178,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <div className="divide-y divide-border">
                 {accounts.map((a) => (
                   <div key={a.id}>
-                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled} readOnly={!canManage || deleted} />
+                    <CreatorAccountRow creatorId={id} account={a} scrapingEnabled={scrapingEnabled(a.platform)} readOnly={!canManage || deleted} />
                     <div className="flex flex-wrap items-center gap-2 pb-3 text-xs">
                       <span className={`badge ${a.link_status === "linked" ? "bg-ok/15 text-ok" : a.link_status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{linkStatusLabel[a.link_status]}</span>
                       {a.id === main?.id && <span className="badge bg-brand-soft text-brand">Principal</span>}

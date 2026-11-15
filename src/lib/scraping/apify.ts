@@ -3,12 +3,16 @@ import type { Platform } from "@/lib/database.types";
 import { DEFAULT_PRICING, summarizeVideos, type MetricsSummary, type PricingParams, type VideoStat } from "@/lib/pricing";
 import { isProductPlatform } from "@/lib/platforms";
 import { HandleError, normalizeHandle as normalize, profileUrl as urlFor } from "@/lib/scraping/urls";
+import { ScrapeError } from "@/lib/scraping/errors";
+import { chartexConfigured, fetchTikTokBioChartex, measureTikTokProfile } from "@/lib/scraping/chartex";
+
+export { ScrapeError };
 
 /**
- * Lectura de métricas públicas y de la bio de un perfil de TikTok, Instagram o YouTube a través de Apify (#290).
- * Un actor público por red; se pueden cambiar por variables de entorno (APIFY_TIKTOK_ACTOR, APIFY_INSTAGRAM_ACTOR,
- * APIFY_YOUTUBE_ACTOR). Sin APIFY_TOKEN lanza un error controlado: la app ofrece las cifras a mano y la revisión
- * manual de la vinculación.
+ * Lectura de métricas públicas y de la bio de un perfil (#290). TikTok va por la API de Chartex (chartex.ts, desde el
+ * 15/11/2026); Instagram y YouTube, por Apify, con un actor público por red que se puede cambiar por variables de
+ * entorno (APIFY_INSTAGRAM_ACTOR, APIFY_YOUTUBE_ACTOR; APIFY_TIKTOK_ACTOR ya no se usa para perfiles). Sin la clave de
+ * la red lanza un error controlado: la app ofrece las cifras a mano y la revisión manual de la vinculación.
  */
 
 const ACTORS = {
@@ -28,13 +32,11 @@ export interface ProfileMetrics extends MetricsSummary {
   raw: unknown;
 }
 
-export class ScrapeError extends Error {
-  constructor(message: string, public readonly code: "no_token" | "actor_failed" | "no_data" | "bad_handle" | "unsupported") {
-    super(message);
-  }
-}
+/** ¿Se pueden leer automáticamente los perfiles de esta red? TikTok con Chartex; el resto con Apify. */
+export const scrapingEnabled = (platform: Platform = "tiktok") => (platform === "tiktok" ? chartexConfigured() : !!process.env.APIFY_TOKEN);
 
-export const scrapingEnabled = () => !!process.env.APIFY_TOKEN;
+/** Proveedor que lee cada red (para los textos de la interfaz). */
+export const scrapingProvider = (platform: Platform) => (platform === "tiktok" ? "Chartex" : "Apify");
 
 /** Usuario normalizado; los errores de formato salen como ScrapeError("bad_handle") con el mensaje para el creador. */
 export function normalizeHandle(platform: Platform, input: string): string {
@@ -151,11 +153,15 @@ function actorInput(platform: "tiktok" | "instagram" | "youtube", handle: string
   }
 }
 
-/** Mide un perfil: mediana de views de los últimos 6 meses (con el mínimo de vídeos configurado, #113). */
+/** Mide un perfil (TikTok con Chartex, el resto con Apify): mediana de views de los últimos 6 meses (con el mínimo de vídeos configurado, #113). */
 export async function measureProfile(platform: Platform, rawHandle: string, params: PricingParams = DEFAULT_PRICING): Promise<ProfileMetrics> {
   if (!isProductPlatform(platform)) throw new ScrapeError("Esa red no se mide", "unsupported");
   const handle = normalizeHandle(platform, rawHandle);
   const url = profileUrl(platform, handle);
+  if (platform === "tiktok") {
+    const m = await measureTikTokProfile(handle, params);
+    return { platform, handle, url, followers: m.followers, raw: m.raw, videos30d: m.videos30d, videosUsed: m.videosUsed, medianViews: m.medianViews, meanViews: m.meanViews, verified: m.verified };
+  }
   const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 60));
   const { videos, followers } = parseItems(platform, items);
   if (videos.length === 0) throw new ScrapeError("No se han encontrado vídeos públicos en ese perfil", "no_data");
@@ -182,9 +188,10 @@ export function bioFrom(platform: Platform, items: unknown[]): string | null {
  * (sin token, actor caído o perfil sin datos): entonces lo revisa el equipo a mano.
  */
 export async function fetchBio(platform: Platform, rawHandle: string): Promise<string | null> {
-  if (!isProductPlatform(platform) || !scrapingEnabled()) return null;
+  if (!isProductPlatform(platform) || !scrapingEnabled(platform)) return null;
   try {
     const handle = normalizeHandle(platform, rawHandle);
+    if (platform === "tiktok") return await fetchTikTokBioChartex(handle);
     const items = await runActor(ACTORS[platform], actorInput(platform, handle, profileUrl(platform, handle), 1), 60);
     return bioFrom(platform, items);
   } catch {

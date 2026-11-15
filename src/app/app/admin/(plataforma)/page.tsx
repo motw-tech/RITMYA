@@ -99,7 +99,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
       admin.from("organizations").select("id", { count: "exact", head: true }),
       admin.from("campaigns").select("id", { count: "exact", head: true }).in("status", ["approved", "active"]),
     ]),
-    // Enlaces publicados que la verificación automática no pudo dar por buenos (o sin Apify) (#291): el mismo
+    // Enlaces publicados que la verificación automática no pudo dar por buenos (o sin lector configurado para su red) (#291): el mismo
     // filtro que el contador (ya intentada o más de una hora esperando), así número y filas coinciden (#324).
     admin
       .from("campaign_videos")
@@ -315,7 +315,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
 
         {counts.publications_review > 0 && (
           <Section k="campanas" filter={tipo} title="Publicaciones por verificar a mano" total={counts.publications_review} shown={publications.length} href="/app/admin/campanas?pendiente=publicaciones">
-            <p className="mb-2 text-xs text-muted">La comprobación automática no pudo confirmar el enlace (o no hay Apify). Revísalo en la campaña: verificado paga si el abono es al publicar.</p>
+            <p className="mb-2 text-xs text-muted">La comprobación automática no pudo confirmar el enlace (o no hay lectura automática para esa red). Revísalo en la campaña: verificado paga si el abono es al publicar.</p>
             <ul className="divide-y divide-border">
               {publications.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">

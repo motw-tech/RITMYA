@@ -1,0 +1,166 @@
+import "server-only";
+import { DEFAULT_PRICING, summarizeVideos, type PricingParams } from "@/lib/pricing";
+import type { PostStats } from "@/lib/publication";
+import type { ParsedVideoLink } from "@/lib/video-links";
+import { ScrapeError } from "@/lib/scraping/errors";
+import { chartexData, chartexHasNext, chartexItems, dateWindow, matchChartexPosts, parseChartexProfile } from "@/lib/scraping/chartex-parse";
+
+/**
+ * Lectura de TikTok con la API de Chartex (https://chartex.com/apidocs): perfil (seguidores, bio, mediana de views)
+ * y vídeos publicados (verificación y views diarias). Instagram y YouTube siguen con Apify.
+ *
+ * Autenticación: cabeceras X-APP-ID y X-APP-TOKEN (variables CHARTEX_APP_ID y CHARTEX_APP_TOKEN, del API Dashboard de
+ * Chartex). Límite: 1.000 peticiones por minuto; cada petición cuenta en el plan (GET /usage/ no cuenta).
+ *
+ * Chartex solo da datos de cuentas que tiene en su base: una cuenta nueva se da de alta (POST /tiktok/accounts/add/,
+ * que además activa el seguimiento diario de sus vídeos) y sus datos aparecen en aproximadamente una hora.
+ */
+
+const BASE = "https://api.chartex.com/external/v1";
+const TIMEOUT_MS = 25_000;
+
+export const chartexConfigured = () => !!process.env.CHARTEX_APP_ID?.trim() && !!process.env.CHARTEX_APP_TOKEN?.trim();
+
+/** Fallo de la API de Chartex (sin datos de la clave en el mensaje). */
+export class ChartexError extends Error {
+  constructor(message: string, public readonly status: number | null) {
+    super(message);
+  }
+}
+
+/** Petición a Chartex. Devuelve el estado y el JSON; 404 no lanza (cuenta que Chartex no tiene). */
+async function call(method: "GET" | "POST", path: string, opts: { query?: Record<string, string | number>; body?: unknown } = {}): Promise<{ status: number; json: unknown }> {
+  const id = process.env.CHARTEX_APP_ID?.trim();
+  const token = process.env.CHARTEX_APP_TOKEN?.trim();
+  if (!id || !token) throw new ScrapeError("CHARTEX_APP_ID / CHARTEX_APP_TOKEN no configurados", "no_token");
+  const url = new URL(`${BASE}${path}`);
+  for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, String(v));
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: { Accept: "application/json", "X-APP-ID": id, "X-APP-TOKEN": token, ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch (e) {
+    throw new ChartexError(`Chartex sin respuesta: ${e instanceof Error ? e.message : String(e)}`, null);
+  }
+  const json = (await res.json().catch(() => null)) as unknown;
+  if (res.ok || res.status === 404) return { status: res.status, json };
+  const detail = typeof json === "object" && json ? JSON.stringify(json).slice(0, 200) : "";
+  const why: Record<number, string> = {
+    401: "credenciales que faltan o no son válidas (X-APP-ID / X-APP-TOKEN)",
+    403: "credenciales no válidas o sin peticiones disponibles en el plan",
+    424: "TikTok no ha devuelto los datos; se reintenta más tarde",
+    429: "límite de peticiones superado (1.000 por minuto)",
+  };
+  throw new ChartexError(`Chartex ${res.status}: ${why[res.status] ?? "error"} ${detail}`.trim(), res.status);
+}
+
+const userPath = (handle: string) => `/tiktok/accounts/${encodeURIComponent(handle.replace(/^@/, "").toLowerCase())}`;
+
+/**
+ * Da de alta la cuenta en Chartex o activa su seguimiento diario (follower data y todos sus vídeos). Es idempotente:
+ * si ya se sigue, no cambia nada. Devuelve el estado HTTP (201 = recién añadida).
+ */
+export async function trackTikTokAccount(handle: string): Promise<number> {
+  const r = await call("POST", "/tiktok/accounts/add/", { body: { identifier: handle.replace(/^@/, "").toLowerCase() } });
+  return r.status;
+}
+
+/** Pide a Chartex que actualice ya la cuenta (después de publicar). Sin errores: es solo una ayuda. */
+async function refreshTikTokAccount(handle: string): Promise<void> {
+  await call("POST", `${userPath(handle)}/refresh/`).catch(() => undefined);
+}
+
+const PENDING = "Estamos dando de alta la cuenta en nuestro medidor. Vuelve a intentarlo en una hora.";
+
+/** Metadatos de la cuenta; si Chartex no la tiene, la da de alta y lanza ScrapeError("pending"). */
+async function accountMetadata(handle: string): Promise<unknown> {
+  const meta = await call("GET", `${userPath(handle)}/metadata/`);
+  if (meta.status !== 404) return meta.json;
+  await trackTikTokAccount(handle).catch(() => undefined);
+  throw new ScrapeError(PENDING, "pending");
+}
+
+/** Mide un perfil de TikTok: seguidores, bio y mediana de views (los 60 vídeos más recientes, como hacía Apify). */
+export async function measureTikTokProfile(handle: string, params: PricingParams = DEFAULT_PRICING) {
+  const metadata = await accountMetadata(handle);
+  // Seguimiento diario de la cuenta: sin él Chartex solo guarda cifras básicas y no actualizaría sus vídeos.
+  await trackTikTokAccount(handle).catch(() => undefined);
+  const videos = await call("GET", `${userPath(handle)}/video-statistics/`, { query: { sort_by: "tiktok_video_create_date", order: "desc", limit: 60 } });
+  if (videos.status === 404) throw new ScrapeError(PENDING, "pending");
+  const profile = parseChartexProfile(metadata, videos.json, handle);
+  if (profile.videos.length === 0) throw new ScrapeError(profile.privateAccount ? "La cuenta es privada" : "No se han encontrado vídeos públicos en ese perfil", "no_data");
+  return { followers: profile.followers, bio: profile.bio, raw: profile.raw, ...summarizeVideos(profile.videos, params) };
+}
+
+/** Bio pública de una cuenta de TikTok (null si no se puede leer). */
+export async function fetchTikTokBioChartex(handle: string): Promise<string | null> {
+  try {
+    const meta = chartexData(await accountMetadata(handle));
+    const bio = meta && typeof meta === "object" ? (meta as Record<string, unknown>).bio : null;
+    return typeof bio === "string" ? bio : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Páginas como mucho por cuenta y lectura (100 vídeos por página). */
+const MAX_PAGES = 3;
+
+/** Lee los vídeos de una cuenta que cubren los enlaces (por la fecha del id) y los empareja. */
+async function postsOfAccount(handle: string, links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+  const window = dateWindow(links);
+  const query: Record<string, string | number> = { sort_by: "tiktok_video_create_date", order: "desc", limit: 100 };
+  if (window) Object.assign(query, { min_create_date: window.min, max_create_date: window.max });
+  const items: unknown[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const r = await call("GET", `${userPath(handle)}/video-statistics/`, { query: { ...query, page } });
+    if (r.status === 404) {
+      // Cuenta que Chartex no tiene: se da de alta y se reintenta (no es «no encontrado»: eso quitaría pagos).
+      await trackTikTokAccount(handle).catch(() => undefined);
+      return new Map(links.map((l) => [l.url, { found: false, error: `Chartex no tenía la cuenta @${handle}: la hemos dado de alta y se vuelve a leer más tarde.` }]));
+    }
+    items.push(...chartexItems(r.json));
+    const ids = new Set(items.map((it) => String((it as Record<string, unknown>).tiktok_video_id ?? "")));
+    if (links.every((l) => l.externalId && ids.has(l.externalId)) || !chartexHasNext(r.json)) break;
+  }
+  const { posts, missingRecent } = matchChartexPosts(links, items, handle);
+  if (missingRecent) await refreshTikTokAccount(handle);
+  // Algún vídeo antiguo que no aparece: se asegura el seguimiento diario (cuentas que Chartex tenía sin seguir).
+  else if ([...posts.values()].some((p) => !p.found && !p.error)) await trackTikTokAccount(handle).catch(() => undefined);
+  return posts;
+}
+
+/**
+ * Lee varios vídeos de TikTok con Chartex, agrupados por cuenta. Devuelve enlace → datos. Credenciales que fallan
+ * (401/403) lanzan, como un fallo de Apify; un fallo con una cuenta concreta deja sus enlaces como error puntual.
+ */
+export async function fetchTikTokPosts(links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+  const out = new Map<string, PostStats>();
+  const byHandle = new Map<string, ParsedVideoLink[]>();
+  for (const link of links) {
+    if (!link.handle || !link.externalId) out.set(link.url, { found: false, error: "Enlace de TikTok sin usuario o sin id: no se puede leer con Chartex." });
+    else byHandle.set(link.handle, [...(byHandle.get(link.handle) ?? []), link]);
+  }
+  const groups = [...byHandle.entries()];
+  let next = 0;
+  const worker = async () => {
+    while (next < groups.length) {
+      const [handle, list] = groups[next++];
+      try {
+        for (const [url, post] of await postsOfAccount(handle, list)) out.set(url, post);
+      } catch (e) {
+        if (e instanceof ChartexError && (e.status === 401 || e.status === 403)) throw e;
+        if (e instanceof ScrapeError) throw e;
+        const message = e instanceof Error ? e.message : String(e);
+        for (const l of list) out.set(l.url, { found: false, error: message.slice(0, 300) });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, worker));
+  return out;
+}
