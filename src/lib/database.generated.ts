@@ -929,6 +929,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "campaigns_macro_creator_id_fkey"
+            columns: ["macro_creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
             foreignKeyName: "campaigns_org_decided_by_fkey"
             columns: ["org_decided_by"]
             isOneToOne: false
@@ -3737,6 +3744,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null
@@ -3802,6 +3811,8 @@ export type Database = {
           formats: string[]
           hashtags: string[]
           id: string
+          kind: string
+          macro_creator_id: string | null
           material_url: string | null
           max_creators: number | null
           max_videos_per_creator: number | null
