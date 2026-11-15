@@ -82,10 +82,10 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
     servicePct = Number(org?.service_pct ?? 0);
     short = !freeError && free != null && Number(free) + credit < 0;
   }
-  const shortText = short && c.budget_cents != null ? `Ojo: la bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}. La bolsa se gasta igual: la diferencia quedará pendiente de ingresar en vuestro saldo.` : "";
+  const shortText = short && c.budget_cents != null ? `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a vuestro saldo como «Bolsa de la campaña».` : "";
   await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
-  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` Ojo: la bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: se puede gastar igual y su saldo quedará en negativo hasta que ingrese la diferencia.` : ""}` };
+  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` La bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a su saldo como «Bolsa de la campaña».` : ""}` };
 }
 
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
@@ -193,7 +193,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
     if (e1 || e2) return { ok: false, error: dbErrorMessage(e1 ?? e2) };
     const room = Number(free ?? 0) + (org?.credit_limit_cents ?? 0);
     if (room < r.amount_cents) {
-      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. La bolsa se amplía y se puede gastar igual: su saldo quedará en negativo hasta que llegue el ingreso.` };
+      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. La bolsa se amplía y la diferencia se suma a su saldo como «Bolsa de la campaña».` };
     }
   }
   const { data, error } = p.data.apply
