@@ -3,7 +3,7 @@ import { DEFAULT_PRICING, summarizeVideos, type PricingParams } from "@/lib/pric
 import type { PostStats } from "@/lib/publication";
 import type { ParsedVideoLink } from "@/lib/video-links";
 import { ScrapeError } from "@/lib/scraping/errors";
-import { chartexData, chartexHasNext, chartexItems, dateWindow, matchChartexPosts, parseChartexProfile } from "@/lib/scraping/chartex-parse";
+import { chartexData, chartexHasNext, chartexItems, dateWindow, matchChartexPosts, parseChartexProfile, parseSongDaily, type SoundDay } from "@/lib/scraping/chartex-parse";
 
 /**
  * Lectura de TikTok con la API de Chartex (https://chartex.com/apidocs): perfil (seguidores, bio, mediana de views)
@@ -163,4 +163,15 @@ export async function fetchTikTokPosts(links: ParsedVideoLink[]): Promise<Map<st
   };
   await Promise.all(Array.from({ length: Math.min(4, groups.length) }, worker));
   return out;
+}
+
+/**
+ * Estadísticas diarias de la canción de un sound de TikTok desde `startDate` (YYYY-MM-DD): vídeos nuevos y views en
+ * TikTok y streams en Spotify. Chartex llega a la canción desde el id del sound. null si no la tiene.
+ */
+export async function songDailyStats(soundId: string, startDate: string): Promise<{ songName: string | null; days: SoundDay[] } | null> {
+  const r = await call("GET", `/songs/${encodeURIComponent(soundId)}/tiktok/stats/all/`, { query: { mode: "daily", start_date: startDate } });
+  if (r.status === 404) return null;
+  const parsed = parseSongDaily(r.json);
+  return parsed.days.length ? parsed : null;
 }

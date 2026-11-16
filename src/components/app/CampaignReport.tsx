@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon } from "@/components/app/icons";
 import { PrintReportButton } from "@/components/app/PrintReportButton";
+import { SoundChart } from "@/components/app/SoundChart";
+import type { SoundReport } from "@/lib/sound-report";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { cpmCents } from "@/lib/campaign-metrics";
@@ -57,6 +59,8 @@ export interface CampaignReportProps {
   spotifyUrl?: string | null;
   /** Días que se siguen las views desde la publicación (bonus_day). */
   measureDays?: number;
+  /** Gráfica cruzada del audio (Chartex): null sin sound de TikTok o sin datos; "error" si no se pudo leer. */
+  sound?: SoundReport | null | "error";
 }
 
 const shortUrl = (u: string) => {
@@ -64,7 +68,7 @@ const shortUrl = (u: string) => {
   return t.length > 48 ? `${t.slice(0, 47)}…` : t;
 };
 
-export function CampaignReport({ campaign: c, orgName, servicePct, videos, names, prizes, audience, logo, homeHref, backHref, spotifyUrl, measureDays = 30 }: CampaignReportProps) {
+export function CampaignReport({ campaign: c, orgName, servicePct, videos, names, prizes, audience, logo, homeHref, backHref, spotifyUrl, measureDays = 30, sound = null }: CampaignReportProps) {
   const admin = audience === "admin";
   const pct = Number(servicePct) || 0;
   // Como en el resto del panel (docs/precios-y-comisiones.md): la bolsa, con su % dentro (toOrgGross); los precios de
@@ -174,12 +178,23 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
           </p>
         </section>
 
-        {/* Spotify vs TikTok */}
+        {/* Spotify vs TikTok: la canción entera (Chartex) y las publicaciones de la campaña */}
         <section className="rpt-section mt-8">
           <h2 className="font-display text-lg font-bold">Spotify vs TikTok</h2>
-          <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="mt-3 rounded-xl border border-border p-4">
+            <p className="text-sm font-semibold">{sound && sound !== "error" && sound.songName ? `«${sound.songName}»` : "La canción"}: creaciones y views en TikTok y reproducciones en Spotify</p>
+            {sound && sound !== "error" ? (
+              <div className="mt-3"><SoundChart days={sound.days} start={sound.start} songName={sound.songName} /></div>
+            ) : (
+              <p className="mt-2 text-xs text-muted">
+                {sound === "error" ? "No hemos podido leer las cifras de la canción ahora mismo. Vuelve a abrir el informe en un rato." : c.sound_url ? "Todavía no tenemos las cifras de esta canción: aparecen cuando nuestro medidor la registra." : "La campaña no tiene sound de TikTok: sin él no podemos seguir la canción."}
+              </p>
+            )}
+            {spotifyUrl && <p className="mt-2 text-xs"><a href={spotifyUrl} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">Perfil de Spotify</a></p>}
+          </div>
+          <div className="mt-4 grid gap-4">
             <div className="rounded-xl border border-border p-4">
-              <p className="flex items-center gap-1.5 text-sm font-semibold"><Icon name="tiktok" size={14} /> En redes: publicaciones por día</p>
+              <p className="flex items-center gap-1.5 text-sm font-semibold"><Icon name="tiktok" size={14} /> Vídeos de la campaña: publicaciones por día</p>
               {days.length ? (
                 <table className="mt-2 w-full text-xs">
                   <thead className="text-left text-muted">
@@ -203,15 +218,6 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
               {platforms.length > 1 && (
                 <p className="mt-3 text-xs text-muted">Por red: {platforms.map((p) => `${platformLabel(p.platform)} ${p.videos} vídeo${p.videos === 1 ? "" : "s"} · ${formatNumber(p.views)} views`).join(" — ")}</p>
               )}
-            </div>
-            <div className="rounded-xl border border-dashed border-border p-4">
-              <p className="text-sm font-semibold">Spotify</p>
-              {/* TODO(Chartmetric): traer oyentes mensuales y streams de la canción antes, durante y después de la campaña
-                  (por día, para cruzarlos con la serie de publicaciones de la izquierda). Hoy no hay integración ni
-                  columnas donde guardarlo a mano: añadirlas exige una migración. */}
-              <p className="mt-2 rounded-lg bg-brand-soft px-3 py-2 text-xs font-semibold text-brand-ink">Conexión con Spotify pendiente (Chartmetric)</p>
-              <p className="mt-2 text-xs text-muted">Aquí compararemos los streams y oyentes mensuales de la canción con las publicaciones de la campaña, día a día.</p>
-              {spotifyUrl && <p className="mt-2 text-xs"><a href={spotifyUrl} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">Perfil de Spotify</a></p>}
             </div>
           </div>
         </section>
