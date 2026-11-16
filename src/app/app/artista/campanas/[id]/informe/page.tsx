@@ -7,6 +7,7 @@ import { campaignPrizeInfo } from "@/lib/prize-data";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { campaignSoundReport } from "@/lib/sound-report";
 
 /**
  * Informe de la campaña para la organización (reunión del 06/11/2026): imprimible o en PDF, con la marca. Solo
@@ -30,9 +31,10 @@ export default async function ArtistCampaignReport({ params }: { params: Promise
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const creatorIds = [...new Set(videos.map((v) => v.creator_id))];
-  const [creators, prizes] = await Promise.all([
+  const [creators, prizes, sound] = await Promise.all([
     inChunks(creatorIds, (x) => createAdminClient().from("creators").select("user_id, display_name").in("user_id", x)),
     campaignPrizeInfo(campaign).catch(() => "error" as const),
+    campaignSoundReport(campaign),
   ]);
   return (
     <CampaignReport
@@ -48,6 +50,7 @@ export default async function ArtistCampaignReport({ params }: { params: Promise
       backHref={`/app/artista/campanas/${campaign.id}`}
       spotifyUrl={bundle.org.spotify_url}
       measureDays={flow.bonus_day}
+      sound={sound}
     />
   );
 }

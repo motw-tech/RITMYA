@@ -204,3 +204,31 @@ export function matchChartexPosts(links: ParsedVideoLink[], items: unknown[], ha
   }
   return { posts, missingRecent };
 }
+
+/* ---------- Estadísticas diarias de la canción de un sound (informe de campaña, 16/11/2026) ---------- */
+
+/** Un día de la canción: vídeos nuevos y views en TikTok (de todos sus sounds) y streams en Spotify. */
+export interface SoundDay {
+  date: string;
+  creates: number | null;
+  views: number | null;
+  streams: number | null;
+}
+
+/**
+ * GET /songs/{sound}/tiktok/stats/all/?mode=daily → días con creaciones, views y streams. Chartex da a veces
+ * creaciones negativas (correcciones de su recuento): cuentan como 0. La popularidad de Spotify no se usa (16/11/2026).
+ */
+export function parseSongDaily(json: unknown): { songName: string | null; days: SoundDay[] } {
+  const data = chartexData(json);
+  const stats = get(data, "statistics");
+  const days: SoundDay[] = [];
+  for (const row of Array.isArray(stats) ? stats : []) {
+    const date = str(get(row, "date"));
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const creates = num(get(row, "tiktok-creates"));
+    days.push({ date, creates: creates == null ? null : Math.max(0, creates), views: num(get(row, "tiktok-video-views")), streams: num(get(row, "spotify-streams")) });
+  }
+  days.sort((a, b) => a.date.localeCompare(b.date));
+  return { songName: str(get(data, "song_name")), days };
+}

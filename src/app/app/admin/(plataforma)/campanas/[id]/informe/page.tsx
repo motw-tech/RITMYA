@@ -7,6 +7,7 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { must } from "@/lib/must";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { campaignSoundReport } from "@/lib/sound-report";
 
 /**
  * Informe de la campaña (versión admin): el mismo que ve la organización, con los importes en bruto y en neto.
@@ -25,10 +26,11 @@ export default async function AdminCampaignReport({ params }: { params: Promise<
   const c = must(cRes, "campaña");
   if (!c) notFound();
   const creatorIds = [...new Set(videos.map((v) => v.creator_id))];
-  const [orgRes, creators, prizes] = await Promise.all([
+  const [orgRes, creators, prizes, sound] = await Promise.all([
     admin.from("organizations").select("name, service_pct, spotify_url").eq("id", c.org_id).maybeSingle(),
     inChunks(creatorIds, (x) => admin.from("creators").select("user_id, display_name").in("user_id", x)),
     campaignPrizeInfo(c).catch(() => "error" as const),
+    campaignSoundReport(c),
   ]);
   const org = must(orgRes, "organización");
   return (
@@ -45,6 +47,7 @@ export default async function AdminCampaignReport({ params }: { params: Promise<
       backHref={`/app/admin/campanas/${c.id}`}
       spotifyUrl={org?.spotify_url}
       measureDays={flow.bonus_day}
+      sound={sound}
     />
   );
 }
