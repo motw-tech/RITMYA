@@ -3,7 +3,7 @@ import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon } from "@/components/app/icons";
 import { PrintReportButton } from "@/components/app/PrintReportButton";
 import { SoundChart } from "@/components/app/SoundChart";
-import type { SoundReport } from "@/lib/sound-report";
+import type { SoundMissing, SoundReport } from "@/lib/sound-report";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { cpmCents } from "@/lib/campaign-metrics";
@@ -59,8 +59,8 @@ export interface CampaignReportProps {
   spotifyUrl?: string | null;
   /** Días que se siguen las views desde la publicación (bonus_day). */
   measureDays?: number;
-  /** Gráfica cruzada del audio (Chartex): null sin sound de TikTok o sin datos; "error" si no se pudo leer. */
-  sound?: SoundReport | null | "error";
+  /** Gráfica cruzada del audio (Chartex), o por qué no la hay. */
+  sound?: SoundReport | SoundMissing | null;
 }
 
 const shortUrl = (u: string) => {
@@ -182,12 +182,19 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
         <section className="rpt-section mt-8">
           <h2 className="font-display text-lg font-bold">Spotify vs TikTok</h2>
           <div className="mt-3 rounded-xl border border-border p-4">
-            <p className="text-sm font-semibold">{sound && sound !== "error" && sound.songName ? `«${sound.songName}»` : "La canción"}: creaciones y views en TikTok y reproducciones en Spotify</p>
-            {sound && sound !== "error" ? (
+            <p className="text-sm font-semibold">{sound && "days" in sound && sound.songName ? `«${sound.songName}»` : "La canción"}: creaciones y views en TikTok y reproducciones en Spotify</p>
+            {sound && "days" in sound ? (
               <div className="mt-3"><SoundChart days={sound.days} start={sound.start} songName={sound.songName} /></div>
             ) : (
               <p className="mt-2 text-xs text-muted">
-                {sound === "error" ? "No hemos podido leer las cifras de la canción ahora mismo. Vuelve a abrir el informe en un rato." : c.sound_url ? "Todavía no tenemos las cifras de esta canción: aparecen cuando nuestro medidor la registra." : "La campaña no tiene sound de TikTok: sin él no podemos seguir la canción."}
+                {(() => {
+                  const why = sound?.missing ?? (c.sound_url ? "no_data" : "no_sound");
+                  if (why === "error") return "No hemos podido leer las cifras de la canción ahora mismo. Vuelve a abrir el informe en un rato.";
+                  if (why === "no_sound") return "La campaña no tiene sound de TikTok: sin él no podemos seguir la canción.";
+                  if (why === "bad_link") return "El enlace del sound no es de un sonido de TikTok (tiktok.com/music/…): con el enlace del sonido aparece la gráfica.";
+                  if (why === "not_configured") return admin ? "Falta configurar Chartex (CHARTEX_APP_ID y CHARTEX_APP_TOKEN en Vercel)." : "Las cifras de la canción aún no están disponibles.";
+                  return "Todavía no tenemos las cifras de esta canción: aparecen cuando nuestro medidor la registra.";
+                })()}
               </p>
             )}
             {spotifyUrl && <p className="mt-2 text-xs"><a href={spotifyUrl} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">Perfil de Spotify</a></p>}
