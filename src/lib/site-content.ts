@@ -252,7 +252,7 @@ export const DEFAULT_STEPS: StepsContent = {
   title: "Empieza a ganar",
   highlight: "en solo 3 pasos",
   steps: [
-    { title: "Crea tu cuenta", text: "Registro gratuito: vinculas tu cuenta de TikTok y eliges tu nicho. Tu precio por vídeo sale de las views de tus vídeos.", visual: "clock" },
+    { title: "Crea tu cuenta", text: "Registro gratuito: vinculas tu cuenta de TikTok y eliges qué sonidos y artistas usas. Tu precio por vídeo sale de las views de tus vídeos.", visual: "clock" },
     { title: "Propón y graba", text: "Elige una campaña y envía tu propuesta. Tu precio sale de la mediana de tus views; si el artista acepta, grabas con la canción.", visual: "earnings" },
     { title: "Publica y cobra", text: "Publicas el vídeo en tu cuenta y pegas el enlace. Cuando el artista lo da por bueno y lo verificamos, el precio acordado (menos la comisión de Ritmya) pasa a tu saldo. Si lo petas, premio de la bolsa de la campaña.", visual: "payment" },
   ],

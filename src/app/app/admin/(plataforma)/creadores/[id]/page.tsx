@@ -1,3 +1,4 @@
+import { artistLabel, nicheLabel } from "@/lib/niches";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import Link from "next/link";
 import { BlocksCard } from "../../BlocksCard";
@@ -108,6 +109,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           { label: "Alta", value: fmtDate(creator.created_at) },
           ...(creator.invited_via ? [{ label: "Llegó por", value: `Enlace de ${(await inviteLabel(creator.invited_via)) ?? creator.invited_via}` }] : []),
           { label: "Asistente", value: `paso ${Math.min(creator.onboarding_step, 5)}/5` },
+          ...(creator.niches.length ? [{ label: "Sonidos", value: creator.niches.map(nicheLabel).join(", ") }] : []),
+          ...(creator.favorite_artists?.length ? [{ label: "Artistas", value: creator.favorite_artists.map(artistLabel).join(", ") }] : []),
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">

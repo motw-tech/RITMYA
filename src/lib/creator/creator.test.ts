@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, ibanError, ibanFixable, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
-import { fiscalSchema, nichesSchema, paysByPaypal } from "@/lib/creator/validation";
+import { favoriteArtistsSchema, fiscalSchema, nichesSchema, paysByPaypal } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -82,10 +82,14 @@ describe("datos fiscales (#233)", () => {
     expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
   });
-  it("nichos solo de la lista y como mucho 3", () => {
-    expect(nichesSchema.safeParse(["humor", "baile"]).success).toBe(true);
-    expect(nichesSchema.safeParse(["futbol"]).success).toBe(false);
-    expect(nichesSchema.safeParse(["humor", "baile", "lipsync", "trends"]).success).toBe(false);
+  it("sonidos solo de la lista y como mucho 2; artistas hasta 4", () => {
+    // Tipo de sonidos (16/11/2026): de la lista y como mucho 2; los tipos de vídeo de antes ya no valen.
+    expect(nichesSchema.safeParse(["maleanteo", "pop"]).success).toBe(true);
+    expect(nichesSchema.safeParse(["humor"]).success).toBe(false);
+    expect(nichesSchema.safeParse(["maleanteo", "pop", "rap"]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline"]).success).toBe(true);
+    expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline", "cyril"]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse([]).success).toBe(true);
   });
 });
 

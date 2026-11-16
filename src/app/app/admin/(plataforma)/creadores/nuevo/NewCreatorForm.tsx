@@ -88,7 +88,7 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
         <p className="text-sm font-semibold">Perfil y precio</p>
       </div>
       <fieldset className="sm:col-span-2">
-        <legend className="label">Tipo de contenido</legend>
+        <legend className="label">Tipo de sonidos</legend>
         <div className="flex flex-wrap gap-2">
           {NICHES.map(([k, l]) => (
             <label key={k} className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs">

@@ -5,7 +5,7 @@ import type { PricingParams } from "@/lib/pricing";
 import type { CreatorMinimum } from "@/lib/creator/minimum";
 import { StepBasics } from "./StepBasics";
 import { StepAccounts } from "./StepAccounts";
-import { StepNiche } from "./StepNiche";
+import { StepArtists, StepSounds, type NicheValue } from "./StepNiche";
 import { StepPrice } from "./StepPrice";
 import type { StepProps } from "./StepShared";
 
@@ -13,6 +13,7 @@ export interface CreatorInput {
   display_name: string;
   country: string;
   niches: string[];
+  favorite_artists: string[];
   content_language: string;
   audience_country: string;
   price_cents: number | null;
@@ -22,11 +23,14 @@ export interface CreatorInput {
   gender: string;
 }
 
-const STEPS = ["Tú", "TikTok", "Nicho", "Lo que cobras"];
+const STEPS = ["Tú", "TikTok", "Sonidos", "Artistas", "Lo que cobras"];
 
-/** Asistente de alta en 4 pasos (#238): cada paso es su propio componente. */
+/**
+ * Asistente de alta (#238): cada paso es su propio componente. Desde el 16/11/2026 son 5 pantallas para 4 pasos guardados
+ * (onboarding_step): «Sonidos» y «Artistas» se guardan juntos al salir de «Artistas»; el paso 4 guardado es «Lo que cobras».
+ */
 export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {
-  const [step, setStep] = useState(Math.max(1, initialStep));
+  const [step, setStep] = useState(initialStep >= 4 ? 5 : Math.max(1, initialStep));
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
@@ -35,7 +39,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
   const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind, city: creator.city, birthDate: creator.birth_date, gender: creator.gender });
   // Términos pendientes (alta con Apple, Google o Discord): se aceptan en el paso 1, una vez.
   const [termsPending, setTermsPending] = useState(initialTermsPending);
-  const [niche, setNiche] = useState({ niches: creator.niches, lang: creator.content_language });
+  const [niche, setNiche] = useState<NicheValue>({ niches: creator.niches, lang: creator.content_language, artists: creator.favorite_artists });
 
   const go = (n: number) => {
     setError(null);
@@ -64,8 +68,9 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
 
       {step === 1 && <StepBasics {...shared} initial={basics} termsRequired={termsPending} onSaved={(v) => { setBasics(v); setTermsPending(false); }} />}
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
-      {step === 3 && <StepNiche {...shared} initial={niche} onSaved={setNiche} />}
-      {step === 4 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
+      {step === 3 && <StepSounds go={go} value={niche} onChange={setNiche} />}
+      {step === 4 && <StepArtists {...shared} value={niche} onSaved={setNiche} />}
+      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
     </div>
   );
 }

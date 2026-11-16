@@ -1315,6 +1315,7 @@ export type Database = {
           content_language: string | null
           created_at: string
           display_name: string | null
+          favorite_artists: string[]
           fiscal: Json | null
           gender: string | null
           invited_via: string | null
@@ -1351,6 +1352,7 @@ export type Database = {
           content_language?: string | null
           created_at?: string
           display_name?: string | null
+          favorite_artists?: string[]
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
@@ -1387,6 +1389,7 @@ export type Database = {
           content_language?: string | null
           created_at?: string
           display_name?: string | null
+          favorite_artists?: string[]
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null

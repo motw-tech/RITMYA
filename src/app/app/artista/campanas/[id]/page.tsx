@@ -8,6 +8,7 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
+import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
@@ -270,7 +271,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         {x?.city ? ` · ${x.city}` : ""}
         {age != null ? ` · ${age} años` : ""}
         {country ? ` · audiencia en ${country}` : ""}
-        {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
+        {x?.niches?.length ? ` · ${x.niches.map(nicheLabel).join(", ")}` : ""}
       </p>
     );
   };
@@ -285,7 +286,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     return (
       <p className="truncate text-xs text-muted">
         {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views medias` : "sin cuenta"}
-        {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
+        {x?.niches?.length ? ` · ${x.niches.map(nicheLabel).join(", ")}` : ""}
         {m?.url ? <> · <a href={m.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver perfil</a></> : null}
       </p>
     );
