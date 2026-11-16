@@ -9,6 +9,7 @@ import { reauthenticate } from "@/lib/reauth";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { logActivity } from "@/lib/db";
+import { markPasswordSet } from "@/lib/admin-users";
 
 export interface PwResult {
   ok: boolean;
@@ -59,6 +60,7 @@ export async function changePasswordSecure(input: { current?: string; next: stri
   const { email } = await getAccountAuth(s);
   const { error } = await admin.auth.admin.updateUserById(s.userId, { password: p.data.next });
   if (error) return { ok: false, error: authErrorEs(error) };
+  await markPasswordSet(s.userId);
   const supabase = await createClient();
   const { error: e2 } = await supabase.auth.signInWithPassword({ email, password: p.data.next });
   if (e2) console.warn("[auth] no se pudo reabrir la sesión tras cambiar la contraseña", e2.code);

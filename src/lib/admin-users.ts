@@ -9,6 +9,23 @@ import { logActivity } from "@/lib/db";
 import { accountHintSecret, maskEmail, signAccountHintWith } from "@/lib/account-hint";
 import { isReservedAdminEmail, parseAdminEmails } from "@/lib/session-guard";
 
+/**
+ * Marca que la persona ha elegido su contraseña (16/11/2026). Las cuentas creadas desde el panel llevan una contraseña
+ * aleatoria de Supabase que nadie conoce; la base de datos solo las da por «con contraseña» con esta marca
+ * (20261116170000_contrasena_elegida.sql). Sin errores: si falla, como mucho vuelve a ver el aviso de crearla.
+ */
+export async function markPasswordSet(userId: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin.auth.admin.getUserById(userId);
+    const meta = (data.user?.app_metadata ?? {}) as Record<string, unknown>;
+    if (meta.created_by !== "panel" || meta.password_set === true) return;
+    await admin.auth.admin.updateUserById(userId, { app_metadata: { ...meta, password_set: true } });
+  } catch (e) {
+    console.warn("[auth] no se pudo marcar la contraseña como elegida", e instanceof Error ? e.message : e);
+  }
+}
+
 export interface AccountByEmail {
   id: string;
   email: string;
