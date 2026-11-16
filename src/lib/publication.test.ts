@@ -64,7 +64,7 @@ describe("verificación de la publicación", () => {
     expect(checkPublication({ ...post, caption: "Bailando #Viralizamos con @ANMI.music." }, withMention).verdict).toBe("verified");
     const r = checkPublication(post, withMention);
     expect(r.verdict).toBe("failed");
-    expect(r.fix.join(" ")).toContain("Faltan la mención: @anmi.music");
+    expect(r.fix.join(" ")).toContain("Falta la mención: @anmi.music");
     expect(checkPublication({ ...post, caption: null }, withMention).checks.hashtags).toBe("unknown");
   });
   it("sin cuenta vinculada en esa red → no válido", () => {

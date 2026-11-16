@@ -142,7 +142,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
       notes.push(`No hemos podido leer el texto de la publicación para comprobar ${what}.`);
     } else {
       checks.hashtags = missing.length ? "fail" : "ok";
-      if (missing.length) mustFix(`Faltan ${missing.length === 1 ? (missing[0].startsWith("@") ? "la mención" : "el hashtag") : what}: ${missing.join(" ")}. Edita la publicación y añádel${missing.length === 1 ? (missing[0].startsWith("@") ? "a" : "o") : "os"}.`);
+      if (missing.length) mustFix(`Falta${missing.length === 1 ? "" : "n"} ${missing.length === 1 ? (missing[0].startsWith("@") ? "la mención" : "el hashtag") : what}: ${missing.join(" ")}. Edita la publicación y añádel${missing.length === 1 ? (missing[0].startsWith("@") ? "a" : "o") : "os"}.`);
     }
   }
 
