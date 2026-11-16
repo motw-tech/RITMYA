@@ -3884,6 +3884,13 @@ export type Database = {
         Returns: boolean
       }
       creator_markup_pct: { Args: never; Returns: number }
+      creator_min_price_cents: {
+        Args: {
+          p_creator: string
+          p_platform?: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
+      }
       creator_minimum_status: {
         Args: { p_creators: string[] }
         Returns: {

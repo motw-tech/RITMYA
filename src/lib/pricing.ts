@@ -135,6 +135,17 @@ export function suggestedPriceCents(medianViews: number, verified: boolean, para
   return clamped * 100;
 }
 
+/**
+ * Mínimo por vídeo de un creador (16/11/2026): CPM 0,40 sobre su mediana de views (cpm_eur × creator_min_pct %), al euro
+ * hacia arriba y como poco 1 €. Es el suelo de las contraofertas; misma regla que creator_min_price_cents en SQL. null
+ * sin mediana.
+ */
+export function creatorMinCents(medianViews: number | null | undefined, params: Pick<PricingParams, "cpm_eur" | "creator_min_pct"> = DEFAULT_PRICING): number | null {
+  if (!medianViews || medianViews <= 0) return null;
+  const eur = Math.ceil(Math.round(((medianViews / 1000) * params.cpm_eur * params.creator_min_pct) / 100 * 1e6) / 1e6);
+  return Math.max(1, eur) * 100;
+}
+
 /** Límites entre los que el creador puede fijar su precio. */
 export function creatorPriceBounds(suggestedCents: number, params: PricingParams = DEFAULT_PRICING) {
   return {

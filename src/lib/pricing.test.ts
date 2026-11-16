@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
+import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, creatorMinCents, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -122,5 +122,14 @@ describe("Precio fiel a las views (11/11/2026): mínimo 10 €, sin redondear a 
   });
   it("por debajo de 10 € se queda en el mínimo", () => {
     expect(suggestedPriceCents(6_000, true)).toBe(1_000);
+  });
+});
+
+describe("mínimo del creador para las contraofertas (16/11/2026)", () => {
+  it("CPM 0,40 sobre la mediana, al euro hacia arriba (como creator_min_price_cents)", () => {
+    expect(creatorMinCents(100_000)).toBe(4_000);
+    expect(creatorMinCents(25_500)).toBe(1_100);
+    expect(creatorMinCents(1_000)).toBe(100);
+    expect(creatorMinCents(null)).toBeNull();
   });
 });

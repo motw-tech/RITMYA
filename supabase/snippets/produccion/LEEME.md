@@ -19,3 +19,4 @@ Se pueden ejecutar más de una vez. **No** se aplican solas.
 - `ingreso-cubre-bolsa-16-11.sql`: un ingreso real sustituye a la bolsa apuntada sin dinero detrás (el saldo se queda igual). Pegar justo después de `bolsa-suma-saldo-16-11.sql`.
 - `macroinfluencers-16-11.sql`: macroinfluencers (precio fijo por vídeo y comisión especial por creador; sus colaboraciones son campañas `kind = 'macro'` aparte, sin premios). **Pegar antes de desplegar** el código que la acompaña: el panel ya lee las columnas nuevas.
 - `rango-cpm-campana-16-11.sql`: rango del creador en cada formato de CPM − 0,20 a CPM + 0,20 con su media de views (100.000 views a 0,70 → de 50 a 90 €). Se puede pegar en cualquier momento: la app lee la banda de la base de datos.
+- `contraoferta-minimo-creador-16-11.sql`: ni el artista ni Ritmya pueden contraofertar por debajo del mínimo del creador (CPM 0,40 sobre su mediana). Se puede pegar en cualquier momento.
