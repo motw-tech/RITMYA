@@ -35,7 +35,7 @@ export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = nu
           </span>
         )}
         {(ps === "pending" || ps === "failed") && notYet && startDate && <span className="font-semibold text-warn">No lo publiques antes del {formatDateEs(startDate)}, cuando empieza la campaña.</span>}
-        {ps === "submitted" && <span>Estamos comprobando que es público, de tu cuenta vinculada y con el sound y los hashtags de la campaña.</span>}
+        {ps === "submitted" && <span>Estamos comprobando que es público, de tu cuenta vinculada y con el sound, los hashtags y las menciones de la campaña.</span>}
         {v.published_url && ps !== "pending" && <a href={v.published_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver publicación</a>}
         {v.views != null && (ps === "verified" || ps === "removed") && (
           <span className="ml-auto font-semibold text-foreground">{formatNumber(v.views)} views{v.views_measured_at ? <span className="font-normal text-muted"> · medido {formatDateEs(v.views_measured_at)}</span> : null}</span>
@@ -45,7 +45,7 @@ export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = nu
       {v.payment_pending_at && !v.earning_id && <p className="mt-1 text-warn">Publicación verificada. El pago está pendiente: la organización tiene que añadir saldo y te llegará en cuanto lo haga.</p>}
       {(ps === "pending" || ps === "failed") && (
         <>
-          {ps === "pending" && <p className="mt-1">Publícalo en tu red (con el sound y los hashtags de la campaña) y pega aquí el enlace.</p>}
+          {ps === "pending" && <p className="mt-1">Publícalo en tu red (con el sound, los hashtags y las menciones de la campaña) y pega aquí el enlace.</p>}
           {publishBlock ? <p className="mt-1 text-warn">{publishBlock}</p> : <PublicationStep videoId={v.id} retry={ps === "failed"} />}
         </>
       )}

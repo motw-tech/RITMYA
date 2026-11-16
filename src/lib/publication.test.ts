@@ -59,6 +59,14 @@ describe("verificación de la publicación", () => {
     expect(r.verdict).toBe("failed");
     expect(r.notes.join(" ")).toContain("#viralizamos");
   });
+  it("menciones obligatorias (16/11/2026): se buscan en el texto, sin distinguir mayúsculas", () => {
+    const withMention = { ...ctx, requiredHashtags: ["viralizamos", "@anmi.music"] };
+    expect(checkPublication({ ...post, caption: "Bailando #Viralizamos con @ANMI.music." }, withMention).verdict).toBe("verified");
+    const r = checkPublication(post, withMention);
+    expect(r.verdict).toBe("failed");
+    expect(r.fix.join(" ")).toContain("Faltan la mención: @anmi.music");
+    expect(checkPublication({ ...post, caption: null }, withMention).checks.hashtags).toBe("unknown");
+  });
   it("sin cuenta vinculada en esa red → no válido", () => {
     expect(checkPublication(post, { ...ctx, linkedHandles: [] }).verdict).toBe("failed");
   });

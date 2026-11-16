@@ -20,7 +20,7 @@ import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
-import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
+import { FIELD_LABEL, tagsText, type ChangeField } from "@/lib/campaign-form";
 import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
@@ -662,6 +662,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>)}
               </ul>
             )}
+            {c.hashtags?.length ? <p className="mt-3 text-xs text-foreground/80">Hashtags y menciones obligatorias: <strong className="text-foreground [overflow-wrap:anywhere]">{tagsText(c.hashtags)}</strong></p> : null}
           </Panel>
           <Panel>
             <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>

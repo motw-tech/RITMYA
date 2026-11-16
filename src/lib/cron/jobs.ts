@@ -117,7 +117,7 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
         const r = await sendEmail(
           late
             ? simpleMail(email, `Publica tu vídeo · ${c.name}`, `Tu borrador de «${c.name}» está aprobado pero aún no has pegado el enlace de la publicación (el plazo era el ${due}). Publícalo en tu red y pega el enlace en Mis vídeos antes del ${cutoff}: pasada esa fecha se anula y no se paga.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-            : simpleMail(email, `Publica tu vídeo antes del ${due} · ${c.name}`, `Tu borrador de «${c.name}» está aprobado. Publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos antes del ${due}.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+            : simpleMail(email, `Publica tu vídeo antes del ${due} · ${c.name}`, `Tu borrador de «${c.name}» está aprobado. Publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis vídeos antes del ${due}.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
         );
         if (r.ok) sent++;
         return mailDone(r);
