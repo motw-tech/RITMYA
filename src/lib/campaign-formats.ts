@@ -5,9 +5,9 @@
  * - Una campaña admite uno, varios o los tres formatos (`campaigns.formats`): fotos, lip sync y baile.
  * - Ritmya fija un CPM por formato al publicarla (`campaigns.cpm_by_format`); por defecto, los de Parámetros. El artista
  *   no lo ve.
- * - El creador elige el formato al proponer. Su banda: como mucho el precio a (CPM del formato + 0,10) con su media de
- *   views, sin pasar del máximo por vídeo ni de lo libre; como poco, el mínimo global (min_eur). Misma regla que
- *   campaign_format_band_cents en SQL.
+ * - El creador elige el formato al proponer. Su banda (reunión del 16/11/2026): del precio a (CPM del formato − 0,20) al
+ *   precio a (CPM + 0,20) con su media de views (100.000 views a 0,70 → de 50 a 90 €), sin pasar del máximo por vídeo
+ *   ni de lo libre, y nunca por debajo del mínimo global (min_eur). Misma regla que campaign_format_band_cents en SQL.
  */
 import type { IconName } from "@/components/app/icons";
 import { cpmPriceCents, DEFAULT_PRICING, formatMoney, type PricingParams } from "@/lib/pricing";
@@ -21,8 +21,8 @@ export const FORMAT_INFO: Record<Format, { label: string; icon: IconName }> = {
   dance_trend: { label: "Baile", icon: "dance" },
 };
 
-/** Margen sobre el CPM del formato para el máximo del creador. */
-export const FORMAT_CPM_MARGIN = 0.1;
+/** Margen arriba y abajo del CPM del formato para la banda del creador (16/11/2026; antes, + 0,10 solo arriba). */
+export const FORMAT_CPM_MARGIN = 0.2;
 
 export const isFormat = (v: unknown): v is Format => typeof v === "string" && (FORMATS as readonly string[]).includes(v);
 
@@ -73,15 +73,22 @@ export function cpmsForFormats(formats: readonly Format[], given: Partial<Record
   return Object.fromEntries(formats.map((f) => [f, given?.[f] ?? defaults[f]]));
 }
 
-/** Máximo del creador para un CPM de formato: el precio a CPM + 0,10 con su media (redondeo y límites de Parámetros). */
+/** Máximo del creador para un CPM de formato: el precio a CPM + 0,20 con su media (redondeo y límites de Parámetros). */
 export function formatMaxCents(median: number | null | undefined, cpm: number | null | undefined, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> = DEFAULT_PRICING): number | null {
   if (cpm == null || !(cpm > 0)) return null;
   return cpmPriceCents(median, Math.round((cpm + FORMAT_CPM_MARGIN) * 100) / 100, params);
 }
 
+/** Mínimo del creador para un CPM de formato: el precio a CPM − 0,20 con su media; si no da precio, el mínimo global. */
+export function formatMinCents(median: number | null | undefined, cpm: number | null | undefined, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> = DEFAULT_PRICING): number | null {
+  if (cpm == null || !(cpm > 0)) return null;
+  const low = Math.round((cpm - FORMAT_CPM_MARGIN) * 100) / 100;
+  return (low > 0 ? cpmPriceCents(median, low, params) : null) ?? Math.max(Math.round(params.min_eur * 100), 100);
+}
+
 /**
- * Banda del creador en un formato: máximo a CPM + 0,10 (sin pasar del máximo por vídeo ni de lo libre de la campaña);
- * mínimo, el global (min_eur), nunca por encima del máximo. null sin media o sin CPM.
+ * Banda del creador en un formato: de CPM − 0,20 a CPM + 0,20 con su media; el máximo sin pasar del máximo por vídeo ni
+ * de lo libre de la campaña y el mínimo nunca por encima del máximo. null sin media o sin CPM.
  */
 export function formatBand(input: { median: number | null | undefined; cpm: number | null | undefined; campaignMaxCents?: number | null; freeCents?: number | null; params?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> }): { minCents: number; maxCents: number } | null {
   const params = input.params ?? DEFAULT_PRICING;
@@ -90,13 +97,16 @@ export function formatBand(input: { median: number | null | undefined; cpm: numb
   let max = top;
   if (input.campaignMaxCents != null) max = Math.min(max, input.campaignMaxCents);
   if (input.freeCents != null) max = Math.min(max, Math.max(input.freeCents, 0));
-  const min = Math.min(Math.max(Math.round(params.min_eur * 100), 100), max);
+  const min = Math.min(Math.max(formatMinCents(input.median, input.cpm, params) ?? 0, Math.round(params.min_eur * 100), 100), max);
   return { minCents: min, maxCents: max };
 }
 
-/** «Fotos: hasta 16 € · Lip sync: hasta 18 €» (los formatos sin banda no salen). */
-export function formatRangesText(bands: { format: Format; maxCents: number | null | undefined }[]): string {
-  return bands.filter((b) => b.maxCents != null).map((b) => `${FORMAT_INFO[b.format].label}: hasta ${formatMoney(b.maxCents)}`).join(" · ");
+/** «Fotos: de 10 a 18 € · Lip sync: de 12 a 20 €» (sin mínimo, «hasta»; los formatos sin banda no salen). */
+export function formatRangesText(bands: { format: Format; minCents?: number | null; maxCents: number | null | undefined }[]): string {
+  return bands
+    .filter((b) => b.maxCents != null)
+    .map((b) => `${FORMAT_INFO[b.format].label}: ${b.minCents != null && b.minCents < b.maxCents! ? `de ${formatMoney(b.minCents).replace(/\s*€$/, "")} a ${formatMoney(b.maxCents)}` : `hasta ${formatMoney(b.maxCents)}`}`)
+    .join(" · ");
 }
 
 /** Resumen para el listado: desde el mínimo más bajo hasta el máximo más alto de sus formatos. null sin bandas. */
