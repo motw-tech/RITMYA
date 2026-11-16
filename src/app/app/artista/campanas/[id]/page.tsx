@@ -8,6 +8,7 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
+import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
@@ -377,16 +378,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {/* Gestión */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
+          <ClientTabs initial={tab}>
           <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-border px-2 pt-2">
             {TABS.map((tb) => (
-              <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-foreground/[0.05] text-foreground" : "text-muted hover:text-foreground"}`}>
+              <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition" activeClassName="bg-foreground/[0.05] text-foreground" idleClassName="text-muted hover:text-foreground">
                 <Icon name={tb.icon} size={14} /> {tb.label}
                 {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-foreground/[0.07] text-foreground/80" : "bg-brand text-white"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
-              </Link>
+              </TabLink>
             ))}
           </nav>
           <div className="p-5">
-            {tab === "propuestas" && (
+            <TabPanel k="propuestas">
               <>
                 <p className="mb-4 text-xs text-muted">{cpmFixed ? `En esta campaña el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
@@ -445,10 +447,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </details>
                 )}
               </>
-            )}
+            </TabPanel>
 
-            {tab === "creadores" &&
-              (accepted.length ? (
+            <TabPanel k="creadores">
+              {accepted.length ? (
                 <ul className="divide-y divide-border">
                   {accepted.map((a) => {
                     const mine = lite.filter((v) => v.application_id === a.id);
@@ -486,9 +488,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 </ul>
               ) : (
                 <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
-              ))}
+              )}</TabPanel>
 
-            {tab === "videos" && (
+            <TabPanel k="videos">
               <>
                 {ritmyaReviews && <div className="mb-4"><Notice tone="info" title="Ritmya gestiona las aprobaciones de esta campaña">Contrataste «Gestionad las aprobaciones»: aquí ves los vídeos y lo que cuesta cada uno, pero los aprueba, pide cambios o rechaza Ritmya, y también revisa las publicaciones.</Notice></div>}
                 {/* Filtros en la URL (#248) */}
@@ -578,9 +580,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </nav>
                 )}
               </>
-            )}
+            </TabPanel>
 
-            {tab === "dinero" && (
+            <TabPanel k="dinero">
               <>
                 <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
                 {accepted.length || charged.size || bonusOf.size ? (
@@ -630,8 +632,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   <p className="mt-4 text-xs text-muted">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
                 )}
               </>
-            )}
+            </TabPanel>
           </div>
+          </ClientTabs>
         </Panel>
 
         <div className="space-y-6">

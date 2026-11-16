@@ -80,7 +80,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
         <nav aria-label="Filtrar por formato" className="mb-6 flex flex-wrap gap-2 text-xs">
           <Link href="/app/creador/campanas" aria-current={!typeFilter ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-md border px-3 font-medium ${!typeFilter ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-foreground/80 hover:text-foreground"}`}>Todas</Link>
           {FORMATS.map((t) => (
-            <Link key={t} href={`/app/creador/campanas?tipo=${t}`} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 font-medium ${typeFilter === t ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-foreground/80 hover:text-foreground"}`}>
+            <Link key={t} href={`/app/creador/campanas?tipo=${t}`} scroll={false} aria-current={typeFilter === t ? "page" : undefined} className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 font-medium ${typeFilter === t ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-foreground/80 hover:text-foreground"}`}>
               <Icon name={FORMAT_INFO[t].icon} size={14} /> {FORMAT_INFO[t].label}
             </Link>
           ))}
