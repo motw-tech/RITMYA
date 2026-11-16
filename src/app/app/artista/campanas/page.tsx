@@ -84,7 +84,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Filtrar campañas" className="flex gap-1 text-sm">
           {[["all", "Todas", campaigns.length], ["active", "Abiertas", campaigns.filter((c) => open(c.status)).length], ["closed", "Cerradas", campaigns.filter((c) => !open(c.status)).length]].map(([k, l, count]) => (
-            <Link key={k} href={`/app/artista/campanas?f=${k}`} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>{l} {count}</Link>
+            <Link key={k} href={`/app/artista/campanas?f=${k}`} scroll={false} aria-current={f === k ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold ${f === k ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>{l} {count}</Link>
           ))}
         </nav>
         <p className="text-xs text-muted"><strong className="text-foreground">{totalVideos}</strong> vídeos aprobados{totalViews ? <> · <strong className="text-foreground">{formatNumber(totalViews)}</strong> views</> : null}</p>
