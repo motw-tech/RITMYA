@@ -119,6 +119,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {!deleted && hasPermission(s.profile, VIEW_AS_PERMISSION) && <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />}
             {/* Enlace de acceso de un solo uso para este creador. */}
             {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
+            {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} kind="password" />}
             {!deleted && canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
           </div>
         }

@@ -137,8 +137,12 @@ export async function ensureProfile(userId: string, role: Exclude<UserRole, "adm
  * Enlace de acceso de un solo uso para que un creador o un miembro de una organización entre sin contraseña
  * (para enviárselo por WhatsApp o email). Nunca para administradores ni para emails sin cuenta (no crea cuentas).
  * Queda registrado en activity_log con quién lo generó.
+ *
+ * `kind: "password"` (16/11/2026): enlace de recuperación que lleva directo a crear la contraseña (/auth/nueva-contrasena),
+ * sin email. Hace falta porque Supabase puede guardar una contraseña interna en cuentas creadas desde el admin o que
+ * entran con enlace: la cuenta figura «con contraseña» aunque la persona nunca la eligió, y Mi cuenta le pide la actual.
  */
-export async function accessLinkFor(emailRaw: string, next: string, actorId: string): Promise<string> {
+export async function accessLinkFor(emailRaw: string, next: string, actorId: string, kind: "access" | "password" = "access"): Promise<string> {
   const admin = createAdminClient();
   const acc = await findAccountByEmail(emailRaw);
   if (!acc) throw new Error("No hay ninguna cuenta con ese email.");
@@ -154,11 +158,11 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
     const { count } = await admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", acc.id).neq("status", "removed");
     if (!count) throw new Error("Esa cuenta no pertenece a ninguna organización.");
   }
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: acc.email });
+  const { data, error } = await admin.auth.admin.generateLink({ type: kind === "password" ? "recovery" : "magiclink", email: acc.email });
   if (error || !data.properties?.hashed_token) throw new Error(authErrorEs(error, "No se pudo generar el enlace."));
   const dest = safeNext(next);
   // Sin rastro no hay enlace (#345): un enlace de acceso a la cuenta de otra persona siempre queda registrado.
-  if (!(await logActivity(actorId, "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
+  if (!(await logActivity(actorId, kind === "password" ? "auth.password_link_generated" : "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
     throw new Error("No se ha podido registrar el enlace de acceso en la actividad: por seguridad no se entrega. Inténtalo de nuevo.");
   }
   return confirmLink(data.properties.hashed_token, data.properties.verification_type, dest, acc.email);
