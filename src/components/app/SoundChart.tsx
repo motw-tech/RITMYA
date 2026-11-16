@@ -36,9 +36,18 @@ export function SoundChart({ days, start, songName }: { days: SoundDay[]; start:
   const startIdx = days.findIndex((d) => d.date >= start);
   const before = days.filter((d) => d.date < start);
   const after = days.filter((d) => d.date >= start);
-  const avg = (rows: SoundDay[], k: Key) => {
-    const v = rows.map((r) => r[k]).filter((x): x is number => x != null);
-    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  /**
+   * Cambio de la media diaria (16/11/2026): los días con dato desde el arranque frente al MISMO número de días con dato
+   * justo antes. Comparar con todo el periodo anterior metía el lanzamiento de la canción (días casi a cero) y daba
+   * subidas que no eran (Spotify +10 % en SECRETNOVIO cuando estaba plano o bajando).
+   */
+  const change = (k: Key): { pct: number; days: number } | null => {
+    const a = after.map((r) => r[k]).filter((x): x is number => x != null);
+    const b = before.map((r) => r[k]).filter((x): x is number => x != null).slice(-a.length);
+    if (!a.length || b.length < a.length) return null;
+    const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+    const mb = mean(b);
+    return mb > 0 ? { pct: mean(a) / mb - 1, days: a.length } : null;
   };
   const sumAfter = (k: Key) => after.reduce((a, r) => a + (r[k] ?? 0), 0);
   const step = Math.max(1, Math.ceil(n / 10));
@@ -55,14 +64,12 @@ export function SoundChart({ days, start, songName }: { days: SoundDay[]; start:
     <div>
       <div className="grid gap-3 sm:grid-cols-3">
         {SERIES.map((s) => {
-          const b = avg(before, s.key);
-          const a = avg(after, s.key);
-          const ch = a != null && b ? a / b - 1 : null;
+          const ch = change(s.key);
           return (
             <div key={s.key} className="rounded-xl border border-border p-3">
               <p className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden="true" />{s.name}</p>
               <p className="mt-1 text-xl font-semibold tabular-nums">{big(sumAfter(s.key))}</p>
-              <p className="text-[11px] text-muted">desde que arrancó la campaña{ch != null ? ` · media diaria ${ch >= 0 ? "+" : ""}${Math.round(ch * 100)} % frente a antes` : ""}</p>
+              <p className="text-[11px] text-muted">desde que arrancó la campaña{ch != null ? ` · media diaria ${ch.pct >= 0 ? "+" : ""}${Math.round(ch.pct * 100)} % frente a los ${ch.days} días anteriores` : ""}</p>
             </div>
           );
         })}
