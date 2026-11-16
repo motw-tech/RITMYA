@@ -77,7 +77,7 @@ export function minimumMessage(r: MinimumResult): { title: string; text: string 
   const need = minimumSentence(r.min);
   switch (r.status) {
     case "no_tiktok":
-      return { title: "Añade tu cuenta de TikTok", text: `Para entrar necesitas ${need} (últimos 6 meses). Añade tu TikTok para que leamos tus cifras; Instagram y YouTube, de momento, no cuentan para el mínimo.` };
+      return { title: "Añade tu cuenta de TikTok", text: `Para entrar necesitas ${need} (últimos 30 días). Añade tu TikTok para que leamos tus cifras; Instagram y YouTube, de momento, no cuentan para el mínimo.` };
     case "pending":
       return { title: "Aún no hemos podido leer tus cifras de TikTok", text: `Para enviar tu perfil necesitamos leer tus seguidores y tus views. Pulsa «Volver a medir» (o inténtalo más tarde si la lectura no funciona ahora mismo). Las cifras escritas a mano no sirven para el mínimo: ${need}.` };
     case "below": {
@@ -87,7 +87,7 @@ export function minimumMessage(r: MinimumResult): { title: string; text: string 
       ].filter(Boolean);
       return {
         title: "Todavía no llegas al mínimo para entrar",
-        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 6 meses); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Tu perfil queda guardado: cuando llegues, vuelve, pulsa «Volver a medir» y envíalo.`,
+        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 30 días); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Tu perfil queda guardado: cuando llegues, vuelve, pulsa «Volver a medir» y envíalo.`,
       };
     }
     case "ok":

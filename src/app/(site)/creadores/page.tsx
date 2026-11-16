@@ -65,7 +65,7 @@ export default async function CreadoresPage() {
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="r-card space-y-4 p-7 text-lg leading-relaxed text-muted lg:col-span-7 sm:p-9" data-reveal>
             <p>
-              Leemos las views de tus vídeos de los últimos 6 meses (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
+              Leemos las views de tus vídeos con canción de los últimos 30 días (al menos {pricing.min_videos}) y tomamos la <strong className="text-foreground">mediana</strong>, no la media: un vídeo viral aislado no debe fijar tu precio, ni para bien ni para mal.
             </p>
             <p>
               Precio = mediana de views × {cpm} por cada 1.000, redondeado {pricing.round_to_eur === 1 ? "al euro" : <>a múltiplos de {formatEur(pricing.round_to_eur)}</>} (entre {formatEur(pricing.min_eur)} y {formatEur(pricing.max_eur)}). En cada campaña propones entre el {formatPct(pricing.creator_min_pct)} y el {formatPct(pricing.creator_max_pct)} de ese precio.

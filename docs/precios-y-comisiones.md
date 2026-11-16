@@ -66,6 +66,7 @@ neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 | Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
 | Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
 | Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
+| Al registrarse y en Mi cuenta | Solo **«mínimo X €» por vídeo** (16/11/2026): CPM 0,40 sobre su mediana de views (100.000 → 40 €), sin rango ni precio de referencia. La mediana sale de sus vídeos de los **últimos 30 días con canción y sin publicidad** (Chartex en TikTok); si no tiene 8 así, de todos. |
 
 El creador no ve el presupuesto de la campaña en euros: solo el % completado, su precio, lo que recibe y los premios.
 

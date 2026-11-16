@@ -52,7 +52,7 @@ export function LinkCard({ platform, account, disabled }: { platform: PlatformIn
       {connected && (
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div><dt className="text-xs text-subtle">Seguidores</dt><dd className="font-semibold">{formatNumber(account.followers)}</dd></div>
-          <div><dt className="text-xs text-subtle">Views medias (6 meses)</dt><dd className="font-semibold">{formatNumber(account.median_views_30d)}</dd></div>
+          <div><dt className="text-xs text-subtle">Views medias (30 días)</dt><dd className="font-semibold">{formatNumber(account.median_views_30d)}</dd></div>
           {account.measured_at && <div className="col-span-2 text-xs text-subtle">Cifras del {formatDateEs(account.measured_at)}</div>}
         </dl>
       )}

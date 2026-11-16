@@ -1,7 +1,8 @@
 /**
- * Precio sugerido por vídeo a partir de las views de los últimos 6 meses (reunión del 09/11/2026; antes, 30 días).
- * Regla (documento de especificación, sección "Reglas de negocio"):
- *  - mediana de views de los vídeos de los últimos 6 meses (no la media: los vídeos que se disparan o se hunden no la mueven);
+ * Precio sugerido por vídeo a partir de las views de los últimos 30 días (reunión del 16/11/2026; del 09/11 al 16/11,
+ * 6 meses). Regla (documento de especificación, sección "Reglas de negocio"):
+ *  - mediana de views de los vídeos de los últimos 30 días (no la media: los vídeos que se disparan o se hunden no la mueven);
+ *  - solo cuentan los vídeos con canción y que no son publicidad (16/11/2026), si hay al menos `min_videos`;
  *  - si hay menos de `min_videos`, se usan los últimos `min_videos` aunque sean más antiguos;
  *  - si ni así se llega, el precio queda sin verificar;
  *  - precio = mediana × cpm / 1000, redondeado a múltiplos de `round_to`, entre min y max.
@@ -77,6 +78,10 @@ export const DEFAULT_PRICING: PricingParams = {
 export interface VideoStat {
   views: number;
   publishedAt: Date;
+  /** Lleva una canción reconocida (Chartex: song_name). Sin dato (otras redes), cuenta. */
+  song?: boolean;
+  /** Publicidad o colaboración pagada (#ad, #publi… en la descripción): no cuenta. */
+  ad?: boolean;
 }
 
 export interface MetricsSummary {
@@ -95,11 +100,18 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
-/** Ventana de vídeos para la mediana de views: 6 meses. */
-export const PRICE_WINDOW_DAYS = 180;
+/** Ventana de vídeos para la mediana de views: 30 días (reunión del 16/11/2026). */
+export const PRICE_WINDOW_DAYS = 30;
+
+/** Cuenta para la mediana: con canción (o sin dato) y sin publicidad. */
+export const countsForMedian = (v: VideoStat) => v.song !== false && !v.ad;
 
 export function summarizeVideos(videos: VideoStat[], params: PricingParams = DEFAULT_PRICING, now = new Date()): MetricsSummary {
-  const sorted = [...videos].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+  const all = [...videos].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+  // Solo vídeos con canción y sin publicidad (16/11/2026); si no llegan al mínimo de vídeos, todos, para no dejar
+  // sin precio a quien casi nunca usa canciones.
+  const eligible = all.filter(countsForMedian);
+  const sorted = eligible.length >= params.min_videos ? eligible : all;
   const cutoff = now.getTime() - PRICE_WINDOW_DAYS * 24 * 3600 * 1000;
   const last30 = sorted.filter((v) => v.publishedAt.getTime() >= cutoff);
   const used = last30.length >= params.min_videos ? last30 : sorted.slice(0, params.min_videos);
