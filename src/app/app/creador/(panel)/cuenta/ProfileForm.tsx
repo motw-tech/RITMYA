@@ -2,7 +2,7 @@
 import { useId, useState, useTransition } from "react";
 import { clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
-import { LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
+import { FAVORITE_ARTISTS, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, knownArtists, knownNiches } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES, creatorPricing, formatEur, type PricedAccount, type PricingParams } from "@/lib/pricing";
 import type { Msg } from "@/lib/creator/result";
 import { saveProfile } from "./actions";
@@ -11,9 +11,10 @@ import { saveProfile } from "./actions";
  * Perfil de creador y precio por vídeo (#112, #115, #123). El sugerido y los límites salen de creatorPricing, la misma
  * función que usa el servidor al guardar; se guarda todo junto o nada.
  */
-export function ProfileForm({ initial, params, accounts, priceCents, overrideCents = null, reviewStatus }: { initial: { niches: string[]; content_language: string; audience_country: string }; params: PricingParams; accounts: PricedAccount[]; priceCents: number | null; overrideCents?: number | null; reviewStatus: string }) {
+export function ProfileForm({ initial, params, accounts, priceCents, overrideCents = null, reviewStatus }: { initial: { niches: string[]; favorite_artists?: string[]; content_language: string; audience_country: string }; params: PricingParams; accounts: PricedAccount[]; priceCents: number | null; overrideCents?: number | null; reviewStatus: string }) {
   const id = useId();
   const [niches, setNiches] = useState<string[]>(knownNiches(initial.niches));
+  const [artists, setArtists] = useState<string[]>(knownArtists(initial.favorite_artists));
   const [lang, setLang] = useState(initial.content_language);
   const [audience, setAudience] = useState(initial.audience_country);
   const pricing = creatorPricing(accounts, audience, params, overrideCents);
@@ -31,18 +32,31 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveProfile({ niches, content_language: lang, audience_country: audience, price_eur: clampEur(price, min, max) });
+          const r = await saveProfile({ niches, favorite_artists: artists, content_language: lang, audience_country: audience, price_eur: clampEur(price, min, max) });
           setMsg(r.ok ? { ok: true, text: r.data?.submitted ? "Guardado y enviado a revisión de nuevo." : "Guardado." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
         });
       }}
     >
       <fieldset>
-        <legend className="label flex w-full items-center justify-between"><span>Tipo de vídeos que haces</span><span className={`text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand" : "text-subtle"}`}>{niches.length}/{MAX_NICHES}</span></legend>
+        <legend className="label flex w-full items-center justify-between"><span>Tipo de sonidos que usas</span><span className={`text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand" : "text-subtle"}`}>{niches.length}/{MAX_NICHES}</span></legend>
         <div className="flex flex-wrap gap-2">
           {NICHES.map(([v, l]) => {
             const on = niches.includes(v);
             return (
               <button key={v} type="button" className="vz-chip" data-on={on} aria-pressed={on} disabled={!on && niches.length >= MAX_NICHES} onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_NICHES ? [...xs, v] : xs))}>
+                {l}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="label flex w-full items-center justify-between"><span>Artistas que sueles usar</span><span className={`text-xs font-normal ${artists.length >= MAX_FAVORITE_ARTISTS ? "text-brand" : "text-subtle"}`}>{artists.length}/{MAX_FAVORITE_ARTISTS}</span></legend>
+        <div className="flex flex-wrap gap-2">
+          {FAVORITE_ARTISTS.map(([v, l]) => {
+            const on = artists.includes(v);
+            return (
+              <button key={v} type="button" className="vz-chip" data-on={on} aria-pressed={on} disabled={!on && artists.length >= MAX_FAVORITE_ARTISTS} onClick={() => setArtists((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_FAVORITE_ARTISTS ? [...xs, v] : xs))}>
                 {l}
               </button>
             );
@@ -70,7 +84,7 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         <p className="mt-1 text-xs text-subtle">Según tus views de los últimos 30 días (vídeos con canción y sin publicidad) y el país de tu audiencia. En cada campaña te ofrecemos un precio según el tipo de vídeo, siempre desde este mínimo.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={pending || niches.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
+        <button className="btn-primary" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
         <FormMessage msg={msg} />
       </div>
     </form>

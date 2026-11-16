@@ -35,6 +35,7 @@ export default async function OnboardingPage() {
           display_name: creator.display_name ?? s.profile.full_name ?? "",
           country: s.profile.country ?? "ES",
           niches: creator.niches,
+          favorite_artists: creator.favorite_artists ?? [],
           content_language: creator.content_language ?? "es",
           audience_country: creator.audience_country ?? "ES",
           price_cents: creator.price_cents,

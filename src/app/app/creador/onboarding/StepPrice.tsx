@@ -82,7 +82,7 @@ export function StepPrice({ pending, error, run, go, accounts, setAccounts, para
       )}
       <StepError error={error} />
       <div className="flex gap-2">
-        <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(3)}>Atrás</button>
+        <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(4)}>Atrás</button>
         <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || !reachesMinimum} onClick={() => run(() => savePrice({ price_eur: clamp(Number.isFinite(price) ? price : min), audience_country: audience }), () => router.push("/app/creador"))}>
           {pending ? "Guardando…" : "Enviar perfil a revisión"}
         </button>

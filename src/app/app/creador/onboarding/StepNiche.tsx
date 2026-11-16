@@ -1,47 +1,79 @@
 "use client";
 import { useId, useState } from "react";
-import { LANGS, MAX_NICHES, NICHES, knownNiches } from "@/lib/niches";
+import { FAVORITE_ARTISTS, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, knownArtists, knownNiches } from "@/lib/niches";
 import { saveNiche } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 
-/** Paso 3: tipo de contenido e idioma (listas cerradas, #115). */
-export function StepNiche({ pending, error, run, go, initial, onSaved }: StepProps & { initial: { niches: string[]; lang: string }; onSaved: (v: { niches: string[]; lang: string }) => void }) {
+export interface NicheValue {
+  niches: string[];
+  lang: string;
+  artists: string[];
+}
+
+/** Burbujas que se marcan con un clic, con un máximo (las demás se apagan al llegar a él). */
+function Bubbles({ options, value, max, onChange, legend }: { options: readonly (readonly [string, string])[]; value: string[]; max: number; onChange: (v: string[]) => void; legend: string }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-semibold">
+        <span>{legend}</span>
+        <span className={`text-xs font-normal ${value.length >= max ? "text-brand" : "text-dim"}`}>{value.length}/{max} elegidos</span>
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([v, l]) => {
+          const on = value.includes(v);
+          return (
+            <button key={v} type="button" aria-pressed={on} disabled={!on && value.length >= max} onClick={() => onChange(on ? value.filter((x) => x !== v) : value.length < max ? [...value, v] : value)} className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-white" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
+              {l}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Paso 3 (16/11/2026): qué tipo de sonidos usa (hasta 2) e idioma. Se guarda junto con los artistas del paso 4. */
+export function StepSounds({ go, value, onChange }: Pick<StepProps, "go"> & { value: NicheValue; onChange: (v: NicheValue) => void }) {
   const id = useId();
-  // Solo contamos nichos de la lista actual (los antiguos no se ven y bloqueaban el límite de 3).
-  const [niches, setNiches] = useState<string[]>(knownNiches(initial.niches));
-  const [lang, setLang] = useState(LANGS.some(([v]) => v === initial.lang) ? initial.lang : "es");
+  const [niches, setNiches] = useState<string[]>(knownNiches(value.niches));
+  const [lang, setLang] = useState(LANGS.some(([v]) => v === value.lang) ? value.lang : "es");
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tu contenido</h1>
-        <p className="mt-1 text-sm text-white/65">Para que los artistas sepan qué tipo de vídeos haces. Dos clics y listo.</p>
+        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tus sonidos</h1>
+        <p className="mt-1 text-sm text-white/65">Para saber con qué canciones encajas. Dos clics y listo.</p>
       </div>
-      <fieldset>
-        <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-semibold">
-          <span>¿Qué tipo de vídeos haces?</span>
-          <span className={`text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand" : "text-dim"}`}>{niches.length}/{MAX_NICHES} elegidos</span>
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {NICHES.map(([v, l]) => {
-            const on = niches.includes(v);
-            return (
-              <button key={v} type="button" aria-pressed={on} disabled={!on && niches.length >= MAX_NICHES} onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_NICHES ? [...xs, v] : xs))} className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-white" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
-                {l}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
+      <Bubbles legend="¿Qué tipo de sonidos usas en tu contenido?" options={NICHES} value={niches} max={MAX_NICHES} onChange={setNiches} />
       <div>
         <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-lang`}>Idioma de tu contenido</label>
         <select id={`${id}-lang`} className="vz-auth-input" value={lang} onChange={(e) => setLang(e.target.value)}>
           {LANGS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
         </select>
       </div>
-      <StepError error={error} />
       <div className="flex gap-2">
         <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(2)}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || niches.length === 0} onClick={() => run(() => saveNiche({ niches, content_language: lang }), () => { onSaved({ niches, lang }); go(4); })}>
+        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={niches.length === 0} onClick={() => { onChange({ ...value, niches, lang }); go(4); }}>
+          Continuar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Paso 4 (16/11/2026): artistas que suele usar (de 1 a 4). Guarda sonidos, idioma y artistas. */
+export function StepArtists({ pending, error, run, go, value, onSaved }: StepProps & { value: NicheValue; onSaved: (v: NicheValue) => void }) {
+  const [artists, setArtists] = useState<string[]>(knownArtists(value.artists));
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tus artistas</h1>
+        <p className="mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Elige al menos uno.</p>
+      </div>
+      <Bubbles legend="¿Qué artistas sueles usar?" options={FAVORITE_ARTISTS} value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
+      <StepError error={error} />
+      <div className="flex gap-2">
+        <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => { onSaved({ ...value, artists }); go(3); }}>Atrás</button>
+        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || artists.length === 0} onClick={() => run(() => saveNiche({ niches: value.niches, content_language: value.lang, favorite_artists: artists }), () => { onSaved({ ...value, artists }); go(5); })}>
           Continuar
         </button>
       </div>

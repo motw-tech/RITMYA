@@ -81,7 +81,7 @@ export async function saveAccountBasics(input: { display_name: string; country: 
  * Perfil de creador y precio por vídeo, todo o nada (#115, #29). Si el perfil tenía cambios pendientes, al guardar
  * se reenvía a revisión.
  */
-export async function saveProfile(input: { niches: string[]; content_language: string; audience_country: string; price_eur: number }): Promise<ActionResult<{ submitted: boolean }>> {
+export async function saveProfile(input: { niches: string[]; favorite_artists?: string[]; content_language: string; audience_country: string; price_eur: number }): Promise<ActionResult<{ submitted: boolean }>> {
   const s = await requireRole("creator");
   const blocked = await creatorCannot(s.userId, "profile");
   if (blocked) return fail(blocked);

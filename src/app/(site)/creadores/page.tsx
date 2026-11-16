@@ -94,7 +94,7 @@ export default async function CreadoresPage() {
         </div>
       </Section>
 
-      <CtaBand title="Crea tu perfil" accent="en pocos minutos." text="Conecta tu TikTok y elige tu nicho: tu precio sale de tus views. Revisamos tu perfil antes de activarlo." primary={{ href: "/registro", label: "Crear mi perfil" }} />
+      <CtaBand title="Crea tu perfil" accent="en pocos minutos." text="Conecta tu TikTok y elige tus sonidos: tu precio sale de tus views. Revisamos tu perfil antes de activarlo." primary={{ href: "/registro", label: "Crear mi perfil" }} />
     </>
   );
 }

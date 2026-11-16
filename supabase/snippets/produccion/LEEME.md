@@ -20,3 +20,4 @@ Se pueden ejecutar más de una vez. **No** se aplican solas.
 - `macroinfluencers-16-11.sql`: macroinfluencers (precio fijo por vídeo y comisión especial por creador; sus colaboraciones son campañas `kind = 'macro'` aparte, sin premios). **Pegar antes de desplegar** el código que la acompaña: el panel ya lee las columnas nuevas.
 - `rango-cpm-campana-16-11.sql`: rango del creador en cada formato de CPM − 0,20 a CPM + 0,20 con su media de views (100.000 views a 0,70 → de 50 a 90 €). Se puede pegar en cualquier momento: la app lee la banda de la base de datos.
 - `contraoferta-minimo-creador-16-11.sql`: ni el artista ni Ritmya pueden contraofertar por debajo del mínimo del creador (CPM 0,40 sobre su mediana). Se puede pegar en cualquier momento.
+- `creador-sonidos-artistas-16-11.sql`: columna `creators.favorite_artists` (artistas que suele usar el creador, hasta 4). **Pegar antes de desplegar** el código que la acompaña: el onboarding y Mi cuenta ya la leen y escriben.

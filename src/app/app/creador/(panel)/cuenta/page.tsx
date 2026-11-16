@@ -71,7 +71,7 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
         <Panel className="lg:col-span-2">
           <SectionTitle icon="sparkles">Perfil de creador y precio</SectionTitle>
           <ProfileForm
-            initial={{ niches: creator.niches, content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
+            initial={{ niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
             params={params}
             accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
             priceCents={creator.price_cents}
