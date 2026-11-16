@@ -60,20 +60,20 @@ export function StepSounds({ go, value, onChange }: Pick<StepProps, "go"> & { va
   );
 }
 
-/** Paso 4 (16/11/2026): artistas que suele usar (hasta 4, opcional). Guarda sonidos, idioma y artistas. */
+/** Paso 4 (16/11/2026): artistas que suele usar (de 1 a 4). Guarda sonidos, idioma y artistas. */
 export function StepArtists({ pending, error, run, go, value, onSaved }: StepProps & { value: NicheValue; onSaved: (v: NicheValue) => void }) {
   const [artists, setArtists] = useState<string[]>(knownArtists(value.artists));
   return (
     <div className="space-y-5">
       <div>
         <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tus artistas</h1>
-        <p className="mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Si no está ninguno, sigue sin elegir.</p>
+        <p className="mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Elige al menos uno.</p>
       </div>
       <Bubbles legend="¿Qué artistas sueles usar?" options={FAVORITE_ARTISTS} value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
       <StepError error={error} />
       <div className="flex gap-2">
         <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => { onSaved({ ...value, artists }); go(3); }}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending} onClick={() => run(() => saveNiche({ niches: value.niches, content_language: value.lang, favorite_artists: artists }), () => { onSaved({ ...value, artists }); go(5); })}>
+        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || artists.length === 0} onClick={() => run(() => saveNiche({ niches: value.niches, content_language: value.lang, favorite_artists: artists }), () => { onSaved({ ...value, artists }); go(5); })}>
           Continuar
         </button>
       </div>

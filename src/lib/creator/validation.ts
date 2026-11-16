@@ -20,9 +20,10 @@ export const nichesSchema = z
   .min(1, "Elige al menos un tipo de sonido.")
   .max(MAX_NICHES, `Como máximo ${MAX_NICHES} tipos de sonido.`)
   .transform((xs) => [...new Set(xs)]);
-/** Artistas que suele usar (16/11/2026): de la lista, hasta 4; puede no elegir ninguno. */
+/** Artistas que suele usar (16/11/2026): de la lista, de 1 a 4. */
 export const favoriteArtistsSchema = z
   .array(z.enum(keys(FAVORITE_ARTISTS), { error: "Ese artista no está en la lista." }))
+  .min(1, "Elige al menos un artista.")
   .max(MAX_FAVORITE_ARTISTS, `Como máximo ${MAX_FAVORITE_ARTISTS} artistas.`)
   .transform((xs) => [...new Set(xs)]);
 
@@ -47,7 +48,7 @@ export const birthDateSchema = z
 export const genderSchema = z.enum(["mujer", "hombre", "grupo", "otro", "no_dice"], { error: "Elige tu género (o «Prefiero no decirlo»)." });
 export const demographicsSchema = z.object({ city: citySchema, birth_date: birthDateSchema, gender: genderSchema });
 export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema }).extend(demographicsSchema.shape);
-export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema, favorite_artists: favoriteArtistsSchema.optional() });
+export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema, favorite_artists: favoriteArtistsSchema });
 export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
 /** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */
 export const priceEurSchema = z.number({ error: "Indica tu precio en euros." }).int("Indica el precio en euros, sin decimales.").min(1, "El precio mínimo es 1 €.").max(10_000, "El precio máximo es 10.000 €.");

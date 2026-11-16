@@ -51,7 +51,7 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         </div>
       </fieldset>
       <fieldset>
-        <legend className="label flex w-full items-center justify-between"><span>Artistas que sueles usar (opcional)</span><span className={`text-xs font-normal ${artists.length >= MAX_FAVORITE_ARTISTS ? "text-brand" : "text-subtle"}`}>{artists.length}/{MAX_FAVORITE_ARTISTS}</span></legend>
+        <legend className="label flex w-full items-center justify-between"><span>Artistas que sueles usar</span><span className={`text-xs font-normal ${artists.length >= MAX_FAVORITE_ARTISTS ? "text-brand" : "text-subtle"}`}>{artists.length}/{MAX_FAVORITE_ARTISTS}</span></legend>
         <div className="flex flex-wrap gap-2">
           {FAVORITE_ARTISTS.map(([v, l]) => {
             const on = artists.includes(v);
@@ -84,7 +84,7 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         <p className="mt-1 text-xs text-subtle">Según tus views medias de los últimos 6 meses, el país de tu audiencia y la popularidad del artista de cada campaña. En cada campaña propones tu precio dentro de este rango.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={pending || niches.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
+        <button className="btn-primary" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
         <FormMessage msg={msg} />
       </div>
     </form>

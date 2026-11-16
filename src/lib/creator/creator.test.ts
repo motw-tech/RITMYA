@@ -82,14 +82,14 @@ describe("datos fiscales (#233)", () => {
     expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
   });
-  it("sonidos solo de la lista y como mucho 2; artistas hasta 4", () => {
+  it("sonidos solo de la lista y como mucho 2; artistas de 1 a 4", () => {
     // Tipo de sonidos (16/11/2026): de la lista y como mucho 2; los tipos de vídeo de antes ya no valen.
     expect(nichesSchema.safeParse(["maleanteo", "pop"]).success).toBe(true);
     expect(nichesSchema.safeParse(["humor"]).success).toBe(false);
     expect(nichesSchema.safeParse(["maleanteo", "pop", "rap"]).success).toBe(false);
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline"]).success).toBe(true);
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline", "cyril"]).success).toBe(false);
-    expect(favoriteArtistsSchema.safeParse([]).success).toBe(true);
+    expect(favoriteArtistsSchema.safeParse([]).success).toBe(false);
   });
 });
 

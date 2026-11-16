@@ -151,7 +151,7 @@ export async function finishAccountsStep(): Promise<ActionResult> {
   return e ? fail(e) : ok();
 }
 
-export async function saveNiche(input: { niches: string[]; content_language: string; favorite_artists?: string[] }): Promise<ActionResult> {
+export async function saveNiche(input: { niches: string[]; content_language: string; favorite_artists: string[] }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = nicheSchema.safeParse(input);
   if (!p.success) {
@@ -161,7 +161,7 @@ export async function saveNiche(input: { niches: string[]; content_language: str
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
   if (st.step < 3) return fail("Antes completa los pasos anteriores del asistente.");
-  const { error } = await createAdminClient().from("creators").update({ niches: p.data.niches, content_language: p.data.content_language, ...(p.data.favorite_artists ? { favorite_artists: p.data.favorite_artists } : {}) }).eq("user_id", s.userId);
+  const { error } = await createAdminClient().from("creators").update({ niches: p.data.niches, content_language: p.data.content_language, favorite_artists: p.data.favorite_artists }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "onboarding: nicho"));
   const e = await advanceTo(s.userId, 4);
   return e ? fail(e) : ok();
