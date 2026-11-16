@@ -177,11 +177,11 @@ export function formatMoney(cents: number | null | undefined): string {
 }
 
 /**
- * Horquilla de CPM para estimar las views del presupuesto TOTAL de una campaña (13/11/2026): los creadores cobran
- * entre CPM 0,60 (fotos 0,70 − 0,10) y 1,00 (baile 0,90 + 0,10), y a vídeos va el 75 % del total (20 % de servicio y
- * 5 % de premios): sobre el total, entre 0,80 € y 1,35 € por cada 1.000 views.
+ * Horquilla de CPM para estimar las views del presupuesto TOTAL de una campaña (16/11/2026; antes, con + 0,10): los
+ * creadores cobran entre CPM 0,50 (fotos 0,70 − 0,20) y 1,10 (baile 0,90 + 0,20), y a vídeos va el 75 % del total (20 %
+ * de servicio y 5 % de premios): sobre el total, entre 0,67 € y 1,47 € por cada 1.000 views.
  */
-export const VIEWS_CPM = { min: 0.8, max: 1.35 };
+export const VIEWS_CPM = { min: 0.67, max: 1.47 };
 
 /** Views estimadas de un presupuesto total en céntimos: con el CPM más alto (mínimo) y con el más bajo (máximo). */
 export function estimatedViews(budgetCents: number | null): { min: number; max: number } | null {
