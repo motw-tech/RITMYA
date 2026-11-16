@@ -1315,6 +1315,7 @@ export type Database = {
           content_language: string | null
           created_at: string
           display_name: string | null
+          favorite_artists: string[]
           fiscal: Json | null
           gender: string | null
           invited_via: string | null
@@ -1351,6 +1352,7 @@ export type Database = {
           content_language?: string | null
           created_at?: string
           display_name?: string | null
+          favorite_artists?: string[]
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
@@ -1387,6 +1389,7 @@ export type Database = {
           content_language?: string | null
           created_at?: string
           display_name?: string | null
+          favorite_artists?: string[]
           fiscal?: Json | null
           gender?: string | null
           invited_via?: string | null
@@ -3884,6 +3887,13 @@ export type Database = {
         Returns: boolean
       }
       creator_markup_pct: { Args: never; Returns: number }
+      creator_min_price_cents: {
+        Args: {
+          p_creator: string
+          p_platform?: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
+      }
       creator_minimum_status: {
         Args: { p_creators: string[] }
         Returns: {

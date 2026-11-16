@@ -5,6 +5,8 @@ import {
   chartexVideoToRaw,
   dateWindow,
   hashtagsFromText,
+  isAdText,
+  parseSongDaily,
   matchChartexPosts,
   parseChartexDate,
   parseChartexProfile,
@@ -81,6 +83,16 @@ describe("fechas", () => {
   });
 });
 
+describe("isAdText (16/11/2026)", () => {
+  it("marca la publicidad por sus hashtags o la etiqueta en el texto", () => {
+    expect(isAdText("Nuevo sérum #publi #skincare")).toBe(true);
+    expect(isAdText("Con @marca #Ad")).toBe(true);
+    expect(isAdText("Colaboración pagada con @marca")).toBe(true);
+    expect(isAdText("#adivinanza #baile")).toBe(false);
+    expect(isAdText(null)).toBe(false);
+  });
+});
+
 describe("hashtagsFromText", () => {
   it("saca los hashtags del texto, en minúsculas y sin repetir", () => {
     expect(hashtagsFromText("Nuevo baile #Canción #fyp #canción y #2026_tour.")).toEqual(["canción", "fyp", "2026_tour"]);
@@ -126,7 +138,7 @@ describe("parseChartexProfile", () => {
     expect(p.followers).toBe(162664751);
     expect(p.bio).toBe("Se vuoi ridere sei nel posto giusto😎");
     expect(p.privateAccount).toBe(false);
-    expect(p.videos).toEqual([
+    expect(p.videos).toMatchObject([
       { views: 3300000, publishedAt: new Date("2026-08-25T16:36:34.000Z") },
       { views: 23192071, publishedAt: new Date("2022-12-16T19:34:18.000Z") },
     ]);
@@ -215,5 +227,20 @@ describe("fetchTikTokPosts (llamadas a Chartex)", () => {
     const { fetchTikTokPosts } = await load();
     const r = await fetchTikTokPosts([link("7678009073421405471")]);
     expect(r.get(link("7678009073421405471").url)?.error).toContain("424");
+  });
+});
+
+describe("parseSongDaily (informe de campaña, 16/11/2026)", () => {
+  it("días ordenados con creaciones, views y streams; las creaciones negativas cuentan como 0", () => {
+    const json = { data: { song_name: "SECRETNOVIO", statistics: [
+      { date: "2026-11-11", "tiktok-creates": 121, "tiktok-video-views": 283779, "spotify-streams": 37100, "spotify-popularity": 55 },
+      { date: "2026-11-10", "tiktok-creates": -3, "tiktok-video-views": 303443, "spotify-streams": null },
+      { date: "mal", "tiktok-creates": 1 },
+    ] } };
+    expect(parseSongDaily(json)).toEqual({ songName: "SECRETNOVIO", days: [
+      { date: "2026-11-10", creates: 0, views: 303443, streams: null },
+      { date: "2026-11-11", creates: 121, views: 283779, streams: 37100 },
+    ] });
+    expect(parseSongDaily(null)).toEqual({ songName: null, days: [] });
   });
 });

@@ -126,7 +126,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <p className="help">Cambia el factor del precio sugerido calculado.</p>
       </div>
       <div>
-        <label className="label" htmlFor="cp-niches">Tipo de contenido (separado por comas)</label>
+        <label className="label" htmlFor="cp-niches">Tipo de sonidos (separado por comas)</label>
         <input {...f("niches")} className="input" defaultValue={v.niches.join(", ")} placeholder={NICHES.map(([k]) => k).join(", ")} />
         <p className="help">Valores posibles: {NICHES.map(([k]) => k).join(", ")}.</p>
       </div>

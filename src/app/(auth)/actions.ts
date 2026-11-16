@@ -18,6 +18,7 @@ import { getTermsVersion } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { logActivity, reportError } from "@/lib/db";
+import { markPasswordSet } from "@/lib/admin-users";
 
 export interface AuthState {
   error?: string;
@@ -138,6 +139,8 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
     return { error: authErrorEs(error), code: error.code ?? undefined };
   }
   await clearLimit(accountKey);
+  // Ha entrado con su contraseña: es suya (cuentas creadas desde el panel, 16/11/2026).
+  if (data.user) await markPasswordSet(data.user.id);
   // Con el destino por defecto (/app), directamente a su panel: /app solo redirigiría allí (un salto menos). Si no se
   // puede leer el rol, /app decide como siempre.
   const next = safeNext(d.next);
@@ -248,6 +251,7 @@ export async function setNewPassword(_prev: AuthState, formData: FormData): Prom
     if (error.code === "insufficient_aal") redirect("/auth/mfa?next=/auth/nueva-contrasena");
     return { error: authErrorEs(error) };
   }
+  await markPasswordSet(user.id);
   // La marca de recuperación es de un solo uso. El resto de dispositivos tienen que volver a entrar.
   await clearRecovery();
   await supabase.auth.signOut({ scope: "others" });

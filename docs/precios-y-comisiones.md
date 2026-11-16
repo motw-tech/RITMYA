@@ -37,6 +37,9 @@ El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
   si la campaña lo tiene. Lo comprueban la app (rango del creador, también en campañas por CPM) y la base de datos
   (`campaign_applications_max_price`, `accept_application`, `approve_video`), venga del creador, del artista o del admin.
 - Si el rango del creador queda por encima del de la campaña, **puede proponer igualmente**, con el tope de la campaña.
+- **Contraofertas con suelo** (16/11/2026): ni el artista ni Ritmya pueden ofrecer a un creador menos que su mínimo,
+  CPM 0,40 sobre su mediana de views (100.000 → 40 €; `creator_min_price_cents`), al euro hacia arriba. El artista lo ve
+  junto a la contraoferta (en bruto). Sin mediana medida no hay suelo; los macroinfluencers, fuera.
 
 ## 3. Lo que ve cada uno
 
@@ -66,6 +69,7 @@ neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 | Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
 | Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
 | Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
+| Al registrarse y en Mi cuenta | Solo **«mínimo X €» por vídeo** (16/11/2026): CPM 0,40 sobre su mediana de views (100.000 → 40 €), sin rango ni precio de referencia. La mediana sale de sus vídeos de los **últimos 30 días con canción y sin publicidad** (Chartex en TikTok); si no tiene 8 así, de todos. |
 
 El creador no ve el presupuesto de la campaña en euros: solo el % completado, su precio, lo que recibe y los premios.
 
@@ -138,11 +142,12 @@ Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisi�
   del admin). Por defecto, los de Admin → Parámetros: **fotos 0,70 · lip sync 0,80 · baile 0,90**. El artista **nunca** lo
   ve ni lo pone (solo ve las views estimadas). Todas las campañas nuevas van por formato; las anteriores siguen con su
   CPM único (`cpm_eur`) o sin CPM.
-- **El creador elige el formato al proponer** (`campaign_applications.format`). Su tope es su precio a **CPM del formato
-  + 0,10** con su media de views (`cpm_price_cents`), nunca por encima del máximo por vídeo ni de lo libre. Para abajo,
-  lo que quiera desde el mínimo global (`min_eur`, 10 €). Ej.: 20.000 views en lip sync (0,80) → hasta 18 €.
-- Antes de proponer ve, por formato, «Fotos: hasta 16 € · Lip sync: hasta 18 €» (y el máximo de la campaña); en la lista,
-  «Desde 10 € hasta 18 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
+- **El creador elige el formato al proponer** (`campaign_applications.format`). Su rango (16/11/2026) va de su precio a
+  **CPM del formato − 0,20** a su precio a **CPM + 0,20** con su media de views (`cpm_price_cents`), nunca por encima del
+  máximo por vídeo ni de lo libre ni por debajo del mínimo global (`min_eur`, 10 €). Ej.: 100.000 views en fotos (0,70)
+  → de 50 a 90 €; 20.000 views en lip sync (0,80) → de 12 a 20 €. (Del 13/11 al 16/11: como mucho CPM + 0,10.)
+- Antes de proponer ve, por formato, «Fotos: de 10 a 18 € · Lip sync: de 12 a 20 €» (y el máximo de la campaña); en la
+  lista, «Desde 10 € hasta 20 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
 - **Cambiar el CPM de un formato** baja al nuevo tope las propuestas pendientes de ese formato que lo superen (vuelven a
   «pendiente»); las que caben y las aceptadas no cambian.
 - Base de datos: `20261113120000_cpm_por_formato.sql` (`campaign_format_band_cents`, trigger

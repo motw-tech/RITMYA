@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF } from "@/lib/campaign-form";
+import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF, tagsText } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { fromOrgGross, orgPriceCpmToNet, toOrgPrice } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
-import { campaignFormats, defaultFormatCpms, FORMAT_INFO, formatMaxCents, FORMATS, parseCpmByFormat, usesFormatCpm, type Format } from "@/lib/campaign-formats";
+import { campaignFormats, defaultFormatCpms, FORMAT_INFO, formatMaxCents, formatMinCents, FORMATS, parseCpmByFormat, usesFormatCpm, type Format } from "@/lib/campaign-formats";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -66,6 +66,16 @@ function hashtagsIn(text: string): string {
   return [...new Set([...text.matchAll(/#([\p{L}\p{N}_]{1,60})/gu)].map((m) => m[1]))].slice(0, 10).map((h) => `#${h}`).join(" ");
 }
 
+/** Hashtags y menciones del campo («#uno @Dos tres» → "#uno @dos #tres"): una palabra suelta cuenta como hashtag. */
+function tagsIn(text: string): string {
+  return text
+    .split(/[\s,]+/)
+    .map((t) => t.trim())
+    .filter((t) => t && t !== "#" && t !== "@")
+    .map((t) => (t.startsWith("@") ? `@${t.replace(/^@+/, "").toLowerCase()}` : `#${t.replace(/^#+/, "")}`))
+    .join(" ");
+}
+
 /** Condición fija de todas las campañas del panel del artista (audios del 10/11/2026). */
 const FIXED_RULE = "Vídeo de mínimo 15 segundos";
 
@@ -114,9 +124,9 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // creador y 3 días para entregar son fijos; sí elige hashtags, máximo € por vídeo y máximo de creadores.
   const simple = artist;
   const [briefText, setBriefText] = useState(v?.brief ?? "");
-  const [tagText, setTagText] = useState((v?.hashtags ?? []).map((h) => `#${h}`).join(" "));
-  // Artista: los del campo de hashtags más los que escriba en la descripción, sin repetir.
-  const allTags = [...new Set(`${hashtagsIn(tagText.replace(/(^|\s)([^#\s])/g, "$1#$2"))} ${hashtagsIn(briefText)}`.split(/\s+/).filter(Boolean))].slice(0, 10).join(" ");
+  const [tagText, setTagText] = useState(tagsText(v?.hashtags));
+  // Artista: los hashtags y menciones del campo más los hashtags que escriba en la descripción, sin repetir.
+  const allTags = [...new Set(`${tagsIn(tagText)} ${hashtagsIn(briefText)}`.split(/\s+/).filter(Boolean))].slice(0, 10).join(" ");
   return (
     <>
       <div className="sm:col-span-2">
@@ -163,17 +173,17 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       <Err errors={errors} name="platforms" />
       {(
       <div className="sm:col-span-2">
-        <label className="label" htmlFor="hashtags">Hashtags obligatorios</label>
+        <label className="label" htmlFor="hashtags">Hashtags y/o menciones obligatorias (opcional)</label>
         {simple ? (
           <>
             <input type="hidden" name="hashtags" value={allTags} />
-            <input className="input" id="hashtags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
+            <input className="input" id="hashtags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="#nombredelacancion @nombredelartista" maxLength={700} />
           </>
         ) : (
-          <input className="input" id="hashtags" name="hashtags" defaultValue={(v?.hashtags ?? []).map((h) => `#${h}`).join(" ")} placeholder="#nombredelacancion #nombredelartista" maxLength={700} />
+          <input className="input" id="hashtags" name="hashtags" defaultValue={tagsText(v?.hashtags)} placeholder="#nombredelacancion @nombredelartista" maxLength={700} />
         )}
         <Err errors={errors} name="hashtags" />
-        <p className="help">Como mucho 10. Se comprueban al verificar el enlace de cada vídeo publicado.{simple ? " Si los escribes también en la descripción, cuentan igual." : ""}</p>
+        <p className="help">Hashtags con # y menciones con @ (por ejemplo, la cuenta del artista), como mucho 10 en total. Los creadores los ven en las reglas de la campaña y se comprueban al verificar el enlace de cada vídeo.{simple ? " Los hashtags que escribas en la descripción cuentan igual." : ""}</p>
       </div>
       )}
       {services && (
@@ -283,7 +293,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           )}
           <p className="help">
             {cpm.note ??
-              `El creador propone como mucho su precio a CPM + 0,10 con su media de views${formats.length ? ` (con 20.000 views: ${formats.map((f) => `${FORMAT_INFO[f].label} ${formatMoney(formatMaxCents(20_000, Number(formatCpms[f].replace(",", ".")) || null, cpm.pricing))}`).join(", ")})` : ""} y para abajo lo que quiera (desde el mínimo de Parámetros). Por defecto, los de Parámetros.`}
+              `El creador propone entre su precio a CPM − 0,20 y a CPM + 0,20 con su media de views${formats.length ? ` (con 100.000 views: ${formats.map((f) => { const n = Number(formatCpms[f].replace(",", ".")) || null; return `${FORMAT_INFO[f].label} de ${formatMoney(formatMinCents(100_000, n, cpm.pricing))} a ${formatMoney(formatMaxCents(100_000, n, cpm.pricing))}`; }).join(", ")})` : ""}, nunca por debajo del mínimo de Parámetros. Por defecto, los de Parámetros.`}
           </p>
         </fieldset>
       ) : (

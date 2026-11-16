@@ -10,6 +10,7 @@ import { memberStatusLabel } from "@/lib/admin-labels";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { ForceDeleteNotice } from "@/components/app/ForceDeleteNotice";
+import { AccessLinkButton } from "../_shared/AccessLinkButton";
 import { createOrganization, deleteOrganization, inviteMember, memberAccessLink, removeMember, setMemberRole, setMemberVideoPermission, updateOrganization } from "./actions";
 
 function Msg({ state }: { state: ActionState }) {
@@ -227,6 +228,8 @@ export function MemberRow({ id, orgId, name, email, role, status, canReviewVideo
         <p className="break-all text-xs text-muted">{email}</p>
       </div>
       {extra}
+      {/* Sin email: le lleva directo a crear su contraseña (16/11/2026). */}
+      {canLink && <AccessLinkButton email={email} name={name} kind="password" />}
       {link ? (
         <>
           <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>

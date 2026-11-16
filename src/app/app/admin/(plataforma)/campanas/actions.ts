@@ -27,7 +27,7 @@ import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
 
-const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
+const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
 const money = optionalNumber(z.number().min(0).max(1_000_000));
 // Bolsa y máximos de la campaña (mismo criterio que src/lib/campaign-form.ts): vacío = sin bolsa / sin límite; con 0

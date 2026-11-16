@@ -8,6 +8,8 @@ import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
+import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
+import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
@@ -17,10 +19,10 @@ import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, 
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
-import { getCommissions } from "@/lib/config";
+import { getCommissions, getPricingParams } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
-import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
-import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
+import { FIELD_LABEL, tagsText, type ChangeField } from "@/lib/campaign-form";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorMinCents, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
@@ -79,7 +81,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
   // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions, pricingParams] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
@@ -95,6 +97,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     getCampaignFlow(),
     // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
     getCommissions().catch(() => null),
+    // Mínimo de cada creador para las contraofertas (16/11/2026).
+    getPricingParams().catch(() => null),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -150,7 +154,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const [creators, accounts, earningRows] = await Promise.all([
     inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
-    inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary").in("creator_id", x)),
+    inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary, link_status").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
@@ -169,6 +173,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const m = main(uid) as (CreatorAccount & { id?: string }) | null;
     return m?.id ? profileSummaryText(summaries.get(m.id)) : null;
   };
+  // Suelo de la contraoferta (16/11/2026): CPM 0,40 sobre la mediana del creador; la base de datos lo vuelve a comprobar.
+  const minOf = (uid: string, platform: string) => (c.kind === "macro" || !pricingParams ? null : creatorMinCents(cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform), pricingParams));
   const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
@@ -270,7 +276,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         {x?.city ? ` · ${x.city}` : ""}
         {age != null ? ` · ${age} años` : ""}
         {country ? ` · audiencia en ${country}` : ""}
-        {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
+        {x?.niches?.length ? ` · ${x.niches.map(nicheLabel).join(", ")}` : ""}
       </p>
     );
   };
@@ -285,7 +291,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     return (
       <p className="truncate text-xs text-muted">
         {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views medias` : "sin cuenta"}
-        {x?.niches?.length ? ` · ${x.niches.join(", ")}` : ""}
+        {x?.niches?.length ? ` · ${x.niches.map(nicheLabel).join(", ")}` : ""}
         {m?.url ? <> · <a href={m.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver perfil</a></> : null}
       </p>
     );
@@ -377,16 +383,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {/* Gestión */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
+          <ClientTabs initial={tab}>
           <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-border px-2 pt-2">
             {TABS.map((tb) => (
-              <Link key={tb.key} href={`${base}?t=${tb.key}`} aria-current={tab === tb.key ? "page" : undefined} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition ${tab === tb.key ? "bg-foreground/[0.05] text-foreground" : "text-muted hover:text-foreground"}`}>
+              <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition" activeClassName="bg-foreground/[0.05] text-foreground" idleClassName="text-muted hover:text-foreground">
                 <Icon name={tb.icon} size={14} /> {tb.label}
                 {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-foreground/[0.07] text-foreground/80" : "bg-brand text-white"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
-              </Link>
+              </TabLink>
             ))}
           </nav>
           <div className="p-5">
-            {tab === "propuestas" && (
+            <TabPanel k="propuestas">
               <>
                 <p className="mb-4 text-xs text-muted">{cpmFixed ? `En esta campaña el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
@@ -427,7 +434,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform))} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}
@@ -445,10 +452,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </details>
                 )}
               </>
-            )}
+            </TabPanel>
 
-            {tab === "creadores" &&
-              (accepted.length ? (
+            <TabPanel k="creadores">
+              {accepted.length ? (
                 <ul className="divide-y divide-border">
                   {accepted.map((a) => {
                     const mine = lite.filter((v) => v.application_id === a.id);
@@ -486,9 +493,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 </ul>
               ) : (
                 <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
-              ))}
+              )}</TabPanel>
 
-            {tab === "videos" && (
+            <TabPanel k="videos">
               <>
                 {ritmyaReviews && <div className="mb-4"><Notice tone="info" title="Ritmya gestiona las aprobaciones de esta campaña">Contrataste «Gestionad las aprobaciones»: aquí ves los vídeos y lo que cuesta cada uno, pero los aprueba, pide cambios o rechaza Ritmya, y también revisa las publicaciones.</Notice></div>}
                 {/* Filtros en la URL (#248) */}
@@ -578,9 +585,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </nav>
                 )}
               </>
-            )}
+            </TabPanel>
 
-            {tab === "dinero" && (
+            <TabPanel k="dinero">
               <>
                 <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
                 {accepted.length || charged.size || bonusOf.size ? (
@@ -630,8 +637,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   <p className="mt-4 text-xs text-muted">Algunos vídeos aprobados antes del cambio de modelo se cargaron a tu saldo por un importe distinto del que descuenta la bolsa.</p>
                 )}
               </>
-            )}
+            </TabPanel>
           </div>
+          </ClientTabs>
         </Panel>
 
         <div className="space-y-6">
@@ -659,6 +667,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 {c.rules.split("\n").filter((r) => r.trim()).map((r, i) => <li key={i} className="flex gap-2"><Icon name="check" size={12} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>)}
               </ul>
             )}
+            {c.hashtags?.length ? <p className="mt-3 text-xs text-foreground/80">Hashtags y menciones obligatorias: <strong className="text-foreground [overflow-wrap:anywhere]">{tagsText(c.hashtags)}</strong></p> : null}
           </Panel>
           <Panel>
             <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>

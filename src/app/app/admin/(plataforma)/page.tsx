@@ -185,7 +185,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
           Todo <span className="tabular-nums opacity-70">{total}</span>
         </Link>
         {KINDS.map(({ k, label }) => (
-          <Link key={k} href={`/app/admin?tipo=${k}`} aria-current={tipo === k ? "page" : undefined} className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${tipo === k ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-muted hover:text-foreground"}`}>
+          <Link key={k} href={`/app/admin?tipo=${k}`} scroll={false} aria-current={tipo === k ? "page" : undefined} className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${tipo === k ? "border-foreground bg-foreground text-white" : "border-border bg-surface text-muted hover:text-foreground"}`}>
             {label} <span className="tabular-nums opacity-70">{byKind[k]}</span>
           </Link>
         ))}

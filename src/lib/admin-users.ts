@@ -9,6 +9,23 @@ import { logActivity } from "@/lib/db";
 import { accountHintSecret, maskEmail, signAccountHintWith } from "@/lib/account-hint";
 import { isReservedAdminEmail, parseAdminEmails } from "@/lib/session-guard";
 
+/**
+ * Marca que la persona ha elegido su contraseña (16/11/2026). Las cuentas creadas desde el panel llevan una contraseña
+ * aleatoria de Supabase que nadie conoce; la base de datos solo las da por «con contraseña» con esta marca
+ * (20261116170000_contrasena_elegida.sql). Sin errores: si falla, como mucho vuelve a ver el aviso de crearla.
+ */
+export async function markPasswordSet(userId: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin.auth.admin.getUserById(userId);
+    const meta = (data.user?.app_metadata ?? {}) as Record<string, unknown>;
+    if (meta.created_by !== "panel" || meta.password_set === true) return;
+    await admin.auth.admin.updateUserById(userId, { app_metadata: { ...meta, password_set: true } });
+  } catch (e) {
+    console.warn("[auth] no se pudo marcar la contraseña como elegida", e instanceof Error ? e.message : e);
+  }
+}
+
 export interface AccountByEmail {
   id: string;
   email: string;
@@ -137,8 +154,12 @@ export async function ensureProfile(userId: string, role: Exclude<UserRole, "adm
  * Enlace de acceso de un solo uso para que un creador o un miembro de una organización entre sin contraseña
  * (para enviárselo por WhatsApp o email). Nunca para administradores ni para emails sin cuenta (no crea cuentas).
  * Queda registrado en activity_log con quién lo generó.
+ *
+ * `kind: "password"` (16/11/2026): enlace de recuperación que lleva directo a crear la contraseña (/auth/nueva-contrasena),
+ * sin email. Hace falta porque Supabase puede guardar una contraseña interna en cuentas creadas desde el admin o que
+ * entran con enlace: la cuenta figura «con contraseña» aunque la persona nunca la eligió, y Mi cuenta le pide la actual.
  */
-export async function accessLinkFor(emailRaw: string, next: string, actorId: string): Promise<string> {
+export async function accessLinkFor(emailRaw: string, next: string, actorId: string, kind: "access" | "password" = "access"): Promise<string> {
   const admin = createAdminClient();
   const acc = await findAccountByEmail(emailRaw);
   if (!acc) throw new Error("No hay ninguna cuenta con ese email.");
@@ -154,11 +175,11 @@ export async function accessLinkFor(emailRaw: string, next: string, actorId: str
     const { count } = await admin.from("organization_members").select("id", { count: "exact", head: true }).eq("user_id", acc.id).neq("status", "removed");
     if (!count) throw new Error("Esa cuenta no pertenece a ninguna organización.");
   }
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: acc.email });
+  const { data, error } = await admin.auth.admin.generateLink({ type: kind === "password" ? "recovery" : "magiclink", email: acc.email });
   if (error || !data.properties?.hashed_token) throw new Error(authErrorEs(error, "No se pudo generar el enlace."));
   const dest = safeNext(next);
   // Sin rastro no hay enlace (#345): un enlace de acceso a la cuenta de otra persona siempre queda registrado.
-  if (!(await logActivity(actorId, "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
+  if (!(await logActivity(actorId, kind === "password" ? "auth.password_link_generated" : "auth.access_link_generated", "profile", acc.id, { email: acc.email, role: acc.role, next: dest }))) {
     throw new Error("No se ha podido registrar el enlace de acceso en la actividad: por seguridad no se entrega. Inténtalo de nuevo.");
   }
   return confirmLink(data.properties.hashed_token, data.properties.verification_type, dest, acc.email);

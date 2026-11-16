@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel, type ProductPlatform } from "@/lib/platforms";
-import { NICHES } from "@/lib/niches";
+import { nicheLabel } from "@/lib/niches";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { proposeToMacro, withdrawMacroProposal, type MacroResult } from "./actions";
 
@@ -17,7 +17,6 @@ export interface MacroView {
   accounts: { platform: ProductPlatform; handle: string; followers: number | null; median: number | null }[];
 }
 
-const nicheLabel = (k: string) => NICHES.find(([key]) => key === k)?.[1] ?? k;
 
 export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: MacroView; canPropose: boolean }) {
   const router = useRouter();

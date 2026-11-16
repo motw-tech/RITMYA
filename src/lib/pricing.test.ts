@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
+import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, creatorMinCents, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -70,19 +70,29 @@ describe("textos del panel (#106)", () => {
   });
 });
 
-describe("precio con 6 meses de vídeos y audiencia España / resto (reunión del 09/11/2026)", () => {
+describe("precio con 30 días de vídeos con canción y sin publicidad (16/11/2026) y audiencia España / resto", () => {
   const now = new Date("2026-11-09T12:00:00Z");
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
-  it("la mediana usa los vídeos de los últimos 6 meses", () => {
+  it("la mediana usa los vídeos de los últimos 30 días", () => {
     const videos = [
-      ...Array.from({ length: 8 }, (_, i) => ({ views: 10_000, publishedAt: daysAgo(20 + i * 15) })), // hasta 125 días
-      { views: 900_000, publishedAt: daysAgo(400) }, // fuera de la ventana
+      ...Array.from({ length: 8 }, (_, i) => ({ views: 10_000, publishedAt: daysAgo(2 + i * 3) })), // hasta 23 días
+      { views: 900_000, publishedAt: daysAgo(40) }, // fuera de la ventana
     ];
     const s = summarizeVideos(videos, DEFAULT_PRICING, now);
-    expect(PRICE_WINDOW_DAYS).toBe(180);
+    expect(PRICE_WINDOW_DAYS).toBe(30);
     expect(s.videos30d).toBe(8);
     expect(s.medianViews).toBe(10_000);
     expect(s.verified).toBe(true);
+  });
+  it("solo cuentan los vídeos con canción y sin publicidad; si no llegan al mínimo, todos", () => {
+    const songs = Array.from({ length: 8 }, (_, i) => ({ views: 20_000, publishedAt: daysAgo(1 + i), song: true }));
+    const others = [
+      ...Array.from({ length: 6 }, (_, i) => ({ views: 900_000, publishedAt: daysAgo(1 + i), song: false })), // sonido original
+      { views: 900_000, publishedAt: daysAgo(3), song: true, ad: true }, // publicidad
+    ];
+    expect(summarizeVideos([...songs, ...others], DEFAULT_PRICING, now).medianViews).toBe(20_000);
+    // Con solo 3 vídeos con canción no se llega a 8: cuentan todos.
+    expect(summarizeVideos([...songs.slice(0, 3), ...others], DEFAULT_PRICING, now).videosUsed).toBe(10);
   });
   it("España × 1 y cualquier otro país × 0,5", () => {
     expect(audienceFactor("ES")).toBe(1);
@@ -112,5 +122,14 @@ describe("Precio fiel a las views (11/11/2026): mínimo 10 €, sin redondear a 
   });
   it("por debajo de 10 € se queda en el mínimo", () => {
     expect(suggestedPriceCents(6_000, true)).toBe(1_000);
+  });
+});
+
+describe("mínimo del creador para las contraofertas (16/11/2026)", () => {
+  it("CPM 0,40 sobre la mediana, al euro hacia arriba (como creator_min_price_cents)", () => {
+    expect(creatorMinCents(100_000)).toBe(4_000);
+    expect(creatorMinCents(25_500)).toBe(1_100);
+    expect(creatorMinCents(1_000)).toBe(100);
+    expect(creatorMinCents(null)).toBeNull();
   });
 });

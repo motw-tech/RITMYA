@@ -5,7 +5,7 @@ import { adminRecipients, contactNotificationMail, creatorSubmittedMail, sendEma
 import { creatorPricing } from "@/lib/pricing";
 import { logActivity } from "@/lib/db";
 import type { ReviewStatus } from "@/lib/database.types";
-import { audienceSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
+import { audienceSchema, favoriteArtistsSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
 import { isRejectedFinal, notifyLater, REJECTED_TEXT, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { minimumStatusFor } from "@/lib/creator-minimum";
@@ -22,11 +22,12 @@ import { minimumSubmitError } from "@/lib/creator/minimum";
  */
 export async function saveProfileAndPrice(
   s: { userId: string; email: string; profile: { full_name: string | null } },
-  input: { niches?: string[]; content_language?: string; audience_country: string; price_eur: number },
+  input: { niches?: string[]; favorite_artists?: string[]; content_language?: string; audience_country: string; price_eur: number },
   opts: { onboarding?: boolean; resubmit?: boolean } = {},
 ): Promise<ActionResult<{ submitted: boolean }>> {
   const parsed = {
     niches: input.niches !== undefined ? nichesSchema.safeParse(input.niches) : null,
+    favorite_artists: input.favorite_artists !== undefined ? favoriteArtistsSchema.safeParse(input.favorite_artists) : null,
     content_language: input.content_language !== undefined ? languageSchema.safeParse(input.content_language) : null,
     audience_country: audienceSchema.safeParse(input.audience_country),
     price: priceEurSchema.safeParse(input.price_eur),
@@ -69,6 +70,7 @@ export async function saveProfileAndPrice(
   }
   const patch = {
     ...(parsed.niches?.success ? { niches: parsed.niches.data } : {}),
+    ...(parsed.favorite_artists?.success ? { favorite_artists: parsed.favorite_artists.data } : {}),
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),
     audience_country: audience,
     price_cents: price * 100,

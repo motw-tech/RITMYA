@@ -1,3 +1,4 @@
+import { artistLabel, nicheLabel } from "@/lib/niches";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import Link from "next/link";
 import { BlocksCard } from "../../BlocksCard";
@@ -108,6 +109,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           { label: "Alta", value: fmtDate(creator.created_at) },
           ...(creator.invited_via ? [{ label: "Llegó por", value: `Enlace de ${(await inviteLabel(creator.invited_via)) ?? creator.invited_via}` }] : []),
           { label: "Asistente", value: `paso ${Math.min(creator.onboarding_step, 5)}/5` },
+          ...(creator.niches.length ? [{ label: "Sonidos", value: creator.niches.map(nicheLabel).join(", ") }] : []),
+          ...(creator.favorite_artists?.length ? [{ label: "Artistas", value: creator.favorite_artists.map(artistLabel).join(", ") }] : []),
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -116,6 +119,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {!deleted && hasPermission(s.profile, VIEW_AS_PERMISSION) && <ViewAsButton userId={id} label="Ver como él" className="btn-secondary text-xs" />}
             {/* Enlace de acceso de un solo uso para este creador. */}
             {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} />}
+            {!deleted && canLinks && <AccessLinkButton email={email} name={creator.display_name || ""} kind="password" />}
             {!deleted && canDelete && <DeleteCreatorButton id={id} name={creator.display_name || email} redirectTo="/app/admin/creadores" />}
           </div>
         }

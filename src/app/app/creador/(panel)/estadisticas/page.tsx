@@ -46,7 +46,7 @@ export default async function CreatorStats() {
       <Banner icon="stats" title="Tus" highlight="estadísticas" subtitle="Lo que has ganado por cada sound." />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon="stats" label="Views medias (6 meses)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
+        <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
         <Tile icon="money" label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo`} tone="brand" />
         <Tile icon="sparkles" label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios (y bonus de campañas anteriores)" tone="ok" />
       </div>

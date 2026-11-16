@@ -126,16 +126,23 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
     if (checks.owner === "fail") mustFix(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (@${ctx.linkedHandles.join(", @")}).`);
   } else notes.push("La red no indica desde qué cuenta se publicó: lo revisamos a mano.");
 
-  // Hashtags obligatorios.
+  // Hashtags y/o menciones obligatorias (las menciones se guardan con @).
   if (ctx.requiredHashtags.length) {
+    const required = ctx.requiredHashtags.filter((t) => !t.startsWith("@"));
+    const mentions = ctx.requiredHashtags.filter((t) => t.startsWith("@")).map((t) => t.slice(1).toLowerCase());
     const have = new Set([...(post.hashtags ?? []).map(normalizeTag), ...[...(post.caption ?? "").matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => normalizeTag(m[1]))]);
-    const missing = ctx.requiredHashtags.map(normalizeTag).filter((t) => t && !have.has(t));
-    if (post.caption == null && !(post.hashtags ?? []).length) {
+    const mentioned = new Set([...(post.caption ?? "").matchAll(/@([A-Za-z0-9._]+)/g)].map((m) => m[1].replace(/\.+$/, "").toLowerCase()));
+    const missing = [
+      ...required.map(normalizeTag).filter((t) => t && !have.has(t)).map((t) => `#${t}`),
+      ...mentions.filter((m) => !mentioned.has(m)).map((m) => `@${m}`),
+    ];
+    const what = mentions.length ? (required.length ? "los hashtags y menciones" : "las menciones") : "los hashtags";
+    if (post.caption == null && (mentions.length || !(post.hashtags ?? []).length)) {
       checks.hashtags = "unknown";
-      notes.push("No hemos podido leer el texto de la publicación para comprobar los hashtags.");
+      notes.push(`No hemos podido leer el texto de la publicación para comprobar ${what}.`);
     } else {
       checks.hashtags = missing.length ? "fail" : "ok";
-      if (missing.length) mustFix(`Faltan los hashtags: ${missing.map((t) => `#${t}`).join(" ")}. Edita la publicación y añádelos.`);
+      if (missing.length) mustFix(`Falta${missing.length === 1 ? "" : "n"} ${missing.length === 1 ? (missing[0].startsWith("@") ? "la mención" : "el hashtag") : what}: ${missing.join(" ")}. Edita la publicación y añádel${missing.length === 1 ? (missing[0].startsWith("@") ? "a" : "o") : "os"}.`);
     }
   }
 

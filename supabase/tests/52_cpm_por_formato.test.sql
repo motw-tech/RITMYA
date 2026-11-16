@@ -1,7 +1,7 @@
 -- CPM por formato (20261113120000_cpm_por_formato.sql, reunión del 13/11/2026). La campaña admite uno o varios formatos
--- (fotos, lip sync, baile) con un CPM cada uno; el creador elige el formato al proponer y su precio puede ir como mucho
--- al de (CPM del formato + 0,10) con su media de views (y nunca por encima del máximo por vídeo), y como poco al mínimo
--- global (min_eur). Cambiar el CPM de un formato baja al nuevo máximo las propuestas pendientes de ese formato.
+-- (fotos, lip sync, baile) con un CPM cada uno; el creador elige el formato al proponer y su precio va del de
+-- (CPM del formato − 0,20) al de (CPM + 0,20) con su media de views (20261116140000_rango_cpm_campana.sql; nunca por
+-- encima del máximo por vídeo ni por debajo del mínimo global, min_eur). Cambiar el CPM de un formato baja al nuevo máximo las propuestas pendientes de ese formato.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -54,11 +54,11 @@ select throws_ok($$ update public.campaigns set cpm_eur = 1 where id = '52cccccc
   'CPM por formato y CPM único a la vez: no');
 
 -- ---------- Banda ----------
--- 20.000 views: lip sync a 0,80 + 0,10 → 18 €; fotos a 0,70 + 0,10 → 16 €. Mínimo: 10 € (min_eur).
+-- 20.000 views: lip sync de 0,60 a 1,00 → de 12 a 20 €; fotos de 0,50 a 0,90 → de 10 a 18 €.
 select is((select row(min_cents, max_cents)::text from public.campaign_format_band_cents('52cccccc-cccc-cccc-cccc-cccccccccc01', '52111111-1111-1111-1111-111111111111', 'tiktok', 'lipsync')),
-  '(1000,1800)', 'lip sync: de 10 € a 18 €');
+  '(1200,2000)', 'lip sync: de 12 € a 20 €');
 select is((select max_cents from public.campaign_format_band_cents('52cccccc-cccc-cccc-cccc-cccccccccc01', '52111111-1111-1111-1111-111111111111', 'tiktok', 'photo_trend')),
-  1600, 'fotos: hasta 16 €');
+  1800, 'fotos: hasta 18 €');
 select is((select max_cents from public.campaign_format_band_cents('52cccccc-cccc-cccc-cccc-cccccccccc01', '52111111-1111-1111-1111-111111111111', 'tiktok', 'dance_trend')),
   null::int, 'un formato que la campaña no admite no tiene banda');
 select is((select max_cents from public.campaign_format_band_cents('52cccccc-cccc-cccc-cccc-cccccccccc02', '52111111-1111-1111-1111-111111111111', 'tiktok', 'lipsync')),
@@ -69,18 +69,18 @@ select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-1
   '%Elige el formato%', 'sin formato no se puede proponer');
 select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1500, null, 'tiktok', 'dance_trend') $$,
   '%no admite ese formato%', 'un formato que la campaña no admite: no');
-select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1900, null, 'tiktok', 'lipsync') $$,
-  '%como mucho%', 'por encima de CPM + 0,10: no');
-select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 900, null, 'tiktok', 'lipsync') $$,
-  '%mínimo%', 'por debajo del mínimo global: no');
-select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1000, null, 'tiktok', 'lipsync') $$,
-  'para abajo, lo que quiera (hasta el mínimo de 10 €)');
-select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1800, null, 'tiktok', 'lipsync') $$,
+select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 2100, null, 'tiktok', 'lipsync') $$,
+  '%como mucho%', 'por encima de CPM + 0,20: no');
+select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1100, null, 'tiktok', 'lipsync') $$,
+  '%mínimo%', 'por debajo de CPM − 0,20: no');
+select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1200, null, 'tiktok', 'lipsync') $$,
+  'justo el mínimo (CPM − 0,20), sí');
+select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 2000, null, 'tiktok', 'lipsync') $$,
   'justo el máximo, sí');
 select is((select row(proposed_cents, format)::text from public.campaign_applications where campaign_id = '52cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '52111111-1111-1111-1111-111111111111'),
-  '(1800,lipsync)', 'se guarda el precio y el formato');
-select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1800, null, 'tiktok', 'photo_trend') $$,
-  '%como mucho%', 'al cambiar a fotos, su máximo es el de fotos (16 €)');
+  '(2000,lipsync)', 'se guarda el precio y el formato');
+select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 2000, null, 'tiktok', 'photo_trend') $$,
+  '%como mucho%', 'al cambiar a fotos, su máximo es el de fotos (18 €)');
 select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc02', 1600, null, 'tiktok', 'lipsync') $$,
   '%como mucho%', 'con máximo por vídeo de 15 €, 16 €: no');
 select throws_like($$ select public.apply_to_campaign('52222222-2222-2222-2222-222222222222', '52cccccc-cccc-cccc-cccc-cccccccccc01', 1000, null, 'tiktok', 'lipsync') $$,
@@ -93,10 +93,10 @@ select lives_ok($$ update public.campaign_applications set status = 'countered',
   'el artista puede hacer contraoferta');
 
 -- ---------- Cambiar el CPM de un formato ----------
--- Lip sync a 0,60: su máximo pasa a 20 × 0,70 = 14 € y la propuesta de 18 € baja a 14 €. La de fotos no se toca.
+-- Lip sync a 0,60: su máximo pasa a 20 × 0,80 = 16 € y la propuesta de 20 € baja a 16 €. La de fotos no se toca.
 update public.campaigns set cpm_by_format = '{"photo_trend": 0.7, "lipsync": 0.6}' where id = '52cccccc-cccc-cccc-cccc-cccccccccc01';
 select is((select proposed_cents from public.campaign_applications where campaign_id = '52cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '52111111-1111-1111-1111-111111111111'),
-  1400, 'la propuesta pendiente de lip sync baja al nuevo máximo (14 €)');
+  1600, 'la propuesta pendiente de lip sync baja al nuevo máximo (16 €)');
 select is((select row(status, proposed_cents, counter_cents)::text from public.campaign_applications where campaign_id = '52cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '52333333-3333-3333-3333-333333333333'),
   '(countered,1500,1200)', 'la de fotos (otro formato) sigue igual, con su contraoferta');
 

@@ -78,6 +78,13 @@ export function hashtagsFromText(text: string | null | undefined): string[] {
 
 const description = (item: unknown) => str(get(item, "tiktok_video_description")) ?? str(get(item, "description"));
 
+/** Publicidad o colaboración pagada según la descripción (Chartex no da la etiqueta de TikTok). */
+export function isAdText(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return /#(ad|ads|publi|publicidad|anuncio|patrocinado|patrocinio|sponsored|sponsor|colaboraci[oó]n|colab|collab|partner|paidpartnership|colaboracionpagada)(?![\p{L}\p{N}_])/iu.test(text) ||
+    /colaboraci[oó]n pagada|paid partnership|contenido patrocinado/i.test(text);
+}
+
 /** Vídeo de Chartex → PostStats (null si no trae id). `handle`: la cuenta consultada. */
 export function chartexVideoToPost(item: unknown, handle: string, now: Date = new Date()): (PostStats & { externalId: string }) | null {
   const id = str(get(item, "tiktok_video_id"));
@@ -143,7 +150,7 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
   for (const item of chartexItems(videosJson)) {
     const views = num(get(item, "tiktok_video_views"));
     const publishedAt = chartexVideoDate(item, now);
-    if (views != null && publishedAt) videos.push({ views, publishedAt });
+    if (views != null && publishedAt) videos.push({ views, publishedAt, song: !!str(get(item, "song_name")), ad: isAdText(description(item)) });
     const r = chartexVideoToRaw(item, handle, now);
     if (r) raw.push(r);
   }
@@ -196,4 +203,32 @@ export function matchChartexPosts(links: ParsedVideoLink[], items: unknown[], ha
     } else posts.set(link.url, { found: false });
   }
   return { posts, missingRecent };
+}
+
+/* ---------- Estadísticas diarias de la canción de un sound (informe de campaña, 16/11/2026) ---------- */
+
+/** Un día de la canción: vídeos nuevos y views en TikTok (de todos sus sounds) y streams en Spotify. */
+export interface SoundDay {
+  date: string;
+  creates: number | null;
+  views: number | null;
+  streams: number | null;
+}
+
+/**
+ * GET /songs/{sound}/tiktok/stats/all/?mode=daily → días con creaciones, views y streams. Chartex da a veces
+ * creaciones negativas (correcciones de su recuento): cuentan como 0. La popularidad de Spotify no se usa (16/11/2026).
+ */
+export function parseSongDaily(json: unknown): { songName: string | null; days: SoundDay[] } {
+  const data = chartexData(json);
+  const stats = get(data, "statistics");
+  const days: SoundDay[] = [];
+  for (const row of Array.isArray(stats) ? stats : []) {
+    const date = str(get(row, "date"));
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const creates = num(get(row, "tiktok-creates"));
+    days.push({ date, creates: creates == null ? null : Math.max(0, creates), views: num(get(row, "tiktok-video-views")), streams: num(get(row, "spotify-streams")) });
+  }
+  days.sort((a, b) => a.date.localeCompare(b.date));
+  return { songName: str(get(data, "song_name")), days };
 }

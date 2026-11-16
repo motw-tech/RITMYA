@@ -153,7 +153,7 @@ function actorInput(platform: "tiktok" | "instagram" | "youtube", handle: string
   }
 }
 
-/** Mide un perfil (TikTok con Chartex, el resto con Apify): mediana de views de los últimos 6 meses (con el mínimo de vídeos configurado, #113). */
+/** Mide un perfil (TikTok con Chartex, el resto con Apify): mediana de views de los últimos 30 días, con canción y sin publicidad (con el mínimo de vídeos configurado, #113). */
 export async function measureProfile(platform: Platform, rawHandle: string, params: PricingParams = DEFAULT_PRICING): Promise<ProfileMetrics> {
   if (!isProductPlatform(platform)) throw new ScrapeError("Esa red no se mide", "unsupported");
   const handle = normalizeHandle(platform, rawHandle);

@@ -120,9 +120,9 @@ export type Decision = { action: "accept" } | { action: "counter"; counter_cents
  */
 export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision, expectedCents?: number | null): Promise<Res> {
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct").eq("id", appId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, platform, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode, suggested_max_cents").eq("id", app.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode, suggested_max_cents, kind").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
   // «Elegid los creadores por mí» (reunión del 06/11/2026): las propuestas las decide Ritmya (aceptar lo vuelve a
   // comprobar accept_application; contraofertas y rechazos solo pasan por aquí).
@@ -181,6 +181,16 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
       return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo: baja la contraoferta.` };
     }
+    // Suelo (16/11/2026): nunca menos que el mínimo del creador, CPM 0,40 sobre su mediana (la base de datos lo vuelve a
+    // comprobar con campaign_applications_counter_floor). Las colaboraciones de macroinfluencers, fuera.
+    if (c.kind !== "macro") {
+      const { data: minData, error: minError } = await admin.rpc("creator_min_price_cents", { p_creator: app.creator_id, p_platform: app.platform });
+      if (minError) reportError("decideApplication: mínimo del creador", minError);
+      const min = minData == null ? null : Number(minData);
+      if (min != null && creatorShareCents(d.counter_cents, app.markup_pct) < min) {
+        return { ok: false, error: `No puedes ofrecer menos de ${fmt(min)} por vídeo: es el mínimo de este creador.` };
+      }
+    }
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
     let q = admin
       .from("campaign_applications")
@@ -189,6 +199,8 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
       .in("status", ["requested", "countered"]);
     q = app.proposed_cents == null ? q.is("proposed_cents", null) : q.eq("proposed_cents", app.proposed_cents);
     const { data: rows, error } = await q.select("id");
+    // El suelo de la base de datos lleva el mínimo en neto: a quien decide, sin cifras.
+    if (error?.hint === "below_creator_min") return { ok: false, error: "No puedes ofrecer menos que el mínimo de este creador. Recarga la página para verlo." };
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
@@ -296,7 +308,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
         cta: { label: "Ver mis vídeos", href: videosHref },
       }) : ({
         subject: `Vídeo aprobado · ${name}`,
-        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(creatorCents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(creatorCents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound y los hashtags de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
+        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(creatorCents)} nuevos disponibles en Mi dinero.` : ` Cobrarás ${formatMoney(creatorCents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
         cta: { label: "Publicar y pegar el enlace", href: videosHref },
       }),
       `video:${videoId}`,
