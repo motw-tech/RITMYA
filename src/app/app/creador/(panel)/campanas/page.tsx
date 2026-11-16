@@ -14,7 +14,7 @@ import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
-import { bandsSummary, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat } from "@/lib/campaign-formats";
+import { bandsMinCents, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat } from "@/lib/campaign-formats";
 import { cpmMedianFor, type PricingParams } from "@/lib/pricing";
 import { getPricingParams } from "@/lib/config";
 import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
@@ -115,18 +115,16 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
 }
 
 /**
- * «Desde X hasta Y» de una campaña con CPM por formato (13/11/2026): de su mínimo al máximo del formato mejor pagado,
- * con su media de views (la misma que creator_reference_median), el máximo por vídeo y lo libre. Orientativo: la ficha y
- * la base de datos usan la banda exacta.
+ * «Mínimo X por vídeo» de una campaña con CPM por formato: el mínimo más bajo de sus formatos con su media de views (la
+ * misma que creator_reference_median). Al creador solo se le enseña el mínimo, nunca el tope (16/11/2026).
  */
 function formatSummary(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null, params: PricingParams): string | null {
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   if (!byFormat) return null;
   const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
   const median = cpmMedianFor(accounts, platform);
-  const sum = bandsSummary(campaignFormats(c).map((f) => formatBand({ median, cpm: byFormat[f], campaignMaxCents: c.suggested_max_cents, freeCents: free, params })));
-  if (!sum) return null;
-  return sum.fromCents === sum.toCents ? `Hasta ${formatMoney(sum.toCents)} por vídeo` : `Desde ${formatMoney(sum.fromCents)} hasta ${formatMoney(sum.toCents)} por vídeo`;
+  const min = bandsMinCents(campaignFormats(c).map((f) => formatBand({ median, cpm: byFormat[f], campaignMaxCents: c.suggested_max_cents, freeCents: free, params })));
+  return min == null ? null : `Mínimo ${formatMoney(min)} por vídeo`;
 }
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {
