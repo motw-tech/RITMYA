@@ -84,6 +84,9 @@ describe("propuestas", () => {
   it("#151 contraoferta: euros enteros, distinta de lo pedido y dentro de la bolsa libre", () => {
     expect(counterOfferProblem(15000, 20000, 100000)).toBeNull();
     expect(counterOfferProblem(20000, 20000, 100000)).toMatch(/lo mismo/);
+    // Suelo (16/11/2026): nunca menos que el mínimo del creador.
+    expect(counterOfferProblem(3900, 6000, 100000, 4000)).toMatch(/mínimo de este creador/);
+    expect(counterOfferProblem(4000, 6000, 100000, 4000)).toBeNull();
     expect(counterOfferProblem(1250, 20000, null)).toMatch(/euros enteros/);
     expect(counterOfferProblem(30000, 20000, 10000)).toMatch(/no cabría/);
     expect(counterOfferProblem(50, 20000, null)).not.toBeNull();

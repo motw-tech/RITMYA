@@ -17,10 +17,10 @@ import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, 
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
-import { getCommissions } from "@/lib/config";
+import { getCommissions, getPricingParams } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
-import { AUDIENCE_COUNTRIES, formatMoney, formatNumber } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorMinCents, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
@@ -79,7 +79,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
   // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions, pricingParams] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
@@ -95,6 +95,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     getCampaignFlow(),
     // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
     getCommissions().catch(() => null),
+    // Mínimo de cada creador para las contraofertas (16/11/2026).
+    getPricingParams().catch(() => null),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -150,7 +152,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const [creators, accounts, earningRows] = await Promise.all([
     inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
-    inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary").in("creator_id", x)),
+    inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary, link_status").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
@@ -169,6 +171,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const m = main(uid) as (CreatorAccount & { id?: string }) | null;
     return m?.id ? profileSummaryText(summaries.get(m.id)) : null;
   };
+  // Suelo de la contraoferta (16/11/2026): CPM 0,40 sobre la mediana del creador; la base de datos lo vuelve a comprobar.
+  const minOf = (uid: string, platform: string) => (c.kind === "macro" || !pricingParams ? null : creatorMinCents(cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform), pricingParams));
   const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
@@ -427,7 +431,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform))} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}

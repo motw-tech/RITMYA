@@ -37,6 +37,9 @@ El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
   si la campaña lo tiene. Lo comprueban la app (rango del creador, también en campañas por CPM) y la base de datos
   (`campaign_applications_max_price`, `accept_application`, `approve_video`), venga del creador, del artista o del admin.
 - Si el rango del creador queda por encima del de la campaña, **puede proponer igualmente**, con el tope de la campaña.
+- **Contraofertas con suelo** (16/11/2026): ni el artista ni Ritmya pueden ofrecer a un creador menos que su mínimo,
+  CPM 0,40 sobre su mediana de views (100.000 → 40 €; `creator_min_price_cents`), al euro hacia arriba. El artista lo ve
+  junto a la contraoferta (en bruto). Sin mediana medida no hay suelo; los macroinfluencers, fuera.
 
 ## 3. Lo que ve cada uno
 
