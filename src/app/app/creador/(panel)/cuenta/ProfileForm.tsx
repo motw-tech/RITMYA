@@ -63,11 +63,11 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
           </select>
         </div>
       </div>
-      {/* Solo informativo (reunión del 09/11/2026): el rango sale de tus views; no se cambia a mano. */}
+      {/* Solo el mínimo (reunión del 16/11/2026): CPM 0,40 sobre la mediana, sin rango. */}
       <div className="rounded-xl border border-border p-4">
         <p className="text-sm font-semibold">Lo que cobras por vídeo</p>
-        <p className="mt-1 text-2xl font-semibold">{formatEur(min * 100)} – {formatEur(max * 100)}</p>
-        <p className="mt-1 text-xs text-subtle">Según tus views medias de los últimos 6 meses, el país de tu audiencia y la popularidad del artista de cada campaña. En cada campaña propones tu precio dentro de este rango.</p>
+        <p className="mt-1 text-2xl font-semibold">mínimo {formatEur(min * 100)}</p>
+        <p className="mt-1 text-xs text-subtle">Según tus views de los últimos 30 días (vídeos con canción y sin publicidad) y el país de tu audiencia. En cada campaña te ofrecemos un precio según el tipo de vídeo, siempre desde este mínimo.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={pending || niches.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>

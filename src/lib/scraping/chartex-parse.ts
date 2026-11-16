@@ -78,6 +78,13 @@ export function hashtagsFromText(text: string | null | undefined): string[] {
 
 const description = (item: unknown) => str(get(item, "tiktok_video_description")) ?? str(get(item, "description"));
 
+/** Publicidad o colaboración pagada según la descripción (Chartex no da la etiqueta de TikTok). */
+export function isAdText(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return /#(ad|ads|publi|publicidad|anuncio|patrocinado|patrocinio|sponsored|sponsor|colaboraci[oó]n|colab|collab|partner|paidpartnership|colaboracionpagada)(?![\p{L}\p{N}_])/iu.test(text) ||
+    /colaboraci[oó]n pagada|paid partnership|contenido patrocinado/i.test(text);
+}
+
 /** Vídeo de Chartex → PostStats (null si no trae id). `handle`: la cuenta consultada. */
 export function chartexVideoToPost(item: unknown, handle: string, now: Date = new Date()): (PostStats & { externalId: string }) | null {
   const id = str(get(item, "tiktok_video_id"));
@@ -143,7 +150,7 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
   for (const item of chartexItems(videosJson)) {
     const views = num(get(item, "tiktok_video_views"));
     const publishedAt = chartexVideoDate(item, now);
-    if (views != null && publishedAt) videos.push({ views, publishedAt });
+    if (views != null && publishedAt) videos.push({ views, publishedAt, song: !!str(get(item, "song_name")), ad: isAdText(description(item)) });
     const r = chartexVideoToRaw(item, handle, now);
     if (r) raw.push(r);
   }

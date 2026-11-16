@@ -5,6 +5,7 @@ import {
   chartexVideoToRaw,
   dateWindow,
   hashtagsFromText,
+  isAdText,
   matchChartexPosts,
   parseChartexDate,
   parseChartexProfile,
@@ -81,6 +82,16 @@ describe("fechas", () => {
   });
 });
 
+describe("isAdText (16/11/2026)", () => {
+  it("marca la publicidad por sus hashtags o la etiqueta en el texto", () => {
+    expect(isAdText("Nuevo sérum #publi #skincare")).toBe(true);
+    expect(isAdText("Con @marca #Ad")).toBe(true);
+    expect(isAdText("Colaboración pagada con @marca")).toBe(true);
+    expect(isAdText("#adivinanza #baile")).toBe(false);
+    expect(isAdText(null)).toBe(false);
+  });
+});
+
 describe("hashtagsFromText", () => {
   it("saca los hashtags del texto, en minúsculas y sin repetir", () => {
     expect(hashtagsFromText("Nuevo baile #Canción #fyp #canción y #2026_tour.")).toEqual(["canción", "fyp", "2026_tour"]);
@@ -126,7 +137,7 @@ describe("parseChartexProfile", () => {
     expect(p.followers).toBe(162664751);
     expect(p.bio).toBe("Se vuoi ridere sei nel posto giusto😎");
     expect(p.privateAccount).toBe(false);
-    expect(p.videos).toEqual([
+    expect(p.videos).toMatchObject([
       { views: 3300000, publishedAt: new Date("2026-08-25T16:36:34.000Z") },
       { views: 23192071, publishedAt: new Date("2022-12-16T19:34:18.000Z") },
     ]);
