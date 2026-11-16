@@ -101,19 +101,21 @@ export function formatBand(input: { median: number | null | undefined; cpm: numb
   return { minCents: min, maxCents: max };
 }
 
-/** «Fotos: de 10 a 18 € · Lip sync: de 12 a 20 €» (sin mínimo, «hasta»; los formatos sin banda no salen). */
-export function formatRangesText(bands: { format: Format; minCents?: number | null; maxCents: number | null | undefined }[]): string {
+/**
+ * «Fotos: mínimo 10 € · Lip sync: mínimo 12 €». Al creador solo se le enseña el mínimo, nunca el rango ni el tope
+ * (16/11/2026). Los formatos sin banda no salen.
+ */
+export function formatMinsText(bands: { format: Format; minCents: number | null | undefined }[]): string {
   return bands
-    .filter((b) => b.maxCents != null)
-    .map((b) => `${FORMAT_INFO[b.format].label}: ${b.minCents != null && b.minCents < b.maxCents! ? `de ${formatMoney(b.minCents).replace(/\s*€$/, "")} a ${formatMoney(b.maxCents)}` : `hasta ${formatMoney(b.maxCents)}`}`)
+    .filter((b) => b.minCents != null)
+    .map((b) => `${FORMAT_INFO[b.format].label}: mínimo ${formatMoney(b.minCents)}`)
     .join(" · ");
 }
 
-/** Resumen para el listado: desde el mínimo más bajo hasta el máximo más alto de sus formatos. null sin bandas. */
-export function bandsSummary(bands: ({ minCents: number; maxCents: number } | null)[]): { fromCents: number; toCents: number } | null {
+/** Resumen para el listado: el mínimo más bajo de sus formatos (al creador no se le enseña el tope). null sin bandas. */
+export function bandsMinCents(bands: ({ minCents: number; maxCents: number } | null)[]): number | null {
   const ok = bands.filter((b): b is { minCents: number; maxCents: number } => b != null);
-  if (!ok.length) return null;
-  return { fromCents: Math.min(...ok.map((b) => b.minCents)), toCents: Math.max(...ok.map((b) => b.maxCents)) };
+  return ok.length ? Math.min(...ok.map((b) => b.minCents)) : null;
 }
 
 /**

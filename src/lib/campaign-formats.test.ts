@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandsSummary, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatMaxCents, formatRangesText, formatsFromInput, parseCpmByFormat, sortFormats } from "@/lib/campaign-formats";
+import { bandsMinCents, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatMaxCents, formatMinsText, formatsFromInput, parseCpmByFormat, sortFormats } from "@/lib/campaign-formats";
 import { DEFAULT_PRICING } from "@/lib/pricing";
 
 const params = { ...DEFAULT_PRICING, round_to_eur: 1, min_eur: 10, max_eur: 1500 };
@@ -56,9 +56,8 @@ describe("banda del creador por formato", () => {
     expect(formatBand({ median: 20_000, cpm: null, params })).toBeNull();
   });
   it("textos para el creador", () => {
-    expect(formatRangesText([{ format: "photo_trend", maxCents: 1600 }, { format: "lipsync", maxCents: null }, { format: "dance_trend", maxCents: 2000 }]).replace(/\u00a0/g, " ")).toBe("Fotos: hasta 16 € · Baile: hasta 20 €");
-    expect(formatRangesText([{ format: "photo_trend", minCents: 5000, maxCents: 9000 }]).replace(/ /g, " ")).toBe("Fotos: de 50 a 90 €");
-    expect(bandsSummary([{ minCents: 1000, maxCents: 1600 }, null, { minCents: 1000, maxCents: 2000 }])).toEqual({ fromCents: 1000, toCents: 2000 });
-    expect(bandsSummary([null])).toBeNull();
+    expect(formatMinsText([{ format: "photo_trend", minCents: 1600 }, { format: "lipsync", minCents: null }, { format: "dance_trend", minCents: 2000 }]).replace(/ /g, " ")).toBe("Fotos: mínimo 16 € · Baile: mínimo 20 €");
+    expect(bandsMinCents([{ minCents: 1200, maxCents: 1600 }, null, { minCents: 1000, maxCents: 2000 }])).toBe(1000);
+    expect(bandsMinCents([null])).toBeNull();
   });
 });
