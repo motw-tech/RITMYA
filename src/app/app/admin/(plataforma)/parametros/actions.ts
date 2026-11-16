@@ -8,6 +8,9 @@ import { reportError } from "@/lib/db";
 import { invalid, z } from "@/lib/validation";
 import { prizeSplitAddsUp } from "@/lib/prizes";
 import type { ActionState } from "@/lib/action-state";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { measureAndStoreAccount, scrapeErrorMessage } from "@/lib/metrics";
+import { audit } from "@/lib/audit";
 
 /** Resultado del guardado: con la nueva versión, para el siguiente guardado (bloqueo optimista, #174). */
 export interface SaveResult extends ActionState {
@@ -120,4 +123,42 @@ export async function startRecompute(): Promise<ActionState> {
     }
   });
   return { ok: true, info: "Recalculando en segundo plano. Tarda unos segundos por cada 500 creadores; el resultado queda en Actividad." };
+}
+
+/**
+ * Vuelve a medir las cuentas de TikTok con Chartex y la regla vigente (16/11/2026: últimos 30 días, vídeos con canción y
+ * sin publicidad) y recalcula el sugerido de cada creador. Por tandas, en orden de id, para no pasar del tiempo de una
+ * petición: el panel va llamando con el cursor que devuelve hasta que `done`. Lo que falla (cuenta privada, Chartex aún
+ * no la tiene…) se cuenta y se sigue.
+ */
+export async function remeasureTikTokBatch(cursor: string | null): Promise<{ ok: boolean; error?: string; measured?: number; failed?: { handle: string; error: string }[]; next?: string | null; done?: boolean; total?: number }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { ok: false, error: denied };
+  if (cursor != null && !z.string().uuid().safeParse(cursor).success) return { ok: false, error: "Cursor no válido." };
+  const admin = createAdminClient();
+  const BATCH = 12;
+  let q = admin.from("creator_accounts").select("id, creator_id, handle").eq("platform", "tiktok").not("handle", "is", null).order("id").limit(BATCH);
+  if (cursor) q = q.gt("id", cursor);
+  const [{ data: rows, error }, { count: total }] = await Promise.all([q, admin.from("creator_accounts").select("id", { count: "exact", head: true }).eq("platform", "tiktok").not("handle", "is", null)]);
+  if (error) return { ok: false, error: error.message };
+  const list = rows ?? [];
+  const failed: { handle: string; error: string }[] = [];
+  let measured = 0;
+  let i = 0;
+  const worker = async () => {
+    while (i < list.length) {
+      const r = list[i++];
+      try {
+        await measureAndStoreAccount(r.creator_id, "tiktok", r.handle);
+        measured++;
+      } catch (e) {
+        failed.push({ handle: r.handle, error: scrapeErrorMessage(e) });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+  const next = list.length ? list[list.length - 1].id : null;
+  await audit(s.userId, "creator.remeasure_batch", "config", "pricing", { from: cursor, to: next, measured, failed: failed.length });
+  return { ok: true, measured, failed, next, done: list.length < BATCH, total: total ?? undefined };
 }

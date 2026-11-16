@@ -5,12 +5,15 @@ import { hasPermission } from "@/lib/admin-permissions";
 import { getInvoiceIssuer, readCreatorMinimum, readInvoiceBankConfig, readMoneyConfig, readServicePrices } from "@/lib/config";
 import { BankForm } from "./BankForm";
 import { readCampaignFlow } from "@/lib/campaign-settings";
-import { CommissionsForm, PricingForm, RecomputePanel } from "./ParamsForms";
+import { CommissionsForm, PricingForm, RecomputePanel, RemeasurePanel } from "./ParamsForms";
 import { CampaignFlowForm } from "./CampaignFlowForm";
 import { MinimumForm } from "./MinimumForm";
 import { ServicesForm } from "./ServicesForm";
 import { configVersion } from "@/lib/config-write";
 import { formatDateTimeEs } from "@/lib/dates";
+
+// «Volver a medir todas» (16/11/2026): cada tanda de cuentas de TikTok lee Chartex y puede tardar.
+export const maxDuration = 300;
 
 export default async function AdminParams() {
   const s = await requireRole("admin");
@@ -42,6 +45,9 @@ export default async function AdminParams() {
           </Card>
           <Card title="Recalcular los sugeridos existentes">
             <RecomputePanel />
+          </Card>
+          <Card title="Volver a medir las cuentas de TikTok">
+            <RemeasurePanel />
           </Card>
         </div>
         <Card title="Comisiones y bolsas">

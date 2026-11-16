@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, creatorMinCents, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
+import { DEFAULT_PRICING, PRICE_WINDOW_DAYS, creatorMinCents, estimatedViews, audienceFactor, creatorPriceBounds, creatorPricing, formatEur, formatMoney, formatNumber, median, proposalRange, suggestedPriceCents, summarizeVideos } from "@/lib/pricing";
 import { fillPanelText, mismatchedPercents } from "@/lib/panel-content";
 
 // Intl puede usar espacio normal o duro antes de "€" según la versión de ICU.
@@ -131,5 +131,12 @@ describe("mínimo del creador para las contraofertas (16/11/2026)", () => {
     expect(creatorMinCents(25_500)).toBe(1_100);
     expect(creatorMinCents(1_000)).toBe(100);
     expect(creatorMinCents(null)).toBeNull();
+  });
+});
+
+describe("views estimadas del presupuesto con la banda ±0,20 (16/11/2026)", () => {
+  it("1.000 € de total: entre 680.272 (CPM 1,47) y 1.492.537 views (CPM 0,67)", () => {
+    expect(estimatedViews(100_000)).toEqual({ min: 680_272, max: 1_492_537 });
+    expect(estimatedViews(null)).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { RecomputePlan } from "@/lib/price-recompute";
 import { FormMsg } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { previewRecompute, saveCommissions, savePricing, startRecompute, type SaveResult } from "./actions";
+import { previewRecompute, remeasureTikTokBatch, saveCommissions, savePricing, startRecompute, type SaveResult } from "./actions";
 
 /** Los campos se editan como texto y se convierten al guardar: vaciar uno no envía 0 (#167). */
 type Draft<T> = { [K in keyof T]: T[K] extends number ? string : T[K] };
@@ -138,6 +138,50 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
         <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Desde ahora: el sobreprecio y la comisión al creador se aplican a las propuestas nuevas, el plazo y el cobro anticipado a los cobros que se pidan, los referidos a las ganancias nuevas y la bolsa de premios y su reparto a las campañas que se creen (las existentes conservan los suyos). El servicio al artista solo es el de las organizaciones nuevas (cada una conserva el suyo). Si cambias el servicio, el sobreprecio, la comisión al creador, el cobro, los referidos o la bolsa de premios, que salen en los términos, se publica una versión nueva y creadores y artistas tendrán que aceptarlos de nuevo. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />
         <FormMsg state={state} okText="Guardado." />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Volver a medir todas las cuentas de TikTok (16/11/2026): con Chartex y la regla vigente (30 días, vídeos con canción y
+ * sin publicidad). Va por tandas hasta terminar; se puede repetir (p. ej. cada 3 meses).
+ */
+export function RemeasurePanel() {
+  const [pending, start] = useTransition();
+  const [progress, setProgress] = useState<{ measured: number; failed: { handle: string; error: string }[]; total: number | null; done: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = () =>
+    start(async () => {
+      setError(null);
+      let cursor: string | null = null;
+      let measured = 0;
+      const failed: { handle: string; error: string }[] = [];
+      let total: number | null = null;
+      for (let guard = 0; guard < 500; guard++) {
+        const r = await remeasureTikTokBatch(cursor);
+        if (!r.ok) {
+          setError(r.error ?? "Error");
+          break;
+        }
+        measured += r.measured ?? 0;
+        failed.push(...(r.failed ?? []));
+        total = r.total ?? total;
+        setProgress({ measured, failed: [...failed], total, done: !!r.done });
+        if (r.done || !r.next) break;
+        cursor = r.next;
+      }
+    });
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad) y recalcula el sugerido de cada creador. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
+      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambia la mediana y el sugerido de cada creador (los sugeridos fijados a mano se respetan)." onConfirm={run} />
+      {progress && (
+        <div className="rounded-lg border border-border p-3 text-xs" role="status">
+          <p>{progress.done ? "Terminado" : "Midiendo…"}: <strong>{progress.measured}</strong> medidas{progress.total != null ? ` de ${progress.total}` : ""}{progress.failed.length ? ` · ${progress.failed.length} no se han podido leer` : ""}.</p>
+          {progress.failed.length > 0 && <ul className="mt-2 list-disc pl-4 text-muted">{progress.failed.slice(0, 30).map((f, i) => <li key={i}>@{f.handle}: {f.error}</li>)}</ul>}
+        </div>
+      )}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }
