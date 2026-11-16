@@ -46,7 +46,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <input type="checkbox" checked={v.auto_verify} onChange={(e) => set({ auto_verify: e.target.checked })} />
             Comprobar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify)
           </label>
-          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada, con el sound y los hashtags y dentro del plazo. Lo que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
+          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada, con el sound, los hashtags y las menciones y dentro del plazo. Lo que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">

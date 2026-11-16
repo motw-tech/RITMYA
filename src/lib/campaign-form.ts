@@ -52,11 +52,27 @@ export const platformsField = z.preprocess(
   z.array(z.enum(CAMPAIGN_PLATFORMS, { error: "Red no válida: TikTok, Instagram o YouTube." })).min(1, "Elige al menos una red para la campaña."),
 );
 
-/** Hashtags obligatorios de la publicación (#291): «#uno #dos» → ["uno", "dos"]. Se comprueban al verificar el enlace. */
+/**
+ * Hashtags y/o menciones obligatorias de la publicación (#291; menciones desde la reunión del 16/11/2026), en la misma
+ * columna `hashtags`: «#uno @dos» → ["uno", "@dos"]. Los hashtags van sin #; las menciones, con @ y en minúsculas. Se
+ * comprueban al verificar el enlace.
+ */
 export const hashtagsField = z.preprocess(
-  (v) => (Array.isArray(v) ? v : typeof v === "string" ? [...new Set(v.split(/[\s,]+/).map((t) => t.replace(/^#+/, "").trim()).filter(Boolean))] : []),
-  z.array(z.string().regex(/^[\p{L}\p{N}_]{1,60}$/u, "Hashtag no válido: solo letras, números y _")).max(10, "Como mucho 10 hashtags"),
+  (v) =>
+    Array.isArray(v)
+      ? v
+      : typeof v === "string"
+        ? [...new Set(v.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean).map((t) => (t.startsWith("@") ? `@${t.replace(/^@+/, "").toLowerCase()}` : t.replace(/^#+/, ""))).filter((t) => t && t !== "@"))]
+        : [],
+  z
+    .array(z.string().regex(/^(@[a-z0-9._]{1,30}|[\p{L}\p{N}_]{1,60})$/u, "Hashtag o mención no válida: los hashtags, solo letras, números y _; las menciones, @usuario"))
+    .max(10, "Como mucho 10 hashtags o menciones"),
 );
+
+/** Cómo se enseña cada hashtag o mención guardada: "uno" → "#uno", "@dos" → "@dos". */
+export const tagLabel = (t: string) => (t.startsWith("@") ? t : `#${t}`);
+/** Lista guardada → texto: ["uno", "@dos"] → "#uno @dos". */
+export const tagsText = (tags: string[] | null | undefined) => (tags ?? []).map(tagLabel).join(" ");
 
 /**
  * Formatos de la campaña (reunión del 13/11/2026): fotos, lip sync y/o baile. En el formulario, «photo_trend,lipsync» en
@@ -159,7 +175,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", 
   cover_video_url: "Vídeo de portada",
   material_url: "Material",
   platforms: "Redes",
-  hashtags: "Hashtags",
+  hashtags: "Hashtags y menciones",
   content_type: "Tipo de campaña",
   formats: "Formatos",
   brief: "Brief",
