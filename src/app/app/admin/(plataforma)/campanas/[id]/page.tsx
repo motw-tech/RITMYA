@@ -302,7 +302,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   <li key={f} className="flex justify-between gap-3"><span>{FORMAT_INFO[f].label}</span><strong>{formatCpms[f] != null ? `${formatMoney(Math.round(formatCpms[f]! * 100))} por 1.000 views` : "—"}</strong></li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-muted">Cada creador propone como mucho su precio a CPM + 0,10 con su media de views (y nunca más que el máximo por vídeo ni lo libre); para abajo, desde el mínimo de Parámetros. El artista no ve el CPM. Se cambia en «Datos de la campaña»: las propuestas pendientes que pasen del nuevo máximo bajan a él.</p>
+              <p className="mt-2 text-xs text-muted">Cada creador propone entre su precio a CPM − 0,20 y a CPM + 0,20 con su media de views (100.000 views a 0,70: de 50 a 90 €), nunca más que el máximo por vídeo ni lo libre ni menos que el mínimo de Parámetros. El artista no ve el CPM. Se cambia en «Datos de la campaña»: las propuestas pendientes que pasen del nuevo máximo bajan a él.</p>
             </Card>
           )}
           {c.cpm_eur != null && (

@@ -138,11 +138,12 @@ Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisi�
   del admin). Por defecto, los de Admin → Parámetros: **fotos 0,70 · lip sync 0,80 · baile 0,90**. El artista **nunca** lo
   ve ni lo pone (solo ve las views estimadas). Todas las campañas nuevas van por formato; las anteriores siguen con su
   CPM único (`cpm_eur`) o sin CPM.
-- **El creador elige el formato al proponer** (`campaign_applications.format`). Su tope es su precio a **CPM del formato
-  + 0,10** con su media de views (`cpm_price_cents`), nunca por encima del máximo por vídeo ni de lo libre. Para abajo,
-  lo que quiera desde el mínimo global (`min_eur`, 10 €). Ej.: 20.000 views en lip sync (0,80) → hasta 18 €.
-- Antes de proponer ve, por formato, «Fotos: hasta 16 € · Lip sync: hasta 18 €» (y el máximo de la campaña); en la lista,
-  «Desde 10 € hasta 18 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
+- **El creador elige el formato al proponer** (`campaign_applications.format`). Su rango (16/11/2026) va de su precio a
+  **CPM del formato − 0,20** a su precio a **CPM + 0,20** con su media de views (`cpm_price_cents`), nunca por encima del
+  máximo por vídeo ni de lo libre ni por debajo del mínimo global (`min_eur`, 10 €). Ej.: 100.000 views en fotos (0,70)
+  → de 50 a 90 €; 20.000 views en lip sync (0,80) → de 12 a 20 €. (Del 13/11 al 16/11: como mucho CPM + 0,10.)
+- Antes de proponer ve, por formato, «Fotos: de 10 a 18 € · Lip sync: de 12 a 20 €» (y el máximo de la campaña); en la
+  lista, «Desde 10 € hasta 20 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
 - **Cambiar el CPM de un formato** baja al nuevo tope las propuestas pendientes de ese formato que lo superen (vuelven a
   «pendiente»); las que caben y las aceptadas no cambian.
 - Base de datos: `20261113120000_cpm_por_formato.sql` (`campaign_format_band_cents`, trigger

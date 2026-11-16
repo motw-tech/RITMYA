@@ -56,8 +56,8 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // de la base de datos lo vuelve a comprobar). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
   const cpm = c.cpm_eur != null ? Number(c.cpm_eur) : null;
   const cents = p.data.price_eur * 100;
-  // CPM por formato (13/11/2026): elige un formato de la campaña; como mucho, su precio a CPM del formato + 0,10 (y el
-  // máximo por vídeo y lo libre); como poco, el mínimo global. La base de datos lo vuelve a comprobar.
+  // CPM por formato (13/11/2026): elige un formato de la campaña; su precio, entre CPM del formato − 0,20 y + 0,20 con
+  // su media (16/11/2026), sin pasar del máximo por vídeo ni de lo libre. La base de datos lo vuelve a comprobar.
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   const format = p.data.format ?? null;
   if (byFormat) {

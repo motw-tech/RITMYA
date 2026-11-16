@@ -104,7 +104,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {/* CPM por formato (13/11/2026): antes de proponer, hasta cuánto puede pedir con cada formato. */}
             {v.formats && !v.isIn && !cancelled && (
               <p className="text-xs text-subtle">
-                {formatRangesText(v.formats.list.map((f) => ({ format: f, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
+                {formatRangesText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
                 {v.formats.campaignMaxCents != null ? ` · máximo de la campaña: ${formatMoney(v.formats.campaignMaxCents)} por vídeo` : ""}
               </p>
             )}
