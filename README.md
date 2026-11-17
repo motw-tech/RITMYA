@@ -219,3 +219,5 @@ supabase/migrations       esquema SQL
 supabase/tests            tests pgTAP
 supabase/seed.sql         datos de prueba locales
 ```
+
+by Majotek.
