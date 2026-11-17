@@ -3,7 +3,7 @@ import { DEFAULT_PRICING, summarizeVideos, type PricingParams } from "@/lib/pric
 import type { PostStats } from "@/lib/publication";
 import type { ParsedVideoLink } from "@/lib/video-links";
 import { ScrapeError } from "@/lib/scraping/errors";
-import { chartexData, chartexHasNext, chartexItems, dateWindow, matchChartexPosts, parseChartexProfile, parseSongDaily, type SoundDay } from "@/lib/scraping/chartex-parse";
+import { chartexData, chartexHasNext, chartexItems, chartexRefreshFollowers, dateWindow, matchChartexPosts, parseChartexProfile, parseSongDaily, type SoundDay } from "@/lib/scraping/chartex-parse";
 
 /**
  * Lectura de TikTok con la API de Chartex (https://chartex.com/apidocs): perfil (seguidores, bio, mediana de views)
@@ -70,9 +70,13 @@ export async function trackTikTokAccount(handle: string): Promise<number> {
   return r.status;
 }
 
-/** Pide a Chartex que actualice ya la cuenta (después de publicar). Sin errores: es solo una ayuda. */
-async function refreshTikTokAccount(handle: string): Promise<void> {
-  await call("POST", `${userPath(handle)}/refresh/`).catch(() => undefined);
+/**
+ * Pide a Chartex que actualice ya la cuenta con TikTok (después de publicar o al medir). Devuelve los seguidores en
+ * vivo, o null si TikTok no responde (424) o falla: es solo una ayuda, nunca lanza.
+ */
+async function refreshTikTokAccount(handle: string): Promise<number | null> {
+  const r = await call("POST", `${userPath(handle)}/refresh/`).catch(() => null);
+  return r && r.status !== 404 ? chartexRefreshFollowers(r.json) : null;
 }
 
 const PENDING = "Estamos dando de alta la cuenta en nuestro medidor. Vuelve a intentarlo en una hora.";
@@ -94,7 +98,10 @@ export async function measureTikTokProfile(handle: string, params: PricingParams
   if (videos.status === 404) throw new ScrapeError(PENDING, "pending");
   const profile = parseChartexProfile(metadata, videos.json, handle);
   if (profile.videos.length === 0) throw new ScrapeError(profile.privateAccount ? "La cuenta es privada" : "No se han encontrado vídeos públicos en ese perfil", "no_data");
-  return { followers: profile.followers, bio: profile.bio, raw: profile.raw, ...summarizeVideos(profile.videos, params) };
+  // Los seguidores de /metadata/ pueden tener meses (Chartex guarda el perfil de vez en cuando): se piden en vivo con
+  // el refresco y, si TikTok no responde, se usa lo guardado.
+  const live = await refreshTikTokAccount(handle);
+  return { followers: live ?? profile.followers, bio: profile.bio, raw: profile.raw, ...summarizeVideos(profile.videos, params) };
 }
 
 /** Bio pública de una cuenta de TikTok (null si no se puede leer). */

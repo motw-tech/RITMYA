@@ -163,6 +163,14 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
   };
 }
 
+/**
+ * Seguidores en vivo de POST /tiktok/accounts/{usuario}/refresh/ ({ data: { total_followers, refreshed_at } }).
+ * Chartex guarda el perfil (username_total_followers de /metadata/) solo de vez en cuando —hay cuentas con meses de
+ * retraso (17/11/2026: @yvng_luks, 60.276 del 29/08 frente a 72.083 en TikTok)—; el refresco lo pide a TikTok en el
+ * momento. null si no viene un número.
+ */
+export const chartexRefreshFollowers = (json: unknown): number | null => num(get(chartexData(json), "total_followers"));
+
 /** Horas que se espera a que Chartex tenga un vídeo nuevo antes de darlo por no encontrado. */
 export const CHARTEX_NEW_VIDEO_GRACE_H = 72;
 

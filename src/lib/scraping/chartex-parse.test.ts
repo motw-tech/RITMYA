@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chartexItems,
+  chartexRefreshFollowers,
   chartexVideoToPost,
   chartexVideoToRaw,
   dateWindow,
@@ -155,6 +156,17 @@ describe("parseChartexProfile", () => {
     expect((raw?.musicMeta as Record<string, unknown>).musicOriginal).toBeUndefined();
     const summary = summarizeTikTokProfile(parseChartexProfile(METADATA, VIDEOS, "khaby.lame", NOW).raw, "khaby.lame", NOW);
     expect(summary).not.toBeNull();
+  });
+});
+
+describe("chartexRefreshFollowers (seguidores en vivo, 17/11/2026)", () => {
+  it("lee total_followers del refresco", () => {
+    expect(chartexRefreshFollowers({ data: { username: "yvng_luks", refreshed_at: "2026-11-17T20:49:39Z", total_followers: 72083 } })).toBe(72083);
+  });
+  it("null si TikTok no respondió o no viene el número", () => {
+    expect(chartexRefreshFollowers({ status: "error", error: { code: "tiktok_unavailable" } })).toBeNull();
+    expect(chartexRefreshFollowers({ data: { total_followers: null } })).toBeNull();
+    expect(chartexRefreshFollowers(null)).toBeNull();
   });
 });
 
