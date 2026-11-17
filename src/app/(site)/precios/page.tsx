@@ -26,7 +26,7 @@ export default async function PreciosPage() {
       price: "0 €",
       unit: "de alta",
       text: `Cobras tu precio por cada vídeo publicado y verificado, menos la comisión de Ritmya (${formatPct(commissions.creator_fee_pct)}): si propones 100 €, recibes ${formatEur(100 - (Number(commissions.creator_fee_pct) || 0))}.`,
-      points: [`Cobro gratis a los ${commissions.payout_wait_days} días`, `Antes, con un ${withdraw} de gestión`, "Sin cuotas ni exclusividad"],
+      points: [`Cobro gratis a los ${commissions.payout_wait_days} días`, `Antes (desde ${formatEur(commissions.early_payout_min_eur)}), con un ${withdraw} de gestión`, `A Revolut sin comisión; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro`, "Sin cuotas ni exclusividad"],
       href: "/registro",
       cta: "Crear mi perfil",
       featured: false,

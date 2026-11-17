@@ -86,16 +86,20 @@ export async function getVideoTotals(userId: string): Promise<CreatorVideoTotals
 }
 
 /** Desglose de un cobro: bruto − gestión = neto (lo que se transfiere). Una sola definición para pantallas y correos (#53). */
-export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "fee_pct" | "net_cents">) {
+export function payoutBreakdown(p: Pick<Payout, "amount_cents" | "fee_cents" | "fee_pct" | "net_cents"> & { bank_fee_cents?: number | null }) {
   const net = p.net_cents ?? p.amount_cents - (p.fee_cents ?? 0);
   const fee = p.fee_cents ?? 0;
+  // fee_cents incluye la transferencia a un banco que no es Revolut (17/11/2026); si se conoce, se enseña aparte.
+  const bank = Math.min(fee, Math.max(0, p.bank_fee_cents ?? 0));
+  const parts = [fee - bank ? `${formatMoney(fee - bank)} de gestión` : "", bank ? `${formatMoney(bank)} de transferencia` : ""].filter(Boolean);
   return {
     gross_cents: p.amount_cents,
     fee_cents: fee,
+    bank_fee_cents: bank,
     net_cents: net,
     fee_pct: Number(p.fee_pct ?? 0),
     // Sin el %: con el cobro anticipado solo se aplica a lo que aún no tenía los días de espera.
-    text: fee ? `${formatMoney(p.amount_cents)} − ${formatMoney(fee)} de gestión = ${formatMoney(net)}` : formatMoney(net),
+    text: fee ? `${formatMoney(p.amount_cents)} − ${parts.join(" − ")} = ${formatMoney(net)}` : formatMoney(net),
   };
 }
 

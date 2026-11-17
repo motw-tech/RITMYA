@@ -2899,6 +2899,7 @@ export type Database = {
         Row: {
           admin_note: string | null
           amount_cents: number
+          bank_fee_cents: number
           batch_id: string | null
           creator_id: string
           destination: string | null
@@ -2924,6 +2925,7 @@ export type Database = {
         Insert: {
           admin_note?: string | null
           amount_cents: number
+          bank_fee_cents?: number
           batch_id?: string | null
           creator_id: string
           destination?: string | null
@@ -2949,6 +2951,7 @@ export type Database = {
         Update: {
           admin_note?: string | null
           amount_cents?: number
+          bank_fee_cents?: number
           batch_id?: string | null
           creator_id?: string
           destination?: string | null
@@ -3947,8 +3950,10 @@ export type Database = {
       }
       creator_request_payout: {
         Args: {
+          p_bank_fee_cents?: number
           p_creator: string
           p_early: boolean
+          p_early_min_cents?: number
           p_early_pct: number
           p_min_cents: number
           p_wait_days: number
@@ -4199,6 +4204,7 @@ export type Database = {
       }
       outreach_mark_signups: { Args: never; Returns: number }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
+      is_revolut_iban: { Args: { p_iban: string }; Returns: boolean }
       payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
       pending_bonus_totals: { Args: never; Returns: Json }
       platform_label: {

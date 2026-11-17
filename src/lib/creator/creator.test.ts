@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
-import { cleanIban, ibanError, ibanFixable, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
-import { favoriteArtistsSchema, fiscalSchema, nichesSchema, paysByPaypal } from "@/lib/creator/validation";
+import { cleanIban, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { favoriteArtistsSchema, fiscalSchema, invoiceFree, nichesSchema } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -174,21 +174,37 @@ describe("ranking: cada regla, su cálculo (#124)", () => {
   });
 });
 
-describe("cobro por PayPal de particulares (07/11/2026)", () => {
+describe("cobro a IBAN para todos; PayPal, próximamente (17/11/2026)", () => {
   const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES" as const, iban: "" };
-  it("un particular necesita el email de PayPal y no el IBAN", () => {
-    expect(fiscalSchema.safeParse({ ...base, kind: "particular", paypal_email: "laura@correo.com" }).success).toBe(true);
-    expect(fiscalSchema.safeParse({ ...base, kind: "particular" }).success).toBe(false);
+  it("un particular también necesita IBAN: el email de PayPal ya no basta", () => {
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular", paypal_email: "laura@correo.com" }).success).toBe(false);
+    expect(fiscalSchema.safeParse({ ...base, kind: "particular", iban: "ES9121000418450200051332" }).success).toBe(true);
   });
   it("autónomos y sociedades siguen necesitando IBAN", () => {
     expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", paypal_email: "laura@correo.com" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, kind: "autonomo", iban: "ES9121000418450200051332" }).success).toBe(true);
   });
-  it("solo paga por PayPal quien eligió «particular»", () => {
-    expect(paysByPaypal({ kind: "particular" })).toBe(true);
-    expect(paysByPaypal({ kind: "empresa" })).toBe(false);
+  it("solo cobra sin factura quien eligió «particular»", () => {
+    expect(invoiceFree({ kind: "particular" })).toBe(true);
+    expect(invoiceFree({ kind: "empresa" })).toBe(false);
     // Sin tipo guardado cuenta como particular, igual que en SQL (fiscal_kind).
-    expect(paysByPaypal({})).toBe(true);
-    expect(paysByPaypal({ is_company: true })).toBe(false);
+    expect(invoiceFree({})).toBe(true);
+    expect(invoiceFree({ is_company: true })).toBe(false);
+  });
+});
+
+describe("IBAN de Revolut: cobro sin comisión de transferencia (17/11/2026)", () => {
+  it("reconoce Revolut por el código de entidad", () => {
+    expect(isRevolutIban("LT12 3250 0123 4567 8901")).toBe(true);
+    expect(isRevolutIban("ES12 1583 0001 1234 5678 9012")).toBe(true);
+    expect(isRevolutIban("IE12REVO99036012345678")).toBe(true);
+    expect(isRevolutIban("GB12REVO00996912345678")).toBe(true);
+    expect(isRevolutIban("FR7628233000011234567890123")).toBe(true);
+  });
+  it("cualquier otro banco no es Revolut", () => {
+    expect(isRevolutIban("ES9121000418450200051332")).toBe(false);
+    expect(isRevolutIban("LT121000011101001000")).toBe(false);
+    expect(isRevolutIban("")).toBe(false);
+    expect(isRevolutIban(null)).toBe(false);
   });
 });
