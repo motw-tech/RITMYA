@@ -89,13 +89,12 @@ export default async function CreatorMoney() {
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <Panel>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <SectionTitle icon="money">Pedir un cobro</SectionTitle>
-                <p className="text-sm text-subtle">Mínimo {eurShort(panel.payout_min_eur)} de saldo para retirar sin comisión y {eurShort(com.early_payout_min_eur)} para el cobro anticipado.</p>
-              </div>
-              <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(maturedNet)}`} />
+            {/* Título y botón en la misma fila; el texto de mínimos debajo, a todo el ancho (si no, empuja el botón abajo). */}
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <SectionTitle icon="money">Pedir un cobro</SectionTitle>
+              <div className="ml-auto"><RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(maturedNet)}`} /></div>
             </div>
+            <p className="mt-1 text-sm text-subtle">Mínimo {eurShort(panel.payout_min_eur)} de saldo para retirar sin comisión y {eurShort(com.early_payout_min_eur)} para el cobro anticipado.</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-dim">Sin comisión</p>
