@@ -56,7 +56,7 @@ describe("banda del creador por formato", () => {
     expect(formatBand({ median: 20_000, cpm: null, params })).toBeNull();
   });
   it("textos para el creador", () => {
-    expect(formatMinsText([{ format: "photo_trend", minCents: 1600 }, { format: "lipsync", minCents: null }, { format: "dance_trend", minCents: 2000 }]).replace(/ /g, " ")).toBe("Fotos: mínimo 16 € · Baile: mínimo 20 €");
+    expect(formatMinsText([{ format: "photo_trend", minCents: 1600 }, { format: "lipsync", minCents: null }, { format: "dance_trend", minCents: 2000 }]).replace(/ /g, " ")).toBe("Fotos: mínimo asegurado 16 € · Baile: mínimo asegurado 20 €");
     expect(bandsMinCents([{ minCents: 1200, maxCents: 1600 }, null, { minCents: 1000, maxCents: 2000 }])).toBe(1000);
     expect(bandsMinCents([null])).toBeNull();
   });

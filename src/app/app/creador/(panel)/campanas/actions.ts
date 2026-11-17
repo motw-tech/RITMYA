@@ -71,21 +71,21 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const free = freeData == null ? null : Number(freeData);
     if (free != null && free < Math.max(100, b.min_cents)) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    // Al creador solo se le dice el mínimo, nunca el tope ni lo que queda libre (16/11/2026).
-    if (cents < b.min_cents) return fail(`En esta campaña, con ${FORMAT_INFO[format].label.toLowerCase()}, tu precio mínimo es ${formatMoney(b.min_cents)}.`);
-    if (cents > max) return fail(max < b.max_cents ? "A esta campaña le queda poco presupuesto: prueba con un precio más bajo." : "Ese precio es más alto de lo que paga esta campaña con tus views: prueba con uno más bajo.");
+    // El tope se le presenta como el máximo del artista, no de la plataforma (17/11/2026).
+    if (cents < b.min_cents) return fail(`En esta campaña, con ${FORMAT_INFO[format].label.toLowerCase()}, tu mínimo asegurado es ${formatMoney(b.min_cents)}.`);
+    if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : "Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
   } else if (cpm != null) {
     const { data: band, error: bandError } = await admin.rpc("campaign_cpm_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform }).maybeSingle();
     if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por CPM"));
     const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
     if (b.min_cents == null || b.max_cents == null) return fail(`Esta campaña va por CPM: tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
-    if (cents < b.min_cents) return fail(`En esta campaña tu precio mínimo es ${formatMoney(b.min_cents)}.`);
-    if (cents > b.max_cents) return fail("Ese precio es más alto de lo que paga esta campaña con tus views: prueba con uno más bajo.");
+    if (cents < b.min_cents) return fail(`En esta campaña tu mínimo asegurado es ${formatMoney(b.min_cents)}.`);
+    if (cents > b.max_cents) return fail("Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
     // Y nunca más de lo que queda libre en la campaña (como sin CPM); la base de datos lo vuelve a comprobar.
     const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
     const free = freeData == null ? null : Number(freeData);
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
-    if (free != null && cents > free) return fail("A esta campaña le queda poco presupuesto: prueba con un precio más bajo.");
+    if (free != null && cents > free) return fail("Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo.");
   } else {
     // Tope: el máximo por vídeo y lo que queda libre en la campaña (11/11/2026); la base de datos lo vuelve a comprobar.
     const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
@@ -93,8 +93,8 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
-    if (cents < range.minCents) return fail(`Tu precio mínimo en esta campaña es ${formatMoney(range.minCents)}.`);
-    if (cents > range.maxCents) return fail("Ese precio es más alto de lo que paga esta campaña con tus views: prueba con uno más bajo.");
+    if (cents < range.minCents) return fail(`Tu mínimo asegurado en esta campaña es ${formatMoney(range.minCents)}.`);
+    if (cents > range.maxCents) return fail("Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
   }
 
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();

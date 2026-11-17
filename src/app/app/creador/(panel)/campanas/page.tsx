@@ -124,7 +124,7 @@ function formatSummary(c: Campaign, accounts: { platform: string; median_views_3
   const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
   const median = cpmMedianFor(accounts, platform);
   const min = bandsMinCents(campaignFormats(c).map((f) => formatBand({ median, cpm: byFormat[f], campaignMaxCents: c.suggested_max_cents, freeCents: free, params })));
-  return min == null ? null : `Mínimo ${formatMoney(min)} por vídeo`;
+  return min == null ? null : `Mínimo asegurado: ${formatMoney(min)} por vídeo`;
 }
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {
