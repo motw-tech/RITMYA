@@ -32,7 +32,7 @@ export default async function HomePage() {
     getPricingParams(),
     getCreatorMinimum(),
   ]);
-  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
+  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), cobro_anticipado_minimo: formatEur(commissions.early_payout_min_eur, commissions.early_payout_min_eur % 1 ? 2 : 0), comision_banco: formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
@@ -111,7 +111,7 @@ export default async function HomePage() {
             {
               tag: "Creadores de contenido",
               title: "Cobra por vídeo, haga las views que haga.",
-              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Cobro gratis a los ${commissions.payout_wait_days} días, por PayPal o transferencia.`],
+              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Cobro gratis a los ${commissions.payout_wait_days} días por transferencia (sin comisión a Revolut).`],
               href: "/creadores",
               cta: "Crear mi perfil",
             },

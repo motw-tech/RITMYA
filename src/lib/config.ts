@@ -237,6 +237,10 @@ export interface Commissions {
   payout_wait_days: number;
   /** % que se descuenta del dinero que el creador cobra antes de payout_wait_days (cobro anticipado). */
   early_payout_pct: number;
+  /** Mínimo del cobro anticipado en euros (17/11/2026: 100 €). El cobro sin comisión sigue con el mínimo del panel. */
+  early_payout_min_eur: number;
+  /** Comisión fija por cobro a un banco que no es Revolut, en euros (17/11/2026: 2,5 €). A Revolut, gratis. */
+  bank_transfer_fee_eur: number;
   /** Bolsa de premios: % de la bolsa de cada campaña reservado para premiar al top 3 del ranking (el resto paga los vídeos). */
   prize_pool_pct: number;
   /** Tope de la bolsa de premios por campaña, en euros (12/11/2026: 150 €); 0 = sin tope. */
@@ -272,6 +276,8 @@ const DEFAULT_COMMISSIONS: Commissions = {
   creator_fee_pct: 10,
   payout_wait_days: 30,
   early_payout_pct: 7.5,
+  early_payout_min_eur: 100,
+  bank_transfer_fee_eur: 2.5,
   prize_pool_pct: 5,
   prize_pool_max_eur: 150,
   prize_first_pct: 2.5,

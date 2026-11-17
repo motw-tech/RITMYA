@@ -31,6 +31,9 @@ export default async function LegalPage() {
     // {comision_retirada}: % de cobro anticipado (el nombre se conserva por los textos guardados); {plazo_cobro}: días sin comisión.
     comision_retirada: num(commissions.early_payout_pct),
     plazo_cobro: num(commissions.payout_wait_days),
+    // Cobros del 17/11/2026: mínimo del cobro anticipado y comisión por cobro a un banco que no es Revolut («2,50 €»).
+    cobro_anticipado_minimo: formatMoney(Math.round(commissions.early_payout_min_eur * 100)),
+    comision_banco: formatMoney(Math.round(commissions.bank_transfer_fee_eur * 100)),
     // Referidos (12/11/2026). Los nombres antiguos siguen funcionando en textos ya escritos.
     referidos_primera: num(commissions.referral_creator_pct),
     referidos_vida: num(commissions.referral_creator_top_pct),

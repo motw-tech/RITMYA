@@ -62,20 +62,17 @@ export const fiscalSchema = z
     postal_code: z.string().trim().min(3, "Escribe el código postal.").max(12, "Código postal demasiado largo."),
     country: z.enum(keys(FISCAL_COUNTRIES), { error: "Elige el país de la lista." }),
     iban: z.string().trim().transform(cleanIban),
-    // Particulares: cobran por PayPal (decisiones del 07/11/2026), sin IBAN ni factura.
+    // Del sistema anterior (07/11/2026: particulares por PayPal). Desde el 17/11/2026 todos cobran a su IBAN y PayPal
+    // está «próximamente»: se acepta para no romper datos guardados, pero ya no decide a dónde se paga.
     paypal_email: z.string().trim().toLowerCase().max(254, "Email demasiado largo.").optional(),
     kind: fiscalKindSchema.optional(),
     is_company: z.boolean().optional(),
     vat_registered: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
-    // Particular = PayPal siempre (no hay usuarios antiguos que migrar); la misma regla que payout_destination_ok en SQL.
-    if (fiscalKindOf(v) === "particular") {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.paypal_email ?? "")) ctx.addIssue({ code: "custom", path: ["paypal_email"], message: "Escribe el email de tu cuenta de PayPal." });
-    } else {
-      const iban = ibanError(v.iban);
-      if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
-    }
+    // Todos cobran por transferencia a su IBAN (17/11/2026); la misma regla que payout_destination_ok en SQL.
+    const iban = ibanError(v.iban);
+    if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
     // En España solo vale NIF, NIE o CIF; el pasaporte, solo con otro país.
     if (v.country === "ES") {
       const tax = spanishTaxIdError(v.tax_id);
@@ -91,8 +88,8 @@ export function fiscalKindOf(f: { kind?: string | null; is_company?: boolean | n
   if (f?.kind === "particular" || f?.kind === "autonomo" || f?.kind === "empresa") return f.kind;
   return f?.is_company ? "empresa" : f?.vat_registered ? "autonomo" : "particular";
 }
-/** ¿Se le paga por PayPal? (particulares) */
-export const paysByPaypal = (f: Parameters<typeof fiscalKindOf>[0]) => fiscalKindOf(f) === "particular";
+/** ¿Cobra sin factura? Los particulares (07/11/2026); desde el 17/11/2026 también por transferencia a su IBAN. */
+export const invoiceFree = (f: Parameters<typeof fiscalKindOf>[0]) => fiscalKindOf(f) === "particular";
 export type FiscalData = z.output<typeof fiscalSchema>;
 
 /** Primer error de zod como { error, field }. */
