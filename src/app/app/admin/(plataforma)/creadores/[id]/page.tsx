@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BlocksCard } from "../../BlocksCard";
 import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
 import { saveCreatorFiscalAdmin } from "../actions";
-import { paysByPaypal } from "@/lib/creator/validation";
+import { isRevolutIban } from "@/lib/creator/fiscal";
 import { ageFromBirthDate, genderLabel } from "@/lib/creator/demographics";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
@@ -231,7 +231,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             ) : (
               <p className="mt-3 text-sm text-muted">Sin movimientos todavía.</p>
             )}
-            {canPay && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && (paysByPaypal(fiscal) ? !!fiscal?.paypal_email : !!fiscal?.iban)} paypal={paysByPaypal(fiscal)} deleted={deleted} accountState={deleted ? "deleted" : profile.status === "suspended" ? "suspended" : "active"} />}
+            {canPay && (money?.available_cents ?? 0) > 0 && !openPayout && <DeletedCreatorPayoutForm creatorId={id} availableLabel={formatMoney(money?.available_cents ?? 0)} hasFiscal={!!fiscal?.tax_id && (!!fiscal?.iban || (!!deleted || profile.status === "suspended") && !!fiscal?.paypal_email)} paypal={!fiscal?.iban && !!fiscal?.paypal_email} deleted={deleted} accountState={deleted ? "deleted" : profile.status === "suspended" ? "suspended" : "active"} />}
             {(earningsRes.count ?? 0) > earnings.length && <Link href={`/app/admin/dinero/movimientos?creador=${id}`} className="btn-ghost mt-2 text-xs">Ver los {earningsRes.count} movimientos →</Link>}
             {payouts.length ? (
               <div className="mt-4 border-t border-border pt-3 text-xs">
@@ -258,7 +258,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "Razón social" : "Nombre"}</dt><dd>{fiscal.fiscal_name}</dd></div>
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{fiscal.tax_id}</dd></div>
                 <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{fiscal.address}, {fiscal.postal_code} {fiscal.city} ({fiscal.country})</dd></div>
-                {paysByPaypal(fiscal) ? <div><dt className="text-xs text-muted">PayPal (particular)</dt><dd className="break-all">{fiscal.paypal_email || "—"}</dd></div> : <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban}</dd></div>}
+                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban || "— (falta: sin IBAN no puede pedir el cobro)"}{fiscal.iban ? <span className="ml-2 font-sans text-xs text-muted">{isRevolutIban(fiscal.iban) ? "Revolut · cobro gratis" : "Otro banco · con comisión de transferencia"}</span> : null}</dd></div>
+                {fiscal.paypal_email && !fiscal.iban ? <div><dt className="text-xs text-muted">PayPal (sistema anterior)</dt><dd className="break-all">{fiscal.paypal_email}</dd></div> : null}
                 <div><dt className="text-xs text-muted">IVA</dt><dd>{fiscal.vat_registered ? "Sus facturas llevan IVA" : "Sin IVA"}</dd></div>
               </dl>
             ) : (

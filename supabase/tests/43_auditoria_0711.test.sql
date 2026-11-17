@@ -49,17 +49,16 @@ select is((select (m ->> 'deposits')::bigint from acc, jsonb_array_elements(j ->
 select is((select (m ->> 'deposits')::bigint from acc, jsonb_array_elements(j -> 'months') m where m ->> 'month' = '2030-02'), -10000::bigint, 'febrero resta la anulación');
 select is((select (m ->> 'service')::bigint from acc, jsonb_array_elements(j -> 'months') m where m ->> 'month' = '2030-02'), -2000::bigint, 'y el servicio anulado, también en febrero');
 
--- ---------- 3. Particular: cobro por PayPal ----------
+-- ---------- 3. Particular: desde el 17/11/2026 cobra a su IBAN (PayPal, próximamente) ----------
 update public.creators set review_status = 'approved',
-  fiscal = '{"kind":"particular","fiscal_name":"Creadora PayPal","tax_id":"12345678Z","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":""}'
+  fiscal = '{"kind":"particular","fiscal_name":"Creadora PayPal","tax_id":"12345678Z","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"","paypal_email":"creadora@correo.com"}'
 where user_id = '43111111-1111-1111-1111-111111111111';
 insert into public.earnings (creator_id, kind, amount_cents, status, available_at) values ('43111111-1111-1111-1111-111111111111', 'adjustment', 3000, 'available', now() - interval '40 days');
-select throws_like($$ select public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) $$, '%datos de cobro%', 'sin email de PayPal no se puede pedir el cobro');
+select throws_like($$ select public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false, 10000, 250) $$, '%datos de cobro%', 'con solo PayPal ya no se puede pedir el cobro: falta el IBAN');
 update public.creators set fiscal = fiscal || '{"iban":"ES9121000418450200051332"}' where user_id = '43111111-1111-1111-1111-111111111111';
-select throws_like($$ select public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) $$, '%datos de cobro%', 'un particular con solo IBAN tampoco: cobra por PayPal');
-update public.creators set fiscal = fiscal || '{"paypal_email":"creadora@correo.com"}' where user_id = '43111111-1111-1111-1111-111111111111';
-select is((public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false) ->> 'net_cents')::int, 3000, 'con PayPal, el particular pide su cobro');
-select is((select method || ' ' || destination from public.payouts where creator_id = '43111111-1111-1111-1111-111111111111'), 'paypal creadora@correo.com', 'el cobro guarda el método y el destino confirmados');
+select is((public.creator_request_payout('43111111-1111-1111-1111-111111111111', 7.5, 2500, 30, false, 10000, 250) ->> 'net_cents')::int, 2750, 'con IBAN de otro banco, el particular cobra con 2,50 € de transferencia');
+select is((select method || ' ' || destination from public.payouts where creator_id = '43111111-1111-1111-1111-111111111111'), 'transfer ES9121000418450200051332', 'el cobro va por transferencia al IBAN confirmado');
+select is((select bank_fee_cents from public.payouts where creator_id = '43111111-1111-1111-1111-111111111111'), 250, 'y guarda la comisión del banco');
 
 -- ---------- 4. Bloqueos ----------
 insert into public.campaigns (id, org_id, name, status, budget_cents, content_type) values

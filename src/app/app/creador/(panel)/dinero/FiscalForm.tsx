@@ -2,7 +2,7 @@
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { FISCAL_COUNTRIES } from "@/lib/niches";
-import { cleanIban, ibanError, maskIban } from "@/lib/creator/fiscal";
+import { cleanIban, ibanError, isRevolutIban, maskIban } from "@/lib/creator/fiscal";
 import { FISCAL_KINDS, fiscalKindOf, type FiscalInput } from "@/lib/creator/validation";
 import type { Msg } from "@/lib/creator/result";
 import { saveFiscal } from "./actions";
@@ -12,7 +12,7 @@ import { saveFiscal } from "./actions";
  * contraseña actual. Con un cobro en curso el IBAN no se puede cambiar, salvo que la transferencia se haya devuelto
  * (`ibanReturned`): entonces se corrige y se le vuelve a pagar al nuevo. Solo cuentas con IBAN de la zona SEPA.
  */
-export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = false, adminSave }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; openPayout: boolean; ibanReturned?: boolean; /** Admin: guarda en nombre del creador (sin contraseña ni bloqueo por cobro en curso). */ adminSave?: (v: FiscalInput) => Promise<{ ok: boolean; error?: string; field?: string }> }) {
+export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = false, adminSave, bankFeeText = "2,50 €" }: { initial: Partial<FiscalInput> | null; hasPassword: boolean; /** Comisión por cobro a un banco que no es Revolut, ya formateada. */ bankFeeText?: string; openPayout: boolean; ibanReturned?: boolean; /** Admin: guarda en nombre del creador (sin contraseña ni bloqueo por cobro en curso). */ adminSave?: (v: FiscalInput) => Promise<{ ok: boolean; error?: string; field?: string }> }) {
   const id = useId();
   // Lo último guardado: «Cancelar» vuelve a esto y descarta lo que se estaba editando.
   const [saved, setSaved] = useState<FiscalInput>(() => ({
@@ -35,9 +35,13 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(!initial?.tax_id);
   const set = (p: Partial<FiscalInput>) => setV((x) => ({ ...x, ...p }));
-  const paypal = v.kind === "particular";
-  const ibanChanged = paypal ? !!(initial?.paypal_email || initial?.iban) && (v.paypal_email ?? "").trim().toLowerCase() !== (initial?.paypal_email ?? "") : !!initial?.iban && cleanIban(v.iban) !== cleanIban(initial.iban);
+  // Todos cobran a su IBAN (17/11/2026; PayPal, próximamente). Quien solo tenía PayPal y pone su IBAN también cambia a
+  // dónde se le paga: mismas garantías que cambiar el IBAN.
+  const destBefore = initial?.iban || initial?.paypal_email || "";
+  const ibanChanged = !!destBefore && cleanIban(v.iban) !== cleanIban(initial?.iban ?? "");
   const ibanHint = v.iban.length >= 15 ? ibanError(v.iban) : null;
+  const revolut = !ibanHint && isRevolutIban(v.iban);
+  const bankHint = v.iban.length >= 15 && !ibanHint ? (revolut ? "Es una cuenta de Revolut: cobras sin comisión de transferencia." : `No es una cuenta de Revolut: se descuentan ${bankFeeText} de transferencia en cada cobro (a Revolut, gratis).`) : null;
   const err = (name: string) => (field === name && msg && !msg.ok ? { "aria-invalid": true, "aria-describedby": `${id}-msg` } : {});
 
   if (!editing) {
@@ -46,7 +50,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <div>
           <p className="font-semibold">{v.fiscal_name}</p>
           <p className="text-subtle">{v.tax_id} · {v.address}, {v.postal_code} {v.city} ({v.country})</p>
-          <p className="text-subtle">{paypal ? `PayPal ${v.paypal_email}` : `IBAN ${maskIban(v.iban)}`}</p>
+          <p className="text-subtle">{v.iban ? `IBAN ${maskIban(v.iban)} · ${isRevolutIban(v.iban) ? "Revolut, sin comisión" : `otro banco, ${bankFeeText} por cobro`}` : "Falta tu IBAN: PayPal estará disponible próximamente."}</p>
           <FormMessage msg={msg} className="mt-1 text-xs" />
         </div>
         <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setEditing(true); }}>Editar</button>
@@ -79,7 +83,17 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
             <button key={k} type="button" className="vz-chip" data-on={v.kind === k} aria-pressed={v.kind === k} onClick={() => set({ kind: k, is_company: k === "empresa", vat_registered: k === "autonomo" })}>{label}</button>
           ))}
         </div>
-        <p className="help">{paypal ? "Como particular te pagamos por PayPal, sin factura." : "Autónomos y sociedades cobran por transferencia y nos envían su factura."}</p>
+        <p className="help">{v.kind === "particular" ? "Como particular te pagamos por transferencia, sin factura." : "Autónomos y sociedades cobran por transferencia y nos envían su factura."}</p>
+      </fieldset>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">¿Dónde quieres cobrar?</legend>
+        {/* Revolut u otro banco sale del IBAN (17/11/2026); PayPal, próximamente. */}
+        <div className="flex flex-wrap gap-2">
+          <span className="vz-chip" data-on={revolut}>Revolut · gratis</span>
+          <span className="vz-chip" data-on={!!v.iban && !ibanHint && !revolut}>Otro banco · −{bankFeeText}</span>
+          <button type="button" className="vz-chip opacity-50" disabled aria-disabled="true">PayPal · próximamente</button>
+        </div>
+        <p className="help">Pon el IBAN de la cuenta donde quieres cobrar: si es de Revolut, la transferencia es gratis; si es de otro banco, se descuentan {bankFeeText} en cada cobro.</p>
       </fieldset>
       <div>
         <label className="label" htmlFor={`${id}-name`}>{v.is_company ? "Razón social" : "Nombre y apellidos"}</label>
@@ -109,23 +123,15 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
           </select>
         </div>
       </div>
-      {paypal ? (
-      <div className="sm:col-span-2">
-        <label className="label" htmlFor={`${id}-paypal`}>Email de tu cuenta de PayPal</label>
-        <input id={`${id}-paypal`} type="email" className="input" value={v.paypal_email ?? ""} onChange={(e) => set({ paypal_email: e.target.value })} placeholder="tu@correo.com" required autoComplete="email" disabled={!adminSave && openPayout && !!initial?.paypal_email} {...err("paypal_email")} />
-        <p className="help">{openPayout && initial?.paypal_email ? "Tienes un cobro en curso: lo pagamos a esta cuenta de PayPal. Podrás cambiarla cuando esté pagado." : "Te enviamos el dinero a esta cuenta de PayPal."}</p>
-      </div>
-      ) : (
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${id}-iban`}>IBAN donde quieres cobrar</label>
-        <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={!adminSave && openPayout && !!initial?.iban} aria-describedby={`${id}-iban-help`} {...err("iban")} />
+        <input id={`${id}-iban`} className="input font-mono" value={v.iban} onChange={(e) => set({ iban: e.target.value.toUpperCase() })} placeholder="ES00 0000 0000 0000 0000 0000" required disabled={!adminSave && openPayout && !!destBefore} aria-describedby={`${id}-iban-help`} {...err("iban")} />
         <p id={`${id}-iban-help`} className="help">
-          {openPayout && initial?.iban
-            ? "Tienes un cobro en curso: lo pagamos a este IBAN. Podrás cambiarlo cuando esté pagado."
-            : ibanHint ?? (ibanReturned ? "Tu banco nos devolvió la última transferencia: corrige aquí tu IBAN y te la volvemos a enviar a la cuenta nueva." : "Solo lo usamos para hacerte la transferencia. De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…).")}
+          {openPayout && destBefore
+            ? `Tienes un cobro en curso: lo pagamos a ${initial?.iban ? "este IBAN" : "tu cuenta de PayPal"}. Podrás cambiarlo cuando esté pagado.`
+            : ibanHint ?? bankHint ?? (ibanReturned ? "Tu banco nos devolvió la última transferencia: corrige aquí tu IBAN y te la volvemos a enviar a la cuenta nueva." : "Solo lo usamos para hacerte la transferencia. De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…).")}
         </p>
       </div>
-      )}
       {ibanChanged && !adminSave && (
         <div className="sm:col-span-2">
           {hasPassword ? (

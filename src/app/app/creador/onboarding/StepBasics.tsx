@@ -61,7 +61,7 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
             </label>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-white/45">Los datos para cobrar (NIF, IBAN o PayPal…) te los pedimos cuando retires tu dinero. Si eres particular, te pagamos por PayPal.</p>
+        <p className="mt-1.5 text-xs text-white/45">Los datos para cobrar (NIF e IBAN) te los pedimos cuando retires tu dinero. Te pagamos por transferencia: a Revolut, gratis. Si eres particular, sin factura.</p>
       </fieldset>
       {/* Solo si aún no los ha aceptado (alta con Apple, Google o Discord): así no hay una pantalla aparte antes. */}
       {termsRequired && (

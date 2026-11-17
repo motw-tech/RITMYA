@@ -496,10 +496,11 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   // La baja de cuenta deja el perfil suspendido: «activo» es no suspendido.
   const active = !!prof && prof.status !== "suspended";
   const { data, error } = active
-    ? await admin.rpc("creator_request_payout", { p_creator: parsed.data.id, p_early_pct: com.early_payout_pct, p_min_cents: Math.round(panel.payout_min_eur * 100), p_wait_days: com.payout_wait_days, p_early: parsed.data.early === "1" })
+    ? await admin.rpc("creator_request_payout", { p_creator: parsed.data.id, p_early_pct: com.early_payout_pct, p_min_cents: Math.round(panel.payout_min_eur * 100), p_wait_days: com.payout_wait_days, p_early: parsed.data.early === "1", p_early_min_cents: Math.round(com.early_payout_min_eur * 100), p_bank_fee_cents: Math.round(com.bank_transfer_fee_eur * 100) })
     : await admin.rpc("admin_request_payout", { p_creator: parsed.data.id, p_actor: s.userId, p_fee_pct: com.creator_withdraw_pct });
   if (error) {
-    if (error.hint === "no_fiscal") return { error: "No tiene datos de cobro completos (NIF y, según su tipo, IBAN o email de PayPal): rellénalos o pídeselos antes de crear el cobro." };
+    if (error.hint === "no_fiscal") return { error: active ? "No tiene datos de cobro completos (NIF e IBAN): rellénalos o pídeselos antes de crear el cobro." : "No tiene datos de cobro completos (NIF e IBAN, o el email de PayPal que dejó): rellénalos antes de crear el cobro." };
+    if (error.hint === "below_early_minimum") return { error: `El cobro anticipado es a partir de ${formatMoney(Math.round(com.early_payout_min_eur * 100))}: crea el cobro sin anticipar.` };
     if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
     if (error.hint === "below_minimum") return { error: "No tiene saldo disponible para cobrar." };
     return { error: dbErrorMessage(error) };
@@ -509,7 +510,7 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   revalidatePath(`/app/admin/creadores/${parsed.data.id}`);
   revalidatePath("/app/admin/dinero");
   revalidatePath("/app/admin");
-  return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar${r.fee_cents ? ` (${formatMoney(r.fee_cents)} de gestión por cobro anticipado)` : ""}. Págalo desde Dinero → Cobros.` };
+  return { ok: true, info: `Cobro creado: ${formatMoney(r.net_cents)} a pagar${r.fee_cents ? ` (${formatMoney(r.fee_cents)} de comisiones: cobro anticipado y/o transferencia a un banco que no es Revolut)` : ""}. Págalo desde Dinero → Cobros.` };
 }
 
 
@@ -529,7 +530,7 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
     return { ok: false, error: i?.message ?? "Datos no válidos.", field: i?.path?.[0] ? String(i.path[0]) : undefined };
   }
   const kind = fiscalKindOf(p.data);
-  const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: kind === "particular" ? "" : p.data.iban, paypal_email: kind === "particular" ? p.data.paypal_email : undefined };
+  const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: p.data.iban, paypal_email: undefined };
   const { error } = await createAdminClient().from("creators").update({ fiscal: JSON.parse(JSON.stringify(fiscal)) }).eq("user_id", creatorId);
   if (error) return { ok: false, error: dbErrorMessage(error) };
   await audit(s.userId, "creator.fiscal_by_admin", "creator", creatorId, { kind });

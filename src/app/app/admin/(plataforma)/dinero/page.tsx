@@ -12,7 +12,8 @@ import { IncidenciasPago } from "./IncidenciasPago";
 import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
-import { paysByPaypal } from "@/lib/creator/validation";
+import { invoiceFree } from "@/lib/creator/validation";
+import { isRevolutIban } from "@/lib/creator/fiscal";
 import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
@@ -64,9 +65,12 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
   const { rows: approvals, count: approvalsCount } = mustCount(approvalsRes, "aprobaciones");
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
-  // Particulares: se les paga por PayPal (decisiones del 07/11/2026). Se enseña a qué cuenta, para pagar «sin factura».
+  // Particulares: no facturan. Hasta el 17/11/2026 cobraban por PayPal (los cobros de PayPal ya pedidos se pagan igual);
+  // desde entonces, por transferencia a su IBAN como todos («sin factura»).
   const { data: payFiscal } = payouts.length ? await admin.from("creators").select("user_id, fiscal").in("user_id", [...new Set(payouts.map((p) => p.creator_id))]) : { data: [] };
-  const paypalOf = new Map((payFiscal ?? []).flatMap((c) => { const fz = (c.fiscal ?? null) as { paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null; return paysByPaypal(fz) && fz?.paypal_email ? [[c.user_id, fz.paypal_email] as const] : []; }));
+  const fiscalOf = (c: { fiscal: unknown }) => (c.fiscal ?? null) as { paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
+  const paypalOf = new Map((payFiscal ?? []).flatMap((c) => { const fz = fiscalOf(c); return fz?.paypal_email ? [[c.user_id, fz.paypal_email] as const] : []; }));
+  const particular = new Set((payFiscal ?? []).filter((c) => invoiceFree(fiscalOf(c))).map((c) => c.user_id));
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
   // Si la lectura falla, la página da error: sin la remesa se ofrecerían botones de pago sobre cobros remesados.
@@ -129,13 +133,13 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)} · </> : null}
+                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)}{isRevolutIban(p.destination) ? " (Revolut)" : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
-                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" ? null : " · sin factura todavía"}
+                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" || particular.has(p.creator_id) ? null : " · sin factura todavía"}
                       {" · "}<Link href={`/app/admin/actividad?tipo=payout&objeto=${p.id}`} className="hover:underline">historial</Link>
                     </p>
                     {p.admin_note && <p className="mt-1 whitespace-pre-line text-xs text-muted">Notas: {p.admin_note}</p>}

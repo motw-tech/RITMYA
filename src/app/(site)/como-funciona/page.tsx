@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow, CtaBand, Features, Hero, NumberedRows, Section } from "@/components/site/ui";
 import { getCommissions, getPageMeta } from "@/lib/config";
-import { formatPct } from "@/lib/format";
+import { formatEur, formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +26,7 @@ export default async function ComoFuncionaPage() {
     { n: 4, title: "Publicación", who: "Creador", text: "El creador graba a su manera, publica el vídeo en su cuenta con la canción de la campaña siguiendo el brief y pega el enlace en su panel. Un vídeo por campaña." },
     { n: 5, title: "Revisión", who: "Artista", text: "El artista (o Ritmya, si se lo encarga) revisa el vídeo: lo da por bueno o pide al creador que lo rehaga." },
     { n: 6, title: "Verificación", who: "Ritmya", text: "Comprobamos que el vídeo está publicado en la cuenta del creador, con la canción y dentro de las fechas. Si no cumple, no se paga." },
-    { n: 7, title: "Cobro", who: "Creador", text: `Con el vídeo aprobado y verificado, el precio acordado menos la comisión de Ritmya (${formatPct(commissions.creator_fee_pct)}) pasa al saldo del creador y él pide el cobro desde su panel: por PayPal si es particular, por transferencia con factura si es autónomo o empresa. A los ${commissions.payout_wait_days} días lo cobra entero; si lo quiere antes, se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión.` },
+    { n: 7, title: "Cobro", who: "Creador", text: `Con el vídeo aprobado y verificado, el precio acordado menos la comisión de Ritmya (${formatPct(commissions.creator_fee_pct)}) pasa al saldo del creador y él pide el cobro desde su panel: por transferencia a su IBAN (gratis a Revolut; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro), sin factura si es particular y con factura si es autónomo o empresa. A los ${commissions.payout_wait_days} días lo cobra entero; si lo quiere antes (desde ${formatEur(commissions.early_payout_min_eur, 0)}), se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión.` },
     { n: 8, title: "Bolsa de premios", who: "Ritmya", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña (de lo que paga el artista) se reserva para premios${commissions.prize_pool_max_eur > 0 ? `, con un máximo de ${commissions.prize_pool_max_eur} € por campaña` : ""}. Al cerrarla, los 3 creadores cuyo mejor vídeo consigue más views al terminar la campaña en proporción a su media se llevan el ${formatPct(commissions.prize_first_pct)}, el ${formatPct(commissions.prize_second_pct)} y el ${formatPct(commissions.prize_third_pct)} de la campaña. Lo que no se adjudique vuelve al saldo del artista.` },
   ];
   return (
