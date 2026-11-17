@@ -117,7 +117,7 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
       <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
         <input type="hidden" name="id" value={id} />
         <span className="text-xs text-muted">Transferencia Adyen {transfer}</span>
-        <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, Adyen la ha confirmado" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> con la transferencia {transfer} y le avisa por correo. No se puede deshacer.</>} />
+        <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" popover pending={pending} confirmLabel="Sí, Adyen la ha confirmado" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> con la transferencia {transfer} y le avisa por correo. No se puede deshacer.</>} />
         <FormMsg state={state} className="w-full" />
       </form>
     );
@@ -125,21 +125,22 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
   // Todas las acciones del cobro exigen «Pagar cobros» (setPayoutStatus): sin él no se ofrece ninguna.
   if (!canPay) return <p className="max-w-64 text-xs text-muted">Solo puedes consultar: gestionar el cobro exige el permiso «Pagar cobros».</p>;
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2" noValidate>
+    // Acotado: en la fila del cobro esta es la columna «auto» y un texto largo no debe aplastar los datos del cobro.
+    <form action={action} className="flex flex-wrap items-center gap-2 md:max-w-md" noValidate>
       <input type="hidden" name="id" value={id} />
       <label className="sr-only" htmlFor={noteId}>Nota para {creatorName}</label>
       <input id={noteId} name="note" className="input max-w-56 text-xs" placeholder={status === "invoice_received" ? "Nota (la ve el creador; obligatoria para pedir otra factura o rechazar)" : "Nota (la ve el creador)"} maxLength={300} {...fieldA11y(state, "note")} />
-      {status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
-      {status === "invoice_received" && <ConfirmButton label="Pedir otra factura" name="status" value="requested" className="btn-ghost text-xs" pending={pending} confirmLabel="Sí, pedir otra" effect={<>La factura actual sale del cobro y <strong>{creatorName}</strong> recibe un correo con la nota (obligatoria) para subir otra.</>} />}
+      {status === "invoice_received" && <ConfirmButton label="Marcar pagado" name="status" value="paid" className="btn-primary text-xs" popover pending={pending} confirmLabel="Sí, ya está transferido" effect={<>Registra el pago de <strong>{netLabel}</strong> netos a <strong>{creatorName}</strong> y le avisa por correo. No se puede deshacer.</>} />}
+      {status === "invoice_received" && <ConfirmButton label="Pedir otra factura" name="status" value="requested" className="btn-ghost text-xs" popover pending={pending} confirmLabel="Sí, pedir otra" effect={<>La factura actual sale del cobro y <strong>{creatorName}</strong> recibe un correo con la nota (obligatoria) para subir otra.</>} />}
       {paypal && status === "requested" && (
         <>
           <label className="sr-only" htmlFor={`${noteId}-ref`}>Referencia de PayPal</label>
           <input id={`${noteId}-ref`} name="reference" className="input max-w-44 text-xs" placeholder="Referencia de PayPal" maxLength={120} {...fieldA11y(state, "reference")} />
-          <ConfirmButton label="Marcar pagado por PayPal" name="status" value="paid" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, ya está enviado" effect={<>Registra el pago de <strong>{netLabel}</strong> por PayPal a <strong>{paypal}</strong> con la referencia escrita y avisa a {creatorName} por correo. No se puede deshacer.</>} />
+          <ConfirmButton label="Marcar pagado por PayPal" name="status" value="paid" className="btn-primary text-xs" popover pending={pending} confirmLabel="Sí, ya está enviado" effect={<>Registra el pago de <strong>{netLabel}</strong> por PayPal a <strong className="break-all">{paypal}</strong> con la referencia escrita y avisa a {creatorName} por correo. No se puede deshacer.</>} />
         </>
       )}
       {!paypal && status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
-      <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
+      <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" popover pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
       {state.confirm && status === "requested" && (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{state.confirm}</span>
@@ -168,7 +169,7 @@ function PayoutReturnForm({ id, netLabel, creatorName }: { id: string; netLabel:
       <input type="hidden" name="id" value={id} />
       <label className="sr-only" htmlFor={reasonId}>Qué ha pasado con la transferencia</label>
       <input id={reasonId} name="reason" className="input max-w-56 text-xs" placeholder="Qué ha pasado (lo recibe el creador)" maxLength={300} {...fieldA11y(state, "reason")} />
-      <ConfirmButton label="Marcar devuelta" danger className="btn-secondary text-xs" pending={pending} confirmLabel="Sí, el banco la ha devuelto" effect={<>El cobro de <strong>{netLabel}</strong> de <strong>{creatorName}</strong> vuelve a estar pendiente de pago con sus movimientos (sin nueva comisión) y le avisamos por correo con el motivo.</>} />
+      <ConfirmButton label="Marcar devuelta" danger className="btn-secondary text-xs" popover pending={pending} confirmLabel="Sí, el banco la ha devuelto" effect={<>El cobro de <strong>{netLabel}</strong> de <strong>{creatorName}</strong> vuelve a estar pendiente de pago con sus movimientos (sin nueva comisión) y le avisamos por correo con el motivo.</>} />
       <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>No</button>
       <FormMsg state={state} className="w-full" />
     </form>
