@@ -50,7 +50,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <div>
           <p className="font-semibold">{v.fiscal_name}</p>
           <p className="text-subtle">{v.tax_id} · {v.address}, {v.postal_code} {v.city} ({v.country})</p>
-          <p className="text-subtle">{v.iban ? `IBAN ${maskIban(v.iban)} · ${isRevolutIban(v.iban) ? "Revolut, sin comisión" : `otro banco, ${bankFeeText} por cobro`}` : "Falta tu IBAN: PayPal estará disponible próximamente."}</p>
+          <p className="text-subtle">{v.iban ? `IBAN ${maskIban(v.iban)} · ${isRevolutIban(v.iban) ? "Revolut, sin comisión" : `otro banco, ${bankFeeText} por cobro`}` : "Falta tu IBAN (PayPal estará disponible muy pronto)."}</p>
           <FormMessage msg={msg} className="mt-1 text-xs" />
         </div>
         <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setEditing(true); }}>Editar</button>
@@ -91,7 +91,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <div className="flex flex-wrap gap-2">
           <span className="vz-chip" data-on={revolut}>Revolut · gratis</span>
           <span className="vz-chip" data-on={!!v.iban && !ibanHint && !revolut}>Otro banco · −{bankFeeText}</span>
-          <button type="button" className="vz-chip opacity-50" disabled aria-disabled="true">PayPal · próximamente</button>
+          <button type="button" className="vz-chip opacity-50" disabled aria-disabled="true">PayPal · muy pronto</button>
         </div>
         <p className="help">Pon el IBAN de la cuenta donde quieres cobrar: si es de Revolut, la transferencia es gratis; si es de otro banco, se descuentan {bankFeeText} en cada cobro.</p>
       </fieldset>
