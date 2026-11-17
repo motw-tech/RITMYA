@@ -108,7 +108,7 @@ export function formatBand(input: { median: number | null | undefined; cpm: numb
 export function formatMinsText(bands: { format: Format; minCents: number | null | undefined }[]): string {
   return bands
     .filter((b) => b.minCents != null)
-    .map((b) => `${FORMAT_INFO[b.format].label}: mínimo ${formatMoney(b.minCents)}`)
+    .map((b) => `${FORMAT_INFO[b.format].label}: mínimo asegurado ${formatMoney(b.minCents)}`)
     .join(" · ");
 }
 

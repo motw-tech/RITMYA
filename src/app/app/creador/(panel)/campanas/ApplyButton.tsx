@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
-import { clampEur } from "@/components/app/creator/PriceSlider";
+import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { applicationStatusOf } from "@/lib/economics";
@@ -60,10 +60,12 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [format, setFormat] = useState<Format | null>(() => (formats ? (isFormat(app?.format) && formats.list.includes(app.format) ? app.format : (formats.list.find((f) => formats.bands[platform]?.[f]) ?? formats.list[0] ?? null)) : null));
   const fBand = formats && format ? (formats.bands[platform]?.[format] ?? null) : null;
   const range = fBand ? { ...fBand, confirmed: true } : (ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false });
-  // Al creador solo se le enseña el mínimo (16/11/2026): sin deslizador ni tope a la vista. Si pide más de lo que
-  // permite su banda, el servidor lo rechaza sin decir la cifra.
+  // Deslizable entre su mínimo asegurado y el máximo (17/11/2026): el máximo es el que permite el CPM de la campaña con
+  // su mediana de views (y lo que queda libre); el servidor lo vuelve a comprobar.
   const minEur = range.minCents / 100;
-  const atLeast = (v: number, min: number) => clampEur(v, min, Number.MAX_SAFE_INTEGER);
+  const maxEur = Math.max(minEur, range.maxCents / 100);
+  const bandOf = (r: { minCents: number; maxCents: number }) => ({ min: r.minCents / 100, max: Math.max(r.minCents, r.maxCents) / 100 });
+  const atLeast = (v: number, min: number, max: number = maxEur) => clampEur(v, min, max);
   const [open, setOpen] = useState(false);
   const [eur, setEur] = useState<number>(range.startCents / 100);
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
@@ -153,7 +155,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           <legend className="mb-1.5 font-semibold">¿Con qué cuenta participas?</legend>
           <div className="flex flex-wrap gap-2">
             {platforms.map((p) => (
-              <button key={p.value} type="button" className="vz-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} title={p.linked ? undefined : "Sin cuenta vinculada"} onClick={() => { setPlatform(p.value); const r = (formats && format ? formats.bands[p.value]?.[format] : null) ?? ranges[p.value]; if (r) setEur(atLeast(r.startCents / 100, r.minCents / 100)); }}>
+              <button key={p.value} type="button" className="vz-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} title={p.linked ? undefined : "Sin cuenta vinculada"} onClick={() => { setPlatform(p.value); const r = (formats && format ? formats.bands[p.value]?.[format] : null) ?? ranges[p.value]; if (r) setEur(atLeast(r.startCents / 100, bandOf(r).min, bandOf(r).max)); }}>
                 {platformLabel(p.value)}{p.linked ? "" : " (sin vincular)"}
               </button>
             ))}
@@ -167,8 +169,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             {formats.list.map((f) => {
               const b = formats.bands[platform]?.[f] ?? null;
               return (
-                <button key={f} type="button" className="vz-chip" data-on={f === format} aria-pressed={f === format} onClick={() => { setFormat(f); if (b) setEur(atLeast(eur, b.minCents / 100)); }}>
-                  {FORMAT_INFO[f].label}{b ? ` · mínimo ${formatEur(b.minCents)}` : ""}
+                <button key={f} type="button" className="vz-chip" data-on={f === format} aria-pressed={f === format} onClick={() => { setFormat(f); if (b) setEur(atLeast(eur, bandOf(b).min, bandOf(b).max)); }}>
+                  {FORMAT_INFO[f].label}{b ? ` · mínimo asegurado ${formatEur(b.minCents)}` : ""}
                 </button>
               );
             })}
@@ -184,16 +186,17 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             <p className="text-2xl font-semibold text-brand" aria-hidden>{formatEur(price * 100)}</p>
           </div>
           {fee > 0 && <p className="-mt-1 text-right text-[11px] text-subtle">Recibirás {formatMoney(net(Math.round(price * 100)))}</p>}
-          <div className="flex items-center gap-3">
-            <input id={`${id}-price`} type="number" inputMode="numeric" className="input max-w-28" min={minEur} step={1} value={Number.isFinite(eur) ? eur : ""} onChange={(e) => setEur(Number(e.target.value))} onBlur={() => setEur(price)} aria-describedby={`${id}-min`} />
-            <span id={`${id}-min`} className="text-[11px] text-dim">€ · mínimo {formatEur(range.minCents)}</span>
+          <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} />
+          <div className="-mt-1 flex justify-between text-[11px] text-dim" aria-hidden>
+            <span>Mínimo asegurado</span>
+            <span>Máximo del artista</span>
           </div>
           <p className="text-subtle">
             {formats && fBand
-              ? `Con tus ${formatNumber(fBand.median)} views medias, con ${formatLabel(format).toLowerCase()} cobras mínimo ${formatMoney(range.minCents)}. El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              ? `Con tus ${formatNumber(fBand.median)} views medias, con ${formatLabel(format).toLowerCase()} tu mínimo asegurado es ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : cpm && cpmBand?.median
-              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña cobras mínimo ${formatMoney(range.minCents)}. El artista puede aceptar, rechazar o hacerte una contraoferta.`
-              : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : `Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento el mínimo es ${formatMoney(range.minCents)}.`} El artista puede aceptar o hacerte una contraoferta.`}
+              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña tu mínimo asegurado es ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : `Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento tu mínimo asegurado es ${formatMoney(range.minCents)}.`} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>
       )}

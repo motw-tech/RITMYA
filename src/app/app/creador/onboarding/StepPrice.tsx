@@ -69,8 +69,8 @@ export function StepPrice({ pending, error, run, go, accounts, setAccounts, para
         ) : (
           <>
             <p className="text-sm text-white/75">Vas a cobrar por vídeo</p>
-            <p className="mt-1 font-display text-3xl font-extrabold">mínimo {formatEur(min * 100)}</p>
-            <p className="mt-2 text-sm text-white/75">En cada campaña te ofrecemos un precio según el tipo de vídeo y tus views, siempre desde este mínimo.</p>
+            <p className="mt-1 font-display text-3xl font-extrabold">mínimo asegurado {formatEur(min * 100)}</p>
+            <p className="mt-2 text-sm text-white/75">En cada campaña te ofrecemos un precio según el tipo de vídeo y tus views, siempre desde este mínimo asegurado.</p>
           </>
         )}
         <p className="mt-3 text-xs text-white/60">
