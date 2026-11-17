@@ -94,13 +94,14 @@ export async function measureTikTokProfile(handle: string, params: PricingParams
   const metadata = await accountMetadata(handle);
   // Seguimiento diario de la cuenta: sin él Chartex solo guarda cifras básicas y no actualizaría sus vídeos.
   await trackTikTokAccount(handle).catch(() => undefined);
+  // Refresco con TikTok ANTES de leer los vídeos: Chartex guarda el perfil de vez en cuando (seguidores con meses de
+  // retraso) y las views de los vídeos una vez al día; el refresco pone al momento las dos cosas (17/11/2026). Si
+  // TikTok no responde, se sigue con lo guardado.
+  const live = await refreshTikTokAccount(handle);
   const videos = await call("GET", `${userPath(handle)}/video-statistics/`, { query: { sort_by: "tiktok_video_create_date", order: "desc", limit: 60 } });
   if (videos.status === 404) throw new ScrapeError(PENDING, "pending");
   const profile = parseChartexProfile(metadata, videos.json, handle);
   if (profile.videos.length === 0) throw new ScrapeError(profile.privateAccount ? "La cuenta es privada" : "No se han encontrado vídeos públicos en ese perfil", "no_data");
-  // Los seguidores de /metadata/ pueden tener meses (Chartex guarda el perfil de vez en cuando): se piden en vivo con
-  // el refresco y, si TikTok no responde, se usa lo guardado.
-  const live = await refreshTikTokAccount(handle);
   return { followers: live ?? profile.followers, bio: profile.bio, raw: profile.raw, ...summarizeVideos(profile.videos, params) };
 }
 
