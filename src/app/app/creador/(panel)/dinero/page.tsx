@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
-import { getCommissions, getLegal, getPanelContent } from "@/lib/config";
+import { getCommissions, getPanelContent } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusText } from "@/lib/money";
@@ -18,11 +18,12 @@ import { formatDateEs } from "@/lib/dates";
 
 export const metadata = { title: "Mi dinero" };
 
+/** Importe como en los textos de cobro del 17/11/2026: «50€», «2,5€». */
+const eurShort = (n: number) => `${String(n).replace(".", ",")}€`;
+
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  // Titular de Ritmya (Admin → Web → Legal): a su nombre van las facturas de autónomos y sociedades.
-  const holder = (await getLegal()).holder_name?.trim() ?? "";
   const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
   // Cobro a 30 días sin comisión o anticipado con comisión (reunión del 06/11/2026).
   const waitDays = com.payout_wait_days;
@@ -57,7 +58,7 @@ export default async function CreatorMoney() {
   const earlyReason = !canEarly && !openPayout && hasFiscal ? (young === 0 ? "No tienes nada pendiente de cumplir los días." : `El cobro anticipado es a partir de ${earlyMinText}.`) : undefined;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
   const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day, early_min: com.early_payout_min_eur, bank_fee: com.bank_transfer_fee_eur });
-  const reason = !hasFiscal ? (fiscal?.tax_id ? "Añade tu IBAN en tus datos de cobro: PayPal estará disponible próximamente." : "Rellena tus datos de cobro primero.") : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
+  const reason = !hasFiscal ? (fiscal?.tax_id ? "Añade tu IBAN en tus datos de cobro (PayPal estará disponible muy pronto)." : "Rellena tus datos de cobro primero.") : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
   const nextDate = quoteRaw.next_matures_at ? formatDateEs(quoteRaw.next_matures_at.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
@@ -185,10 +186,11 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="help">Cómo funciona el cobro</SectionTitle>
             <ul className="space-y-3 text-sm text-foreground/80">
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-foreground">{minText}</strong> de saldo para retirar.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-foreground">{feeText} %</strong> (solo a partir de {earlyMinText}). A partir de {waitDays} días, sin comisión.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>A una cuenta de <strong className="text-foreground">Revolut</strong>, la transferencia es gratis; a otro banco, <strong className="text-foreground">{bankFeeText}</strong> por cobro. PayPal, próximamente.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>{noInvoice ? "Particular: te lo enviamos por transferencia a tu IBAN, sin factura, en un máximo de 15 días." : `Autónomo o empresa: subes tu factura a nombre de ${holder || "la empresa titular de Ritmya"} (te damos una plantilla) y te pagamos por transferencia en un máximo de 15 días.`}</span></li>
+              {/* Textos acordados el 17/11/2026; los importes salen de Parámetros y del Panel de creador. */}
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-foreground">{eurShort(panel.payout_min_eur)}</strong> de saldo para retirar.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Después de los {waitDays} días de tu publicación, puedes hacer el retiro sin comisiones. Antes de los {waitDays} días con un <strong className="text-foreground">{feeText}%</strong> de comisión.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Los retiros a cualquier cuenta bancaria que no sea de Revolut tendrán un cargo adicional de <strong className="text-foreground">{eurShort(com.bank_transfer_fee_eur)}</strong>.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Puedes retirar tu dinero a través de una factura o transferencia bancaria convencional (PayPal estará disponible muy pronto).</span></li>
             </ul>
             {!noInvoice && <p className="mt-3 text-xs text-subtle">
               ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
