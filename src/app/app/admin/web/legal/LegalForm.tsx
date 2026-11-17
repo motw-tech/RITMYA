@@ -51,7 +51,7 @@ export function LegalForm({ initial, hasDraft, version, defaults }: { initial: L
           <legend className="font-semibold">{s.title}</legend>
           <Field
             label="Texto"
-            help="Párrafos separados por una línea en blanco; “- ” para listas, “### ” para subtítulos, **negrita** y [texto](/ruta) para enlaces. Variables: {titular}, {email}, {comision_servicio}, {comision_retirada}, {referidos_creador}, {referidos_creador_top} (referidos de creadores), {referidos_artista_1}, {referidos_artista_2}, {referidos_artista_3} (referidos de artistas), {bonus_bolsa} (% de la bolsa para premios), {premio_1}, {premio_2}, {premio_3} (% de cada premio), {cobro_minimo} (mínimo para pedir cobro, de Panel de creador), {cobro_anticipado_minimo} (mínimo del cobro anticipado) y {comision_banco} (€ por cobro a un banco que no es Revolut). No se admite HTML."
+            help="Párrafos separados por una línea en blanco; “- ” para listas, “### ” para subtítulos, **negrita** y [texto](/ruta) para enlaces. Variables: {titular}, {email}, {comision_servicio}, {comision_retirada}, {referidos_creador}, {referidos_creador_top} (referidos de creadores), {referidos_artista_1}, {referidos_artista_2}, {referidos_artista_3} (referidos de artistas), {bonus_bolsa} (% de la bolsa para premios), {premio_1}, {premio_2}, {premio_3} (% de cada premio), {cobro_minimo} (mínimo para pedir cobro, de Panel de creador). No se admite HTML."
           >
             {(p) => <textarea {...p} className="input min-h-64 font-mono text-xs" value={c.sections[s.id]} onChange={(e) => ed.set((x) => ({ ...x, sections: { ...x.sections, [s.id]: e.target.value } }))} />}
           </Field>

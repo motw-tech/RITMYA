@@ -35,7 +35,7 @@ export const ACCOUNTING_FIELDS: { key: Exclude<keyof AccountingMonth, "month">; 
   { key: "service", label: "Servicio de Ritmya", group: "ingreso", help: "Comisión de servicio descontada en cada ingreso de las organizaciones (el % de cada una; por defecto, el 20 %)." },
   { key: "margin", label: "Comisión de creadores", group: "ingreso", help: "Diferencia entre lo que paga la bolsa por cada vídeo y lo que recibe el creador: la comisión del 10 % y, en propuestas anteriores al 11/11, el sobreprecio." },
   { key: "service_fees", label: "Cuotas de servicios", group: "ingreso", help: "Servicios contratados con cuota fija (elegir creadores, crear el trend, gestionar aprobaciones)." },
-  { key: "payout_fees", label: "Gestión de cobros", group: "ingreso", help: "Lo descontado a los creadores por cobrar antes de tiempo y por transferencia a un banco que no es Revolut (cobros pagados)." },
+  { key: "payout_fees", label: "Gestión de cobros", group: "ingreso", help: "Lo descontado a los creadores por cobrar antes de tiempo (cobros pagados)." },
   { key: "manual_income", label: "Otros ingresos", group: "ingreso", help: "Apuntes manuales de ingresos." },
   { key: "ritmya_costs", label: "Premios, ajustes y referidos", group: "gasto", help: "Dinero a creadores que paga Ritmya: premios y bonus que asume, ajustes y comisiones de referidos." },
   { key: "manual_expense", label: "Otros gastos", group: "gasto", help: "Apuntes manuales de gastos (diseño, dominio, gestoría…)." },

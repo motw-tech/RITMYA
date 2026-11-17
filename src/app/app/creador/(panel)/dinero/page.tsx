@@ -9,8 +9,8 @@ import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, pa
 import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
-import { ibanFixable, isRevolutIban, maskIban } from "@/lib/creator/fiscal";
-import { invoiceFree } from "@/lib/creator/validation";
+import { ibanFixable } from "@/lib/creator/fiscal";
+import { paysByPaypal } from "@/lib/creator/validation";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -33,37 +33,26 @@ export default async function CreatorMoney() {
   const matured = Number(quoteRaw.matured_cents ?? 0);
   const young = Number(quoteRaw.young_cents ?? 0);
   const earlyFee = Math.round((young * feePct) / 100);
+  const earlyNet = matured + young - earlyFee;
   const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
-  // Todos cobran a su IBAN (17/11/2026; PayPal, próximamente): sin IBAN no se puede pedir el cobro.
-  const hasFiscal = !!fiscal?.tax_id && !!fiscal?.iban;
-  // A Revolut, gratis; a otro banco, la comisión de transferencia en cada cobro (17/11/2026).
-  const revolut = isRevolutIban(fiscal?.iban);
-  const bankFee = fiscal?.iban && !revolut ? Math.round(com.bank_transfer_fee_eur * 100) : 0;
-  const bankFeeText = formatMoney(Math.round(com.bank_transfer_fee_eur * 100));
-  const maturedNet = Math.max(0, matured - bankFee);
-  const earlyNet = Math.max(0, matured + young - earlyFee - bankFee);
-  // Particulares: sin factura (07/11/2026). Los cobros que se pidieron por PayPal antes del 17/11 se pagan por PayPal.
-  const noInvoice = invoiceFree(fiscal);
+  const hasFiscal = !!fiscal?.tax_id;
+  // Particulares: cobran por PayPal, sin factura (decisiones del 07/11/2026).
+  const paypal = paysByPaypal(fiscal);
   const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
-  const paypal = openPayout?.method === "paypal";
   const minCents = Math.round(panel.payout_min_eur * 100);
   // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
   const minText = formatMoney(minCents);
-  // Cobro anticipado: solo desde early_payout_min_eur (17/11/2026: 100 €).
-  const earlyMinCents = Math.max(minCents, Math.round(com.early_payout_min_eur * 100));
-  const earlyMinText = formatMoney(earlyMinCents);
-  const canRequest = hasFiscal && !openPayout && matured >= minCents && matured > bankFee;
-  const canEarly = hasFiscal && !openPayout && young > 0 && matured + young >= earlyMinCents;
-  const earlyReason = !canEarly && !openPayout && hasFiscal ? (young === 0 ? "No tienes nada pendiente de cumplir los días." : `El cobro anticipado es a partir de ${earlyMinText}.`) : undefined;
+  const canRequest = hasFiscal && !openPayout && matured >= minCents;
+  const canEarly = hasFiscal && !openPayout && young > 0 && matured + young >= minCents;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
-  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day, early_min: com.early_payout_min_eur, bank_fee: com.bank_transfer_fee_eur });
-  const reason = !hasFiscal ? (fiscal?.tax_id ? "Añade tu IBAN en tus datos de cobro: PayPal estará disponible próximamente." : "Rellena tus datos de cobro primero.") : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
+  const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day });
+  const reason = !hasFiscal ? "Rellena tus datos de cobro primero." : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
   const nextDate = quoteRaw.next_matures_at ? formatDateEs(quoteRaw.next_matures_at.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
     <>
-      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo publicado y verificado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos por transferencia en un máximo de 15 días${noInvoice ? "" : " desde tu factura"}.`} />
+      <Banner icon="money" title="Mi" highlight="dinero" subtitle={`Cobras un precio fijo por cada vídeo publicado y verificado y, si quedas en el top 3 de una campaña, su premio. Pide el cobro cuando tengas ${minText} o más; te pagamos en un máximo de 15 días ${paypal ? "por PayPal" : "desde tu factura"}.`} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon="sparkles" label="Lo que has generado" value={formatMoney(summary.generated_cents)} hint="Desde que empezaste" tone="brand" />
@@ -93,40 +82,33 @@ export default async function CreatorMoney() {
                 <SectionTitle icon="money">Pedir un cobro</SectionTitle>
                 <p className="text-sm text-subtle">Mínimo {minText} de saldo.</p>
               </div>
-              <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(maturedNet)}`} />
+              <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(matured)}`} />
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-dim">Sin comisión</p>
-                <p className="text-lg font-semibold text-ok">{formatMoney(maturedNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Lo que ya tiene {waitDays} días, entero{bankFee && matured ? ` (−${bankFeeText} de transferencia)` : ""}.{young ? ` ${formatMoney(young)} aún no los tiene${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
+                <p className="text-lg font-semibold text-ok">{formatMoney(matured)}</p>
+                <p className="mt-1 text-xs text-subtle">Lo que ya tiene {waitDays} días, entero.{young ? ` ${formatMoney(young)} aún no los tiene${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
               </div>
               <div className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-dim">Cobro anticipado</p>
                 <p className="text-lg font-semibold">{formatMoney(earlyNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Todo ya, con un {feeText} % de comisión sobre lo que tiene menos de {waitDays} días{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}{bankFee ? ` y −${bankFeeText} de transferencia` : ""}. A partir de {earlyMinText}.</p>
-                <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={earlyReason} label="Cobrar ahora" /></div>
+                <p className="mt-1 text-xs text-subtle">Todo ya, con un {feeText} % de comisión sobre lo que tiene menos de {waitDays} días{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}.</p>
+                <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={!canEarly && !openPayout && hasFiscal && young === 0 ? "No tienes nada pendiente de cumplir los días." : undefined} label="Cobrar ahora" /></div>
               </div>
             </div>
-            {hasFiscal && (
-              <p className="mt-3 text-xs text-subtle">
-                {revolut ? <>Cobras a tu cuenta de <strong className="text-foreground">Revolut</strong>: la transferencia es gratis.</> : <>Cobras a otro banco: se descuentan <strong className="text-foreground">{bankFeeText}</strong> de transferencia en cada cobro. Con una cuenta de Revolut es gratis.</>}
-              </p>
-            )}
             {openPayout && invoice && (
               <div className="mt-4 space-y-3">
-                <Notice tone={openPayout.status === "requested" && !paypal && !noInvoice ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
+                <Notice tone={openPayout.status === "requested" && !paypal ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
                   {paypal
                     ? `Te lo enviamos por PayPal a ${openPayout.destination ?? fiscal?.paypal_email ?? "tu cuenta"}: normalmente te llega en 24–48 h (como máximo, 15 días) y te avisamos por email. No necesitas factura.`
-                    : noInvoice
-                    ? `Te lo enviamos por transferencia a tu IBAN${openPayout.destination ? ` ${maskIban(openPayout.destination)}` : ""} en un máximo de 15 días y te avisamos por email. Como particular, no necesitas factura.`
                     : openPayout.status === "requested"
                     ? fill(panel.invoice_note)
                     : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
                 </Notice>
-                {!paypal && !noInvoice && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
+                {!paypal && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
                 {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
-                {paypal || noInvoice ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
+                {paypal ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
                   <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
                 ) : (
                   <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
@@ -138,7 +120,7 @@ export default async function CreatorMoney() {
           <Panel>
             <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
             {!hasFiscal && <p className="mb-4 text-sm text-subtle">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
-            <FiscalForm initial={fiscal} bankFeeText={bankFeeText} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
+            <FiscalForm initial={fiscal} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
           </Panel>
 
           <Panel>
@@ -186,11 +168,10 @@ export default async function CreatorMoney() {
             <SectionTitle icon="help">Cómo funciona el cobro</SectionTitle>
             <ul className="space-y-3 text-sm text-foreground/80">
               <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-foreground">{minText}</strong> de saldo para retirar.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-foreground">{feeText} %</strong> (solo a partir de {earlyMinText}). A partir de {waitDays} días, sin comisión.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>A una cuenta de <strong className="text-foreground">Revolut</strong>, la transferencia es gratis; a otro banco, <strong className="text-foreground">{bankFeeText}</strong> por cobro. PayPal, próximamente.</span></li>
-              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>{noInvoice ? "Particular: te lo enviamos por transferencia a tu IBAN, sin factura, en un máximo de 15 días." : `Autónomo o empresa: subes tu factura a nombre de ${holder || "la empresa titular de Ritmya"} (te damos una plantilla) y te pagamos por transferencia en un máximo de 15 días.`}</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Si retiras antes de {waitDays} días desde la publicación del vídeo, hay una comisión del <strong className="text-foreground">{feeText} %</strong>. A partir de {waitDays} días, sin comisión.</span></li>
+              <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>{paypal ? "Particular: te lo enviamos por PayPal, sin factura. Suele llegar en 24–48 h." : `Autónomo o empresa: subes tu factura a nombre de ${holder || "la empresa titular de Ritmya"} (te damos una plantilla) y te pagamos por transferencia en un máximo de 15 días.`}</span></li>
             </ul>
-            {!noInvoice && <p className="mt-3 text-xs text-subtle">
+            {!paypal && <p className="mt-3 text-xs text-subtle">
               ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="text-brand hover:underline">Ayuda</Link> te explicamos qué debe llevar.
             </p>}
           </Panel>

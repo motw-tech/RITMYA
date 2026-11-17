@@ -168,7 +168,7 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   }
   const r = data as { creator_id: string; amount_cents: number; fee_cents: number; net_cents: number };
   // Método fijado al pedir el cobro: decide el texto del correo y guarda la referencia de PayPal.
-  const { data: pm } = await admin.from("payouts").select("method, destination, bank_fee_cents").eq("id", d.id).maybeSingle();
+  const { data: pm } = await admin.from("payouts").select("method, destination").eq("id", d.id).maybeSingle();
   const viaPaypal = pm?.method === "paypal";
   if (d.status === "paid" && d.reference) {
     const { error: re } = await admin.from("payouts").update({ payment_reference: d.reference.slice(0, 120) }).eq("id", d.id);
@@ -179,7 +179,7 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
   if (d.status === "paid" || d.status === "rejected" || d.status === "requested") {
     const { email, name } = await userContact(r.creator_id);
     if (email) {
-      const b = payoutBreakdown({ amount_cents: r.amount_cents, fee_cents: r.fee_cents, fee_pct: r.amount_cents ? Math.round((r.fee_cents / r.amount_cents) * 1000) / 10 : 0, net_cents: r.net_cents, bank_fee_cents: pm?.bank_fee_cents ?? 0 });
+      const b = payoutBreakdown({ amount_cents: r.amount_cents, fee_cents: r.fee_cents, fee_pct: r.amount_cents ? Math.round((r.fee_cents / r.amount_cents) * 1000) / 10 : 0, net_cents: r.net_cents });
       const net = formatMoney(b.net_cents);
       const mail =
         d.status === "paid"

@@ -45,22 +45,6 @@ export function sepaIbanError(raw: string): string | null {
 }
 
 /**
- * ¿Es un IBAN de Revolut? (17/11/2026: cobrar a Revolut es gratis; a otro banco, con la comisión de transferencia.)
- * Por el código de entidad: Revolut Bank UAB en Lituania (LT·· 32500), sus sucursales en España (ES·· 1583),
- * Irlanda (IE·· REVO) y Francia (FR·· 28233) y Revolut Ltd en Reino Unido (GB·· REVO). La misma regla que
- * public.is_revolut_iban en SQL, que es la que decide la comisión.
- */
-export function isRevolutIban(raw: string | null | undefined): boolean {
-  const iban = cleanIban(raw ?? "");
-  const cc = iban.slice(0, 2);
-  if (cc === "LT") return iban.slice(4, 9) === "32500";
-  if (cc === "ES") return iban.slice(4, 8) === "1583";
-  if (cc === "FR") return iban.slice(4, 9) === "28233";
-  if (cc === "IE" || cc === "GB") return iban.slice(4, 8) === "REVO";
-  return false;
-}
-
-/**
  * ¿Puede corregir el IBAN con este cobro abierto? Solo si la transferencia se devolvió (returned_at) y no está ya en
  * una remesa ni en una transferencia de Adyen (se pagaría al IBAN anterior).
  */

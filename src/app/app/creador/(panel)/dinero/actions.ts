@@ -10,9 +10,9 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/pricing";
 import { logActivity, toJson } from "@/lib/db";
 import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
-import { fiscalKindOf } from "@/lib/creator/validation";
+import { fiscalKindOf, paysByPaypal } from "@/lib/creator/validation";
 
-/** IBAN (o, en datos antiguos, email de PayPal) enmascarado para avisos y registros. */
+/** IBAN o email de PayPal enmascarado para avisos y registros. */
 const maskDest = (v: string) => (v.includes("@") ? `PayPal ${v.replace(/^(.).*(@.*)$/, "$1***$2")}` : maskIban(v));
 import { fiscalSchema, firstIssue, type FiscalInput } from "@/lib/creator/validation";
 import { creatorCannot, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
@@ -34,10 +34,9 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
   if (e0 || !row) return fail(toUserError(e0, "saveFiscal: leer"));
   const before = (row.fiscal ?? null) as { iban?: string; paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const kind = fiscalKindOf(p.data);
-  // A dónde va el dinero: el IBAN (17/11/2026, PayPal próximamente). Un particular que solo tenía PayPal y pone su IBAN
-  // también lo cambia: mismas garantías (contraseña y aviso por email).
-  const destBefore = before ? before.iban || before.paypal_email || "" : "";
-  const destAfter = p.data.iban;
+  // A dónde va el dinero: el IBAN o, para particulares, el email de PayPal. Cambiarlo tiene las mismas garantías.
+  const destBefore = before ? (paysByPaypal(before) ? before.paypal_email : before.iban) || "" : "";
+  const destAfter = kind === "particular" ? p.data.paypal_email ?? "" : p.data.iban;
   const ibanChanged = !!destBefore && destBefore !== destAfter;
   if (ibanChanged) {
     // Con un cobro en curso no se cambia, salvo que la transferencia se devolviera (IBAN mal o cerrado) y no esté ya
@@ -48,7 +47,7 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
     const reauth = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
     if (reauth) return fail(reauth, "password");
   }
-  const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "particular" ? false : (p.data.vat_registered ?? true), iban: p.data.iban, paypal_email: undefined }) }).eq("user_id", s.userId);
+  const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "particular" ? false : (p.data.vat_registered ?? true), iban: kind === "particular" ? "" : p.data.iban, paypal_email: kind === "particular" ? p.data.paypal_email : undefined }) }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveFiscal"));
   await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskDest(destBefore), to: maskDest(destAfter) } : undefined);
   if (ibanChanged) {
@@ -63,9 +62,8 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
 
 /**
  * Pide un cobro (reunión del 06/11/2026): sin comisión, lo que ya lleva payout_wait_days (30) disponible; con `early`,
- * todo lo disponible y se descuenta early_payout_pct (7,5 %) solo de lo que aún no los ha cumplido, desde
- * early_payout_min_eur (100 €). A un IBAN que no es de Revolut se descuenta además bank_transfer_fee_eur (2,5 €) en
- * cada cobro (17/11/2026). Importe, reserva de movimientos y «un solo cobro abierto», en una transacción.
+ * todo lo disponible y se descuenta early_payout_pct (7,5 %) solo de lo que aún no los ha cumplido. Importe, reserva
+ * de movimientos y «un solo cobro abierto», en una transacción (request_payout).
  */
 export async function requestPayout(input?: { early?: boolean }): Promise<ActionResult> {
   const s = await requireRole("creator");
@@ -79,19 +77,13 @@ export async function requestPayout(input?: { early?: boolean }): Promise<Action
     p_min_cents: Math.round(panel.payout_min_eur * 100),
     p_wait_days: com.payout_wait_days,
     p_early: early,
-    p_early_min_cents: Math.round(com.early_payout_min_eur * 100),
-    p_bank_fee_cents: Math.round(com.bank_transfer_fee_eur * 100),
   });
   if (error) return fail(error.code === "23505" ? "Ya tienes un cobro en curso. Espera a que se pague." : toUserError(error, "requestPayout", "No se pudo crear el cobro. Inténtalo de nuevo."));
-  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number; early_cents?: number; early_fee_cents?: number; bank_fee_cents?: number };
+  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number; early_cents?: number };
   const admins = await adminRecipients();
   if (admins.length) {
-    const fees = [
-      r.early_fee_cents ? `${formatMoney(r.early_fee_cents)} (${com.early_payout_pct} % de los ${formatMoney(r.early_cents ?? 0)} con menos de ${com.payout_wait_days} días)` : "",
-      r.bank_fee_cents ? `${formatMoney(r.bank_fee_cents)} de transferencia (no es Revolut)` : "",
-    ].filter(Boolean);
     notifyLater("requestPayout", () =>
-      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro${early ? " anticipado" : ""}: ${formatMoney(r.amount_cents)}${fees.length ? ` − ${fees.join(" − ")}` : ""} = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }, "/app/admin/dinero")),
+      sendEmail(contactNotificationMail(admins, { name: s.profile.full_name ?? s.email, email: s.email, kind: "cobro", message: `Ha solicitado un cobro${early ? " anticipado" : ""}: ${formatMoney(r.amount_cents)}${r.fee_cents ? ` − ${formatMoney(r.fee_cents)} (${com.early_payout_pct} % de los ${formatMoney(r.early_cents ?? 0)} con menos de ${com.payout_wait_days} días)` : ""} = ${formatMoney(r.net_cents)} a pagar. Revisa Admin → Cobros.` }, "/app/admin/dinero")),
     );
   }
   revalidatePath("/app/creador/dinero");
