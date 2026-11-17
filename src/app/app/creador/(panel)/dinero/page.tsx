@@ -92,7 +92,7 @@ export default async function CreatorMoney() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <SectionTitle icon="money">Pedir un cobro</SectionTitle>
-                <p className="text-sm text-subtle">Mínimo {minText} de saldo.</p>
+                <p className="text-sm text-subtle">Mínimo {eurShort(panel.payout_min_eur)} de saldo para retirar sin comisión y {eurShort(com.early_payout_min_eur)} para el cobro anticipado.</p>
               </div>
               <RequestPayoutButton disabled={!canRequest} reason={reason} label={`Cobrar ${formatMoney(maturedNet)}`} />
             </div>
@@ -100,12 +100,12 @@ export default async function CreatorMoney() {
               <div className="rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-dim">Sin comisión</p>
                 <p className="text-lg font-semibold text-ok">{formatMoney(maturedNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Lo que ya tiene {waitDays} días, entero{bankFee && matured ? ` (−${bankFeeText} de transferencia)` : ""}.{young ? ` ${formatMoney(young)} aún no los tiene${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
+                <p className="mt-1 text-xs text-subtle">Todas las campañas que has hecho hace más de {waitDays} días. Sin comisión.{bankFee && matured ? ` (−${bankFeeText} de transferencia)` : ""}{young ? ` ${formatMoney(young)} aún no tienen ${waitDays} días${nextDate ? ` (los primeros, el ${nextDate})` : ""}.` : ""}</p>
               </div>
               <div className="rounded-xl border border-border bg-foreground/[0.03] px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-dim">Cobro anticipado</p>
                 <p className="text-lg font-semibold">{formatMoney(earlyNet)}</p>
-                <p className="mt-1 text-xs text-subtle">Todo ya, con un {feeText} % de comisión sobre lo que tiene menos de {waitDays} días{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}{bankFee ? ` y −${bankFeeText} de transferencia` : ""}. A partir de {earlyMinText}.</p>
+                <p className="mt-1 text-xs text-subtle">Todo el saldo de golpe con un {feeText}% de comisión (la comisión se cobra únicamente de las campañas que has hecho hace menos de {waitDays} días).{earlyFee ? ` (−${formatMoney(earlyFee)})` : ""}{bankFee ? ` (−${bankFeeText} de transferencia)` : ""}</p>
                 <div className="mt-2"><RequestPayoutButton early secondary disabled={!canEarly} reason={earlyReason} label="Cobrar ahora" /></div>
               </div>
             </div>
