@@ -6,10 +6,10 @@ import { safeNext } from "@/lib/safe-next";
 const PUBLIC_APP = ["/app/suspendido"];
 
 /**
- * Rutas sin sesión de usuario (#340): notificaciones de las pasarelas, Vercel Cron e informes de CSP.
- * No necesitan refrescar la sesión y las pasarelas reintentan si tardan; también se excluyen en el matcher.
+ * Rutas sin sesión de usuario (#340): notificaciones de las pasarelas, Vercel Cron, informes de CSP y el push de los
+ * avisos (lo llama la base de datos). No necesitan refrescar la sesión; también se excluyen en el matcher.
  */
-const NO_SESSION = ["/api/pagos/", "/api/cron/", "/api/csp-report"];
+const NO_SESSION = ["/api/pagos/", "/api/cron/", "/api/csp-report", "/api/push/avisos"];
 export const skipsSession = (pathname: string) => NO_SESSION.some((p) => pathname.startsWith(p));
 
 /**
@@ -102,5 +102,5 @@ export const config = {
   // /app y todo lo que cuelga de él pasan SIEMPRE por el proxy, también las rutas que acaban en .png, .svg…: Next las
   // resuelve contra páginas dinámicas (/app/artista/campanas/x.png → [id]) y por ahí podría colarse un formulario sin
   // JavaScript en modo vista. La exclusión por extensión es solo para los estáticos del resto del sitio.
-  matcher: ["/app", "/app/:path*","/((?!_next/static|_next/image|favicon.ico|api/pagos/|api/cron/|api/csp-report|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
+  matcher: ["/app", "/app/:path*","/((?!_next/static|_next/image|favicon.ico|api/pagos/|api/cron/|api/csp-report|api/push/avisos|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|mp4|webm)$).*)"],
 };
