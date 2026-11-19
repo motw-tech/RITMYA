@@ -47,7 +47,8 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null }: Props) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web" }: Props & { /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app" }) {
+  const isApp = variant === "app";
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
   const fee = app ? Number(app.creator_fee_pct) || 0 : Number(feePct) || 0;
@@ -60,14 +61,17 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const [format, setFormat] = useState<Format | null>(() => (formats ? (isFormat(app?.format) && formats.list.includes(app.format) ? app.format : (formats.list.find((f) => formats.bands[platform]?.[f]) ?? formats.list[0] ?? null)) : null));
   const fBand = formats && format ? (formats.bands[platform]?.[format] ?? null) : null;
   const range = fBand ? { ...fBand, confirmed: true } : (ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false });
+  // En la app se parte del centro del rango al euro, el mismo precio que enseña la tarjeta del listado (recommendedCents).
+  const startOf = (r: { minCents: number; maxCents: number; startCents: number }) => (isApp ? Math.min(r.maxCents, Math.max(r.minCents, Math.round((r.minCents + r.maxCents) / 200) * 100)) : r.startCents);
   // Deslizable entre el mínimo y el máximo de su tramo de views (19/11/2026), sin pasar del máximo por vídeo ni de lo
   // que queda libre; el servidor lo vuelve a comprobar.
   const minEur = range.minCents / 100;
   const maxEur = Math.max(minEur, range.maxCents / 100);
   const bandOf = (r: { minCents: number; maxCents: number }) => ({ min: r.minCents / 100, max: Math.max(r.minCents, r.maxCents) / 100 });
   const atLeast = (v: number, min: number, max: number = maxEur) => clampEur(v, min, max);
-  const [open, setOpen] = useState(false);
-  const [eur, setEur] = useState<number>(range.startCents / 100);
+  // En la app, sin propuesta, el precio se ve y se elige directamente (sin el paso «Proponer mi precio»).
+  const [open, setOpen] = useState(isApp && !app && canApply && linked.length > 0);
+  const [eur, setEur] = useState<number>(startOf(range) / 100);
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
@@ -79,7 +83,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
 
   const openWith = (cents: number | null) => {
     setMsg(null);
-    setEur(atLeast((cents ?? range.startCents) / 100, minEur));
+    setEur(atLeast((cents ?? startOf(range)) / 100, minEur));
     setOpen(true);
   };
   const submit = () =>
@@ -91,6 +95,14 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
+  if (isApp && app?.status === "accepted")
+    return (
+      <div className="vz-app-card px-5 py-5 text-center">
+        <p className="vz-app-kicker text-ok">Estás dentro</p>
+        <p className="mt-2 text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.agreed_cents)}</p>
+        <p className="mt-2 text-[15px] text-muted">Por vídeo publicado · {platformLabel(app.platform)}{app.format ? ` · ${formatLabel(app.format)}` : ""}{fee > 0 ? ` · recibes ${formatMoney(net(app.agreed_cents))}` : ""}</p>
+      </div>
+    );
   if (app?.status === "accepted")
     return (
       <div className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs">
@@ -111,6 +123,31 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       </div>
     );
   if (app?.status === "removed") return null;
+  if (isApp && app?.status === "countered" && !open)
+    return (
+      <div className="vz-app-card space-y-3 px-5 py-5 text-center">
+        <p className="vz-app-kicker">Contraoferta</p>
+        <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.counter_cents)}</p>
+        <p className="text-[15px] text-muted">En vez de los {formatMoney(app.proposed_cents)} que pediste{fee > 0 ? ` · recibes ${formatMoney(net(app.counter_cents))}` : ""}</p>
+        {app.counter_note && <p className="text-sm text-foreground/80">«{app.counter_note}»</p>}
+        <button type="button" className="vz-app-btn w-full" disabled={pending || !canApply} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
+          {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
+        </button>
+        <p className="text-xs text-muted">Si no te encaja, puedes retirarte de la campaña más abajo.</p>
+        {!canApply && reason ? <p className="text-xs text-muted">{reason}</p> : null}
+        <FormMessage msg={msg} className="text-sm" />
+      </div>
+    );
+  if (isApp && app?.status === "requested" && !open)
+    return (
+      <div className="vz-app-card space-y-3 px-5 py-5 text-center">
+        <p className="vz-app-kicker vz-app-kicker-muted">Esperando al artista</p>
+        <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.proposed_cents)}</p>
+        <p className="text-[15px] text-muted">Propuesta enviada{app.format ? ` · ${formatLabel(app.format)}` : ""}{fee > 0 ? ` · recibes ${formatMoney(net(app.proposed_cents))}` : ""}</p>
+        {canApply && <button type="button" className="vz-app-btn-ghost w-full" onClick={() => openWith(app.proposed_cents)}>Cambiar precio</button>}
+        <FormMessage msg={msg} className="text-sm" />
+      </div>
+    );
   if (app?.status === "countered" && !open)
     return (
       <div className="space-y-2 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
@@ -134,6 +171,71 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         {fee > 0 && <span className="text-[11px] text-subtle">Recibirás {formatMoney(net(app.proposed_cents))}</span>}
         {canApply && <button type="button" className="vz-text-btn text-subtle hover:text-foreground" onClick={() => openWith(app.proposed_cents)}>Cambiar</button>}
         <FormMessage msg={msg} className="text-xs" />
+      </div>
+    );
+  if (!open && isApp)
+    return (
+      <div className="space-y-2">
+        <button type="button" className="vz-app-btn w-full" disabled={!canApply || !linked.length} onClick={() => openWith(null)}>Proponer mi precio</button>
+        {!canApply && reason ? (
+          <p className="text-center text-sm text-muted">{reason}</p>
+        ) : !linked.length ? (
+          <p className="text-center text-sm text-muted">Necesitas una cuenta vinculada de {platforms.map((p) => platformLabel(p.value)).join(" o ")}. <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Vincular</Link></p>
+        ) : null}
+        <FormMessage msg={msg} className="text-center text-sm" />
+      </div>
+    );
+  if (open && isApp)
+    return (
+      <div className="w-full space-y-3">
+        {platforms.length > 1 && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">¿Con qué cuenta participas?</legend>
+            <div className="flex flex-wrap gap-2">
+              {platforms.map((p) => (
+                <button key={p.value} type="button" className="vz-app-chip" data-on={p.value === platform} aria-pressed={p.value === platform} disabled={!p.linked} onClick={() => { setPlatform(p.value); const r = (formats && format ? formats.bands[p.value]?.[format] : null) ?? ranges[p.value]; if (r) setEur(atLeast(startOf(r) / 100, bandOf(r).min, bandOf(r).max)); }}>
+                  {platformLabel(p.value)}{p.linked ? "" : " (sin vincular)"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {formats && formats.list.length > 1 && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">¿Qué formato harás?</legend>
+            <div className="flex flex-wrap gap-2">
+              {formats.list.map((f) => {
+                const b = formats.bands[platform]?.[f] ?? null;
+                return (
+                  <button key={f} type="button" className="vz-app-chip" data-on={f === format} aria-pressed={f === format} onClick={() => { setFormat(f); if (b) setEur(atLeast(startOf(b) / 100, bandOf(b).min, bandOf(b).max)); }}>
+                    {FORMAT_INFO[f].label}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+        {cpmMissing ? (
+          <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuentas vinculadas</Link>.</p>
+        ) : (
+          <div className="vz-app-card px-5 pb-5 pt-6 text-center">
+            <p className="text-[15px] text-muted">Tu precio</p>
+            <p className="mt-1 text-[64px] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{formatEur(price * 100)}</p>
+            {fee > 0 && <p className="mt-3 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}</p>}
+            <div className="mt-5">
+              <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} showNumber={false} showRange={false} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs text-muted" aria-hidden>
+              <span>Mínimo {formatEur(range.minCents)}</span>
+              <span>Máximo {formatEur(Math.round(maxEur * 100))}</span>
+            </div>
+          </div>
+        )}
+        <button type="button" className="vz-app-btn w-full" disabled={pending || cpmMissing || !canApply} onClick={submit}>{pending ? "Enviando…" : `Proponer ${formatEur(price * 100)}`}</button>
+        {app && <button type="button" className="vz-app-btn-ghost w-full" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>}
+        <p className="px-1 text-center text-xs text-muted">Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.</p>
+        {!canApply && reason ? <p className="text-center text-sm text-muted">{reason}</p> : null}
+        <FormMessage msg={msg} className="text-center text-sm" />
       </div>
     );
   if (!open)

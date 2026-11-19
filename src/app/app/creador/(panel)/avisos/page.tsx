@@ -6,6 +6,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
 import { CREATOR_NOTICES_LIMIT } from "@/lib/creator-notices";
 import { MarkRead } from "./MarkRead";
+import { AppNotices } from "./AppNotices";
+import { Notice } from "@/components/app/creator/ui";
+import { DemographicsNotice } from "@/components/app/creator/DemographicsNotice";
+import { isAppRequest } from "@/lib/in-app";
+import { createClient } from "@/lib/supabase/server";
+import { getMyCreator } from "@/lib/creators";
+import { recentStrikes } from "@/lib/creator/rules";
+import { missingDemographics } from "@/lib/creator/demographics";
+import { isRejectedFinal } from "@/lib/creator/server";
 
 export const metadata = { title: "Avisos" };
 
@@ -18,6 +27,36 @@ export default async function CreatorNotifications() {
   // Una lectura que falla lanza (must): no puede pasar por «sin avisos».
   const items = must(await createAdminClient().from("creator_notifications").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }).limit(CREATOR_NOTICES_LIMIT), "avisos");
   const fresh = (items ?? []).filter((n) => !n.read_at).map((n) => n.id);
+  // App de iOS (diseño del 19/11/2026): Pendientes (lo que le toca y lo que espera) y Recientes. Como en la app no hay
+  // Inicio, aquí van también los avisos de cuenta (penalizaciones, datos que faltan).
+  if (await isAppRequest()) {
+    const supabase = await createClient();
+    const [bundle, { data: strikes }] = await Promise.all([getMyCreator(s.userId), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false })]);
+    const recent = recentStrikes(strikes ?? []);
+    const creator = bundle?.creator;
+    return (
+      <>
+        {!s.viewingAs && fresh.length > 0 && <MarkRead ids={fresh} />}
+        <AppNotices
+          userId={s.userId}
+          items={items ?? []}
+          review={{ status: creator?.review_status ?? null, note: creator?.review_note ?? null, rejectedFinal: isRejectedFinal(creator) }}
+          top={
+            <>
+              {recent.length > 0 && (
+                <div className="mb-5">
+                  <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
+                    Último: {recent[0].reason}
+                  </Notice>
+                </div>
+              )}
+              {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice /></div>}
+            </>
+          }
+        />
+      </>
+    );
+  }
   return (
     <>
       <Banner icon="bell" title="Avisos" highlight={fresh.length ? `${fresh.length} sin leer` : undefined} subtitle="Lo que pasa con tus propuestas, tus vídeos, tus campañas y tu perfil." />

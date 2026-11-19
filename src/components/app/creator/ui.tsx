@@ -9,12 +9,12 @@ import { Icon, type IconName } from "@/components/app/icons";
 export function Banner({ icon, title, highlight, subtitle, action }: { icon: IconName; title: string; highlight?: string; subtitle?: string; action?: ReactNode }) {
   const text = highlight ? `${title} ${highlight}` : title;
   return (
-    <div className="mb-6 flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-center">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground/80 shadow-[0_1px_2px_rgba(16,17,20,0.05)]">
+    <div className="vz-head mb-6 flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-center">
+      <span className="vz-head-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground/80 shadow-[0_1px_2px_rgba(16,17,20,0.05)]">
         <Icon name={icon} size={18} />
       </span>
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h1>
+        <h1 className="vz-head-title text-xl font-semibold leading-tight">{text.charAt(0).toUpperCase() + text.slice(1)}</h1>
         {subtitle && <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

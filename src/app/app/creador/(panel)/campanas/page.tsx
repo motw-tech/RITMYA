@@ -14,7 +14,9 @@ import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
-import { bandsSpan, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat, rangeText } from "@/lib/campaign-formats";
+import { bandsSpan, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat, pricingFormat, rangeText } from "@/lib/campaign-formats";
+import { isAppRequest } from "@/lib/in-app";
+import { AppCampaigns, type AppCampaignCard } from "./AppCampaigns";
 import { cpmMedianFor } from "@/lib/pricing";
 import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 
@@ -54,6 +56,31 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // También las propuestas vivas (enviadas o con contraoferta) de campañas en pausa o con la fecha de fin pasada, y las
   // rechazadas (12/11/2026): el creador sigue viendo la campaña («Esta vez no»), aunque no puede volver a proponer.
   const past = list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.status === "rejected" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
+
+  // App de iOS (diseño del 19/11/2026): tarjetas con portada, % completado, precio y «Proponer».
+  if (await isAppRequest()) {
+    const appCard = (c: Campaign): AppCampaignCard => {
+      const app = appOf(c.id);
+      const base = app ? applicationStatusOf(app, c.status) : null;
+      const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
+      const status: AppCampaignCard["status"] =
+        app?.status === "accepted" ? { label: "Dentro", tone: "ok" }
+        : app?.status === "countered" ? { label: "Contraoferta", tone: "brand" }
+        : app?.status === "requested" ? { label: "Enviada", tone: "warn" }
+        : app?.status === "rejected" ? { label: base?.label === "Rechazado" ? "Esta vez no" : (base?.label ?? "Cerrada"), tone: "muted" }
+        : app?.status === "removed" ? { label: "De baja", tone: "muted" }
+        : state ? { label: state, tone: "muted" } : null;
+      const cents = app?.status === "accepted" ? app.agreed_cents : app?.status === "countered" ? app.counter_cents : app?.status === "requested" ? app.proposed_cents : status ? null : recommendedCents(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null);
+      const bar = creatorFacingBudget(c.budget_cents, Number(c.platform_pct)) != null ? campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, (avail.get(c.id)?.spent ?? 0) - prizeReservedCents(c)), pcts.get(c.org_id) ?? 20) : null;
+      return { id: c.id, name: c.name, artist: c.artist_name, formats: campaignFormats(c), cover: c.cover_url, video: c.cover_video_url, pct: bar?.pct ?? null, price: cents != null ? formatMoney(cents) : null, status };
+    };
+    const notice = review === "suspended" ? <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>
+      : isRejectedFinal(bundle?.creator) ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">Puedes ver las campañas, pero no participar en ellas. Si crees que es un error, escríbenos desde Ayuda.</Notice>
+      : review !== "approved" ? <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas; para proponer tu precio tenemos que aprobar tu perfil (menos de 24 h).</Notice>
+      : undefined;
+    const emptyText = typeFilter && all.length ? `No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()} abiertas ahora mismo.` : mine.length || past.length ? "No hay más campañas abiertas ahora mismo." : "Todavía no hay campañas abiertas. Las nuevas aparecen aquí en cuanto se abren.";
+    return <AppCampaigns filter={typeFilter} mine={mine.map(appCard)} open={open.map(appCard)} past={past.map(appCard)} notice={notice} emptyText={emptyText} />;
+  }
 
   const card = (c: Campaign) => {
     const app = appOf(c.id);
@@ -124,6 +151,19 @@ function formatSummary(c: Campaign, accounts: { platform: string; median_views_3
   const median = cpmMedianFor(accounts, platform);
   const span = bandsSpan(campaignFormats(c).filter((f) => byFormat[f] != null).map((f) => formatBand({ median, format: f, campaignMaxCents: c.suggested_max_cents, freeCents: free })));
   return span == null ? null : `Puedes pedir ${rangeText(span.minCents, span.maxCents)} por vídeo`;
+}
+
+/**
+ * Precio de partida que se enseña en la tarjeta de la app: el centro de su rango (al euro) con el primer formato de la
+ * campaña, como el que propone la ficha (creatorCampaignView). null sin sus views medidas.
+ */
+function recommendedCents(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null): number | null {
+  const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
+  const median = cpmMedianFor(accounts, platform);
+  const formats = campaignFormats(c);
+  const band = formatBand({ median, format: formats[0] ?? pricingFormat(null, c), campaignMaxCents: c.suggested_max_cents, freeCents: free });
+  if (!band) return null;
+  return Math.min(band.maxCents, Math.max(band.minCents, Math.round((band.minCents + band.maxCents) / 200) * 100));
 }
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {

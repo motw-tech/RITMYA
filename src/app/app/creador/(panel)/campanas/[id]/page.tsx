@@ -26,6 +26,8 @@ import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
+import { isAppRequest } from "@/lib/in-app";
+import { AppCover } from "../AppCampaigns";
 
 export const metadata: Metadata = { title: "Campaña" };
 
@@ -47,7 +49,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id])]);
+  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id]), isAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
@@ -69,8 +71,50 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const cancelled = c.status === "cancelled" && (app?.status === "removed" || app?.status === "rejected");
   const cancelReason = cancelled ? cancellationReason(app?.counter_note) : null;
 
+  const proposal = cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
+    <p className={inApp ? "vz-app-card px-5 py-5 text-center text-[15px] text-muted" : "text-sm text-subtle"}>{v.reason ?? "Esta campaña ya no admite creadores."}</p>
+  ) : (
+    <Proposal variant={inApp ? "app" : "web"} campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
+  );
+  // Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas).
+  const leave = app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) ? <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} /> : null;
+  // Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349).
+  const outNotice = cancelled ? (
+    <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Ritmya han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>
+  ) : (
+    app?.status === "removed" && <Notice tone="danger" title="Te han dado de baja de esta campaña">{app.counter_note}</Notice>
+  );
+  const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
   return (
     <>
+      {inApp ? (
+        // App de iOS (diseño del 19/11/2026): portada pequeña y título, etiquetas, la tarjeta «Tu precio» y «Proponer».
+        <>
+          <div className="flex items-center gap-4">
+            <AppCover image={c.cover_url} video={c.cover_video_url} className="h-24 w-24 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="vz-app-h1 break-words">{c.name}</h1>
+              <p className="mt-1 truncate text-[15px] text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
+            </div>
+          </div>
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            {(endedLabel || paused || v.availability !== "abierta") && <span className={`vz-app-tag ${pill.tone}`}>{pill.label}</span>}
+            {(v.formats?.list ?? []).map((f) => <span key={f} className="vz-app-tag">{FORMAT_INFO[f].label}</span>)}
+            {c.end_date && !endedLabel && <span className="vz-app-tag">{ended ? "Terminó el" : "Hasta"} {ddmm(c.end_date)}</span>}
+            <span className="vz-app-tag">{deliveryLabel(c.delivery_days)} para subirlo</span>
+          </div>
+          <div className="mt-4 space-y-3">
+            {c.kind === "macro" && (
+              <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.</p>
+            )}
+            {proposal}
+            {leave && <div className="text-center">{leave}</div>}
+            {outNotice}
+          </div>
+        </>
+      ) : (
+      <>
       <Link href="/app/creador/campanas" className="vz-text-btn mb-4 inline-flex items-center gap-1 text-xs text-subtle hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
 
       <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
@@ -108,22 +152,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 {formatRangesText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
               </p>
             )}
-            {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
-              <p className="text-sm text-subtle">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
-            ) : (
-              <Proposal campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
-            )}
-            {/* Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas). */}
-            {app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) && <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} />}
-            {/* Al cancelar la campaña los creadores quedan fuera con el motivo: no es una baja por algo que hicieran (#349). */}
-            {cancelled ? (
-              <Notice tone="warn" title="Campaña cancelada">{cancelReason ? `Motivo: ${cancelReason}` : "El artista o Ritmya han cancelado la campaña."}{v.videos.some((x) => x.status === "approved") ? " Tus vídeos aprobados se mantienen." : ""}</Notice>
-            ) : (
-              app?.status === "removed" && <Notice tone="danger" title="Te han dado de baja de esta campaña">{app.counter_note}</Notice>
-            )}
+            {proposal}
+            {leave}
+            {outNotice}
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {missingLink && !v.isIn && v.availability === "abierta" && (
         <div className="mt-6">

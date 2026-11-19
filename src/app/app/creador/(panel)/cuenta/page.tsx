@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { Banner, Notice, Panel, SectionTitle, StatusPill } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
-import { getPricingParams } from "@/lib/config";
-import { getMyCreator } from "@/lib/creators";
+import { getCommissions, getPricingParams } from "@/lib/config";
+import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
 import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
 import { formatMoney } from "@/lib/pricing";
@@ -10,12 +10,14 @@ import { deletionMoney } from "@/lib/bonus";
 import { formatDateEs } from "@/lib/dates";
 import { isRejectedFinal } from "@/lib/creator/server";
 import { recentStrikes, STRIKE_WINDOW_DAYS } from "@/lib/creator/rules";
+import { isAppRequest } from "@/lib/in-app";
+import { AppAccountHeader } from "./AppAccountHeader";
 
 export const metadata = { title: "Mi cuenta" };
 
 export default async function CreatorAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("creator");
-  const [bundle, params, supabase, sp] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient(), searchParams]);
+  const [bundle, params, supabase, sp, inApp, com] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient(), searchParams, isAppRequest(), getCommissions()]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
   // Datos de acceso de la cuenta mostrada (en modo vista, los del creador observado, no los del admin).
@@ -40,7 +42,15 @@ export default async function CreatorAccount({ searchParams }: { searchParams: P
 
   return (
     <>
-      <Banner icon="user" title="Mi" highlight="cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
+      {inApp ? (
+        // App de iOS (diseño del 19/11/2026): perfil, cifras, lo que cobra por vídeo e invitar; debajo, los datos y ajustes.
+        <>
+          <AppAccountHeader name={creator.display_name || s.profile.full_name || "Creador"} avatar={creator.avatar_url} account={primaryAccount(accounts) ?? null} referralPct={`${com.referral_creator_top_pct.toLocaleString("es-ES")} %`} />
+          <div className="mb-3 mt-8 flex items-center justify-between gap-3"><h2 className="vz-app-h2">Datos y ajustes</h2><StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} /></div>
+        </>
+      ) : (
+        <Banner icon="user" title="Mi" highlight="cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." action={<StatusPill status={rejectedFinal ? "rejected_final" : creator.review_status} />} />
+      )}
 
       {creator.review_status === "suspended" && (
         <div className="mb-6">

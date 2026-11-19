@@ -17,10 +17,13 @@ import { isRejectedFinal } from "@/lib/creator/server";
 import { recentStrikes } from "@/lib/creator/rules";
 import { missingDemographics } from "@/lib/creator/demographics";
 import { DemographicsNotice } from "@/components/app/creator/DemographicsNotice";
+import { isAppRequest } from "@/lib/in-app";
 
 export const metadata = { title: "Inicio" };
 
 export default async function CreatorHome() {
+  // En la app no hay Inicio (diseño del 19/11/2026): se abre en Campañas y lo pendiente está en Avisos.
+  if (await isAppRequest()) redirect("/app/creador/campanas");
   const s = await requireRole("creator");
   const supabase = await createClient();
   const [bundle, panel, todo, money, totals, { data: strikes }] = await Promise.all([

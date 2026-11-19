@@ -1,6 +1,6 @@
 import { EVENTS_ENABLED } from "@/lib/events";
 import { redirect } from "next/navigation";
-import { CreatorShell, type PanelNavGroup, type PanelTab, type SideLink } from "@/components/app/creator/CreatorShell";
+import { CreatorShell, type PanelNavGroup, type SideLink } from "@/components/app/creator/CreatorShell";
 import { isAppRequest } from "@/lib/in-app";
 import { Notice, statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
@@ -14,6 +14,13 @@ import { getMyCreator } from "@/lib/creators";
 import { creatorPendingCounts } from "@/lib/creator/todo";
 import { unreadCreatorNotices } from "@/lib/creator-notices";
 import { Icon } from "@/components/app/icons";
+import { AppShell, type AppMenuItem } from "@/components/app/creator/AppShell";
+import { getMoneySummary } from "@/lib/money";
+import { getPayoutState } from "@/lib/creator/payout-state";
+import { formatMoney } from "@/lib/pricing";
+import { createClient } from "@/lib/supabase/server";
+import { reportError } from "@/lib/db";
+import { WalletSheet } from "./WalletSheet";
 
 /** Título propio en cada página del panel: «Mi dinero · Ritmya» (#128). */
 export const metadata = { title: { default: "Panel de creador · Ritmya", template: "%s · Ritmya" } };
@@ -54,16 +61,21 @@ const groups = (todo: { campaigns: number; videos: number }, unread: number): Pa
   },
 ];
 
-/**
- * Barra inferior de la app de iOS (solo allí): los apartados de cada día; el resto, en «Más». Desde el 19/11/2026,
- * «Avisos» en lugar de «Dinero» (que pasa a «Más»), como en el panel del artista.
- */
-const APP_TABS: PanelTab[] = [
-  { href: "/app/creador" },
-  { href: "/app/creador/campanas" },
-  { href: "/app/creador/videos", label: "Vídeos" },
-  { href: "/app/creador/avisos" },
-];
+/** Saldo y estado del cobro para la hoja de la app. Si falla, null: la cabecera enseña «—» en vez de 0 €. */
+async function walletFor(userId: string, fiscal: unknown) {
+  try {
+    const supabase = await createClient();
+    const [summary, { data: payouts, error }] = await Promise.all([
+      getMoneySummary(userId),
+      supabase.from("payouts").select("*").eq("creator_id", userId).in("status", ["requested", "invoice_received"]),
+    ]);
+    if (error) throw error;
+    return { summary, state: await getPayoutState(userId, fiscal, payouts ?? []) };
+  } catch (e) {
+    reportError("walletFor", e, { userId });
+    return null;
+  }
+}
 
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
@@ -72,6 +84,49 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
   const { creator } = bundle;
+  const notices = (
+    <>
+      {needsPassword && (
+        <Notice tone="info" title="Crea tu contraseña">
+          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/creador/cuenta" className="underline">Mi cuenta</Link>.
+        </Notice>
+      )}
+    </>
+  );
+
+  // App de iOS (diseño del 19/11/2026): cabecera con el saldo y «+», y tres pestañas (Campañas, Avisos, Cuenta).
+  if (inApp) {
+    const wallet = await walletFor(s.userId, creator.fiscal);
+    const menu: AppMenuItem[] = [
+      { href: "/app/creador/videos", label: "Mis vídeos", badge: todo.videos ? String(todo.videos) : undefined },
+      { href: "/app/creador/cuentas-vinculadas", label: "Cuentas vinculadas" },
+      { href: "/app/creador/dinero", label: "Mi dinero" },
+      { href: "/app/creador/estadisticas", label: "Estadísticas" },
+      ...(EVENTS_ENABLED ? [{ href: "/app/creador/eventos", label: "Eventos" }] : []),
+      ...(panel.community_url ? [{ href: panel.community_url, label: panel.community_label }] : []),
+      { href: "/app/creador/ayuda", label: "Ayuda" },
+    ];
+    return (
+      <AppShell
+        logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
+        balance={wallet ? formatMoney(wallet.summary.available_cents) : "—"}
+        wallet={wallet ? <WalletSheet summary={wallet.summary} state={wallet.state} /> : <p className="py-6 text-center text-sm text-muted">No hemos podido leer tu saldo. Inténtalo de nuevo en unos minutos.</p>}
+        menu={menu}
+        avisosBadge={todo.campaigns + todo.videos + unread}
+        signOutAction={signOut}
+        viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: creator.display_name || s.email, exitAction: stopViewAs } : undefined}
+      >
+        {notices}
+        {children}
+        {s.viewingAs && (
+          <Suspense>
+            <ReadOnlyNotice />
+          </Suspense>
+        )}
+      </AppShell>
+    );
+  }
+
   const sideLinks: SideLink[] = [];
   if (panel.community_url) sideLinks.push({ kicker: panel.community_kicker, label: panel.community_label, href: panel.community_url });
   if (panel.extra_url && panel.extra_label) sideLinks.push({ kicker: panel.extra_kicker, label: panel.extra_label, href: panel.extra_url });
@@ -84,23 +139,14 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       sideLinks={sideLinks}
       signOutAction={signOut}
       viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
-      tabs={inApp ? APP_TABS : undefined}
-      autoTheme={inApp}
-      // En la app los avisos están en la barra inferior: sin la campana repetida arriba.
       headerExtra={
-        inApp ? undefined : (
-          <Link href="/app/creador/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={unread ? `Avisos: ${unread} sin leer` : "Avisos"}>
-            <Icon name="bell" size={18} />
-            {unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 9 ? "9+" : unread}</span>}
-          </Link>
-        )
+        <Link href="/app/creador/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={unread ? `Avisos: ${unread} sin leer` : "Avisos"}>
+          <Icon name="bell" size={18} />
+          {unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 9 ? "9+" : unread}</span>}
+        </Link>
       }
     >
-      {needsPassword && (
-        <Notice tone="info" title="Crea tu contraseña">
-          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/creador/cuenta" className="underline">Mi cuenta</Link>.
-        </Notice>
-      )}
+      {notices}
       {children}
       {s.viewingAs && (
         <Suspense>

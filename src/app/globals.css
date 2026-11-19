@@ -477,3 +477,76 @@ html:has(body .vz-panel), html:has(body .vz-panel) body { background: #f7f7f8; c
 @supports (-webkit-touch-callout: none) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: max(16px, 1em); }
 }
+
+/* ---------- App de iOS: diseño «RITMYA · Propuesta app creadores» (19/11/2026) ----------
+   Solo dentro de la app (AppShell, .vz-app): crema, azul marino y el naranja de la marca, tarjetas blancas muy redondeadas,
+   títulos grandes y etiquetas en mono. Con el iPhone en modo oscuro, los mismos tokens pasan a azul noche. */
+.vz-panel.vz-app {
+  --background: #fbf8f3;
+  --surface: #ffffff;
+  --foreground: #13213c;
+  --muted: #5f6678;
+  --border: #ebe8e1;
+  --text-subtle: #5f6678;
+  --text-dim: #6f7586;
+  --brand: #fe5a35;
+  --brand-ink: #d8431f;
+  --placeholder: #e9e3d7;
+  --placeholder-ink: #8a8172;
+  --radius-card: 20px;
+  font-size: 15px;
+}
+html:has(body .vz-app), html:has(body .vz-app) body { background: #fbf8f3; }
+.vz-app h1.vz-app-h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+.vz-app .vz-app-h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+.vz-app .vz-app-logo img, .vz-app .vz-app-logo svg { max-height: 30px; width: auto; }
+.vz-app .vz-app-round { display: inline-flex; height: 44px; width: 44px; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--foreground); }
+.vz-app .vz-app-plus { position: relative; display: inline-flex; height: 44px; width: 44px; align-items: center; justify-content: center; border-radius: 999px; background: var(--foreground); color: var(--background); }
+.vz-app .vz-app-card { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); }
+.vz-app .vz-app-list { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
+.vz-app .vz-app-list > li + li { border-top: 1px solid var(--border); }
+.vz-app .vz-app-row { display: flex; min-height: 54px; align-items: center; gap: .75rem; padding: .75rem 1rem; font-weight: 600; color: var(--foreground); }
+.vz-app .vz-app-chip { display: inline-flex; height: 40px; flex-shrink: 0; align-items: center; gap: .4rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); padding: 0 1rem; font-size: 14px; font-weight: 600; color: var(--foreground); white-space: nowrap; }
+.vz-app .vz-app-chip[data-on="true"], .vz-app .vz-app-chip[aria-current="page"] { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+.vz-app .vz-app-chip:disabled { opacity: .45; }
+.vz-app .vz-app-tag { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); padding: .35rem .8rem; font-size: 13px; font-weight: 600; color: var(--foreground); white-space: nowrap; }
+.vz-app .vz-app-btn { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 16px; background: var(--brand); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: #13213c; transition: filter .15s, opacity .15s; }
+.vz-app .vz-app-btn:hover { filter: brightness(1.04); }
+.vz-app .vz-app-btn:disabled, .vz-app .vz-app-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.vz-app .vz-app-btn-sm { min-height: 44px; border-radius: 14px; font-size: 15px; padding: 0 1.1rem; }
+.vz-app .vz-app-btn-ghost { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: var(--foreground); }
+.vz-app .vz-app-kicker { font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--brand-ink); }
+.vz-app .vz-app-kicker-muted { color: var(--muted); }
+.vz-app .vz-app-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; background: var(--placeholder); color: var(--placeholder-ink); }
+.vz-app .vz-app-track { height: 5px; border-radius: 999px; background: var(--placeholder); overflow: hidden; }
+.vz-app .vz-app-track > span { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.vz-app .vz-app-dark { border-radius: var(--radius-card); background: #13213c; color: #fff; }
+.vz-app .vz-range { height: 8px; }
+.vz-app .vz-range::-webkit-slider-thumb { width: 22px; height: 22px; background: #13213c; border: 3px solid #fff; }
+.vz-app .vz-range::-moz-range-thumb { width: 22px; height: 22px; background: #13213c; border: 3px solid #fff; }
+.vz-app .btn-primary { border-radius: 999px; }
+.vz-app .btn-secondary { border-radius: 999px; }
+.vz-app .vz-sheet-scrim { background: rgba(19, 33, 60, 0.45); }
+.vz-app .vz-sheet { box-shadow: 0 -12px 40px rgba(19, 33, 60, 0.18); animation: vz-sheet-in .22s ease-out; }
+@keyframes vz-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .vz-app .vz-sheet { animation: none; } }
+@media (prefers-color-scheme: dark) {
+  html:has(body .vz-app.vz-auto), html:has(body .vz-app.vz-auto) body { background: #0b1222; }
+  .vz-panel.vz-app.vz-auto {
+    --background: #0b1222;
+    --surface: #141d31;
+    --foreground: #f4f1ea;
+    --muted: rgba(244, 241, 234, 0.62);
+    --border: rgba(255, 255, 255, 0.1);
+    --text-subtle: rgba(244, 241, 234, 0.62);
+    --text-dim: rgba(244, 241, 234, 0.55);
+    --brand-ink: #ff7a5c;
+    --placeholder: #1f2a42;
+    --placeholder-ink: rgba(244, 241, 234, 0.5);
+  }
+  .vz-app.vz-auto .vz-app-dark { background: #1b2742; }
+}
+/* Cabecera de las secciones (Banner) dentro de la app: título grande como en el diseño, sin icono ni raya. */
+.vz-app .vz-head { border-bottom: 0; padding-bottom: 0; margin-bottom: 1.25rem; }
+.vz-app .vz-head-icon { display: none; }
+.vz-app .vz-head-title { font-size: 2rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
