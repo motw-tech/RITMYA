@@ -11,7 +11,7 @@
  *
  * Es el precio que PIDE el creador: cobra un 10 % menos (su comisión) y el artista lo ve con su % de servicio encima.
  * Se redondea al euro (como enseña el Excel) y nunca baja de 1 €, porque una propuesta no puede ser de 0 €. Misma tabla y
- * misma regla que public.cpm_tier_band_cents en SQL (20261119100000_cpm_por_tramos.sql); cpm-tiers.test.ts comprueba
+ * misma regla que public.cpm_tier_band_cents en SQL (20261119120000_cpm_por_tramos.sql); cpm-tiers.test.ts comprueba
  * las cifras del Excel.
  */
 import type { Format } from "@/lib/campaign-formats";

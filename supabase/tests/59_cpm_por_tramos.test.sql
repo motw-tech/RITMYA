@@ -1,4 +1,4 @@
--- 20261119100000_cpm_por_tramos.sql: rangos por tramos de views del Excel «RITMYA · Rangos de CPM por formato»
+-- 20261119120000_cpm_por_tramos.sql: rangos por tramos de views del Excel «RITMYA · Rangos de CPM por formato»
 -- (19/11/2026), los mismos que src/lib/cpm-tiers.test.ts. Al euro y como poco 1 €.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;

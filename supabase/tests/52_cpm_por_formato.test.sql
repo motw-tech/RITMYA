@@ -54,7 +54,7 @@ select throws_ok($$ update public.campaigns set cpm_eur = 1 where id = '52cccccc
   'CPM por formato y CPM único a la vez: no');
 
 -- ---------- Banda ----------
--- Desde el 19/11/2026, por tramos de views (20261119100000_cpm_por_tramos.sql), sin mirar el CPM de la campaña.
+-- Desde el 19/11/2026, por tramos de views (20261119120000_cpm_por_tramos.sql), sin mirar el CPM de la campaña.
 -- 20.000 views: lip sync de 0,14 a 1,10 → de 3 € (2,80) a 22 €; fotos de 0,12 a 0,95 → de 2 € (2,40) a 19 €.
 select is((select row(min_cents, max_cents)::text from public.campaign_format_band_cents('52cccccc-cccc-cccc-cccc-cccccccccc01', '52111111-1111-1111-1111-111111111111', 'tiktok', 'lipsync')),
   '(300,2200)', 'lip sync: de 3 € a 22 €');

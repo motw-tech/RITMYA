@@ -171,9 +171,9 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
 - **Sin factor por país** de la audiencia (todos × 1; antes, fuera de España × 0,5).
 - **Contraofertas:** no pueden bajar del mínimo del tramo del creador en el formato de la propuesta.
 - El **artista** ve el rango de cada creador (en su precio, con su % de servicio) en cada propuesta y en los aceptados.
-- Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119100000_cpm_por_tramos.sql`
+- Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119120000_cpm_por_tramos.sql`
   (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Tests con las cifras del Excel:
-  `src/lib/cpm-tiers.test.ts` y `supabase/tests/58_cpm_por_tramos.test.sql`.
+  `src/lib/cpm-tiers.test.ts` y `supabase/tests/59_cpm_por_tramos.test.sql`.
 
 ## 11. Dónde está en el código
 

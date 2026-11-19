@@ -1,6 +1,6 @@
 -- Producción, 19/11/2026: rangos por tramos de views (Excel «RITMYA · Rangos de CPM por formato»), avisos del creador
--- dentro de la app y arreglo de los enlaces duplicados de avisos del artista. Copia de 20261119100000_cpm_por_tramos.sql
--- y 20261119110000_avisos_creador.sql en una transacción.
+-- dentro de la app y arreglo de los enlaces duplicados de avisos del artista. Copia de 20261119120000_cpm_por_tramos.sql
+-- y 20261119130000_avisos_creador.sql en una transacción.
 -- PEGAR ANTES DE DESPLEGAR el código que la acompaña (el panel del creador ya lee creator_notifications). Se puede
 -- ejecutar más de una vez.
 begin;

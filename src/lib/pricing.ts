@@ -47,7 +47,7 @@ export const AUDIENCE_COUNTRIES: [string, string][] = [
 ];
 
 /**
- * Sin factor por país desde el 19/11/2026 (rangos por tramos del Excel, 20261119100000_cpm_por_tramos.sql): todos × 1.
+ * Sin factor por país desde el 19/11/2026 (rangos por tramos del Excel, 20261119120000_cpm_por_tramos.sql): todos × 1.
  * Del 09/11 al 19/11, España × 1 y cualquier otro país × 0,5. Se sigue pudiendo cambiar en Parámetros.
  */
 export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = Object.fromEntries(AUDIENCE_COUNTRIES.map(([code]) => [code, 1]));
