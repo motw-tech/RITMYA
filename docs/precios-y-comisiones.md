@@ -169,7 +169,10 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
 - Lip sync, un 10 % más barato que baile; fotos, un 20 %.
 - Al euro (la mitad, hacia arriba). Es lo que **pide** el creador: cobra un 10 % menos y el artista lo ve +20 %.
 - **Sin factor por país** de la audiencia (todos × 1; antes, fuera de España × 0,5).
-- **Contraofertas:** no pueden bajar del mínimo del tramo del creador en el formato de la propuesta.
+- **Contraofertas:** no pueden bajar del mínimo del tramo del creador en el formato de la propuesta. Las propuestas sin
+  formato (campañas «Precio por CPM» y anteriores) usan el formato de la campaña si es uno solo y, si no, baile
+  (`pricingFormat` / `pricing_format`). Al contraofertar, el artista ve el rango del creador y un recomendado (el centro)
+  con el que arranca el campo.
 - El **artista** ve el rango de cada creador (en su precio, con su % de servicio) en cada propuesta y en los aceptados.
 - Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119120000_cpm_por_tramos.sql`
   (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Tests con las cifras del Excel:

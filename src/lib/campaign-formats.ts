@@ -39,6 +39,17 @@ export function campaignFormats(c: { formats?: readonly string[] | null; content
   return isFormat(c.content_type) ? [c.content_type] : [];
 }
 
+/**
+ * Formato con el que se calcula el precio de una propuesta (rango y suelo de la contraoferta, 19/11/2026): el suyo; si
+ * no lo tiene (propuestas de campañas anteriores a los formatos, p. ej. «Precio por CPM»), el de la campaña si es uno
+ * solo; si no, baile. Misma regla que public.pricing_format en SQL.
+ */
+export function pricingFormat(appFormat: string | null | undefined, campaign: { formats?: readonly string[] | null; content_type?: string | null }): Format {
+  if (isFormat(appFormat)) return appFormat;
+  const list = campaignFormats(campaign);
+  return list.length === 1 ? list[0] : "dance_trend";
+}
+
 /** Tipo antiguo (`content_type`) que corresponde a unos formatos: el formato si es uno solo; si no, «otro». */
 export function contentTypeForFormats(formats: readonly Format[], fallback = "other"): string {
   if (formats.length === 1) return formats[0];

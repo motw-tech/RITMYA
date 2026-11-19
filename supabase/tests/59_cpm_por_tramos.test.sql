@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(20);
+select plan(23);
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
 
 -- ---------- Tabla (hoja «Calculadora») ----------
@@ -53,6 +53,14 @@ select lives_ok($$ update public.campaign_applications set status = 'countered',
 -- ---------- Factor por país ----------
 select ok(not exists (select 1 from public.config c, jsonb_each_text(c.value -> 'audience_factors') e where c.key = 'pricing' and e.value::numeric <> 1),
   'sin factor por país: todos a 1');
+
+-- ---------- Propuestas sin formato (20261119140000_contraoferta_por_formato.sql) ----------
+insert into public.campaigns (id, org_id, name, status, budget_cents, content_type) values
+  ('58cccccc-cccc-cccc-cccc-cccccccccc02', '58aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Solo fotos', 'approved', 100000, 'photo_trend'),
+  ('58cccccc-cccc-cccc-cccc-cccccccccc03', '58aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin formato', 'approved', 100000, 'other');
+select is(public.pricing_format('lipsync', '58cccccc-cccc-cccc-cccc-cccccccccc02'), 'lipsync', 'con formato, el suyo');
+select is(public.pricing_format(null, '58cccccc-cccc-cccc-cccc-cccccccccc02'), 'photo_trend', 'sin formato, el de la campaña si es uno solo');
+select is(public.pricing_format(null, '58cccccc-cccc-cccc-cccc-cccccccccc03'), 'dance_trend', 'sin formato y campaña sin formatos: baile');
 
 -- ---------- Privilegios ----------
 select ok(not has_function_privilege('authenticated', 'public.cpm_tier_band_cents(bigint, text)', 'execute')

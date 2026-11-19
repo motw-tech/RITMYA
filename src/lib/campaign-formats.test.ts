@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandsSpan, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatRangesText, formatsFromInput, parseCpmByFormat, rangeText, sortFormats } from "@/lib/campaign-formats";
+import { bandsSpan, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatRangesText, formatsFromInput, parseCpmByFormat, pricingFormat, rangeText, sortFormats } from "@/lib/campaign-formats";
 import { DEFAULT_PRICING } from "@/lib/pricing";
 
 /** Los importes llevan un espacio no separable antes del «€». */
@@ -15,6 +15,13 @@ describe("formatos de campaña", () => {
     expect(campaignFormats({ formats: [], content_type: "lipsync" })).toEqual(["lipsync"]);
     expect(campaignFormats({ formats: null, content_type: "other" })).toEqual([]);
     expect(campaignFormats({ formats: ["photo_trend", "dance_trend"], content_type: "other" })).toEqual(["photo_trend", "dance_trend"]);
+  });
+  it("formato del precio: el de la propuesta, el único de la campaña o baile", () => {
+    expect(pricingFormat("lipsync", { formats: ["photo_trend"] })).toBe("lipsync");
+    expect(pricingFormat(null, { formats: ["photo_trend"] })).toBe("photo_trend");
+    expect(pricingFormat(null, { formats: [], content_type: "lipsync" })).toBe("lipsync");
+    expect(pricingFormat(undefined, { formats: ["photo_trend", "dance_trend"] })).toBe("dance_trend");
+    expect(pricingFormat(null, { formats: null, content_type: "other" })).toBe("dance_trend");
   });
   it("tipo antiguo: el formato si es uno, «otro» si son varios", () => {
     expect(contentTypeForFormats(["lipsync"])).toBe("lipsync");
