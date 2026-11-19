@@ -8,6 +8,7 @@
  *   Google y Discord vuelven a /auth/app-callback, que redirige a ritmya://auth/callback: la app abre esos dos en
  *   ASWebAuthenticationSession (Safari) y, al volver, termina el intercambio PKCE en su vista web, que tiene el
  *   verificador en su cookie.
+ * - Build 4+: notificaciones push (src/lib/push, PushRegistration).
  */
 import type { OAuthProvider } from "@/lib/auth-providers";
 
@@ -32,7 +33,18 @@ export function providersForClient(build: number | null, configured: readonly OA
   return [];
 }
 
+/** Notificaciones push: desde la build 4 (plugin @capacitor/push-notifications y permiso de APNs en la app). */
+export function supportsPush(build: number | null): boolean {
+  return build !== null && build >= 4;
+}
+
 /** En la app (build 3+), Google y Discord vuelven por /auth/app-callback para salir de ASWebAuthenticationSession. */
 export function usesAuthSession(build: number | null, provider: OAuthProvider): boolean {
   return build !== null && build >= 3 && AUTH_SESSION_PROVIDERS.includes(provider);
+}
+
+/** Ruta que abre una notificación push al tocarla: solo rutas del propio sitio (nunca una URL de fuera ni //host). */
+export function pushTarget(data: Record<string, unknown> | undefined): string | null {
+  const href = data?.href;
+  return typeof href === "string" && href.startsWith("/") && !href.startsWith("//") ? href : null;
 }

@@ -19,6 +19,7 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { logActivity, reportError } from "@/lib/db";
 import { markPasswordSet } from "@/lib/admin-users";
+import { forgetPushDevices } from "@/lib/push/cookie";
 
 export interface AuthState {
   error?: string;
@@ -288,6 +289,8 @@ const SIGNED_OUT_PATH = "/entrar?salida=1";
 export async function signOut() {
   if (await endViewAs()) redirect("/app/admin");
   const supabase = await createClient();
+  // Este iPhone deja de recibir los push de la cuenta (si es la app).
+  await forgetPushDevices(null);
   await supabase.auth.signOut({ scope: "local" });
   (await draftMode()).disable();
   // A la pantalla de acceso con el aviso «Has cerrado sesión» (antes, a la web pública: en la app parecía que se había
@@ -301,6 +304,7 @@ export async function signOutEverywhere() {
   if (!s) redirect("/entrar");
   if (s.viewingAs) redirect(`${homeFor(s.profile.role)}/cuenta?solo-lectura=1`);
   await logActivity(s.userId, "auth.signed_out_everywhere", "profile", s.userId);
+  await forgetPushDevices(s.userId, { everywhere: true });
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut({ scope: "global" });
   // Si Auth no responde, al menos se cierra la de este navegador.

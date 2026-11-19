@@ -3145,6 +3145,33 @@ export type Database = {
         }
         Relationships: []
       }
+      push_devices: {
+        Row: {
+          app_build: number | null
+          created_at: string
+          environment: string | null
+          last_seen_at: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          app_build?: number | null
+          created_at?: string
+          environment?: string | null
+          last_seen_at?: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          app_build?: number | null
+          created_at?: string
+          environment?: string | null
+          last_seen_at?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ranking_snapshots: {
         Row: {
           created_at: string

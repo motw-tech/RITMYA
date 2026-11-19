@@ -54,6 +54,14 @@ const serverSchema = z.object({
   APPLE_TEAM_ID: optional,
   APPLE_KEY_ID: optional,
   APPLE_SERVICES_ID: optional,
+  // Notificaciones push de la app de iOS (src/lib/push): clave .p8 de APNs (contenido) y su Key ID. Sin ellas no se
+  // manda ningún push. Equipo (APNS_TEAM_ID, si no APPLE_TEAM_ID) y bundle (APNS_BUNDLE_ID) tienen valor por defecto.
+  APNS_PRIVATE_KEY: optional,
+  APNS_KEY_ID: optional,
+  APNS_TEAM_ID: optional,
+  APNS_BUNDLE_ID: optional,
+  // Secreto con el que la base de datos llama a /api/push/avisos (el mismo que en private.push_webhook).
+  PUSH_WEBHOOK_SECRET: z.string().trim().min(32, "PUSH_WEBHOOK_SECRET debe tener al menos 32 caracteres aleatorios").optional().or(z.literal("")),
   // Pasarela de pago para recargar saldo (#49): redsys | adyen. Sin ella, ingresos a mano como hasta ahora.
   PAYMENT_PROVIDER: z.enum(["redsys", "adyen"]).optional().or(z.literal("")),
   REDSYS_MERCHANT_CODE: optional,

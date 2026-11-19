@@ -99,3 +99,20 @@ describe("pie legal (10/11/2026)", () => {
     }
   });
 });
+
+describe("push de los correos (19/11/2026)", () => {
+  it("los que llevan al panel del creador: asunto, primer párrafo sin el saludo y la ruta del botón", async () => {
+    const { accountLinkMail, simpleMail } = await import("@/lib/email");
+    const m = accountLinkMail("a@b.es", "Ana", "ana", "linked");
+    expect(m.push?.href).toBe("/app/creador/cuentas-vinculadas");
+    expect(m.push?.title).toBe(m.subject);
+    expect(m.push?.body).not.toMatch(/^Hola/);
+    expect(simpleMail("a@b.es", "Asunto", "Hola Ana, tienes 5 € & un bonus.").push).toEqual({ title: "Asunto", body: "Tienes 5 € & un bonus.", href: "/app/creador" });
+  });
+  it("los demás no (los de la organización van por sus avisos del panel)", async () => {
+    const { simpleMail, mailPush } = await import("@/lib/email");
+    expect(simpleMail("a@b.es", "Asunto", "Texto", { label: "Ver", href: "https://viralizamos.test/app/artista" }).push).toBeUndefined();
+    expect(simpleMail("a@b.es", "Asunto", "Texto", { label: "Ver", href: "https://viralizamos.test/app/creadores" }).push).toBeUndefined();
+    expect(mailPush("Asunto", ["Texto"], undefined, "https://viralizamos.test")).toBeUndefined();
+  });
+});

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError, toJson } from "@/lib/db";
 import { cache } from "react";
 import { deliverableEmail } from "@/lib/notify-text";
+import { pushToEmails, type PushMessage } from "@/lib/push/send";
 
 /**
  * Envío de correos transaccionales con Resend (API REST, sin SDK).
@@ -30,6 +31,8 @@ export interface Mail {
   from?: string;
   /** Cabeceras extra (List-Unsubscribe…). */
   headers?: Record<string, string>;
+  /** Notificación push que acompaña al correo (a la app de la cuenta de cada destinatario, ver mailPush). */
+  push?: PushMessage;
 }
 
 export interface MailResult {
@@ -148,6 +151,7 @@ async function deliverNow(mail: Mail, key: string): Promise<MailResult & { id?: 
 export async function sendEmail(mail: Mail, context?: MailContext): Promise<MailResult> {
   const r = await deliver(mail);
   await logEmail(mail, r, context);
+  if (mail.push) await pushToEmails(Array.isArray(mail.to) ? mail.to : [mail.to], mail.push);
   return { ok: r.ok, skipped: r.skipped, error: r.error };
 }
 
@@ -260,8 +264,21 @@ const plain = (title: string, paragraphs: string[], cta?: Cta) => {
   return [title, "", ...paragraphs.map((p) => unesc(p.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))), cta ? `\n${cta.label}: ${safeHref(cta.href)}` : "", "", "Ritmya", "", "--", legal.confidentiality, `${legal.privacy} ${legal.privacyUrl}`].join("\n");
 };
 
+/**
+ * Push de los correos que llevan al panel del creador (19/11/2026): el asunto, el primer párrafo sin el «Hola Ana,» y
+ * la misma ruta del botón. Los de la organización no: ya les llega el push de su aviso del panel (org_notifications).
+ */
+export function mailPush(subject: string, ps: string[], cta?: Cta, site = siteUrl()): PushMessage | undefined {
+  const base = `${site}/app/creador`;
+  if (!cta || !(cta.href === base || cta.href.startsWith(`${base}/`) || cta.href.startsWith(`${base}?`))) return undefined;
+  const first = unesc((ps[0] ?? "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""))
+    .replace(/^Hola[^,]{0,60},\s*/, "")
+    .trim();
+  return { title: subject, body: first ? first[0].toUpperCase() + first.slice(1) : null, href: cta.href.slice(site.length) };
+}
+
 function build(template: string, to: string | string[], subject: string, title: string, ps: string[], cta?: Cta, replyTo?: string): Mail {
-  return { to, subject, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo, template };
+  return { to, subject, html: layout({ title, paragraphs: ps, cta }), text: plain(title, ps, cta), replyTo, template, push: mailPush(subject, ps, cta) };
 }
 
 /** «Hola Ana,» o «Hola,» si no hay nombre (nunca «Hola ,»). */
