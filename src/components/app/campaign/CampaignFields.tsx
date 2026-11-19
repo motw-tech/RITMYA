@@ -3,9 +3,9 @@ import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
 import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF, tagsText } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
-import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
-import { fromOrgGross, orgPriceCpmToNet, toOrgPrice } from "@/lib/economics";
+import { fromOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 import { campaignFormats, defaultFormatCpms, FORMAT_INFO, FORMATS, parseCpmByFormat, rangeText, usesFormatCpm, type Format } from "@/lib/campaign-formats";
 import { tierRangeCents } from "@/lib/cpm-tiers";
@@ -109,9 +109,6 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const savedCpms = parseCpmByFormat(v?.cpm_by_format);
   const defaults = cpm.formatDefaults ?? defaultFormatCpms(cpm.pricing);
   const [formatCpms, setFormatCpms] = useState<Record<Format, string>>(() => Object.fromEntries(FORMATS.map((f) => [f, String(savedCpms?.[f] ?? defaults[f])])) as Record<Format, string>);
-  const cpmValue = cpmEur.trim() === "" ? null : Number(cpmEur.replace(",", "."));
-  const cpmNet = cpmValue != null && Number.isFinite(cpmValue) ? (servicePct ? orgPriceCpmToNet(cpmValue, null, servicePct) : cpmValue) : null;
-  const cpmExample = cpmNet != null ? toOrgPrice(cpmPriceCents(20_000, cpmNet, cpm.pricing), servicePct) : null;
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
   const eurStep = artist ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
@@ -312,9 +309,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="cpm_eur" />
         <p id="cpm_eur-help" className="help">
           {cpm.note ??
-            (cpmExample != null
-              ? `Cada creador propone entre CPM −0,20 y CPM +0,20 sobre su media de views; el artista acepta, hace contraoferta o rechaza. Ej.: con 20.000 views de media, entre ${formatMoney(cpmPriceCents(20_000, Math.max(0.05, (cpmNet ?? 0) - 0.2), cpm.pricing))} y ${formatMoney(cpmPriceCents(20_000, (cpmNet ?? 0) + 0.2, cpm.pricing))}; en el centro, ${formatMoney(cpmExample)}.`
-              : `Vacío: cada creador propone su precio dentro de su rango. Con CPM, propone dentro de una banda de CPM ±0,20 sobre su media de views.`)}
+            "Ya no fija el precio (19/11/2026): cada creador propone dentro del rango de su tramo de views y su formato, el artista acepta o hace contraoferta, y la bolsa descuenta lo acordado. Se guarda solo como referencia."}
         </p>
       </div>
       )}

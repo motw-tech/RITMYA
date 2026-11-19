@@ -142,7 +142,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     campaignPrizeInfo(c).catch(() => "error" as const),
   ]);
   const legacyBonus = c.prize_pool_pct == null;
-  const cpmFixed = c.cpm_eur != null;
   const admin = createAdminClient();
   const all = apps;
   const vids = videos ?? [];
@@ -413,7 +412,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           <div className="p-5">
             <TabPanel k="propuestas">
               <>
-                <p className="mb-4 text-xs text-muted">{cpmFixed ? `En esta campaña el precio de cada creador sale de su media de views (con el redondeo y los mínimos y máximos de la plataforma).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}` : `Cada creador propone su precio por vídeo.${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} Al aceptar, ese precio vale para todos sus vídeos en esta campaña.</p>
+                <p className="mb-4 text-xs text-muted">{`Cada creador propone su precio por vídeo dentro de su rango (según sus views y el formato).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} El precio que acordéis vale para todos sus vídeos en esta campaña y es lo que descuenta de la bolsa cada vídeo aprobado.</p>
                 {ritmyaPicks && <div className="mb-4"><Notice tone="info" title="Ritmya elige los creadores de esta campaña">Contrataste «Elegid los creadores por mí»: aquí ves las propuestas y lo que costaría cada creador, pero las acepta, contraoferta o rechaza Ritmya. Te avisamos con cada decisión.</Notice></div>}
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
@@ -442,18 +441,18 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="text-right">
                               {/* En contraoferta, la cifra principal es la tuya (#250). */}
-                              <p className="text-[11px] text-muted">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
+                              <p className="text-[11px] text-muted">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : "Pide"}</p>
                               <p className="text-2xl font-semibold">{price$(perVideo)}</p>
                               <p className="text-[11px] text-muted">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
                               {range$(a.creator_id, a.platform, a.format) && <p className="text-[11px] text-muted">Su rango en {rangeLabel(a.format)}: {range$(a.creator_id, a.platform, a.format)}</p>}
                             </div>
                           </div>
                           <p className="mt-2 rounded-lg bg-foreground/[0.04] px-3 py-2 text-xs text-foreground/80">
-                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"} descuenta <strong className="text-foreground">{price$(perVideo)}</strong> de la bolsa{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, toOrgPrice(perVideo, pct))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
+                            {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, el precio acordado será <strong className="text-foreground">{price$(perVideo)}</strong> por vídeo: es lo que descuenta de la bolsa cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"}{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, toOrgPrice(perVideo, pct))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform, a.format))} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform, a.format))} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}
