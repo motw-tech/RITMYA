@@ -44,11 +44,17 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 /** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
 /** `bonusPct` y `bonusPoolLeftCents`: para descontar de lo que cabe la reserva del posible bonus de cada vídeo (como approve_video). */
 /** `cpmFixed`: campaña con CPM (el precio sale de la media de views del creador). Desde el 11/11 también admite contraoferta. */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, minCents = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; minCents?: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null }) {
+/**
+ * `range`: el rango del creador por su tramo de views (19/11/2026) en el precio que ve el artista, con el recomendado (el
+ * centro); `rangeLabel`, el formato con el que se calcula («baile»).
+ */
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, minCents = null, range = null, rangeLabel = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; minCents?: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
-  // Campos independientes (#240): la contraoferta arranca vacía o con la orientación de la campaña, nunca con lo pedido (#151).
-  const [counterEur, setCounterEur] = useState(suggestedCents && suggestedCents !== proposedCents ? String(Math.round(suggestedCents / 100)) : "");
+  // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
+  // nunca con lo pedido (#151).
+  const start = range?.recommendedCents ?? suggestedCents;
+  const [counterEur, setCounterEur] = useState(start && start !== proposedCents ? String(Math.round(start / 100)) : "");
   const [counterNote, setCounterNote] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const { pending, msg, run } = useRun();
@@ -91,7 +97,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: Math.round(counterCents / 100), note: counterNote }), undefined, () => setMode("idle")); }}>
           <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
           <input id={`${ids}-c`} type="number" min={minCents != null ? Math.ceil(minCents / 100) : 1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
-          <span className="text-muted">€ por vídeo{minCents != null ? ` · mínimo de este creador: ${formatMoney(minCents)}` : ""}</span>
+          <span className="text-muted">
+            € por vídeo
+            {range
+              ? <> · su rango{rangeLabel ? ` en ${rangeLabel}` : ""}: de {formatMoney(range.minCents).replace(/\s?€$/, "")} a {formatMoney(range.maxCents)} · <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button></>
+              : minCents != null ? ` · mínimo de este creador: ${formatMoney(minCents)}` : ""}
+          </span>
           <label htmlFor={`${ids}-n`} className="sr-only">Nota para el creador (opcional)</label>
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>

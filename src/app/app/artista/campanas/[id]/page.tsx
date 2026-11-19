@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
-import { formatLabel, isFormat, rangeText } from "@/lib/campaign-formats";
+import { formatLabel, pricingFormat, rangeText } from "@/lib/campaign-formats";
 import { tierRangeCents } from "@/lib/cpm-tiers";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
@@ -20,10 +20,10 @@ import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, 
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
-import { getCommissions, getPricingParams } from "@/lib/config";
+import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, tagsText, type ChangeField } from "@/lib/campaign-form";
-import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorMinCents, formatMoney, formatNumber } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
@@ -82,7 +82,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
   // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions, pricingParams] = await Promise.all([
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
     getOrgForCampaign(s, id),
     supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
@@ -98,8 +98,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     getCampaignFlow(),
     // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
     getCommissions().catch(() => null),
-    // Mínimo de cada creador para las contraofertas (16/11/2026).
-    getPricingParams().catch(() => null),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -174,19 +172,27 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const m = main(uid) as (CreatorAccount & { id?: string }) | null;
     return m?.id ? profileSummaryText(summaries.get(m.id)) : null;
   };
-  // Rango del creador en un formato según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts), en neto. Es también el
-  // suelo de la contraoferta (su mínimo); sin formato (propuestas anteriores), el de antes: CPM 0,40 sobre su mediana.
-  // La base de datos lo vuelve a comprobar (campaign_applications_counter_floor).
+  // Rango del creador según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts), en neto, con el formato de su
+  // propuesta (o, sin formato, el de la campaña o baile: pricingFormat). Su mínimo es el suelo de la contraoferta; la base
+  // de datos lo vuelve a comprobar (campaign_applications_counter_floor, misma regla).
   const medianOf = (uid: string, platform: string) => cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform);
-  const bandOf = (uid: string, platform: string, format: string | null) => (c.kind === "macro" || !isFormat(format) ? null : tierRangeCents(medianOf(uid, platform), format));
-  const minOf = (uid: string, platform: string, format: string | null) =>
-    c.kind === "macro" ? null : isFormat(format) ? (bandOf(uid, platform, format)?.minCents ?? null) : pricingParams ? creatorMinCents(medianOf(uid, platform), pricingParams) : null;
-  // «Su rango: de 6 a 43 €» en el precio que ve el artista (+ su % de servicio), al euro.
-  const range$ = (uid: string, platform: string, format: string | null) => {
+  const bandOf = (uid: string, platform: string, format: string | null) => (c.kind === "macro" ? null : tierRangeCents(medianOf(uid, platform), pricingFormat(format, c)));
+  const minOf = (uid: string, platform: string, format: string | null) => bandOf(uid, platform, format)?.minCents ?? null;
+  // En el precio que ve el artista (+ su % de servicio), al euro hacia dentro: el mínimo hacia arriba (para que el que se
+  // ve siempre se pueda ofrecer) y el máximo hacia abajo. El recomendado, el centro de su rango.
+  const grossRange = (uid: string, platform: string, format: string | null) => {
     const b = bandOf(uid, platform, format);
-    const eur = (cents: number) => Math.round(toOrgPrice(cents, pct) / 100) * 100;
-    return b ? rangeText(eur(b.minCents), eur(b.maxCents)) : null;
+    if (!b) return null;
+    const minCents = Math.ceil(toOrgPrice(b.minCents, pct) / 100) * 100;
+    const maxCents = Math.max(minCents, Math.floor(toOrgPrice(b.maxCents, pct) / 100) * 100);
+    return { minCents, maxCents, recommendedCents: Math.round((minCents + maxCents) / 200) * 100 };
   };
+  // «Su rango en baile: de 6 a 43 €».
+  const range$ = (uid: string, platform: string, format: string | null) => {
+    const r = grossRange(uid, platform, format);
+    return r ? rangeText(r.minCents, r.maxCents) : null;
+  };
+  const rangeLabel = (format: string | null) => formatLabel(pricingFormat(format, c)).toLowerCase();
   const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
@@ -439,7 +445,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <p className="text-[11px] text-muted">{isCounter ? `Tu contraoferta${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : cpmFixed ? "Precio por CPM" : "Pide"}</p>
                               <p className="text-2xl font-semibold">{price$(perVideo)}</p>
                               <p className="text-[11px] text-muted">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
-                              {range$(a.creator_id, a.platform, a.format) && <p className="text-[11px] text-muted">Su rango{a.format ? ` en ${formatLabel(a.format).toLowerCase()}` : ""}: {range$(a.creator_id, a.platform, a.format)}</p>}
+                              {range$(a.creator_id, a.platform, a.format) && <p className="text-[11px] text-muted">Su rango en {rangeLabel(a.format)}: {range$(a.creator_id, a.platform, a.format)}</p>}
                             </div>
                           </div>
                           <p className="mt-2 rounded-lg bg-foreground/[0.04] px-3 py-2 text-xs text-foreground/80">
@@ -447,7 +453,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform, a.format))} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform, a.format))} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} cpmFixed={cpmFixed} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}

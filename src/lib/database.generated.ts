@@ -4008,6 +4008,14 @@ export type Database = {
         }
         Returns: number
       }
+      creator_tier_min_cents: {
+        Args: {
+          p_creator: string
+          p_format: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: number
+      }
       creator_request_payout: {
         Args: {
           p_bank_fee_cents?: number

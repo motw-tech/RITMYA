@@ -1,5 +1,7 @@
--- 20261116150000_contraoferta_minimo_creador.sql: ninguna contraoferta baja del mínimo del creador, CPM 0,40 sobre su
--- mediana de views (al euro hacia arriba). Sin mediana medida no hay suelo.
+-- 20261116150000_contraoferta_minimo_creador.sql: ninguna contraoferta baja del mínimo del creador. creator_min_price_cents
+-- (CPM 0,40 sobre su mediana, al euro hacia arriba) se sigue probando, pero desde el 19/11/2026 el suelo es el mínimo de su
+-- tramo de views (20261119140000_contraoferta_por_formato.sql): estas propuestas no tienen formato, así que baile.
+-- Sin mediana medida no hay suelo.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -31,10 +33,10 @@ select is(public.creator_min_price_cents('56222222-2222-2222-2222-222222222222',
 -- ---------- Contraoferta ----------
 select public.apply_to_campaign('56111111-1111-1111-1111-111111111111', '56cccccc-cccc-cccc-cccc-cccccccccc01', 6000, null);
 select public.apply_to_campaign('56222222-2222-2222-2222-222222222222', '56cccccc-cccc-cccc-cccc-cccccccccc01', 6000, null);
-select throws_like($$ update public.campaign_applications set status = 'countered', counter_cents = 3900
+select throws_like($$ update public.campaign_applications set status = 'countered', counter_cents = 2400
                        where campaign_id = '56cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '56111111-1111-1111-1111-111111111111' $$,
-  '%mínimo de este creador%', 'por debajo de su mínimo (40 €): no');
-select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 4000
+  '%mínimo de este creador%', 'sin formato, el de baile (19/11): por debajo de su mínimo (25 € con 100.000 views): no');
+select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 2500
                      where campaign_id = '56cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '56111111-1111-1111-1111-111111111111' $$,
   'justo su mínimo, sí');
 select throws_like($$ update public.campaign_applications set counter_cents = 2000

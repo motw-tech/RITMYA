@@ -11,6 +11,7 @@ import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterO
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
 import { addCreatorNotice } from "@/lib/creator-notices";
+import { pricingFormat } from "@/lib/campaign-formats";
 import { todayMadrid } from "@/lib/creator/rules";
 import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
@@ -123,9 +124,9 @@ export type Decision = { action: "accept" } | { action: "counter"; counter_cents
  */
 export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision, expectedCents?: number | null): Promise<Res> {
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, platform, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct").eq("id", appId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, platform, format, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
-  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode, suggested_max_cents, kind").eq("id", app.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode, suggested_max_cents, kind, formats, content_type").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
   // «Elegid los creadores por mí» (reunión del 06/11/2026): las propuestas las decide Ritmya (aceptar lo vuelve a
   // comprobar accept_application; contraofertas y rechazos solo pasan por aquí).
@@ -184,10 +185,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
       return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo: baja la contraoferta.` };
     }
-    // Suelo (16/11/2026): nunca menos que el mínimo del creador, CPM 0,40 sobre su mediana (la base de datos lo vuelve a
-    // comprobar con campaign_applications_counter_floor). Las colaboraciones de macroinfluencers, fuera.
+    // Suelo: nunca menos que el mínimo del creador, el de su tramo de views en el formato de la propuesta (19/11/2026;
+    // sin formato, el de la campaña o baile: pricingFormat). La base de datos lo vuelve a comprobar con
+    // campaign_applications_counter_floor. Las colaboraciones de macroinfluencers, fuera.
     if (c.kind !== "macro") {
-      const { data: minData, error: minError } = await admin.rpc("creator_min_price_cents", { p_creator: app.creator_id, p_platform: app.platform });
+      const { data: minData, error: minError } = await admin.rpc("creator_tier_min_cents", { p_creator: app.creator_id, p_platform: app.platform, p_format: pricingFormat(app.format, c) });
       if (minError) reportError("decideApplication: mínimo del creador", minError);
       const min = minData == null ? null : Number(minData);
       if (min != null && creatorShareCents(d.counter_cents, app.markup_pct) < min) {
