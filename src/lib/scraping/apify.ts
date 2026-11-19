@@ -30,6 +30,8 @@ export interface ProfileMetrics extends MetricsSummary {
   url: string;
   followers: number | null;
   raw: unknown;
+  /** Foto de perfil (TikTok, Chartex): enlace del CDN de TikTok que caduca; se copia a nuestro Storage al guardar. */
+  avatarUrl?: string | null;
 }
 
 /** ¿Se pueden leer automáticamente los perfiles de esta red? TikTok con Chartex; el resto con Apify. */
@@ -160,7 +162,7 @@ export async function measureProfile(platform: Platform, rawHandle: string, para
   const url = profileUrl(platform, handle);
   if (platform === "tiktok") {
     const m = await measureTikTokProfile(handle, params);
-    return { platform, handle, url, followers: m.followers, raw: m.raw, videos30d: m.videos30d, videosUsed: m.videosUsed, medianViews: m.medianViews, meanViews: m.meanViews, verified: m.verified };
+    return { platform, handle, url, followers: m.followers, raw: m.raw, videos30d: m.videos30d, videosUsed: m.videosUsed, medianViews: m.medianViews, meanViews: m.meanViews, verified: m.verified, avatarUrl: m.avatarUrl };
   }
   const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 60));
   const { videos, followers } = parseItems(platform, items);

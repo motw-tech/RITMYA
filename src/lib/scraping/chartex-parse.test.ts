@@ -11,6 +11,7 @@ import {
   matchChartexPosts,
   parseChartexDate,
   parseChartexProfile,
+  tiktokAvatarUrl,
   tiktokIdDate,
 } from "@/lib/scraping/chartex-parse";
 import { summarizeTikTokProfile } from "@/lib/profile-summary";
@@ -25,6 +26,7 @@ const METADATA = {
     video_count: 1352,
     private_account: false,
     bio: "Se vuoi ridere sei nel posto giusto😎",
+    username_avatar_url: "https://p16-common-sign.tiktokcdn-eu.com/tos-maliva-avt-0068/abc~tplv-tiktokx-cropcenter:1080:1080.jpeg?x-expires=1795219200",
     median_views: 9650000,
     last_updated_date: "2026-09-30",
   },
@@ -144,9 +146,19 @@ describe("parseChartexProfile", () => {
       { views: 23192071, publishedAt: new Date("2022-12-16T19:34:18.000Z") },
     ]);
     expect(p.raw).toHaveLength(2);
+    expect(p.avatarUrl).toMatch(/^https:\/\/p16-common-sign\.tiktokcdn-eu\.com\//);
+  });
+  it("foto de perfil: solo https del CDN de TikTok", () => {
+    expect(tiktokAvatarUrl("https://p16-sign-va.tiktokcdn.com/a.jpeg?x=1")).toMatch(/^https:\/\/p16-sign-va\.tiktokcdn\.com\//);
+    expect(tiktokAvatarUrl("https://p77.tiktokcdn-us.com/a.jpeg")).not.toBeNull();
+    expect(tiktokAvatarUrl("http://p16-sign-va.tiktokcdn.com/a.jpeg")).toBeNull();
+    expect(tiktokAvatarUrl("https://tiktokcdn.com.evil.example/a.jpeg")).toBeNull();
+    expect(tiktokAvatarUrl("https://169.254.169.254/latest")).toBeNull();
+    expect(tiktokAvatarUrl(null)).toBeNull();
+    expect(tiktokAvatarUrl("no es una url")).toBeNull();
   });
   it("respuestas vacías o con otra forma no rompen", () => {
-    expect(parseChartexProfile(null, {}, "x", NOW)).toEqual({ followers: null, bio: null, privateAccount: false, videos: [], raw: [] });
+    expect(parseChartexProfile(null, {}, "x", NOW)).toEqual({ followers: null, bio: null, avatarUrl: null, privateAccount: false, videos: [], raw: [] });
     expect(chartexItems({ data: { items: [null, 3, { tiktok_video_id: "1" }] } })).toEqual([{ tiktok_video_id: "1" }]);
   });
   it("el raw tiene la forma de Apify y sirve para el resumen del perfil del artista", () => {
