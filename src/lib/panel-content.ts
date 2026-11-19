@@ -24,6 +24,8 @@ export interface PanelContent {
   extra_kicker: string;
   support_email: string;
   support_whatsapp: string;
+  /** Vídeo explicativo al empezar el alta («Cómo funciona», 19/11/2026). Vacío = sin vídeo. */
+  onboarding_video_url: string;
   /** Cobros */
   payout_min_eur: number;
   /** Obsoleto en el panel del creador (#235): el cobro se pide cuando se quiera (PAYOUT_WHEN); se paga en 15 días desde la factura. */
@@ -49,6 +51,7 @@ export const DEFAULT_PANEL: PanelContent = {
   extra_kicker: "Aprende",
   support_email: "hola@ritmya.com",
   support_whatsapp: "",
+  onboarding_video_url: "",
   payout_min_eur: 25,
   payout_days: "del 1 al 15 de cada mes",
   payout_note: "Puedes pedir el cobro cuando tengas al menos {payout_min} €. Lo que lleva {payout_wait} días en tu saldo se cobra entero; si lo quieres antes (a partir de {early_min} €), se descuenta un {fee_pct} % de gestión solo de lo que aún no los ha cumplido. Te lo enviamos por transferencia a tu IBAN: a Revolut, gratis; a otro banco, {bank_fee} € por cobro (PayPal estará disponible muy pronto). Si eres particular, sin factura y en un máximo de 15 días; si eres autónomo o sociedad, en un máximo de 15 días desde que recibimos tu factura.",
@@ -83,7 +86,7 @@ export const DEFAULT_PANEL: PanelContent = {
   help_guides: [
     { section: "Primeros pasos", title: "Qué es Ritmya y cómo funciona", text: "Artistas y sellos financian campañas para que creadores como tú hagan vídeos con sus canciones en TikTok. Tú propones tu precio por vídeo; si el artista acepta (o aceptas su contraoferta), entras en la campaña, publicas tu vídeo, pegas el enlace y, cuando lo verificamos, su precio pasa a tu saldo." },
     { section: "Primeros pasos", title: "Registro y aprobación", text: "Revisamos que la cuenta es real, que sales en tus vídeos y que tus cifras cuadran. Suele tardar menos de 24 horas en días laborables." },
-    { section: "Primeros pasos", title: "Lo que cobras por vídeo", text: "Leemos las views de tus vídeos con canción de los últimos 30 días (sin contar la publicidad) y las ajustamos por el país de tu audiencia. Con eso te decimos lo mínimo que cobras por vídeo; en cada campaña te ofrecemos un precio según el tipo de vídeo, siempre desde ese mínimo." },
+    { section: "Primeros pasos", title: "Lo que cobras por vídeo", text: "Leemos las views de tus vídeos con canción de los últimos 30 días (sin contar la publicidad). Con su media sale tu rango por vídeo en cada formato (baile, lip sync y fotos): en cada campaña pides lo que quieras dentro de él y cobras un 10 % menos. Si tu cuenta crece, tu rango sube." },
     { section: "Cuentas", title: "Conectar tu cuenta", text: "En Cuentas vinculadas escribe tu usuario de TikTok y pulsa Conectar. Leemos tus cifras públicas y la cuenta queda conectada; puedes actualizarlas cuando quieras." },
     { section: "Cuentas", title: "Subir tus estadísticas", text: "Graba la pantalla de las estadísticas de tu cuenta con el periodo de los últimos 30 días: visión general (views) y espectadores (sexo, edad y países). Máximo 2 minutos y 200 MB. Al revisarla indicamos el periodo que cubre y ajustamos tu audiencia." },
     { section: "Campañas", title: "Proponer tu precio y entrar en una campaña", text: "En la ficha de la campaña propones tu precio dentro de tu rango. El artista puede aceptarlo, hacerte una contraoferta (la aceptas tú) o rechazarlo. Una vez dentro tienes un plazo para entregar tu vídeo; lo ves en la ficha." },

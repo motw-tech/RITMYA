@@ -1,12 +1,13 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { CreatorAccount } from "@/lib/database.types";
-import type { PricingParams } from "@/lib/pricing";
+import { cpmMedianFor, type PricingParams } from "@/lib/pricing";
 import type { CreatorMinimum } from "@/lib/creator/minimum";
 import { StepBasics } from "./StepBasics";
 import { StepAccounts } from "./StepAccounts";
 import { StepArtists, StepSounds, type NicheValue } from "./StepNiche";
 import { StepPrice } from "./StepPrice";
+import { Intro } from "./Intro";
 import type { StepProps } from "./StepShared";
 
 export interface CreatorInput {
@@ -23,14 +24,17 @@ export interface CreatorInput {
   gender: string;
 }
 
-const STEPS = ["Tú", "TikTok", "Sonidos", "Artistas", "Lo que cobras"];
+const STEPS = ["Tú", "TikTok", "Sonidos", "Artistas", "Tu precio"];
 
 /**
  * Asistente de alta (#238): cada paso es su propio componente. Desde el 16/11/2026 son 5 pantallas para 4 pasos guardados
  * (onboarding_step): «Sonidos» y «Artistas» se guardan juntos al salir de «Artistas»; el paso 4 guardado es «Lo que cobras».
  */
-export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled }: { initialStep: number; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean }) {
+export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled, feePct = 10, contactHref = null, introVideoUrl = null }: { initialStep: number; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean; feePct?: number; contactHref?: string | null; introVideoUrl?: string | null }) {
   const [step, setStep] = useState(initialStep >= 4 ? 5 : Math.max(1, initialStep));
+  // «Cómo funciona» (19/11/2026): al terminar el paso de TikTok, ya con sus cifras medidas, y una sola vez.
+  const [intro, setIntro] = useState(false);
+  const [introSeen, setIntroSeen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
@@ -43,6 +47,8 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
 
   const go = (n: number) => {
     setError(null);
+    // De TikTok a Sonidos (solo hacia delante): antes, «Cómo funciona» con sus cifras.
+    if (n === 3 && step === 2 && !introSeen) setIntro(true);
     setStep(n);
   };
   const run: StepProps["run"] = (fn, then) =>
@@ -54,8 +60,19 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
     });
   const shared: StepProps = { pending, error, run, go };
 
+  const card = "vz-auth-card rounded-2xl border border-white/10 bg-[#141416]/95 p-6 text-white shadow-[0_30px_80px_rgba(0,0,0,.6)] backdrop-blur sm:p-8";
+  if (intro) {
+    const tiktok = accounts.find((a) => a.platform === "tiktok") ?? null;
+    return (
+      <div className={card}>
+        <Intro videoUrl={introVideoUrl} median={cpmMedianFor(accounts, "tiktok")} handle={tiktok?.handle ?? null} feePct={feePct} onDone={() => { setIntro(false); setIntroSeen(true); }} />
+      </div>
+    );
+  }
+
   return (
-    <div className="vz-auth-card rounded-2xl border border-white/10 bg-[#141416]/95 p-6 text-white shadow-[0_30px_80px_rgba(0,0,0,.6)] backdrop-blur sm:p-8">
+    <div className={card}>
+      <p className="mb-3 text-right font-mono text-xs uppercase tracking-[0.2em] text-brand">Paso {step} de {STEPS.length}</p>
       <ol className="mb-7 flex items-center gap-2 text-xs" aria-label="Pasos del alta">
         {STEPS.map((t, i) => (
           <li key={t} className={`flex items-center gap-2 ${i + 1 === step ? "text-brand" : "text-dim"}`} aria-current={i + 1 === step ? "step" : undefined}>
@@ -70,7 +87,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
       {step === 3 && <StepSounds go={go} value={niche} onChange={setNiche} />}
       {step === 4 && <StepArtists {...shared} value={niche} onSaved={setNiche} />}
-      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} />}
+      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} feePct={feePct} contactHref={contactHref} />}
     </div>
   );
 }

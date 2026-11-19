@@ -89,6 +89,7 @@ export function PanelForm({ initial, defaults, version: initialVersion }: { init
           <Field label="Enlace del 2º bloque"><input className="input" type="url" value={v.extra_url} onChange={(e) => set({ extra_url: e.target.value })} aria-invalid={errors?.extra_url ? true : undefined} /><RowError errors={errors} prefix="extra_url" /></Field>
           <Field label="Email de soporte"><input className="input" type="email" value={v.support_email} onChange={(e) => set({ support_email: e.target.value })} aria-invalid={errors?.support_email ? true : undefined} /><RowError errors={errors} prefix="support_email" /></Field>
           <Field label="WhatsApp de soporte" help="Con prefijo, solo números. Vacío = sin botón."><input className="input" inputMode="numeric" value={v.support_whatsapp} onChange={(e) => set({ support_whatsapp: e.target.value })} placeholder="34600000000" aria-invalid={errors?.support_whatsapp ? true : undefined} /><RowError errors={errors} prefix="support_whatsapp" /></Field>
+          <Field label="Vídeo explicativo del alta" help="Enlace directo a un .mp4 (no YouTube). Sale en «Cómo funciona», al empezar el alta del creador. Vacío = sin vídeo."><input className="input" type="url" value={v.onboarding_video_url ?? ""} onChange={(e) => set({ onboarding_video_url: e.target.value })} placeholder="https://…/como-funciona.mp4" aria-invalid={errors?.onboarding_video_url ? true : undefined} /><RowError errors={errors} prefix="onboarding_video_url" /></Field>
         </div>
         {saveBar}
       </section>

@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
-import { cpmPriceCents, proposalRangeFor, type PricingParams } from "@/lib/pricing";
+import { proposalRangeFor } from "@/lib/pricing";
 import { campaignFormats, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
@@ -157,7 +157,7 @@ export async function creatorCampaignView<T = undefined>(
   }
 
   // CPM por formato: la banda de cada red y formato, sin pasar de lo libre (la base de datos lo vuelve a comprobar).
-  const formats: FormatView | null = formatP ? { list: formatList, bands: capBands(await formatP, free, params), campaignMaxCents: c.suggested_max_cents } : null;
+  const formats: FormatView | null = formatP ? { list: formatList, bands: capBands(await formatP, free), campaignMaxCents: c.suggested_max_cents } : null;
   if (formats) {
     // El rango «general» de cada red pasa a ser el del primer formato con banda (lo usa la propuesta si no elige otro).
     for (const [k, byFormat] of Object.entries(formats.bands)) {
@@ -231,7 +231,7 @@ async function formatBands(userId: string, campaignId: string, platforms: string
  * Bandas que ve el creador: acotadas a lo libre de la campaña (sin bajar del mínimo); el precio de partida, el que da el
  * CPM del formato con su media (dentro de la banda). Sin media: null.
  */
-export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, free: number | null, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur">): Record<string, Partial<Record<Format, FormatRange | null>>> {
+export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, free: number | null): Record<string, Partial<Record<Format, FormatRange | null>>> {
   const out: Record<string, Partial<Record<Format, FormatRange | null>>> = {};
   for (const [p, byFormat] of Object.entries(raw)) {
     out[p] = {};
@@ -242,7 +242,8 @@ export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, 
       }
       const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
       const min = Math.min(b.minCents, max);
-      const mid = cpmPriceCents(b.median, b.cpm, params) ?? max;
+      // Precio de partida: el centro de su rango, al euro (19/11/2026; antes, el precio al CPM de la campaña).
+      const mid = Math.round((min + max) / 200) * 100;
       out[p][f] = { minCents: min, maxCents: max, startCents: Math.min(max, Math.max(min, mid)), median: b.median };
     }
   }

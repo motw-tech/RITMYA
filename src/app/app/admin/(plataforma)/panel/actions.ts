@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   extra_url: "Enlace del 2º bloque",
   support_email: "Email de soporte",
   support_whatsapp: "WhatsApp de soporte",
+  onboarding_video_url: "Vídeo explicativo del alta",
   payout_min_eur: "Mínimo para pedir cobro",
   ranking_prizes: "Premios del ranking",
   help_rules: "Normas",
@@ -29,6 +30,7 @@ const schema = z.object({
   support_email: z.union([z.literal(""), z.string().trim().email("El email de soporte no es válido.")]),
   // Solo dígitos con prefijo del país: el enlace wa.me no puede quedar roto (#262).
   support_whatsapp: whatsappNumber,
+  onboarding_video_url: optionalHttpUrl(),
   // Euros enteros, al menos 1: un mínimo de 0 € dejaría pedir cobros de cualquier importe (#167).
   payout_min_eur: z.number("Escribe el mínimo en euros.").int("El mínimo para pedir cobro va en euros enteros.").min(1, "El mínimo para pedir cobro tiene que ser de al menos 1 €.").max(10000),
   payout_days: z.string().trim().max(120),

@@ -10,7 +10,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
-import { FORMAT_INFO, formatMinsText } from "@/lib/campaign-formats";
+import { FORMAT_INFO, formatRangesText } from "@/lib/campaign-formats";
 import { tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
@@ -102,10 +102,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.
               </p>
             )}
-            {/* CPM por formato: antes de proponer, su mínimo con cada formato (al creador nunca se le enseña el tope, 16/11/2026). */}
+            {/* Por formato: antes de proponer, lo que puede pedir con cada formato según su tramo de views (19/11/2026). */}
             {v.formats && !v.isIn && !cancelled && (
               <p className="text-xs text-subtle">
-                {formatMinsText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
+                {formatRangesText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
               </p>
             )}
             {cancelled ? null : v.availability === "cerrada" && !app && !paused ? (

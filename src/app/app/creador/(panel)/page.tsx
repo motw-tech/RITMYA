@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { Icon } from "@/components/app/icons";
 import { Banner, LinkRow, Notice, Panel, SectionTitle, StatusPill, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
-import { getPanelContent, getPricingParams } from "@/lib/config";
+import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { getMoneySummary, getVideoTotals } from "@/lib/money";
-import { creatorPricing, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { cpmMedianFor, formatMoney, formatNumber } from "@/lib/pricing";
+import { tierRangesFor } from "@/lib/cpm-tiers";
+import { rangeText } from "@/lib/campaign-formats";
 import { platformLabel } from "@/lib/platforms";
 import { createClient } from "@/lib/supabase/server";
 import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
@@ -21,14 +23,13 @@ export const metadata = { title: "Inicio" };
 export default async function CreatorHome() {
   const s = await requireRole("creator");
   const supabase = await createClient();
-  const [bundle, panel, todo, money, totals, { data: strikes }, params] = await Promise.all([
+  const [bundle, panel, todo, money, totals, { data: strikes }] = await Promise.all([
     getMyCreator(s.userId),
     getPanelContent(),
     creatorTodo(s.userId),
     getMoneySummary(s.userId),
     getVideoTotals(s.userId),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
-    getPricingParams(),
   ]);
   if (!bundle) redirect("/app/creador/onboarding");
   const { creator, accounts } = bundle;
@@ -42,8 +43,8 @@ export default async function CreatorHome() {
   // Avisos que cuentan para los 3 (misma ventana de 90 días que issue_strike, D1-5).
   const recent = recentStrikes(strikes ?? []);
 
-  // Rango de lo que puede cobrar por vídeo (×0,5 y ×2 del precio de referencia), el mismo del asistente.
-  const range = creatorPricing(accounts, creator.audience_country, params, creator.suggested_override_cents ?? null).bounds;
+  // Lo que puede pedir por vídeo según su tramo de views (19/11/2026), el mismo rango que en el asistente y al proponer.
+  const ranges = tierRangesFor(cpmMedianFor(accounts, "tiktok"));
 
   // Para empezar (reunión del 09/11/2026): sin vinculación ni estadísticas; los datos de cobro solo hacen falta para cobrar.
   const checklist = [
@@ -124,7 +125,13 @@ export default async function CreatorHome() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile icon="money" label="Mínimo asegurado por vídeo" value={formatEur(range.min * 100)} hint="Según tus views." tone="brand" />
+        <Tile
+          icon="money"
+          label="Puedes pedir por vídeo (baile)"
+          value={ranges ? rangeText(ranges.dance_trend.minCents, ranges.dance_trend.maxCents) : "—"}
+          hint={ranges ? `Lip sync ${rangeText(ranges.lipsync.minCents, ranges.lipsync.maxCents)} · Fotos ${rangeText(ranges.photo_trend.minCents, ranges.photo_trend.maxCents)}` : "Según tus views: conecta tu TikTok."}
+          tone="brand"
+        />
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
         <Tile icon="campaigns" label="Vídeos aprobados" value={totals.videos} hint={`${formatMoney(totals.cents)} ganados · ${totals.paid} vídeo${totals.paid === 1 ? "" : "s"} abonado${totals.paid === 1 ? "" : "s"} a tu saldo`} />
         <Tile icon="money" label="Saldo disponible" value={formatMoney(money.available_cents)} hint={money.available_cents ? "Ya con la comisión descontada: cuándo y cómo cobrarlo, en Mi dinero" : money.pending_cents ? `${formatMoney(money.pending_cents)} pendientes` : "Lo que puedes cobrar ya"} tone="ok" />

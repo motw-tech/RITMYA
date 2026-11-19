@@ -94,10 +94,11 @@ describe("precio con 30 días de vídeos con canción y sin publicidad (16/11/20
     // Con solo 3 vídeos con canción no se llega a 8: cuentan todos.
     expect(summarizeVideos([...songs.slice(0, 3), ...others], DEFAULT_PRICING, now).videosUsed).toBe(10);
   });
-  it("España × 1 y cualquier otro país × 0,5", () => {
+  it("sin factor por país desde el 19/11/2026: todos × 1 (se puede cambiar en Parámetros)", () => {
     expect(audienceFactor("ES")).toBe(1);
-    expect(audienceFactor("US")).toBe(0.5);
-    expect(audienceFactor("MX")).toBe(0.5);
+    expect(audienceFactor("US")).toBe(1);
+    expect(audienceFactor("MX")).toBe(1);
+    expect(audienceFactor("MX", { ...DEFAULT_PRICING, audience_factors: { MX: 0.5 } })).toBe(0.5);
     // 80.000 views a 1 € de CPM: 80 €, y el creador se mueve entre 32 y 112 € (40–140 %, 13/11/2026).
     const cents = suggestedPriceCents(80_000, true, DEFAULT_PRICING, audienceFactor("ES"))!;
     expect(cents).toBe(8_000);

@@ -69,7 +69,7 @@ neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
 | Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
 | Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
 | Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
-| Al registrarse y en Mi cuenta | Solo **«mínimo X €» por vídeo** (16/11/2026): CPM 0,40 sobre su mediana de views (100.000 → 40 €), sin rango ni precio de referencia. La mediana sale de sus vídeos de los **últimos 30 días con canción y sin publicidad** (Chartex en TikTok); si no tiene 8 así, de todos. |
+| Al registrarse, en el inicio y en Mi cuenta | **Su rango por formato** (19/11/2026, §10 bis): «Baile: de 5 a 36 €». En el alta, un deslizador de ejemplo «Pides 27 € · Cobras 24 €» (no se guarda). La mediana sale de sus vídeos de los **últimos 30 días con canción y sin publicidad** (Chartex en TikTok); si no tiene 8 así, de todos. |
 
 El creador no ve el presupuesto de la campaña en euros: solo el % completado, su precio, lo que recibe y los premios.
 
@@ -153,6 +153,27 @@ Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisi�
 - Base de datos: `20261113120000_cpm_por_formato.sql` (`campaign_format_band_cents`, trigger
   `campaign_applications_cpm_price`, `campaigns_format_cpm_reprice`, `apply_to_campaign` con `p_format`). App:
   `src/lib/campaign-formats.ts`.
+
+## 10 bis. Rangos por tramos de views (19/11/2026)
+
+Sustituyen a la banda «CPM del formato ± 0,20» del §10 (y al suelo CPM 0,40 de las contraofertas). Salen del Excel
+«RITMYA · Rangos de CPM por formato», hecho con los 75 vídeos de las campañas TRA TRA TRA y Cyril Kamer: en los perfiles
+pequeños pagábamos por encima de lo que valían sus views y en los grandes, por debajo.
+
+- El rango depende **solo de la mediana de views (30 días) y del formato**, igual en todas las campañas. La campaña lo
+  acota con su máximo por vídeo y lo libre. El CPM por formato de la campaña se sigue guardando, pero ya no cuenta.
+- **Menos de 20.000 views:** precio fijo de 0 a 20 € (baile), 18 € (lip sync), 16 € (fotos). En la app, desde 1 €.
+- **Desde 20.000:** mediana × CPM / 1000, con CPM mín.–máx. por tramo (baile: 0,15–1,20 · 0,15–1,10 · 0,25–0,90 ·
+  0,25–0,80 · 0,14–0,70 en 20k / 40k / 75k / 150k / 300k).
+- **Nunca baja al subir de tramo** (columnas «Nunca baja de»): 300.000 views en baile → de 75 € a 240 €.
+- Lip sync, un 10 % más barato que baile; fotos, un 20 %.
+- Al euro (la mitad, hacia arriba). Es lo que **pide** el creador: cobra un 10 % menos y el artista lo ve +20 %.
+- **Sin factor por país** de la audiencia (todos × 1; antes, fuera de España × 0,5).
+- **Contraofertas:** no pueden bajar del mínimo del tramo del creador en el formato de la propuesta.
+- El **artista** ve el rango de cada creador (en su precio, con su % de servicio) en cada propuesta y en los aceptados.
+- Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119100000_cpm_por_tramos.sql`
+  (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Tests con las cifras del Excel:
+  `src/lib/cpm-tiers.test.ts` y `supabase/tests/58_cpm_por_tramos.test.sql`.
 
 ## 11. Dónde está en el código
 

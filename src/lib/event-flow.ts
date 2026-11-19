@@ -5,6 +5,7 @@ import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { notifyOrg, userContact } from "@/lib/notify";
+import { addCreatorNotice } from "@/lib/creator-notices";
 import { EVENTS_ENABLED, formatEventDate, MAX_EVENT_MESSAGES_PER_DAY } from "@/lib/events";
 import { notFound } from "next/navigation";
 import { fetchAll, inChunks } from "@/lib/paginate";
@@ -43,6 +44,8 @@ export function mailCreators(ids: string[], build: () => { subject: string; text
     const failed: { to: string; subject: string; error?: string }[] = [];
     for (const id of [...new Set(ids)]) {
       try {
+        // También en su panel (Avisos, 19/11/2026).
+        await addCreatorNotice(id, { title: m.subject, body: m.text, href: m.cta.href, kind: "event" });
         const { email } = await userContact(id);
         if (!email) continue;
         const r = await sendEmail(simpleMail(email, m.subject, m.text, m.cta, "event.notice"));
