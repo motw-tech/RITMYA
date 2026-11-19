@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appBuild, providersForClient, usesAuthSession } from "@/lib/app-client";
+import { appBuild, providersForClient, pushTarget, supportsPush, usesAuthSession } from "@/lib/app-client";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/referrals", () => ({ REF_RE: /^[a-z0-9]{6,12}$/i }));
@@ -70,5 +70,20 @@ describe("appCallbackTarget", () => {
     const res = GET(new Request("https://www.ritmya.com/auth/app-callback?code=abc&next=%2Fapp") as never);
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("ritmya://auth/callback?code=abc&next=%2Fapp");
+  });
+});
+
+describe("notificaciones push (build 4+)", () => {
+  it("solo en la app desde la build 4", () => {
+    expect(supportsPush(null)).toBe(false);
+    expect(supportsPush(3)).toBe(false);
+    expect(supportsPush(appBuild(`${SAFARI} RitmyaApp/4`))).toBe(true);
+  });
+  it("al tocarla, solo abre rutas del propio sitio", () => {
+    expect(pushTarget({ href: "/app/artista/avisos" })).toBe("/app/artista/avisos");
+    expect(pushTarget({ href: "https://malo.example" })).toBeNull();
+    expect(pushTarget({ href: "//malo.example" })).toBeNull();
+    expect(pushTarget({ href: 5 })).toBeNull();
+    expect(pushTarget(undefined)).toBeNull();
   });
 });

@@ -26,6 +26,7 @@ describe("proxy (#340)", () => {
     expect(skipsSession("/api/pagos/adyen")).toBe(true);
     expect(skipsSession("/api/cron/views")).toBe(true);
     expect(skipsSession("/api/csp-report")).toBe(true);
+    expect(skipsSession("/api/push/avisos")).toBe(true);
     expect(skipsSession("/api/vista-previa")).toBe(false);
     expect(skipsSession("/app/admin")).toBe(false);
   });

@@ -80,6 +80,7 @@ vi.mock("@/lib/view-as", () => ({
   },
 }));
 vi.mock("@/lib/terms", () => ({ getTermsVersion: async () => "2026-11-04" }));
+vi.mock("@/lib/push/cookie", () => ({ forgetPushDevices: async () => undefined }));
 vi.mock("@/lib/email", () => ({ sendEmail: async () => undefined, simpleMail: () => ({}) }));
 vi.mock("@/lib/env", () => ({ siteUrl: () => "https://viralizamos.test" }));
 
