@@ -137,12 +137,28 @@ export function chartexVideoToRaw(item: unknown, handle: string, now: Date = new
 export interface ChartexProfile {
   followers: number | null;
   bio: string | null;
+  /** Foto de perfil (username_avatar_url): enlace firmado del CDN de TikTok que caduca en días. */
+  avatarUrl: string | null;
   privateAccount: boolean;
   videos: VideoStat[];
   raw: AnyRecord[];
 }
 
-/** Metadatos + vídeos de una cuenta → seguidores, bio y lista de vídeos con views y fecha. */
+/**
+ * Foto de perfil que se puede descargar: solo https y de los dominios del CDN de TikTok (tiktokcdn.com, tiktokcdn-eu.com,
+ * tiktokcdn-us.com…). Cualquier otra cosa, null: el servidor no descarga URLs arbitrarias.
+ */
+export function tiktokAvatarUrl(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 2000) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && /(^|\.)tiktokcdn(-[a-z]{2,3})?\.com$/i.test(u.hostname) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Metadatos + vídeos de una cuenta → seguidores, bio, foto y lista de vídeos con views y fecha. */
 export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, handle: string, now: Date = new Date()): ChartexProfile {
   const meta = chartexData(metadataJson);
   const videos: VideoStat[] = [];
@@ -157,6 +173,7 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
   return {
     followers: num(get(meta, "username_total_followers")),
     bio: typeof get(meta, "bio") === "string" ? (get(meta, "bio") as string) : null,
+    avatarUrl: tiktokAvatarUrl(get(meta, "username_avatar_url")),
     privateAccount: get(meta, "private_account") === true,
     videos,
     raw,

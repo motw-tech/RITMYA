@@ -6,6 +6,7 @@ import { measureProfile, normalizeHandle, profileUrl, ScrapeError } from "@/lib/
 import { HandleError } from "@/lib/scraping/urls";
 import { audienceFactor, creatorPricing, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
+import { importTikTokAvatar } from "@/lib/creator/avatar-import";
 import type { CreatorAccount, Platform, TablesInsert } from "@/lib/database.types";
 
 /** Error con un mensaje listo para el creador (sin detalles internos, #125). */
@@ -87,6 +88,8 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
   if (error) reportError("measureAndStoreAccount: historial", error, { account: account.id });
 
   await recomputeCreatorPrice(creatorId);
+  // Foto de perfil desde TikTok (19/11/2026): solo si no tiene foto propia; nunca lanza (avatar-import.ts).
+  if (platform === "tiktok" && m.avatarUrl) await importTikTokAvatar(creatorId, m.avatarUrl);
   return { account, summary: m };
 }
 
