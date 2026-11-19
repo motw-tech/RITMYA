@@ -10,14 +10,14 @@ import { attachInvoice, requestPayout } from "./actions";
 export { FiscalForm } from "./FiscalForm";
 
 /** Pedir el cobro: sin comisión (lo que ya tiene 30 días) o anticipado (`early`, con la comisión de cobro anticipado). */
-export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean }) {
+export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false, className, hint }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean; /** Estilo propio del botón (la hoja de saldo de la app). */ className?: string; /** Texto bajo el botón cuando no hay motivo de bloqueo (p. ej. «Desde 50 €»). */ hint?: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={className ? "flex flex-col items-stretch gap-1.5 text-center" : "flex flex-col items-end gap-1"}>
       <button
         type="button"
-        className={secondary ? "btn-secondary" : "btn-primary"}
+        className={className ?? (secondary ? "btn-secondary" : "btn-primary")}
         disabled={disabled || pending}
         aria-describedby={reason ? (early ? "payout-reason-early" : "payout-reason") : undefined}
         onClick={() =>
@@ -29,9 +29,9 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
           })
         }
       >
-        <Icon name="money" size={16} /> {pending ? "Solicitando…" : label}
+        {!className && <Icon name="money" size={16} />} {pending ? "Solicitando…" : label}
       </button>
-      {msg ? <FormMessage msg={msg} className="text-xs" /> : reason ? <p id={early ? "payout-reason-early" : "payout-reason"} className="text-xs text-dim">{reason}</p> : null}
+      {msg ? <FormMessage msg={msg} className="text-xs" /> : reason ? <p id={early ? "payout-reason-early" : "payout-reason"} className="text-xs text-dim">{reason}</p> : hint ? <p className="text-xs text-dim">{hint}</p> : null}
     </div>
   );
 }

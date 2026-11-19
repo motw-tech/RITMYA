@@ -5,7 +5,8 @@ export type IconName =
   | "home" | "campaigns" | "videos" | "stats" | "money" | "referrals" | "user" | "link" | "help"
   | "upload" | "check" | "clock" | "alert" | "copy" | "whatsapp" | "logout" | "menu" | "close"
   | "search" | "chevron" | "external" | "invoice" | "shield" | "bell" | "sparkles" | "refresh" | "trash"
-  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket" | "camera" | "dance" | "mic" | "inbox" | "settings";
+  | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket" | "camera" | "dance" | "mic" | "inbox" | "settings"
+  | "music" | "wallet" | "plus" | "gift" | "image" | "back";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
@@ -48,6 +49,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" /></>,
   inbox: <><path d="M4 13 6.5 5h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M4 13h4.5l1 2.5h5l1-2.5H20" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2" /><circle cx="12" cy="12" r="6.6" /></>,
+  music: <><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></>,
+  wallet: <><rect x="3" y="5.5" width="18" height="14" rx="3" /><path d="M21 10h-4a2.5 2.5 0 0 0 0 5h4" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  gift: <><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12" /><path d="M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8c2.5 0 5 0 5-1.2C17 4.5 13.5 5 12 8z" /></>,
+  image: <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9.5" r="1.6" /><path d="m20 15-4.5-4.5L6 20" /></>,
+  back: <path d="m15 6-6 6 6 6" />,
 };
 
 export function Icon({ name, size = 20, className = "", ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

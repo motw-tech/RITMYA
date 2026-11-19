@@ -1,4 +1,6 @@
-import { Banner, EmptyState, Notice, Panel, SectionTitle, StatusPill, Tile } from "@/components/app/creator/ui";
+import { Banner, EmptyState, Notice, Panel, SectionTitle, StatusPill, statusText, Tile } from "@/components/app/creator/ui";
+import { isAppRequest } from "@/lib/in-app";
+import { AppShare } from "./AppShare";
 import { requireRole } from "@/lib/auth";
 import { getCommissions } from "@/lib/config";
 import { getMyCreator } from "@/lib/creators";
@@ -38,6 +40,55 @@ export default async function CreatorReferrals() {
   const rank = new Map([...referred].sort((a, b) => (a.referred_at ?? "").localeCompare(b.referred_at ?? "")).map((r, i) => [r.user_id, i + 1]));
   const refTotal = totalByKind(groups, "referral");
   const bySource = referralBySource(groups);
+
+  // App de iOS (diseño del 19/11/2026): el % que gana, cuánto le falta para el siguiente tramo, sus cifras y el enlace.
+  if (await isAppRequest()) {
+    const n = referred.length;
+    const goal = commissions.referral_creator_first_n + 1;
+    const top = n >= commissions.referral_creator_first_n;
+    const nowPct = top ? commissions.referral_creator_top_pct : commissions.referral_creator_pct;
+    return (
+      <>
+        <h1 className="vz-app-h1 mb-4">Invita y gana</h1>
+        <div className="vz-app-dark px-5 py-5">
+          <p className="flex items-baseline gap-2"><span className="text-[44px] font-extrabold leading-none tracking-tight text-brand">{pct(nowPct)}</span><span className="text-sm text-white/80">de lo que cobren</span></p>
+          <p className="mt-3 text-sm text-white/80">
+            {top
+              ? `Tus nuevos invitados ya cuentan al ${pct(commissions.referral_creator_top_pct)}${commissions.referral_creator_top_campaigns > 0 ? ` en ${campaigns(commissions.referral_creator_top_campaigns)}` : ""}.`
+              : `En ${campaigns(commissions.referral_creator_campaigns)}. Desde tu ${goal}.º invitado, ${pct(commissions.referral_creator_top_pct)}.`}
+          </p>
+          {!top && (
+            <>
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (n / goal) * 100)}%` }} /></div>
+              <p className="mt-2 text-xs text-white/75">{n} de {goal} para subir al {pct(commissions.referral_creator_top_pct)}</p>
+            </>
+          )}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Invitados</p><p className="text-2xl font-extrabold tabular-nums">{active.length}</p></div>
+          <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Ganado</p><p className="text-2xl font-extrabold tabular-nums">{formatMoney(refTotal)}</p></div>
+        </div>
+        <div className="mt-3">{code ? <AppShare link={referralLink(code)} code={code} /> : <p className="text-sm text-danger">No tienes código todavía. Escríbenos desde Ayuda.</p>}</div>
+        {referred.length > 0 && (
+          <>
+            <h2 className="vz-app-h2 mb-3 mt-7">Tus invitados</h2>
+            <ul className="vz-app-list">
+              {referred.map((r) => (
+                <li key={r.user_id} className="vz-app-row">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{r.display_name || "Creador"}</span>
+                    <span className="block text-xs font-normal text-muted">{r.gone ? "Dado de baja" : (statusText[r.review_status] ?? r.review_status)} · {pct((rank.get(r.user_id) ?? 0) > commissions.referral_creator_first_n ? commissions.referral_creator_top_pct : commissions.referral_creator_pct)}</span>
+                  </span>
+                  <span className="font-extrabold tabular-nums">{formatMoney(bySource.get(r.user_id) ?? 0)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-4 px-1 text-center text-xs text-muted">Tu comisión la paga Ritmya: tu invitado cobra lo mismo que si hubiera entrado solo.</p>
+      </>
+    );
+  }
 
   return (
     <>

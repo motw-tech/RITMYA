@@ -2,15 +2,13 @@ import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
-import { getCommissions, getPanelContent } from "@/lib/config";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { getMyCreator } from "@/lib/creators";
 import { earningKindLabel, earningStatusText, getMyEarnings, payoutBreakdown, payoutStatusText } from "@/lib/money";
 import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
-import { ibanFixable, isRevolutIban, maskIban } from "@/lib/creator/fiscal";
-import { invoiceFree } from "@/lib/creator/validation";
+import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
+import { getPayoutState } from "@/lib/creator/payout-state";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -24,42 +22,16 @@ const eurShort = (n: number) => `${String(n).replace(".", ",")}€`;
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  const [bundle, panel, com, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getPanelContent(), getCommissions(), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
-  // Cobro a 30 días sin comisión o anticipado con comisión (reunión del 06/11/2026).
-  const waitDays = com.payout_wait_days;
-  const feePct = com.early_payout_pct;
+  const [bundle, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
+  // Reglas del cobro (sin comisión a los N días, anticipado, IBAN, Revolut…): las mismas que la hoja de saldo de la app.
+  const { panel, com, waitDays, feePct, matured, young, earlyFee, fiscal, hasFiscal, revolut, bankFee, bankFeeCents, maturedNet, earlyNet, noInvoice, openPayout, minText, canRequest, canEarly, earlyReason, reason, nextMaturesAt } = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts);
   const feeText = String(feePct).replace(".", ",");
-  const { data: q } = await createAdminClient().rpc("creator_payout_quote", { p_creator: s.userId, p_wait_days: waitDays });
-  const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; next_matures_at?: string | null };
-  const matured = Number(quoteRaw.matured_cents ?? 0);
-  const young = Number(quoteRaw.young_cents ?? 0);
-  const earlyFee = Math.round((young * feePct) / 100);
-  const fiscal = (bundle?.creator.fiscal ?? null) as Partial<FiscalInput> | null;
-  // Todos cobran a su IBAN (17/11/2026; PayPal, próximamente): sin IBAN no se puede pedir el cobro.
-  const hasFiscal = !!fiscal?.tax_id && !!fiscal?.iban;
-  // A Revolut, gratis; a otro banco, la comisión de transferencia en cada cobro (17/11/2026).
-  const revolut = isRevolutIban(fiscal?.iban);
-  const bankFee = fiscal?.iban && !revolut ? Math.round(com.bank_transfer_fee_eur * 100) : 0;
-  const bankFeeText = formatMoney(Math.round(com.bank_transfer_fee_eur * 100));
-  const maturedNet = Math.max(0, matured - bankFee);
-  const earlyNet = Math.max(0, matured + young - earlyFee - bankFee);
+  const bankFeeText = formatMoney(bankFeeCents);
   // Particulares: sin factura (07/11/2026). Los cobros que se pidieron por PayPal antes del 17/11 se pagan por PayPal.
-  const noInvoice = invoiceFree(fiscal);
-  const openPayout = payouts.find((p) => p.status === "requested" || p.status === "invoice_received");
   const paypal = openPayout?.method === "paypal";
-  const minCents = Math.round(panel.payout_min_eur * 100);
-  // Mínimo con el formato de los importes (sin decimales si es redondo: «25 €»; «1.000 €» con separador).
-  const minText = formatMoney(minCents);
-  // Cobro anticipado: solo desde early_payout_min_eur (17/11/2026: 100 €).
-  const earlyMinCents = Math.max(minCents, Math.round(com.early_payout_min_eur * 100));
-  const earlyMinText = formatMoney(earlyMinCents);
-  const canRequest = hasFiscal && !openPayout && matured >= minCents && matured > bankFee;
-  const canEarly = hasFiscal && !openPayout && young > 0 && matured + young >= earlyMinCents;
-  const earlyReason = !canEarly && !openPayout && hasFiscal ? (young === 0 ? "No tienes nada pendiente de cumplir los días." : `El cobro anticipado es a partir de ${earlyMinText}.`) : undefined;
   // {payout_days} vale lo mismo que en Ayuda: el cobro se pide cuando se quiera; lo que cuenta es el plazo de pago desde la factura (#235).
   const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day, early_min: com.early_payout_min_eur, bank_fee: com.bank_transfer_fee_eur });
-  const reason = !hasFiscal ? (fiscal?.tax_id ? "Añade tu IBAN en tus datos de cobro (PayPal estará disponible muy pronto)." : "Rellena tus datos de cobro primero.") : openPayout ? "Ya tienes un cobro en curso." : matured < minCents ? (young ? `Aún no tienes ${minText} con ${waitDays} días.` : `Mínimo ${minText} disponibles.`) : undefined;
-  const nextDate = quoteRaw.next_matures_at ? formatDateEs(quoteRaw.next_matures_at.slice(0, 10)) : null;
+  const nextDate = nextMaturesAt ? formatDateEs(nextMaturesAt.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
 
   return (
@@ -136,6 +108,7 @@ export default async function CreatorMoney() {
           </Panel>
 
           <Panel>
+            <span id="datos" className="block scroll-mt-24" aria-hidden="true" />
             <SectionTitle icon="invoice">Tus datos de cobro</SectionTitle>
             {!hasFiscal && <p className="mb-4 text-sm text-subtle">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
             <FiscalForm initial={fiscal} bankFeeText={bankFeeText} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
