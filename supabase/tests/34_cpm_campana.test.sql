@@ -1,6 +1,6 @@
--- Tests del CPM por campaña (20261105190500_cpm_campana.sql y 20261110140000_cpm_banda.sql). Precio = media de views /
--- 1000 × CPM con el redondeo y el mínimo/máximo de Parámetros. El creador propone dentro de la banda CPM ±0,20 (fuera,
--- error), sin contraofertas; cambiar el CPM ajusta las propuestas pendientes a la banda nueva y no toca las aceptadas.
+-- Tests del CPM por campaña (20261105190500_cpm_campana.sql). Precio de cpm_price_cents = media de views / 1000 × CPM con
+-- el redondeo y el mínimo/máximo de Parámetros. Desde el 19/11/2026 (20261119150000_sin_cpm_de_campana.sql) el CPM único ya
+-- no fija ni recoloca el precio: el creador propone dentro del rango de su tramo de views y la bolsa descuenta lo acordado.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -48,46 +48,50 @@ select is(public.cpm_price_cents(null, 5), null::int, 'sin media, sin precio');
 select throws_ok($$ update public.campaigns set cpm_eur = 0.05 where id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02' $$, '23514', null, 'CPM por debajo de 0,10 €: no');
 select throws_ok($$ update public.campaigns set cpm_eur = 1001 where id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02' $$, '23514', null, 'CPM por encima de 1.000 €: no');
 
--- ---------- Propuestas en una campaña con CPM: banda de ±0,20 ----------
--- 20.000 views: a 4,80 € → 95 €, a 5 € → 100 €, a 5,20 € → 105 €.
-select is((select row(min_cents, mid_cents, max_cents)::text from public.campaign_cpm_band_cents('f4cccccc-cccc-cccc-cccc-cccccccccc01', 'f4111111-1111-1111-1111-111111111111', 'tiktok')),
-  '(9500,10000,10500)', 'banda de 95 € a 105 € (centro 100 €)');
+-- ---------- Propuestas en una campaña con CPM único: sin CPM de campaña (19/11/2026) ----------
+-- El CPM único ya no fija el precio: el creador propone dentro del rango de su tramo de views con el formato de
+-- pricing_format (aquí, baile) y el artista acepta o hace contraoferta. Cambiar el CPM no toca las propuestas.
+select ok((select (b.min_cents, b.max_cents) = (t.min_cents, t.max_cents)
+             from public.campaign_format_band_cents('f4cccccc-cccc-cccc-cccc-cccccccccc01', 'f4111111-1111-1111-1111-111111111111', 'tiktok', 'dance_trend') b,
+                  public.cpm_tier_band_cents(20000, 'dance_trend') t),
+  'el rango es el de su tramo de views (baile), no CPM ±0,20');
 select throws_like($$ select public.apply_to_campaign('f4111111-1111-1111-1111-111111111111', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', 999900, null) $$,
-  '%entre 95 € y 105 €%', 'fuera de la banda: no');
-select public.apply_to_campaign('f4111111-1111-1111-1111-111111111111', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', 10500, null);
+  '%como mucho%', 'por encima de su rango: no');
+select public.apply_to_campaign('f4111111-1111-1111-1111-111111111111', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', (select max_cents from public.cpm_tier_band_cents(20000, 'dance_trend')), null);
 select is((select proposed_cents from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111'),
-  10500, 'dentro de la banda se guarda lo que propone');
+  (select max_cents from public.cpm_tier_band_cents(20000, 'dance_trend')), 'dentro de su rango se guarda lo que propone');
 select throws_like($$ select public.apply_to_campaign('f4222222-2222-2222-2222-222222222222', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', 5000, null) $$,
-  '%va por CPM%', 'sin media de views medida no puede proponer');
--- Contraoferta siempre (11/11/2026), también con CPM. Después vuelve a «pendiente» para el resto del test.
-select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 5000
+  '%aún no la tenemos medida%', 'sin media de views medida no puede proponer');
+-- Contraoferta (dentro de su rango). Después vuelve a «pendiente» para el resto del test.
+select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = (select min_cents from public.cpm_tier_band_cents(20000, 'dance_trend'))
                      where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111' $$,
-  'con CPM también se puede hacer contraoferta');
+  'se puede hacer contraoferta');
 update public.campaign_applications set status = 'requested', counter_cents = null
  where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111';
 select is((public.accept_application((select id from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111'),
-                                     'f4555555-5555-5555-5555-555555555555', 'org', 10500) ->> 'price_cents')::int, 10500, 'se acepta al precio propuesto');
+                                     'f4555555-5555-5555-5555-555555555555', 'org', (select max_cents from public.cpm_tier_band_cents(20000, 'dance_trend'))) ->> 'price_cents')::int,
+  (select max_cents from public.cpm_tier_band_cents(20000, 'dance_trend')), 'se acepta al precio acordado (el que descuenta la bolsa)');
 
--- ---------- Cambiar el CPM ----------
-select public.apply_to_campaign('f4333333-3333-3333-3333-333333333333', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', 5000, null);
+-- ---------- Cambiar el CPM único ya no recoloca nada ----------
+select public.apply_to_campaign('f4333333-3333-3333-3333-333333333333', 'f4cccccc-cccc-cccc-cccc-cccccccccc01', (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend')), null);
 select is((select proposed_cents from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4333333-3333-3333-3333-333333333333'),
-  5000, '10.000 views a 5 €: 50 €');
+  (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend')), '10.000 views: propone el mínimo de su rango');
 update public.campaigns set cpm_eur = 8 where id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01';
 select is((select proposed_cents from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4333333-3333-3333-3333-333333333333'),
-  8000, 'con el CPM nuevo la propuesta pendiente pasa al borde de la banda nueva (80 €)');
+  (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend')), 'con otro CPM la propuesta pendiente no cambia');
 select is((select agreed_cents from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = 'f4111111-1111-1111-1111-111111111111'),
-  10500, 'la participación aceptada conserva su precio');
+  (select max_cents from public.cpm_tier_band_cents(20000, 'dance_trend')), 'la participación aceptada conserva su precio');
 
--- ---------- Sin CPM, como siempre; y al ponerlo, las contraofertas abiertas vuelven a «pendiente» ----------
-select public.apply_to_campaign('f4333333-3333-3333-3333-333333333333', 'f4cccccc-cccc-cccc-cccc-cccccccccc02', 4000, null);
-update public.campaign_applications set status = 'countered', counter_cents = 3500
+-- ---------- Sin CPM, el mismo rango; y poner un CPM no reabre la contraoferta ----------
+select public.apply_to_campaign('f4333333-3333-3333-3333-333333333333', 'f4cccccc-cccc-cccc-cccc-cccccccccc02', (select max_cents from public.cpm_tier_band_cents(10000, 'dance_trend')), null);
+update public.campaign_applications set status = 'countered', counter_cents = (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend'))
  where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02' and creator_id = 'f4333333-3333-3333-3333-333333333333';
 select is((select counter_cents from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02' and creator_id = 'f4333333-3333-3333-3333-333333333333'),
-  3500, 'sin CPM se negocia como siempre');
+  (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend')), 'sin CPM se negocia dentro del rango');
 update public.campaigns set cpm_eur = 5 where id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02';
-select ok((select status = 'requested' and proposed_cents = 5000 and counter_cents is null
+select ok((select status = 'countered' and counter_cents = (select min_cents from public.cpm_tier_band_cents(10000, 'dance_trend'))
              from public.campaign_applications where campaign_id = 'f4cccccc-cccc-cccc-cccc-cccccccccc02' and creator_id = 'f4333333-3333-3333-3333-333333333333'),
-  'al poner CPM, la contraoferta abierta vuelve a pendiente, ajustada a la banda');
+  'poner un CPM no reabre ni recoloca la contraoferta');
 
 -- ---------- Privilegios ----------
 select ok(not has_function_privilege('authenticated', 'public.campaign_cpm_price_cents(uuid, uuid, public.platform)', 'execute')

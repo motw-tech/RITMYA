@@ -177,6 +177,11 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
 - Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119120000_cpm_por_tramos.sql`
   (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Tests con las cifras del Excel:
   `src/lib/cpm-tiers.test.ts` y `supabase/tests/59_cpm_por_tramos.test.sql`.
+- **Sin CPM de campaña (19/11/2026, `20261119150000_sin_cpm_de_campana.sql`):** el CPM único de las campañas «Precio por
+  CPM» (`campaigns.cpm_eur`) ya no fija ni recoloca el precio. En esas campañas el creador propone dentro del mismo rango
+  (formato de `pricing_format`) y el artista acepta o contraoferta con una **barra** entre el mínimo y el máximo del
+  creador (sin pasar de lo libre). De la bolsa se descuenta **lo acordado** por vídeo. Las campañas anteriores sin
+  ningún CPM siguen con su rango de siempre.
 
 ## 11. Dónde está en el código
 

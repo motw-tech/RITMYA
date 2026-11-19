@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
-import { campaignFormats, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
+import { campaignFormats, parseCpmByFormat, pricingFormat, type Format } from "@/lib/campaign-formats";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
@@ -129,9 +129,9 @@ export async function creatorCampaignView<T = undefined>(
   const accounts = b?.accounts ?? [];
   const mine = videos ?? [];
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
-  const cpmP = c.cpm_eur != null ? cpmPrices(userId, c.id, platforms.map((p) => p.value)) : null;
-  cpmP?.catch(() => {});
-  const formatList = c.cpm_by_format != null ? campaignFormats(c).filter((f) => parseCpmByFormat(c.cpm_by_format)?.[f] != null) : [];
+  // Sin CPM de campaña (19/11/2026): las de CPM único usan el rango por formato, con el de pricingFormat (el de la
+  // campaña si es uno solo; si no, baile). Las anteriores sin ningún CPM, su rango de siempre (ranges).
+  const formatList: Format[] = c.cpm_by_format != null ? campaignFormats(c).filter((f) => parseCpmByFormat(c.cpm_by_format)?.[f] != null) : c.cpm_eur != null ? [pricingFormat(null, c)] : [];
   const formatP = formatList.length ? formatBands(userId, c.id, platforms.map((p) => p.value), formatList) : null;
   formatP?.catch(() => {});
   const avail = availabilityFrom([c], await availRows);
@@ -144,17 +144,8 @@ export async function creatorCampaignView<T = undefined>(
   // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.
   const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
   const ranges: CreatorCampaignView["ranges"] = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
-  // Con CPM (audios del 10/11/2026), su rango general se acota a la banda de la campaña: CPM ±0,20 sobre su media.
-  const cpm = cpmP ? { cpmEur: Number(c.cpm_eur), prices: await cpmP } : null;
-  if (cpm) {
-    for (const [k, b] of Object.entries(cpm.prices)) {
-      if (b.minCents == null || b.maxCents == null) continue;
-      // También con CPM, nunca más de lo que queda libre en la campaña (la base de datos lo rechazaría).
-      const max = free != null ? Math.min(b.maxCents, Math.max(free, 0)) : b.maxCents;
-      const min = Math.min(b.minCents, max);
-      ranges[k] = { minCents: min, maxCents: max, startCents: Math.min(Math.max(b.midCents ?? min, min), max), confirmed: true };
-    }
-  }
+  // El CPM único de campaña ya no fija el precio (19/11/2026).
+  const cpm = null;
 
   // CPM por formato: la banda de cada red y formato, sin pasar de lo libre (la base de datos lo vuelve a comprobar).
   const formats: FormatView | null = formatP ? { list: formatList, bands: capBands(await formatP, free), campaignMaxCents: c.suggested_max_cents } : null;
@@ -249,25 +240,6 @@ export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, 
   }
   return out;
 }
-
-/** Media de views y banda de precio por CPM de un creador en una campaña, por red (las mismas funciones SQL que al proponer). */
-async function cpmPrices(userId: string, campaignId: string, platforms: string[]): Promise<Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }>> {
-  const admin = createAdminClient();
-  const rows = await Promise.all(
-    platforms.map(async (p) => {
-      const platform = p as Platform;
-      const [m, price] = await Promise.all([
-        admin.rpc("creator_reference_median", { p_creator: userId, p_platform: platform }),
-        admin.rpc("campaign_cpm_band_cents", { p_campaign: campaignId, p_creator: userId, p_platform: platform }).maybeSingle(),
-      ]);
-      if (m.error || price.error) throw new Error((m.error ?? price.error)!.message);
-      const b = (price.data ?? {}) as { min_cents?: number | null; max_cents?: number | null; mid_cents?: number | null };
-      return [p, { median: m.data ?? null, minCents: b.min_cents ?? null, maxCents: b.max_cents ?? null, midCents: b.mid_cents ?? null }] as const;
-    }),
-  );
-  return Object.fromEntries(rows);
-}
-
 
 /**
  * % de servicio de cada organización (solo servidor): el creador ve la barra de la campaña con el total que puso el

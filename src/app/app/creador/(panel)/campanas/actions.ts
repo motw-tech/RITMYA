@@ -8,7 +8,7 @@ import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email
 import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
-import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat } from "@/lib/campaign-formats";
+import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat, pricingFormat } from "@/lib/campaign-formats";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
@@ -56,44 +56,36 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
     return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
   }
-  // Campaña con CPM (audios del 10/11/2026): propone dentro de la banda CPM ±0,20 sobre su media de views (el trigger
-  // de la base de datos lo vuelve a comprobar). Sin CPM, el rango se recalcula aquí con los mismos datos que la ficha.
-  const cpm = c.cpm_eur != null ? Number(c.cpm_eur) : null;
+  // Precio dentro del rango del creador (19/11/2026, sin CPM de campaña): su tramo de views con el formato que hará
+  // (cpm-tiers), sin pasar del máximo por vídeo ni de lo libre. Con CPM por formato elige uno de la campaña; en las
+  // campañas anteriores, el formato de pricingFormat. La base de datos lo vuelve a comprobar.
   const cents = p.data.price_eur * 100;
-  // CPM por formato (13/11/2026): elige un formato de la campaña; su precio, entre CPM del formato − 0,20 y + 0,20 con
-  // su media (16/11/2026), sin pasar del máximo por vídeo ni de lo libre. La base de datos lo vuelve a comprobar.
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   const format = p.data.format ?? null;
   if (byFormat) {
     if (!format) return fail("Elige el formato que harás: " + campaignFormats(c).map((f) => FORMAT_INFO[f].label.toLowerCase()).join(", ") + ".");
     if (!campaignFormats(c).includes(format) || byFormat[format] == null) return fail("Esta campaña no admite ese formato.");
-    const { data: band, error: bandError } = await admin.rpc("campaign_format_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform, p_format: format }).maybeSingle();
-    if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por formato"));
-    const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
-    if (b.min_cents == null || b.max_cents == null) return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
-    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
-    const free = freeData == null ? null : Number(freeData);
+  }
+  const priceFormat = byFormat ? format! : pricingFormat(format, c);
+  // Las campañas anteriores sin ningún CPM siguen con su rango de siempre (abajo).
+  const tiered = !!byFormat || c.cpm_eur != null;
+  const { data: band, error: bandError } = tiered ? await admin.rpc("campaign_format_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform, p_format: priceFormat }).maybeSingle() : { data: null, error: null };
+  if (bandError) return fail(toUserError(bandError, "applyToCampaign: rango"));
+  const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
+  const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
+  const free = freeData == null ? null : Number(freeData);
+  let storedFormat: string | undefined = byFormat ? (format ?? undefined) : undefined;
+  if (b.min_cents != null && b.max_cents != null) {
     if (free != null && free < Math.max(100, b.min_cents)) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    // Rango de su tramo de views (19/11/2026); el tope por presupuesto se atribuye al artista.
-    if (cents < b.min_cents) return fail(`Con ${FORMAT_INFO[format].label.toLowerCase()}, tu precio mínimo es ${formatMoney(b.min_cents)}.`);
-    if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[format].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
-  } else if (cpm != null) {
-    const { data: band, error: bandError } = await admin.rpc("campaign_cpm_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform }).maybeSingle();
-    if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por CPM"));
-    const b = (band ?? {}) as { min_cents?: number | null; max_cents?: number | null };
-    if (b.min_cents == null || b.max_cents == null) return fail(`Esta campaña va por CPM: tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
-    if (cents < b.min_cents) return fail(`En esta campaña tu mínimo asegurado es ${formatMoney(b.min_cents)}.`);
-    if (cents > b.max_cents) return fail("Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
-    // Y nunca más de lo que queda libre en la campaña (como sin CPM); la base de datos lo vuelve a comprobar.
-    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
-    const free = freeData == null ? null : Number(freeData);
-    if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
-    if (free != null && cents > free) return fail("Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo.");
+    if (cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio mínimo es ${formatMoney(b.min_cents)}.`);
+    if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
+    // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
+    storedFormat = priceFormat;
+  } else if (tiered) {
+    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
   } else {
-    // Tope: el máximo por vídeo y lo que queda libre en la campaña (11/11/2026); la base de datos lo vuelve a comprobar.
-    const { data: freeData } = await admin.rpc("campaign_free_cents", { p_campaign: c.id });
-    const free = freeData == null ? null : Number(freeData);
+    // Campañas anteriores sin ningún CPM: el rango de siempre (máximo por vídeo y lo libre).
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
@@ -104,7 +96,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
   // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
   if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
-  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform, p_format: byFormat ? (format ?? undefined) : undefined });
+  const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform, p_format: storedFormat });
   if (error) return fail(toUserError(error, "applyToCampaign"));
   const updated = (data as { updated?: boolean } | null)?.updated === true;
   // Como mucho un correo por creador y campaña cada 10 minutos: cambiar el precio varias veces no inunda al artista (#101).

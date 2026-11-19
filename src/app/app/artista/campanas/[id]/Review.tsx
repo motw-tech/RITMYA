@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
+import { PriceSlider } from "@/components/app/creator/PriceSlider";
 import { bonusReserveCents, counterOfferProblem, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { decideProposal, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
@@ -43,12 +44,12 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
 
 /** `blocked`: no se puede aceptar ni contraofertar (campaña cerrada); `acceptBlocked`: no se puede aceptar a ese precio (no cabe en la bolsa libre). */
 /** `bonusPct` y `bonusPoolLeftCents`: para descontar de lo que cabe la reserva del posible bonus de cada vídeo (como approve_video). */
-/** `cpmFixed`: campaña con CPM (el precio sale de la media de views del creador). Desde el 11/11 también admite contraoferta. */
 /**
  * `range`: el rango del creador por su tramo de views (19/11/2026) en el precio que ve el artista, con el recomendado (el
  * centro); `rangeLabel`, el formato con el que se calcula («baile»).
+ * La contraoferta se elige con una barra entre su mínimo y su máximo (19/11/2026, sin CPM de campaña).
  */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, minCents = null, range = null, rangeLabel = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; minCents?: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; cpmFixed?: boolean; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null }) {
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, minCents = null, range = null, rangeLabel = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; minCents?: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
@@ -65,6 +66,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   // pausada (canRejectProposal); aceptar y contraofertar, solo con la campaña abierta a creadores.
   const isCounter = status === "countered";
   const canDecide = !isCounter && !blocked;
+  // Límites de la barra en euros enteros: su rango, sin pasar de lo libre de la bolsa (si no, no cabría ni un vídeo).
+  const sliderMin = range ? Math.max(1, Math.ceil(range.minCents / 100)) : 1;
+  const sliderCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
+  const sliderMax = sliderCap != null && sliderCap > sliderMin ? sliderCap : null;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
   const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents, minCents);
   const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
@@ -95,14 +100,25 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       )}
       {mode === "counter" && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: Math.round(counterCents / 100), note: counterNote }), undefined, () => setMode("idle")); }}>
-          <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
-          <input id={`${ids}-c`} type="number" min={minCents != null ? Math.ceil(minCents / 100) : 1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
-          <span className="text-muted">
-            € por vídeo
-            {range
-              ? <> · su rango{rangeLabel ? ` en ${rangeLabel}` : ""}: de {formatMoney(range.minCents).replace(/\s?€$/, "")} a {formatMoney(range.maxCents)} · <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button></>
-              : minCents != null ? ` · mínimo de este creador: ${formatMoney(minCents)}` : ""}
-          </span>
+          {sliderMax != null && range ? (
+            // Barra entre el mínimo y el máximo de su rango (19/11/2026): lo que se acuerde es lo que descuenta la bolsa.
+            <div className="w-full rounded-lg border border-border bg-background p-3">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-semibold text-foreground">Tu contraoferta por vídeo</span>
+                <span className="text-muted">
+                  Su rango{rangeLabel ? ` en ${rangeLabel}` : ""}: de {formatMoney(range.minCents).replace(/\s?€$/, "")} a {formatMoney(range.maxCents)} ·{" "}
+                  <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button>
+                </span>
+              </div>
+              <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterEur === "" ? sliderMin : Number(counterEur)} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? String(eur) : "")} min={sliderMin} max={sliderMax} />
+            </div>
+          ) : (
+            <>
+              <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
+              <input id={`${ids}-c`} type="number" min={minCents != null ? Math.ceil(minCents / 100) : 1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
+              <span className="text-muted">€ por vídeo{minCents != null ? ` · mínimo de este creador: ${formatMoney(minCents)}` : ""}</span>
+            </>
+          )}
           <label htmlFor={`${ids}-n`} className="sr-only">Nota para el creador (opcional)</label>
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
