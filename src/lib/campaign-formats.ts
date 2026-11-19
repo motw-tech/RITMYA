@@ -5,12 +5,13 @@
  * - Una campaña admite uno, varios o los tres formatos (`campaigns.formats`): fotos, lip sync y baile.
  * - Ritmya fija un CPM por formato al publicarla (`campaigns.cpm_by_format`); por defecto, los de Parámetros. El artista
  *   no lo ve.
- * - El creador elige el formato al proponer. Su banda (reunión del 16/11/2026): del precio a (CPM del formato − 0,20) al
- *   precio a (CPM + 0,20) con su media de views (100.000 views a 0,70 → de 50 a 90 €), sin pasar del máximo por vídeo
- *   ni de lo libre, y nunca por debajo del mínimo global (min_eur). Misma regla que campaign_format_band_cents en SQL.
+ * - El creador elige el formato al proponer. Su banda (19/11/2026): el rango de su tramo de views en ese formato
+ *   (src/lib/cpm-tiers.ts, Excel de tramos; 100.000 views en baile → de 25 a 90 €), sin pasar del máximo por vídeo ni de
+ *   lo libre. El CPM de la campaña ya no la mueve. Misma regla que campaign_format_band_cents en SQL.
  */
 import type { IconName } from "@/components/app/icons";
-import { cpmPriceCents, DEFAULT_PRICING, formatMoney, type PricingParams } from "@/lib/pricing";
+import { tierRangeCents } from "@/lib/cpm-tiers";
+import { DEFAULT_PRICING, formatMoney, type PricingParams } from "@/lib/pricing";
 
 export const FORMATS = ["photo_trend", "lipsync", "dance_trend"] as const;
 export type Format = (typeof FORMATS)[number];
@@ -20,9 +21,6 @@ export const FORMAT_INFO: Record<Format, { label: string; icon: IconName }> = {
   lipsync: { label: "Lip sync", icon: "mic" },
   dance_trend: { label: "Baile", icon: "dance" },
 };
-
-/** Margen arriba y abajo del CPM del formato para la banda del creador (16/11/2026; antes, + 0,10 solo arriba). */
-export const FORMAT_CPM_MARGIN = 0.2;
 
 export const isFormat = (v: unknown): v is Format => typeof v === "string" && (FORMATS as readonly string[]).includes(v);
 
@@ -73,49 +71,36 @@ export function cpmsForFormats(formats: readonly Format[], given: Partial<Record
   return Object.fromEntries(formats.map((f) => [f, given?.[f] ?? defaults[f]]));
 }
 
-/** Máximo del creador para un CPM de formato: el precio a CPM + 0,20 con su media (redondeo y límites de Parámetros). */
-export function formatMaxCents(median: number | null | undefined, cpm: number | null | undefined, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> = DEFAULT_PRICING): number | null {
-  if (cpm == null || !(cpm > 0)) return null;
-  return cpmPriceCents(median, Math.round((cpm + FORMAT_CPM_MARGIN) * 100) / 100, params);
-}
-
-/** Mínimo del creador para un CPM de formato: el precio a CPM − 0,20 con su media; si no da precio, el mínimo global. */
-export function formatMinCents(median: number | null | undefined, cpm: number | null | undefined, params: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> = DEFAULT_PRICING): number | null {
-  if (cpm == null || !(cpm > 0)) return null;
-  const low = Math.round((cpm - FORMAT_CPM_MARGIN) * 100) / 100;
-  return (low > 0 ? cpmPriceCents(median, low, params) : null) ?? Math.max(Math.round(params.min_eur * 100), 100);
-}
-
 /**
- * Banda del creador en un formato: de CPM − 0,20 a CPM + 0,20 con su media; el máximo sin pasar del máximo por vídeo ni
- * de lo libre de la campaña y el mínimo nunca por encima del máximo. null sin media o sin CPM.
+ * Banda del creador en un formato de una campaña: el rango de su tramo de views (cpm-tiers.ts), con el máximo sin pasar
+ * del máximo por vídeo ni de lo libre de la campaña y el mínimo nunca por encima del máximo. null sin media.
  */
-export function formatBand(input: { median: number | null | undefined; cpm: number | null | undefined; campaignMaxCents?: number | null; freeCents?: number | null; params?: Pick<PricingParams, "round_to_eur" | "min_eur" | "max_eur"> }): { minCents: number; maxCents: number } | null {
-  const params = input.params ?? DEFAULT_PRICING;
-  const top = formatMaxCents(input.median, input.cpm, params);
-  if (top == null) return null;
-  let max = top;
+export function formatBand(input: { median: number | null | undefined; format: Format; campaignMaxCents?: number | null; freeCents?: number | null }): { minCents: number; maxCents: number } | null {
+  const r = tierRangeCents(input.median, input.format);
+  if (!r) return null;
+  let max = r.maxCents;
   if (input.campaignMaxCents != null) max = Math.min(max, input.campaignMaxCents);
   if (input.freeCents != null) max = Math.min(max, Math.max(input.freeCents, 0));
-  const min = Math.min(Math.max(formatMinCents(input.median, input.cpm, params) ?? 0, Math.round(params.min_eur * 100), 100), max);
-  return { minCents: min, maxCents: max };
+  return { minCents: Math.min(r.minCents, max), maxCents: max };
 }
 
-/**
- * «Fotos: mínimo 10 € · Lip sync: mínimo 12 €». Al creador solo se le enseña el mínimo, nunca el rango ni el tope
- * (16/11/2026). Los formatos sin banda no salen.
- */
-export function formatMinsText(bands: { format: Format; minCents: number | null | undefined }[]): string {
+/** «Fotos: de 4 a 29 € · Baile: de 5 a 36 €» (19/11/2026: el creador ve su rango). Los formatos sin banda no salen. */
+export function formatRangesText(bands: { format: Format; minCents: number | null | undefined; maxCents: number | null | undefined }[]): string {
   return bands
-    .filter((b) => b.minCents != null)
-    .map((b) => `${FORMAT_INFO[b.format].label}: mínimo asegurado ${formatMoney(b.minCents)}`)
+    .filter((b) => b.minCents != null && b.maxCents != null)
+    .map((b) => `${FORMAT_INFO[b.format].label}: ${rangeText(b.minCents!, b.maxCents!)}`)
     .join(" · ");
 }
 
-/** Resumen para el listado: el mínimo más bajo de sus formatos (al creador no se le enseña el tope). null sin bandas. */
-export function bandsMinCents(bands: ({ minCents: number; maxCents: number } | null)[]): number | null {
+/** «de 5 a 36 €» (o «36 €» si el mínimo y el máximo coinciden). */
+export function rangeText(minCents: number, maxCents: number): string {
+  return minCents >= maxCents ? formatMoney(maxCents) : `de ${formatMoney(minCents).replace(/\s?€$/, "")} a ${formatMoney(maxCents)}`;
+}
+
+/** Resumen para el listado: el mínimo más bajo y el máximo más alto de sus formatos. null sin bandas. */
+export function bandsSpan(bands: ({ minCents: number; maxCents: number } | null)[]): { minCents: number; maxCents: number } | null {
   const ok = bands.filter((b): b is { minCents: number; maxCents: number } => b != null);
-  return ok.length ? Math.min(...ok.map((b) => b.minCents)) : null;
+  return ok.length ? { minCents: Math.min(...ok.map((b) => b.minCents)), maxCents: Math.max(...ok.map((b) => b.maxCents)) } : null;
 }
 
 /**

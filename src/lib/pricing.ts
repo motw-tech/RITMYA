@@ -46,10 +46,11 @@ export const AUDIENCE_COUNTRIES: [string, string][] = [
   ["OT", "Otro / mezcla mundial"],
 ];
 
-/** Por ahora (reunión del 09/11/2026): audiencia de España × 1 y de cualquier otro país × 0,5. Se cambia en Parámetros. */
-export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = {
-  ES: 1, US: 0.5, MX: 0.5, AR: 0.5, CO: 0.5, CL: 0.5, PE: 0.5, EC: 0.5, VE: 0.5, UY: 0.5, DO: 0.5, PT: 0.5, IT: 0.5, FR: 0.5, DE: 0.5, GB: 0.5, OT_LATAM: 0.5, OT_EU: 0.5, OT: 0.5,
-};
+/**
+ * Sin factor por país desde el 19/11/2026 (rangos por tramos del Excel, 20261119120000_cpm_por_tramos.sql): todos × 1.
+ * Del 09/11 al 19/11, España × 1 y cualquier otro país × 0,5. Se sigue pudiendo cambiar en Parámetros.
+ */
+export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = Object.fromEntries(AUDIENCE_COUNTRIES.map(([code]) => [code, 1]));
 
 export const audienceFactor = (country: string | null | undefined, params: PricingParams = DEFAULT_PRICING): number => {
   const f = params.audience_factors?.[country ?? "ES"];

@@ -3,7 +3,9 @@ import { useId, useState, useTransition } from "react";
 import { clampEur } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { FAVORITE_ARTISTS, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, knownArtists, knownNiches } from "@/lib/niches";
-import { AUDIENCE_COUNTRIES, creatorPricing, formatEur, type PricedAccount, type PricingParams } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorPricing, type PricedAccount, type PricingParams } from "@/lib/pricing";
+import { tierRangesFor } from "@/lib/cpm-tiers";
+import { FORMAT_INFO, FORMATS, rangeText } from "@/lib/campaign-formats";
 import type { Msg } from "@/lib/creator/result";
 import { saveProfile } from "./actions";
 
@@ -23,6 +25,7 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const { min, max } = pricing.bounds;
+  const ranges = tierRangesFor(cpmMedianFor(accounts, "tiktok"));
   // Suspendido o rechazado definitivamente (D1-1): no puede guardar ni reenviar.
   const suspended = reviewStatus === "suspended" || reviewStatus === "rejected_final";
 
@@ -77,11 +80,22 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
           </select>
         </div>
       </div>
-      {/* Solo el mínimo (reunión del 16/11/2026): CPM 0,40 sobre la mediana, sin rango. */}
+      {/* Rango por formato según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts). */}
       <div className="rounded-xl border border-border p-4">
-        <p className="text-sm font-semibold">Lo que cobras por vídeo</p>
-        <p className="mt-1 text-2xl font-semibold">mínimo asegurado {formatEur(min * 100)}</p>
-        <p className="mt-1 text-xs text-subtle">Según tus views de los últimos 30 días (vídeos con canción y sin publicidad) y el país de tu audiencia. En cada campaña te ofrecemos un precio según el tipo de vídeo, siempre desde este mínimo asegurado.</p>
+        <p className="text-sm font-semibold">Lo que puedes pedir por vídeo</p>
+        {ranges ? (
+          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+            {FORMATS.slice().reverse().map((f) => (
+              <li key={f} className="rounded-lg bg-foreground/[0.04] px-3 py-2">
+                <span className="block text-xs text-subtle">{FORMAT_INFO[f].label}</span>
+                <span className="block text-lg font-semibold">{rangeText(ranges[f].minCents, ranges[f].maxCents)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-sm text-subtle">Lo calculamos en cuanto tengamos medidas las views de tu TikTok.</p>
+        )}
+        <p className="mt-2 text-xs text-subtle">Según la mediana de views de tus vídeos de los últimos 30 días (con canción y sin publicidad). Cobras un 10 % menos de lo que pides. Si tu cuenta crece, tu rango sube.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>

@@ -10,6 +10,7 @@ import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
+import { addCreatorNotice } from "@/lib/creator-notices";
 import { todayMadrid } from "@/lib/creator/rules";
 import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
@@ -53,8 +54,10 @@ export { notifyOrg };
 function mailCreator(creatorId: string, build: (name: string | null) => { subject: string; text: string; cta: { label: string; href: string } }, context: string) {
   after(async () => {
     const { email, name } = await creatorContact(creatorId);
-    if (!email) return;
     const m = build(name);
+    // También en su panel (Avisos, 19/11/2026), tenga o no email.
+    await addCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
+    if (!email) return;
     const r = await sendEmail(simpleMail(email, m.subject, m.text, m.cta));
     if (!r.ok && !r.skipped) await logActivity(null, "email.failed", "email", context, { failed: [{ to: email, subject: m.subject, error: r.error }] });
   });
@@ -561,9 +564,17 @@ type CreatorMail = { subject: string; text: string; cta: { label: string; href: 
 async function mailCreatorNow(creatorId: string, m: CreatorMail): Promise<boolean> {
   const c: { email: string | null; error?: boolean } = await creatorContact(creatorId);
   if (c.error) return false; // no se pudo leer: se reintenta
+  // También en su panel (Avisos, 19/11/2026), solo cuando la tarea queda hecha: si el correo falla, sendOnce la
+  // reintenta y el aviso no se repite.
+  const notice = () => addCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
   const to = deliverableEmail(c.email);
-  if (!to) return true;
-  return mailDone(await sendEmail(simpleMail(to, m.subject, m.text, m.cta)));
+  if (!to) {
+    await notice();
+    return true;
+  }
+  const done = mailDone(await sendEmail(simpleMail(to, m.subject, m.text, m.cta)));
+  if (done) await notice();
+  return done;
 }
 
 /**

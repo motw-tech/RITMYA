@@ -7,7 +7,8 @@ import { CAMPAIGN_CPM_LIMITS, cpmPriceCents, estimatedViews, formatMoney, format
 import { formatPct } from "@/lib/format";
 import { fromOrgGross, orgPriceCpmToNet, toOrgPrice } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
-import { campaignFormats, defaultFormatCpms, FORMAT_INFO, formatMaxCents, formatMinCents, FORMATS, parseCpmByFormat, usesFormatCpm, type Format } from "@/lib/campaign-formats";
+import { campaignFormats, defaultFormatCpms, FORMAT_INFO, FORMATS, parseCpmByFormat, rangeText, usesFormatCpm, type Format } from "@/lib/campaign-formats";
+import { tierRangeCents } from "@/lib/cpm-tiers";
 
 /**
  * Campos de contenido de una campaña, compartidos por el formulario del admin y el de la organización (#144).
@@ -293,7 +294,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           )}
           <p className="help">
             {cpm.note ??
-              `El creador propone entre su precio a CPM − 0,20 y a CPM + 0,20 con su media de views${formats.length ? ` (con 100.000 views: ${formats.map((f) => { const n = Number(formatCpms[f].replace(",", ".")) || null; return `${FORMAT_INFO[f].label} de ${formatMoney(formatMinCents(100_000, n, cpm.pricing))} a ${formatMoney(formatMaxCents(100_000, n, cpm.pricing))}`; }).join(", ")})` : ""}, nunca por debajo del mínimo de Parámetros. Por defecto, los de Parámetros.`}
+              `Desde el 19/11/2026 el CPM ya no fija el rango del creador: lo fija la tabla de tramos de views, igual en todas las campañas${formats.length ? ` (con 100.000 views: ${formats.map((f) => { const r = tierRangeCents(100_000, f)!; return `${FORMAT_INFO[f].label} ${rangeText(r.minCents, r.maxCents)}`; }).join(", ")})` : ""}, sin pasar del máximo por vídeo. Este CPM se guarda solo como referencia.`}
           </p>
         </fieldset>
       ) : (

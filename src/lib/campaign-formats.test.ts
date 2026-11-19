@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bandsMinCents, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatMaxCents, formatMinsText, formatsFromInput, parseCpmByFormat, sortFormats } from "@/lib/campaign-formats";
+import { bandsSpan, campaignFormats, contentTypeForFormats, cpmsForFormats, defaultFormatCpms, formatBand, formatRangesText, formatsFromInput, parseCpmByFormat, rangeText, sortFormats } from "@/lib/campaign-formats";
 import { DEFAULT_PRICING } from "@/lib/pricing";
 
-const params = { ...DEFAULT_PRICING, round_to_eur: 1, min_eur: 10, max_eur: 1500 };
+/** Los importes llevan un espacio no separable antes del «€». */
+const nb = (s: string) => s.replace(/ /g, " ");
 
 describe("formatos de campaña", () => {
   it("ordena, quita repetidos y lo desconocido", () => {
@@ -34,30 +35,25 @@ describe("CPM por formato", () => {
   });
 });
 
-describe("banda del creador por formato", () => {
-  it("máximo = precio a CPM + 0,20 con su media (16/11/2026)", () => {
-    // 20.000 views: lip sync 0,80 + 0,20 → 20 €; baile 0,90 + 0,20 → 22 €.
-    expect(formatMaxCents(20_000, 0.8, params)).toBe(2000);
-    expect(formatMaxCents(20_000, 0.9, params)).toBe(2200);
-    expect(formatMaxCents(null, 0.8, params)).toBeNull();
-  });
-  it("mínimo global (10 €): para abajo, lo que quiera", () => {
-    expect(formatBand({ median: 20_000, cpm: 0.8, params })).toEqual({ minCents: 1200, maxCents: 2000 });
-    // El ejemplo de la reunión: 100.000 views a 0,70 → de 50 a 90 €.
-    expect(formatBand({ median: 100_000, cpm: 0.7, params })).toEqual({ minCents: 5000, maxCents: 9000 });
+describe("banda del creador por formato (tramos del 19/11/2026)", () => {
+  it("el rango de su tramo de views, sin mirar el CPM de la campaña", () => {
+    // 20.000 views: lip sync de 3 € (2,80) a 22 €; 100.000 en baile, de 25 a 90 €.
+    expect(formatBand({ median: 20_000, format: "lipsync" })).toEqual({ minCents: 300, maxCents: 2200 });
+    expect(formatBand({ median: 100_000, format: "dance_trend" })).toEqual({ minCents: 2500, maxCents: 9000 });
   });
   it("nunca por encima del máximo por vídeo ni de lo libre", () => {
-    expect(formatBand({ median: 20_000, cpm: 0.8, campaignMaxCents: 1500, params })).toEqual({ minCents: 1200, maxCents: 1500 });
-    expect(formatBand({ median: 20_000, cpm: 0.8, freeCents: 1100, params })).toEqual({ minCents: 1100, maxCents: 1100 });
-    expect(formatBand({ median: 20_000, cpm: 0.8, campaignMaxCents: 800, params })).toEqual({ minCents: 800, maxCents: 800 });
+    expect(formatBand({ median: 20_000, format: "lipsync", campaignMaxCents: 1500 })).toEqual({ minCents: 300, maxCents: 1500 });
+    expect(formatBand({ median: 20_000, format: "lipsync", freeCents: 1100 })).toEqual({ minCents: 300, maxCents: 1100 });
+    expect(formatBand({ median: 100_000, format: "dance_trend", campaignMaxCents: 2000 })).toEqual({ minCents: 2000, maxCents: 2000 });
   });
-  it("sin media o sin CPM, sin banda", () => {
-    expect(formatBand({ median: 0, cpm: 0.8, params })).toBeNull();
-    expect(formatBand({ median: 20_000, cpm: null, params })).toBeNull();
+  it("sin media, sin banda", () => {
+    expect(formatBand({ median: 0, format: "lipsync" })).toBeNull();
+    expect(formatBand({ median: null, format: "dance_trend" })).toBeNull();
   });
   it("textos para el creador", () => {
-    expect(formatMinsText([{ format: "photo_trend", minCents: 1600 }, { format: "lipsync", minCents: null }, { format: "dance_trend", minCents: 2000 }]).replace(/ /g, " ")).toBe("Fotos: mínimo asegurado 16 € · Baile: mínimo asegurado 20 €");
-    expect(bandsMinCents([{ minCents: 1200, maxCents: 1600 }, null, { minCents: 1000, maxCents: 2000 }])).toBe(1000);
-    expect(bandsMinCents([null])).toBeNull();
+    expect(nb(formatRangesText([{ format: "photo_trend", minCents: 400, maxCents: 2900 }, { format: "lipsync", minCents: null, maxCents: null }, { format: "dance_trend", minCents: 500, maxCents: 3600 }]))).toBe("Fotos: de 4 a 29 € · Baile: de 5 a 36 €");
+    expect(nb(rangeText(2000, 2000))).toBe("20 €");
+    expect(bandsSpan([{ minCents: 1200, maxCents: 1600 }, null, { minCents: 1000, maxCents: 2000 }])).toEqual({ minCents: 1000, maxCents: 2000 });
+    expect(bandsSpan([null])).toBeNull();
   });
 });

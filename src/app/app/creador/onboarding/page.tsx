@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
-import { getCreatorMinimum, getPricingParams } from "@/lib/config";
+import { getCommissions, getCreatorMinimum, getPanelContent, getPricingParams } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
 import { ensureProfile } from "@/lib/admin-users";
@@ -14,7 +14,13 @@ export const maxDuration = 90;
 export default async function OnboardingPage() {
   // Como requireRole("creator"), pero sin mandar a /app/terminos a quien acepta los términos en el paso 1.
   const { session: s, termsPending } = await requireOnboardingCreator();
-  const [params, minimum] = await Promise.all([getPricingParams(), getCreatorMinimum()]);
+  const [params, minimum, commissions, panel] = await Promise.all([getPricingParams(), getCreatorMinimum(), getCommissions(), getPanelContent()]);
+  // «¿Crees que deberías cobrar más? Habla con nosotros»: WhatsApp de soporte o, si no hay, el email.
+  const contactHref = panel.support_whatsapp
+    ? `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Hola, creo que debería cobrar más por vídeo en Ritmya.")}`
+    : panel.support_email
+      ? `mailto:${panel.support_email}?subject=${encodeURIComponent("Mi precio por vídeo")}`
+      : null;
   let bundle = await getMyCreator(s.userId);
   if (!bundle) {
     // La ficha de creador la crea un trigger al registrarse; si faltara (p. ej. alta por redes), la creamos aquí.
@@ -48,6 +54,9 @@ export default async function OnboardingPage() {
         params={params}
         minimum={minimum}
         scrapingEnabled={scrapingEnabled()}
+        feePct={Number(commissions.creator_fee_pct) || 0}
+        contactHref={contactHref}
+        introVideoUrl={panel.onboarding_video_url || null}
       />
     </div>
   );

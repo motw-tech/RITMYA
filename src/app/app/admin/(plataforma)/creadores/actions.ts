@@ -11,6 +11,7 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { userContact } from "@/lib/notify";
+import { addCreatorNotice } from "@/lib/creator-notices";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { permissionError } from "@/lib/admin-permissions";
 import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation";
@@ -143,6 +144,14 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   // Correo al creador. "Pendiente" no avisa.
   const info: string[] = [];
   if (status !== "pending") {
+    // También en su panel (Avisos, 19/11/2026).
+    const notice = {
+      approved: { title: "Tu perfil está aprobado", body: "Ya puedes proponer tu precio en las campañas abiertas.", href: "/app/creador/campanas" },
+      changes: { title: "Necesitamos cambios en tu perfil", body: note || "Revisa tu cuenta y vuelve a enviarla.", href: "/app/creador/cuenta" },
+      rejected: { title: "No hemos podido aprobar tu perfil", body: note || null, href: "/app/creador/ayuda" },
+      suspended: { title: "Tu perfil está suspendido", body: note || null, href: "/app/creador/ayuda" },
+    }[status];
+    if (notice) await addCreatorNotice(id, { ...notice, kind: "review" });
     const { email, name } = await userContact(id);
     if (email) {
       const mail = status === "approved" ? creatorApprovedMail(email, name, (await getCampaignFlow()).pay_on) : status === "changes" ? creatorChangesMail(email, name, note ?? "") : status === "rejected" ? creatorRejectedMail(email, name, note) : creatorSuspendedMail(email, name, note ?? "");

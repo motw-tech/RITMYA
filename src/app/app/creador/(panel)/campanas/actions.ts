@@ -17,10 +17,14 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
  * estado de la propuesta) se hacen bajo bloqueo en las funciones RPC; aquí, el perfil, el rango de precio y los avisos.
  */
 
-const notifyOrg = async (orgId: string, subject: string, text: string, campaignId: string, opts: { panel?: boolean; email?: boolean } = {}) => {
+/**
+ * `href`: la ruta del panel del artista (/app/artista/campanas/…?t=…). Hasta el 19/11/2026 se le anteponía otra vez
+ * /app/artista/campanas/ y los avisos de propuesta, retirada y baja llevaban a una página que no existe.
+ */
+const notifyOrg = async (orgId: string, subject: string, text: string, href: string, opts: { panel?: boolean; email?: boolean } = {}) => {
   const { notifyOrg: send } = await import("@/lib/campaign-flow");
   // Ya estamos fuera del camino de la respuesta (notifyLater): se espera a los correos.
-  await send(orgId, subject, text, `${siteUrl()}/app/artista/campanas/${campaignId}`, { wait: true, ...opts });
+  await send(orgId, subject, text, `${siteUrl()}${href.startsWith("/") ? href : `/app/artista/campanas/${href}`}`, { wait: true, ...opts });
 };
 
 /** Propone (o cambia) el precio por vídeo en una campaña, con la red con la que participa (#30, #31, #290). */
@@ -71,9 +75,9 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const free = freeData == null ? null : Number(freeData);
     if (free != null && free < Math.max(100, b.min_cents)) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    // El tope se le presenta como el máximo del artista, no de la plataforma (17/11/2026).
-    if (cents < b.min_cents) return fail(`En esta campaña, con ${FORMAT_INFO[format].label.toLowerCase()}, tu mínimo asegurado es ${formatMoney(b.min_cents)}.`);
-    if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : "Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
+    // Rango de su tramo de views (19/11/2026); el tope por presupuesto se atribuye al artista.
+    if (cents < b.min_cents) return fail(`Con ${FORMAT_INFO[format].label.toLowerCase()}, tu precio mínimo es ${formatMoney(b.min_cents)}.`);
+    if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[format].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
   } else if (cpm != null) {
     const { data: band, error: bandError } = await admin.rpc("campaign_cpm_band_cents", { p_campaign: c.id, p_creator: s.userId, p_platform: p.data.platform }).maybeSingle();
     if (bandError) return fail(toUserError(bandError, "applyToCampaign: banda por CPM"));

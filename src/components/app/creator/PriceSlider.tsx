@@ -17,6 +17,7 @@ export function PriceSlider({
   step = 1,
   variant = "panel",
   showNumber = true,
+  showRange = true,
   hint,
 }: {
   id: string;
@@ -28,6 +29,8 @@ export function PriceSlider({
   step?: number;
   variant?: "panel" | "auth";
   showNumber?: boolean;
+  /** false: sin la fila de mínimo y máximo debajo (quien lo usa la pinta a su manera). */
+  showRange?: boolean;
   hint?: string;
 }) {
   const clamped = clampEur(value, min, max);
@@ -66,7 +69,7 @@ export function PriceSlider({
           style={{ "--pct": `${pct}%` } as React.CSSProperties}
         />
       </div>
-      <div id={`${id}-range`} className="mt-1 flex justify-between text-[11px] text-dim">
+      <div id={`${id}-range`} className={showRange ? "mt-1 flex justify-between text-[11px] text-dim" : "sr-only"}>
         <span>{formatEur(min * 100)}</span>
         {hint && <span>{hint}</span>}
         <span>{formatEur(max * 100)}</span>

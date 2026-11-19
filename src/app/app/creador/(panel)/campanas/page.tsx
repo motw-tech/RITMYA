@@ -14,9 +14,8 @@ import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
-import { bandsMinCents, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat } from "@/lib/campaign-formats";
-import { cpmMedianFor, type PricingParams } from "@/lib/pricing";
-import { getPricingParams } from "@/lib/config";
+import { bandsSpan, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat, rangeText } from "@/lib/campaign-formats";
+import { cpmMedianFor } from "@/lib/pricing";
 import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 
 export const metadata = { title: "Campañas" };
@@ -30,7 +29,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // Filtro por formato (?tipo=dance_trend…, 13/11/2026): la campaña lo admite entre sus formatos. Otro valor = todas.
   const { tipo } = await searchParams;
   const typeFilter = isFormat(tipo) ? tipo : null;
-  const [bundle, supabase, params] = await Promise.all([getMyCreator(s.userId), createClient(), getPricingParams()]);
+  const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const review = bundle?.creator.review_status;
   const [{ data: campaigns }, { data: apps }, { data: videos }] = await Promise.all([
     // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
@@ -63,7 +62,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     const base = app ? applicationStatusOf(app, c.status) : null;
     const st = base && app?.status === "rejected" && base.label === "Rechazado" ? { ...base, label: "Esta vez no", tone: "bg-foreground/[0.07] text-foreground/80" } : base;
     const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
-    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} range={formatSummary(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null, params)} />;
+    return <CampaignCard key={c.id} c={c} app={app} net={net} spent={avail.get(c.id)?.spent ?? 0} pct={pcts.get(c.org_id) ?? 20} status={st} state={state} range={formatSummary(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null)} />;
   };
 
   return (
@@ -115,16 +114,16 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
 }
 
 /**
- * «Mínimo X por vídeo» de una campaña con CPM por formato: el mínimo más bajo de sus formatos con su media de views (la
- * misma que creator_reference_median). Al creador solo se le enseña el mínimo, nunca el tope (16/11/2026).
+ * «Puedes pedir de X a Y € por vídeo» de una campaña con formatos: el mínimo más bajo y el máximo más alto de sus
+ * formatos según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts), con la media de creator_reference_median.
  */
-function formatSummary(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null, params: PricingParams): string | null {
+function formatSummary(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null): string | null {
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   if (!byFormat) return null;
   const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
   const median = cpmMedianFor(accounts, platform);
-  const min = bandsMinCents(campaignFormats(c).map((f) => formatBand({ median, cpm: byFormat[f], campaignMaxCents: c.suggested_max_cents, freeCents: free, params })));
-  return min == null ? null : `Mínimo asegurado: ${formatMoney(min)} por vídeo`;
+  const span = bandsSpan(campaignFormats(c).filter((f) => byFormat[f] != null).map((f) => formatBand({ median, format: f, campaignMaxCents: c.suggested_max_cents, freeCents: free })));
+  return span == null ? null : `Puedes pedir ${rangeText(span.minCents, span.maxCents)} por vídeo`;
 }
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {

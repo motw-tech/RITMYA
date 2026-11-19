@@ -1191,6 +1191,39 @@ export type Database = {
           },
         ]
       }
+      creator_notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          creator_id: string
+          href: string | null
+          id: string
+          kind: string
+          read_at: string | null
+          title: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          creator_id: string
+          href?: string | null
+          id?: string
+          kind?: string
+          read_at?: string | null
+          title: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          creator_id?: string
+          href?: string | null
+          id?: string
+          kind?: string
+          read_at?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
       creator_private: {
         Row: {
           internal_note: string | null
