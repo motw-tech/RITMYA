@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync, verify } from "node:crypto";
 
 vi.mock("server-only", () => ({}));
 const { apnsConfig, apnsJwt, apnsPayload, classifyApnsResponse } = await import("@/lib/push/apns");
@@ -30,7 +30,7 @@ describe("apnsJwt", () => {
     const [h, p, s] = jwt.split(".");
     expect(JSON.parse(Buffer.from(h, "base64url").toString())).toEqual({ alg: "ES256", kid: "KEY" });
     expect(JSON.parse(Buffer.from(p, "base64url").toString())).toEqual({ iss: "TEAM", iat: 1_700_000_000 });
-    const ok = verify("sha256", Buffer.from(`${h}.${p}`), { key: createPublicKey(publicKey), dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url"));
+    const ok = verify("sha256", Buffer.from(`${h}.${p}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url"));
     expect(ok).toBe(true);
   });
 });
