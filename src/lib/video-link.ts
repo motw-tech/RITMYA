@@ -17,13 +17,14 @@ export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
  * verificación de la publicación (Apify) y el pago empiezan al aprobarlo (reviewVideo).
  */
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
-  const [{ parseVideoUrl }, { expandShortVideoUrl }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links")]);
-  // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
-  const link = parseVideoUrl(await expandShortVideoUrl(url));
-  if (!link.ok) return { ok: false, error: link.error };
+  const [{ parseAnyVideoUrl }, { expandShortVideoUrl }, { isProductPlatform }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links"), import("@/lib/platforms")]);
   const admin = createAdminClient();
   const { data: app } = await admin.from("campaign_applications").select("id, platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
-  if (!app || app.status !== "accepted") return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
+  if (!app || app.status !== "accepted" || !isProductPlatform(app.platform)) return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
+  // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
+  // Cualquier enlace https vale (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
+  const link = parseAnyVideoUrl(await expandShortVideoUrl(url), app.platform);
+  if (!link.ok) return { ok: false, error: link.error };
   if (link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
@@ -49,8 +50,8 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
           p_video: failed.id,
           p_url: link.url,
           p_platform: link.platform,
-          p_external_id: link.key.split(":")[1] ?? null,
-          p_video_key: link.key,
+          p_external_id: link.key?.split(":")[1] ?? null,
+          p_video_key: link.key ?? undefined,
           p_handle: link.handle,
         })
         .then((r) => ({ data: r.error ? null : { video_id: failed.id }, error: r.error }))
@@ -59,8 +60,8 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
     p_campaign: campaignId,
     p_url: link.url,
     p_platform: link.platform,
-    p_external_id: link.key.split(":")[1] ?? null,
-    p_video_key: link.key,
+    p_external_id: link.key?.split(":")[1] ?? null,
+    p_video_key: link.key ?? undefined,
     p_handle: link.handle,
   });
   if (error) {

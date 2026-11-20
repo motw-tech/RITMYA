@@ -49,7 +49,7 @@ export function VideoSubmit({ campaignId, platform, compact }: { campaignId: str
       </p>
       <div>
         <label className="label" htmlFor={`${id}-url`}>Enlace del vídeo publicado en {net}</label>
-        <input id={`${id}-url`} className="input text-xs" placeholder="https://www.tiktok.com/@tu_cuenta/video/…" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" />
+        <input id={`${id}-url`} className="input text-xs" placeholder="https://… (el enlace de tu vídeo publicado)" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-primary text-xs" disabled={pending || url.trim().length < 10} onClick={submit}>

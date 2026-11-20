@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HandleError, normalizeHandle, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
+import { HandleError, normalizeHandle, parseAnyVideoUrl, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { favoriteArtistsSchema, fiscalSchema, invoiceFree, nichesSchema } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
@@ -206,5 +206,21 @@ describe("IBAN de Revolut: cobro sin comisión de transferencia (17/11/2026)", (
     expect(isRevolutIban("LT121000011101001000")).toBe(false);
     expect(isRevolutIban("")).toBe(false);
     expect(isRevolutIban(null)).toBe(false);
+  });
+});
+
+describe("parseAnyVideoUrl (cualquier enlace del vídeo, 20/11/2026)", () => {
+  it("un vídeo reconocible se normaliza como siempre", () => {
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?x=1", "tiktok")).toMatchObject({ ok: true, recognized: true, key: "tiktok:7234567890123456789", handle: "pepe" });
+  });
+  it("otras formas de la misma red o de otras webs valen, sin clave, con la red de su participación", () => {
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/photo/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: false, platform: "tiktok", key: null, handle: null });
+    expect(parseAnyVideoUrl("drive.google.com/file/d/abc/view", "tiktok")).toMatchObject({ ok: true, recognized: false, url: "https://drive.google.com/file/d/abc/view" });
+    expect(parseAnyVideoUrl("http://ejemplo.com/v/1", "instagram")).toMatchObject({ ok: true, url: "https://ejemplo.com/v/1", platform: "instagram" });
+  });
+  it("no vale texto suelto ni un enlace de otra red", () => {
+    expect(parseAnyVideoUrl("no es un enlace", "tiktok").ok).toBe(false);
+    expect(parseAnyVideoUrl("", "tiktok").ok).toBe(false);
+    expect(parseAnyVideoUrl("https://www.instagram.com/laura/", "tiktok")).toMatchObject({ ok: false, error: "El enlace tiene que ser de un vídeo de TikTok." });
   });
 });

@@ -1,4 +1,4 @@
-import type { ProductPlatform } from "@/lib/platforms";
+import { platformLabel, type ProductPlatform } from "@/lib/platforms";
 
 /**
  * Lectura de usuarios y enlaces de TikTok, Instagram y YouTube (#113, #37, #290). Sin dependencias de servidor:
@@ -142,4 +142,35 @@ export function parseVideoUrl(raw: string): VideoLink {
     return { ok: true, platform: "youtube", key: `youtube:${id}`, url: shorts ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`, handle: null };
   }
   return { ok: false, error: "El enlace tiene que ser de TikTok, Instagram o YouTube." };
+}
+
+export type AnyVideoLink =
+  | { ok: true; platform: ProductPlatform; key: string | null; url: string; handle: string | null; recognized: boolean }
+  | { ok: false; error: string };
+
+/**
+ * Enlace del vídeo publicado que pega el creador (20/11/2026): cualquier enlace https vale, porque no todas las
+ * publicaciones siguen la forma …/video/… Si es un vídeo reconocible de TikTok, Instagram o YouTube se normaliza como
+ * siempre (clave única para no repetir vídeo y usuario para compararlo con su cuenta); si no, se guarda tal cual con la
+ * red de su participación, sin clave, y la verificación lo deja en revisión manual (views.ts, «Enlace que no sabemos
+ * leer»). Un enlace de otra red (su dominio) no vale.
+ */
+export function parseAnyVideoUrl(raw: string, platform: ProductPlatform): AnyVideoLink {
+  const known = parseVideoUrl(raw);
+  if (known.ok) return { ...known, recognized: true };
+  const s = raw.trim();
+  if (!s) return { ok: false, error: "Pega el enlace del vídeo." };
+  let u: URL;
+  try {
+    u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    return { ok: false, error: "Ese enlace no es válido." };
+  }
+  if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname.includes(".")) return { ok: false, error: "Ese enlace no es válido." };
+  const other = (Object.keys(HOSTS) as ProductPlatform[]).find((p) => p !== platform && HOSTS[p].test(u.hostname.toLowerCase()));
+  if (other) return { ok: false, error: `El enlace tiene que ser de un vídeo de ${platformLabel(platform)}.` };
+  u.protocol = "https:";
+  const url = u.toString();
+  if (url.length > 400) return { ok: false, error: "Ese enlace es demasiado largo." };
+  return { ok: true, platform, key: null, url, handle: null, recognized: false };
 }

@@ -6,7 +6,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { platformLabel } from "@/lib/platforms";
-import { parseVideoUrl } from "@/lib/scraping/urls";
+import { parseAnyVideoUrl, parseVideoUrl } from "@/lib/scraping/urls";
+import { isProductPlatform } from "@/lib/platforms";
 import { publicationCheckBlocked } from "@/lib/publication-review";
 
 /**
@@ -23,12 +24,14 @@ export async function submitPublication(input: { video_id: string; url: string }
   const p = z.object({ video_id: z.string().uuid(), url: z.string().trim().min(10).max(400) }).safeParse(input);
   if (!p.success) return { ok: false, error: "Pega el enlace completo del vídeo publicado." };
   const { expandShortVideoUrl } = await import("@/lib/scraping/short-links");
-  const link = parseVideoUrl(await expandShortVideoUrl(p.data.url));
-  if (!link.ok) return { ok: false, error: link.error };
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("application_id").eq("id", p.data.video_id).eq("creator_id", s.userId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
   const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform").eq("id", v.application_id).maybeSingle() : { data: null };
+  // Cualquier enlace https (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
+  const expanded = await expandShortVideoUrl(p.data.url);
+  const link = app && isProductPlatform(app.platform) ? parseAnyVideoUrl(expanded, app.platform) : parseVideoUrl(expanded);
+  if (!link.ok) return { ok: false, error: link.error };
   if (app && link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participas con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
@@ -37,8 +40,8 @@ export async function submitPublication(input: { video_id: string; url: string }
     p_video: p.data.video_id,
     p_url: link.url,
     p_platform: link.platform,
-    p_external_id: link.key.split(":")[1] ?? null,
-    p_video_key: link.key,
+    p_external_id: link.key?.split(":")[1] ?? null,
+    p_video_key: link.key ?? undefined,
     p_handle: link.handle,
   });
   if (error) return { ok: false, error: dbErrorMessage(error) };
