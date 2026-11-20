@@ -45,7 +45,8 @@ select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('b')), 250, 'invitado 1, camp
 select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('c')), 250, 'invitado 1, campaña 3: 2,5 %');
 select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('d')), null, 'invitado 1, campaña 4: ya no hay comisión');
 select is(pg_temp.ref(pg_temp.inv(1), pg_temp.camp('a')), 250, 'otro cobro de su primera campaña: sigue contando');
-select is((select description from public.earnings where creator_id = '44000000-1111-1111-1111-111111111111' and kind = 'referral' order by created_at limit 1),
+-- La de la campaña a (las comisiones se crean con now(): todas con la misma fecha, el orden por fecha no vale).
+select is((select description from public.earnings where creator_id = '44000000-1111-1111-1111-111111111111' and kind = 'referral' and campaign_id = pg_temp.camp('a') limit 1),
   '2,5 % de Invitado 1 (campaña 1 de 3)', 'el concepto dice el % y la campaña');
 select is(pg_temp.ref(pg_temp.inv(5), pg_temp.camp('e')), 250, 'el invitado 5 todavía va al 2,5 %');
 
