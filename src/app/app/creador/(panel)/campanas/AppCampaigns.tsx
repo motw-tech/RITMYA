@@ -59,7 +59,13 @@ function Card({ c }: { c: AppCampaignCard }) {
 }
 
 /** Campañas en la app (diseño del 19/11/2026): título, filtros por formato y tarjetas con portada, % y precio. */
-export function AppCampaigns({ filter, mine, open, past, notice, emptyText }: { filter: Format | null; mine: AppCampaignCard[]; open: AppCampaignCard[]; past: AppCampaignCard[]; notice?: React.ReactNode; emptyText: string }) {
+/**
+ * `out`: campañas que siguen en marcha en las que esta vez no ha entrado (propuesta rechazada, de baja…); `ended`: las
+ * pausadas o terminadas en las que participó. Por separado (20/11/2026): con un solo «Anteriores» parecía que una
+ * campaña en marcha ya había terminado.
+ */
+export function AppCampaigns({ filter, mine, open, out, ended, notice, emptyText }: { filter: Format | null; mine: AppCampaignCard[]; open: AppCampaignCard[]; out: AppCampaignCard[]; ended: AppCampaignCard[]; notice?: React.ReactNode; emptyText: string }) {
+  const past = [...out, ...ended];
   return (
     <>
       <h1 className="vz-app-h1 mb-4">Campañas</h1>
@@ -87,10 +93,16 @@ export function AppCampaigns({ filter, mine, open, past, notice, emptyText }: { 
           </div>
         )}
       </section>
-      {past.length > 0 && (
-        <section className="mt-6" aria-labelledby="anteriores">
-          <h2 id="anteriores" className="vz-app-h2 mb-3">Anteriores</h2>
-          <div className="space-y-3">{past.map((c) => <Card key={c.id} c={c} />)}</div>
+      {out.length > 0 && (
+        <section className="mt-6" aria-labelledby="sin-entrar">
+          <h2 id="sin-entrar" className="vz-app-h2 mb-3">En las que esta vez no has entrado</h2>
+          <div className="space-y-3">{out.map((c) => <Card key={c.id} c={c} />)}</div>
+        </section>
+      )}
+      {ended.length > 0 && (
+        <section className="mt-6" aria-labelledby="terminadas">
+          <h2 id="terminadas" className="vz-app-h2 mb-3">Pausadas o terminadas</h2>
+          <div className="space-y-3">{ended.map((c) => <Card key={c.id} c={c} />)}</div>
         </section>
       )}
     </>
