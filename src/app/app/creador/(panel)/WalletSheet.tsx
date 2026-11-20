@@ -7,6 +7,8 @@ import { payoutStatusText } from "@/lib/money";
 import type { Payout } from "@/lib/database.types";
 import { RequestPayoutButton } from "./dinero/MoneyForms";
 
+const eurShort = (n: number) => `${String(n).replace(".", ",")}€`;
+
 type State = Awaited<ReturnType<typeof getPayoutState<Payout>>>;
 
 /**
@@ -75,6 +77,17 @@ export function WalletSheet({ summary, state }: { summary: MoneySummary; state: 
         <RequestPayoutButton className="vz-app-btn w-full" disabled={!state.canRequest} reason={state.reason} hint={`Desde ${state.minText}`} label={state.canRequest ? `Cobrar ${formatMoney(state.maturedNet)}` : "Cobrar"} />
       )}
       <Link href="/app/creador/dinero" className="block text-center text-sm font-semibold text-muted underline-offset-4 hover:underline">Movimientos, facturas y cobro anticipado</Link>
+
+      {/* Cómo funciona el cobro (los mismos textos que Mi dinero, 17/11/2026; importes de Parámetros y del Panel de creador). */}
+      <div>
+        <p className="vz-app-kicker mb-2">Cómo funciona el cobro</p>
+        <ul className="vz-app-card space-y-3 px-4 py-4 text-sm text-foreground/80">
+          <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Necesitas un mínimo de <strong className="text-foreground">{eurShort(state.panel.payout_min_eur)}</strong> de saldo para retirar.</span></li>
+          <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Después de los {state.waitDays} días de tu publicación, puedes hacer el retiro sin comisiones. Antes de los {state.waitDays} días con un <strong className="text-foreground">{String(state.feePct).replace(".", ",")}%</strong> de comisión.</span></li>
+          <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Los retiros a cualquier cuenta bancaria que no sea de Revolut tendrán un cargo adicional de <strong className="text-foreground">{eurShort(state.com.bank_transfer_fee_eur)}</strong>.</span></li>
+          <li className="flex gap-3"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-brand" /><span>Puedes retirar tu dinero a través de una factura o transferencia bancaria convencional (PayPal estará disponible muy pronto).</span></li>
+        </ul>
+      </div>
     </div>
   );
 }
