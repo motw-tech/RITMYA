@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
 import { logActivity } from "@/lib/db";
 import { fetchBio, normalizeHandle, profileUrl, scrapingEnabled } from "@/lib/scraping/apify";
+import { expandShortVideoUrl } from "@/lib/scraping/short-links";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
 import type { TablesInsert } from "@/lib/database.types";
@@ -40,7 +41,8 @@ export async function connectAccount(input: { platform: string; handle: string }
   if (!scrapingEnabled(p.data.platform)) return fail("Ahora mismo no podemos leer perfiles. Inténtalo más tarde o escríbenos desde Ayuda.");
   let handle: string;
   try {
-    handle = normalizeHandle(p.data.platform, p.data.handle);
+    // El enlace corto de «Compartir perfil» de TikTok se abre aquí (lleva a tiktok.com/@usuario).
+    handle = normalizeHandle(p.data.platform, await expandShortVideoUrl(p.data.handle));
   } catch (e) {
     return fail(scrapeErrorMessage(e));
   }
@@ -73,7 +75,8 @@ export async function startLink(input: { platform: string; handle: string }): Pr
   if (blocked) return fail(blocked);
   let handle: string;
   try {
-    handle = normalizeHandle(p.data.platform, p.data.handle);
+    // El enlace corto de «Compartir perfil» de TikTok se abre aquí (lleva a tiktok.com/@usuario).
+    handle = normalizeHandle(p.data.platform, await expandShortVideoUrl(p.data.handle));
   } catch (e) {
     return fail(scrapeErrorMessage(e), "handle");
   }
