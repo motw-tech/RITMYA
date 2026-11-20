@@ -79,7 +79,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
       : review !== "approved" ? <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas; para proponer tu precio tenemos que aprobar tu perfil (menos de 24 h).</Notice>
       : undefined;
     const emptyText = typeFilter && all.length ? `No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()} abiertas ahora mismo.` : mine.length || past.length ? "No hay más campañas abiertas ahora mismo." : "Todavía no hay campañas abiertas. Las nuevas aparecen aquí en cuanto se abren.";
-    return <AppCampaigns filter={typeFilter} mine={mine.map(appCard)} open={open.map(appCard)} past={past.map(appCard)} notice={notice} emptyText={emptyText} />;
+    // Las que siguen en marcha (sin entrar esta vez) aparte de las pausadas o terminadas.
+    const stillRunning = (c: Campaign) => running(c) && a(c) !== "terminada";
+    return <AppCampaigns filter={typeFilter} mine={mine.map(appCard)} open={open.map(appCard)} out={past.filter(stillRunning).map(appCard)} ended={past.filter((c) => !stillRunning(c)).map(appCard)} notice={notice} emptyText={emptyText} />;
   }
 
   const card = (c: Campaign) => {
