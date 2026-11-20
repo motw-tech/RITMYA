@@ -20,6 +20,8 @@ describe("textos legales por defecto (#335)", () => {
       for (const m of readFileSync(f, "utf8").matchAll(/["'`](vz_[a-z_]+)["'`]/g)) names.add(m[1]);
     }
     expect(names.size).toBeGreaterThan(0);
+    // Solo en desarrollo (/api/dev/app-preview da 404 en producción): no llega nunca a los usuarios.
+    names.delete("vz_app_preview");
     for (const n of names) expect(LEGAL_DEFAULTS.cookies, n).toContain(`**${n}**`);
   });
 

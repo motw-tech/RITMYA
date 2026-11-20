@@ -3778,6 +3778,10 @@ export type Database = {
         Args: { p_cpm: number; p_median: number }
         Returns: number
       }
+      cpm_tier_band_cents: {
+        Args: { p_format: string; p_median: number }
+        Returns: Record<string, unknown>
+      }
       create_payout_batch: {
         Args: {
           p_actor: string
@@ -4008,14 +4012,6 @@ export type Database = {
         }
         Returns: number
       }
-      creator_tier_min_cents: {
-        Args: {
-          p_creator: string
-          p_format: string
-          p_platform: Database["public"]["Enums"]["platform"]
-        }
-        Returns: number
-      }
       creator_request_payout: {
         Args: {
           p_bank_fee_cents?: number
@@ -4030,6 +4026,14 @@ export type Database = {
       }
       creator_share_cents: {
         Args: { p_artist_cents: number; p_markup: number }
+        Returns: number
+      }
+      creator_tier_min_cents: {
+        Args: {
+          p_creator: string
+          p_format: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
         Returns: number
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }
@@ -4128,6 +4132,7 @@ export type Database = {
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
+      is_revolut_iban: { Args: { p_iban: string }; Returns: boolean }
       is_service: { Args: never; Returns: boolean }
       issue_org_invoice: {
         Args: {
@@ -4272,11 +4277,14 @@ export type Database = {
       }
       outreach_mark_signups: { Args: never; Returns: number }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
-      is_revolut_iban: { Args: { p_iban: string }; Returns: boolean }
       payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
       pending_bonus_totals: { Args: never; Returns: Json }
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }
+        Returns: string
+      }
+      pricing_format: {
+        Args: { p_campaign: string; p_format: string }
         Returns: string
       }
       pricing_param: {

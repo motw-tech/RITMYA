@@ -77,6 +77,7 @@ Puedes pedir acceso, rectificación, supresión, oposición, limitación y porta
 - **vz_recovery** (propia): permite crear una contraseña nueva después de abrir el enlace de recuperación. Caduca a los 30 minutos y se borra al usarla.
 - **vz_suspended** (propia): muestra el motivo de la suspensión de una cuenta después de cerrar su sesión. Caduca a los 10 minutos.
 - **vz_org** (propia, artistas y sellos): recuerda con qué organización estás trabajando si perteneces a varias. Caduca al año.
+- **vz_push** (propia, solo en la app de iOS): guarda el identificador de notificaciones de tu iPhone para dejar de enviarle avisos cuando cierras sesión. Caduca a los 400 días y se borra al cerrar sesión.
 - **vz_view_as** (propia, solo administradores): modo "ver como" del panel de administración. Caduca a las 2 horas o al salir de ese modo.
 - **__prerender_bypass** (propia, solo administradores): vista previa de cambios de la web sin publicar. Se borra al cerrar el navegador o la sesión.
 - **vz_cookies** (almacenamiento local del navegador): recuerda que has visto el aviso de cookies y cuándo.
