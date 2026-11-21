@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
+import { pushToUsers } from "@/lib/push/send";
 
 /** Cuántos avisos se enseñan en Avisos (los más recientes). */
 export const CREATOR_NOTICES_LIMIT = 100;
@@ -18,6 +19,15 @@ export async function addCreatorNotice(creatorId: string, n: { title: string; bo
     .from("creator_notifications")
     .insert({ creator_id: creatorId, kind: n.kind ?? "info", title: n.title.slice(0, 200), body: n.body ? n.body.slice(0, 2000) : null, href });
   if (error) reportError("addCreatorNotice", error, { creatorId });
+}
+
+/**
+ * Push de un aviso al creador que no tiene email (los demás lo reciben junto al correo: mailPush en src/lib/email.ts).
+ * Nunca lanza.
+ */
+export async function pushCreatorNotice(creatorId: string, n: { title: string; body?: string | null; href?: string | null }): Promise<void> {
+  const href = n.href && n.href.startsWith(siteUrl()) ? n.href.slice(siteUrl().length) || "/" : (n.href ?? null);
+  await pushToUsers([creatorId], { title: n.title, body: n.body ?? null, href: href && href.startsWith("/") ? href : "/app/creador/avisos" });
 }
 
 /** Avisos sin leer de un creador (contador del menú). 0 si no se puede leer: el contador no debe romper el panel. */

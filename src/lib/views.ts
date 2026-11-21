@@ -588,7 +588,12 @@ export async function notifyPublicationForReview(videoId: string, notes: string[
   const { data: c, error: e2 } = v ? await admin.from("campaigns").select("id, name, org_id").eq("id", v.campaign_id).maybeSingle() : { data: null, error: null };
   if (e1 || e2) throw new Error(e1?.message ?? e2?.message);
   if (!c) return true;
-  return listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Publicación por revisar · ${c.name}`, `Un creador ha pegado el enlace de su vídeo publicado en «${c.name}» y no lo hemos podido comprobar del todo${notes.length ? `: ${notes.join(" ")}` : "."} Revísalo en la pestaña Vídeos.`, { label: "Revisar", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=videos&estado=publicacion` }))));
+  const text = `Un creador ha pegado el enlace de su vídeo publicado en «${c.name}» y no lo hemos podido comprobar del todo${notes.length ? `: ${notes.join(" ")}` : "."} Revísalo en la pestaña Vídeos.`;
+  const href = `/app/artista/campanas/${c.id}?t=videos&estado=publicacion`;
+  const done = listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Publicación por revisar · ${c.name}`, text, { label: "Revisar", href: `${siteUrl()}${href}` }))));
+  // Aviso en el panel (y su push) solo cuando queda hecho: si el correo falla se reintenta y no se repite.
+  if (done) await notifyOrg(c.org_id, `Publicación por revisar · ${c.name}`, text, href, { kind: "video", email: false });
+  return done;
 }
 
 /** Bonus cargado a la organización (objetivo alcanzado): aviso del cargo y de los umbrales de la bolsa (G6). */

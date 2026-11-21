@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -69,6 +71,8 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   // La organización la aprobó al enviarla: queda registrada como decisión suya. El aviso del panel («… está aprobada»)
   // lo crea el trigger campaigns_on_status; aquí solo el correo.
   if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
+  // Notificación a todos los creadores aprobados (21/11/2026).
+  after(() => announceCampaign(c.id));
   await audit(s.userId, "campaign.review_approved", "campaign", c.id, feeCents || cpmPatch ? { ...(feeCents ? { service_fee_cents: feeCents } : {}), ...(cpmPatch ?? {}) } : undefined);
   // Como al aprobarla la organización (decideCampaign): si la bolsa supera el saldo libre + el crédito, se avisa.
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).

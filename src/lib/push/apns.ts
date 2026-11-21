@@ -133,7 +133,10 @@ export async function sendToTokens(cfg: ApnsConfig, environment: ApnsEnvironment
     session = connect(HOSTS[environment]);
     session.on("error", () => {}); // los fallos llegan por cada petición
     const s = session;
-    return await Promise.all(tokens.map((t) => request(s, cfg, t, payload)));
+    // De 500 en 500: APNs limita las peticiones simultáneas por conexión (envíos a todos los creadores).
+    const out: ApnsResult[] = [];
+    for (let i = 0; i < tokens.length; i += 500) out.push(...(await Promise.all(tokens.slice(i, i + 500).map((t) => request(s, cfg, t, payload)))));
+    return out;
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     return tokens.map(() => ({ ok: false as const, reason }));

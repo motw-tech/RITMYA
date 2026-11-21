@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/pricing";
 import { evaluateBonuses, measurePublishedVideos, payPendingPublications, verifyPendingPublications } from "@/lib/views";
 import { snapshotPreviousQuarter } from "@/lib/ranking";
 import { sendOnce } from "@/lib/cron/run";
-import { deliverableEmail, userEmail } from "@/lib/notify";
+import { deliverableEmail, notifyOrg, userEmail } from "@/lib/notify";
 import { alertCronProblems } from "@/lib/cron/status";
 import { reportError } from "@/lib/db";
 import { fetchAll, inChunks } from "@/lib/paginate";
@@ -34,6 +34,16 @@ async function orgEmails(orgId: string): Promise<string[]> {
 
 /** Avisos a una lista (equipo, admins): hecho si alguno ha salido; los que fallen quedan en la bandeja de correos. */
 const listDone = (r: { sent: number; total: number; skipped: number }) => !r.total || r.sent > 0 || r.skipped === r.total;
+
+/**
+ * Aviso al equipo: correo a cada miembro y, cuando sale, aviso en su panel (que manda también el push de la app). Si
+ * el correo falla, sendOnce lo reintenta y el aviso del panel no se repite.
+ */
+async function tellOrg(orgId: string, subject: string, text: string, label: string, href: string): Promise<boolean> {
+  const done = listDone(await sendEmails((await orgEmails(orgId)).map((to) => simpleMail(to, subject, text, { label, href: `${siteUrl()}${href}` }))));
+  if (done) await notifyOrg(orgId, subject, text, href, { kind: "deadline", email: false });
+  return done;
+}
 
 const when = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 
@@ -75,7 +85,7 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const ended = !!c.end_date && c.end_date < todayMadrid();
       const email = ended ? null : await userEmail(a.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=creadores` }))))));
+      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=creadores`)));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(
@@ -111,7 +121,7 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
     await sendOnce(key, async () => {
       const email = await userEmail(v.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, async () => listDone(await sendEmails((await orgEmails(c.org_id)).map((to) => simpleMail(to, `Vídeo aprobado sin publicar · ${c.name}`, `Un vídeo aprobado de «${c.name}» sigue sin publicarse (plazo: ${due}). Le hemos recordado al creador que lo publique.`, { label: "Ver la campaña", href: `${siteUrl()}/app/artista/campanas/${c.id}?t=videos` }))))));
+      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Vídeo aprobado sin publicar · ${c.name}`, `Un vídeo aprobado de «${c.name}» sigue sin publicarse (plazo: ${due}). Le hemos recordado al creador que lo publique.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=videos`)));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(

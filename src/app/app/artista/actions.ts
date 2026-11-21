@@ -2,6 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -125,6 +127,8 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     if (error) return fail(dbErrorMessage(error));
     if (!rows?.length) return fail("La campaña acaba de cambiar. Recarga la página.");
     await log(g.s.userId, "campaign.org_approve", c.id, { note: noteChanged ? note : undefined });
+    // Notificación a todos los creadores aprobados (21/11/2026).
+    after(() => announceCampaign(c.id));
     if (c.budget_cents != null) {
       // Margen = saldo libre + crédito permitido, igual que al aprobar vídeos y al ampliar la bolsa.
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).

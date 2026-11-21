@@ -580,6 +580,8 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
     (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${d.number} de Ritmya`, hello(m.full_name, `hemos subido la factura ${d.number} (${formatMoney(cents)}) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
     { org_id: d.org_id },
   );
+  // Aviso en el panel (y con él, el push de la app): el correo ya ha salido arriba.
+  await notifyOrg(d.org_id, `Nueva factura ${d.number}`, `Hemos subido la factura ${d.number} (${formatMoney(cents)}). Puedes descargarla desde Saldo y facturas.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "invoice", email: false });
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: `Factura guardada. ${mailsInfo(sent, "persona(s) del equipo")}` };
@@ -638,6 +640,7 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
     (members ?? []).map((m) => simpleMail(m.email, `Nueva factura ${inv.number} de Ritmya`, hello(m.full_name, `hemos emitido la factura ${inv.number} (${formatMoney(inv.total_cents)}, IVA incluido) de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
     { org_id: d.org_id },
   );
+  await notifyOrg(d.org_id, `Nueva factura ${inv.number}`, `Hemos emitido la factura ${inv.number} (${formatMoney(inv.total_cents)}, IVA incluido). Puedes descargarla desde Saldo y facturas.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "invoice", email: false });
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   return { ok: true, id: inv.id, info: `Factura ${inv.number} emitida (${formatMoney(inv.total_cents)}). ${mailsInfo(sent, "persona(s) del equipo")}` };
