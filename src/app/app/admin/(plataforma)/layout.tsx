@@ -14,6 +14,7 @@ const SETTINGS: AdminTab[] = [
   { href: "/app/admin/cuenta", label: "Mi cuenta" },
   { href: "/app/admin/actividad", label: "Actividad" },
   { href: "/app/admin/correos", label: "Correos" },
+  { href: "/app/admin/notificaciones", label: "Notificaciones" },
 ];
 
 export default async function PlatformAdminLayout({ children }: { children: React.ReactNode }) {

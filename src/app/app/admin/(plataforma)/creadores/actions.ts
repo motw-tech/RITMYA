@@ -11,7 +11,7 @@ import { authErrorEs } from "@/lib/auth-errors";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { userContact } from "@/lib/notify";
-import { addCreatorNotice } from "@/lib/creator-notices";
+import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { permissionError } from "@/lib/admin-permissions";
 import { invalid, optionalInt, optionalNumber, uuid, z } from "@/lib/validation";
@@ -153,6 +153,9 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
     }[status];
     if (notice) await addCreatorNotice(id, { ...notice, kind: "review" });
     const { email, name } = await userContact(id);
+    // El correo de rechazo y el de suspensión llevan a Contacto (fuera del panel) y no van con push: se manda aparte.
+    // Los demás, sin email, tampoco lo llevarían.
+    if (notice && (!email || status === "rejected" || status === "suspended")) await pushCreatorNotice(id, notice);
     if (email) {
       const mail = status === "approved" ? creatorApprovedMail(email, name, (await getCampaignFlow()).pay_on) : status === "changes" ? creatorChangesMail(email, name, note ?? "") : status === "rejected" ? creatorRejectedMail(email, name, note) : creatorSuspendedMail(email, name, note ?? "");
       const r = await sendEmail(mail, { creator_id: id });

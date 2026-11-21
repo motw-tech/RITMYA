@@ -2,6 +2,8 @@
 import { fromOrgPrice, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { announceCampaign } from "@/lib/push/broadcast";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignStatusMail, mailsInfo, sendEmails } from "@/lib/email";
@@ -420,6 +422,8 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
 
   // Avisos.
   const info: string[] = [];
+  // Primera publicación: notificación a todos los creadores aprobados (21/11/2026). Mira el estado real al enviarla.
+  if ((to === "approved" || to === "active") && !published) after(() => announceCampaign(c.id));
   if (applied !== to) info.push(`Sin creadores aceptados: vuelve a «${CAMPAIGN_STATUS[applied].label}».`);
   // Organización en pausa: no entra nadie ni corren sus plazos aunque la campaña esté publicada.
   if (to === "approved" || to === "active" || to === "pending_approval") {

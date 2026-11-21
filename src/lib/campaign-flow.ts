@@ -10,7 +10,7 @@ import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
-import { addCreatorNotice } from "@/lib/creator-notices";
+import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { pricingFormat } from "@/lib/campaign-formats";
 import { todayMadrid } from "@/lib/creator/rules";
 import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
@@ -58,7 +58,8 @@ function mailCreator(creatorId: string, build: (name: string | null) => { subjec
     const m = build(name);
     // También en su panel (Avisos, 19/11/2026), tenga o no email.
     await addCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
-    if (!email) return;
+    // Sin email no hay correo que lleve el push: se manda aparte.
+    if (!email) return pushCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
     const r = await sendEmail(simpleMail(email, m.subject, m.text, m.cta));
     if (!r.ok && !r.skipped) await logActivity(null, "email.failed", "email", context, { failed: [{ to: email, subject: m.subject, error: r.error }] });
   });
@@ -572,6 +573,7 @@ async function mailCreatorNow(creatorId: string, m: CreatorMail): Promise<boolea
   const to = deliverableEmail(c.email);
   if (!to) {
     await notice();
+    await pushCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
     return true;
   }
   const done = mailDone(await sendEmail(simpleMail(to, m.subject, m.text, m.cta)));

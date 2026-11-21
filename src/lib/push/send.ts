@@ -30,9 +30,13 @@ export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<
   if (!cfg) return { ...none, skipped: true };
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin.from("push_devices").select("token, environment").in("user_id", ids);
-    if (error) throw error;
-    const devices = (data ?? []) as Device[];
+    // Por lotes de ids: los envíos a todos los creadores (broadcast.ts) pueden ser miles.
+    const devices: Device[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await admin.from("push_devices").select("token, environment").in("user_id", ids.slice(i, i + 200));
+      if (error) throw error;
+      devices.push(...((data ?? []) as Device[]));
+    }
     if (!devices.length) return none;
 
     let sent = 0;
