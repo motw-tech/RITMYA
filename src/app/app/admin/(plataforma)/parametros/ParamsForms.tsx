@@ -53,20 +53,23 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
   const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur") * esFactor) / n("round_to_eur")) * n("round_to_eur"))) : 0;
   return (
     <div>
+      <p className="mb-4 rounded-lg border border-border px-3 py-2 text-sm">
+        <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su mediana de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y de la bolsa se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM de orientación (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor × factor del país = precio sugerido." step="0.5" set={set} error={e.cpm_eur} />
-        <NumberField v={v} k="round_to_eur" label="Redondear el precio a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
-        <NumberField v={v} k="min_eur" label="Precio mínimo por vídeo (€)" help="Nunca se sugiere menos." set={set} error={e.min_eur} />
-        <NumberField v={v} k="max_eur" label="Precio máximo por vídeo (€)" help="Nunca se sugiere más." set={set} error={e.max_eur} />
-        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Con menos, se usan los últimos N publicados; si no hay, el precio queda “sin verificar”." set={set} error={e.min_videos} />
+        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor × factor del país = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="round_to_eur" label="Redondear el sugerido a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
+        <NumberField v={v} k="min_eur" label="Sugerido mínimo por vídeo (€)" help="El sugerido de referencia nunca baja de aquí." set={set} error={e.min_eur} />
+        <NumberField v={v} k="max_eur" label="Sugerido máximo por vídeo (€)" help="El sugerido de referencia nunca pasa de aquí." set={set} error={e.max_eur} />
+        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Para la mediana (vídeos con canción y sin publicidad). Con menos, se usan los últimos N publicados; si no hay, queda «sin verificar». También cuenta para los rangos por tramos." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
-          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="40 = el 40 % del sugerido (13/11: CPM 0,40 con un sugerido de CPM 1)." set={set} error={e.creator_min_pct} />
-          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="140 = el 140 % del sugerido (13/11: CPM 1,40)." set={set} error={e.creator_max_pct} />
+          <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="Solo campañas antiguas sin CPM: 40 = el 40 % de su sugerido." set={set} error={e.creator_min_pct} />
+          <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="Solo campañas antiguas sin CPM: 140 = el 140 % de su sugerido." set={set} error={e.creator_max_pct} />
         </div>
       </div>
       <fieldset className="mt-5">
         <legend className="label">CPM por formato (€ por 1.000 views)</legend>
-        <p className="help mb-3">Los que propone el formulario al publicar una campaña (Ritmya los puede cambiar en cada una). El creador propone como mucho su precio a CPM + 0,10 con su media de views; para abajo, desde el precio mínimo. El artista no los ve.</p>
+        <p className="help mb-3">Se guardan en cada campaña al publicarla (Ritmya los puede cambiar en cada una) y marcan qué formatos admite. Desde el 19/11 <strong>ya no cambian el precio</strong>: el rango del creador sale de la tabla de tramos de su formato, igual en todas las campañas. El artista no los ve.</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <NumberField v={v} k="cpm_photo_trend" label="Fotos" help="Por defecto 0,70." step="0.01" set={set} error={e.cpm_photo_trend} />
           <NumberField v={v} k="cpm_lipsync" label="Lip sync" help="Por defecto 0,80." step="0.01" set={set} error={e.cpm_lipsync} />
@@ -74,12 +77,12 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         </div>
       </fieldset>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un precio sugerido de <strong>{example} €</strong> por vídeo.
+        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
       </p>
-      <p className="help">Cambiar los límites del creador afecta a quienes ya tienen un precio fijado: la vista previa de abajo dice cuántos quedarían fuera.</p>
+      <p className="help">Cambiar «bajar hasta» y «subir hasta» afecta a quienes ya tienen un precio fijado en su perfil: la vista previa de abajo dice cuántos quedarían fuera.</p>
       <fieldset className="mt-5">
         <legend className="label">Factor por país de la audiencia</legend>
-        <p className="help mb-3">Multiplica el precio sugerido según de dónde es la mayoría de la audiencia del creador. España = 1. Por ejemplo 0,5 = la mitad.</p>
+        <p className="help mb-3">Multiplica el sugerido de referencia según de dónde es la mayoría de la audiencia del creador. España = 1; 0,5 = la mitad. Desde el 19/11 están todos a 1 y los rangos por tramos no lo usan.</p>
         <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
           {AUDIENCE_COUNTRIES.map(([code, label]) => (
             <label key={code} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
@@ -110,7 +113,7 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
       <div className="grid gap-4 sm:grid-cols-2">
         <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% del total que pone el artista (1.000 € → 200 € para Ritmya); se descuenta de cada ingreso. El artista ve los precios por vídeo con este % encima (el creador propone 100 € → el artista ve 120 €). Valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="any" set={set} error={e.artist_pct} />
         <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador: propone 100 €, la bolsa paga 100 € y le llegan 90 €. Vale para las propuestas nuevas (cada una conserva la suya)." step="0.5" set={set} error={e.creator_fee_pct} />
-        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior (06/11): la bolsa paga lo que pide el creador + este %. Desde el 11/11 es 0 y se usa la comisión al creador. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_markup_pct} />
+        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior (06/11): la bolsa paga lo que pide el creador + este %. Desde el 11/11 es 0 y se usa la comisión al creador: déjalo en 0. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_markup_pct} />
         <NumberField v={v} k="payout_wait_days" label="Días para cobrar sin comisión" help="El dinero de un vídeo se cobra entero cuando lleva estos días en el saldo del creador." step="1" set={set} error={e.payout_wait_days} />
         <NumberField v={v} k="early_payout_pct" label="Cobro anticipado (%)" help="Si el creador cobra antes de esos días, se descuenta este % solo de lo que aún no los ha cumplido." step="0.5" set={set} error={e.early_payout_pct} />
         <NumberField v={v} k="early_payout_min_eur" label="Mínimo del cobro anticipado (€)" help="El cobro anticipado solo se puede pedir con al menos estos euros (17/11: 100 €). El cobro sin comisión sigue con el mínimo de Admin → Panel de creador." step="1" set={set} error={e.early_payout_min_eur} />
@@ -175,8 +178,8 @@ export function RemeasurePanel() {
     });
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad) y recalcula el sugerido de cada creador. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
-      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambia la mediana y el sugerido de cada creador (los sugeridos fijados a mano se respetan)." onConfirm={run} />
+      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad). Cambia la mediana y con ella el rango por tramos de cada creador en las campañas y su sugerido de referencia; también trae su foto de TikTok si no ha subido una suya. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
+      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambian la mediana, el rango por tramos y el sugerido de cada creador (se respetan los sugeridos fijados a mano y las fotos que haya subido el creador)." onConfirm={run} />
       {progress && (
         <div className="rounded-lg border border-border p-3 text-xs" role="status">
           <p>{progress.done ? "Terminado" : "Midiendo…"}: <strong>{progress.measured}</strong> medidas{progress.total != null ? ` de ${progress.total}` : ""}{progress.failed.length ? ` · ${progress.failed.length} no se han podido leer` : ""}.</p>
@@ -195,7 +198,7 @@ export function RecomputePanel() {
   const [pending, start] = useTransition();
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted">Al guardar los precios, los creadores que ya existen conservan su sugerido. Mira primero cuántos cambiarían y luego recalcula todos (los sugeridos fijados a mano se respetan).</p>
+      <p className="text-muted">Al guardar los precios, los creadores que ya existen conservan su sugerido de referencia. Mira primero cuántos cambiarían y luego recalcula todos (los fijados a mano se respetan). No toca los rangos por tramos de las campañas: esos cambian al volver a medir las cuentas.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-secondary text-xs" disabled={pending} onClick={() => start(async () => { const r = await previewRecompute(); if (r.ok && r.plan) { setPlan(r.plan); setState({}); } else setState({ error: r.error }); })}>
           {pending && !plan ? "Calculando…" : "Ver cuántos cambiarían"}

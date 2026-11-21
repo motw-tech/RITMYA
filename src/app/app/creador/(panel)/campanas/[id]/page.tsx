@@ -26,6 +26,7 @@ import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
+import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { isAppRequest } from "@/lib/in-app";
 import { AppCover } from "../AppCampaigns";
 
@@ -186,7 +187,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         <div className="space-y-6">
           <Panel>
             <SectionTitle icon="videos">Qué tiene que tener tu vídeo</SectionTitle>
-            <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief || "El artista aún no ha publicado el brief."}</p>
+            <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief ? <LinkifiedText text={c.brief} /> : "El artista aún no ha publicado el brief."}</p>
             {(c.sound_url || c.material_url) && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="external" size={14} /> Abrir el sound</a>}
@@ -213,7 +214,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <SectionTitle icon="shield">Reglas</SectionTitle>
             <ul className="divide-y divide-border text-sm">
               {rules.map((r, i) => (
-                <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]">{r}</span></li>
+                <li key={i} className="flex items-start gap-2 py-2"><Icon name="check" size={14} className="mt-0.5 shrink-0 text-brand" /><span className="min-w-0 [overflow-wrap:anywhere]"><LinkifiedText text={r} /></span></li>
               ))}
               <li className="flex items-center justify-between py-2 text-foreground/80"><span>Redes</span><strong className="text-foreground">{v.platforms.map((p) => platformLabel(p.value)).join(", ")}</strong></li>
               <li className="flex items-center justify-between py-2 text-foreground/80"><span>Plazo para entregar el vídeo</span><strong className="text-foreground">{deliveryLabel(c.delivery_days)}</strong></li>

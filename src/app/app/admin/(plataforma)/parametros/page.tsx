@@ -34,12 +34,12 @@ export default async function AdminParams() {
   }
   return (
     <>
-      <PageTitle title="Precios y comisiones" intro="Reglas del marketplace. Cambian el precio sugerido a los creadores, la calculadora de la web y el reparto de cada campaña. Cada cambio queda en Actividad con el valor anterior." />
+      <PageTitle title="Precios y comisiones" intro="Reglas del marketplace: el sugerido de referencia de los creadores, la calculadora de la web, las comisiones y el reparto de cada campaña. El rango de precio de cada creador en las campañas sale de la tabla de tramos (views y formato), no de aquí. Cada cambio queda en Actividad con el valor anterior." />
       {!canEdit && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Cambiar parámetros».</p>}
       <fieldset disabled={!canEdit} className="contents">
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
-          <Card title="Precio sugerido por vídeo">
+          <Card title="Sugerido de referencia por vídeo">
             <PricingForm initial={cfg.pricing} version={cfg.pricingAt} />
             {cfg.pricingAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(cfg.pricingAt)}.</p>}
           </Card>

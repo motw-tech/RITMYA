@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 import { BottomSheet } from "./BottomSheet";
@@ -53,6 +54,29 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const isRoot = ROOTS.has(pathname);
+  // Enlaces a otras webs (referencias de TikTok, el sound, el material…): en la vista web de iOS un enlace con
+  // target="_blank" puede no hacer nada. Se abren navegando en la propia vista y la app (Capacitor) los manda a Safari
+  // o a la app de TikTok/Instagram, sin salir de Ritmya.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target !== "_blank" || a.hasAttribute("download")) return;
+      let url: URL;
+      try {
+        url = new URL(a.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.protocol !== "https:" && url.protocol !== "http:") return;
+      // Lo propio (Ritmya y los archivos de Supabase) la app lo abre dentro: se deja como está.
+      if (url.origin === window.location.origin || /(^|\.)(ritmya\.com|supabase\.co)$/i.test(url.hostname)) return;
+      e.preventDefault();
+      window.location.assign(url.toString());
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   const goBack = () => {
     if (window.history.length > 1) router.back();
     else router.push(parentOf(pathname));

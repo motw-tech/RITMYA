@@ -48,7 +48,7 @@ export function normalizeHandle(platform: ProductPlatform | string, input: strin
     if (!HOSTS[platform].test(host)) throw new HandleError(`Ese enlace no es de ${platform === "tiktok" ? "TikTok" : platform === "instagram" ? "Instagram" : "YouTube"}.`);
     const parts = url.pathname.split("/").filter(Boolean);
     if (platform === "tiktok") {
-      if (/^(vm|vt)\./.test(host)) throw new HandleError("Ese es un enlace corto. Escribe tu @usuario de TikTok.");
+      if (/^(vm|vt)\./.test(host)) throw new HandleError("No hemos podido abrir ese enlace corto de TikTok. Escribe tu @usuario o pega el enlace a tu perfil (tiktok.com/@usuario).");
       const at = parts.find((p) => p.startsWith("@"));
       if (!at) throw new HandleError("Pega el enlace a tu perfil (tiktok.com/@usuario) o escribe tu @usuario.");
       h = at;

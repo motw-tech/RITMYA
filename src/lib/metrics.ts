@@ -7,6 +7,7 @@ import { HandleError } from "@/lib/scraping/urls";
 import { audienceFactor, creatorPricing, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 import { importTikTokAvatar } from "@/lib/creator/avatar-import";
+import { expandShortVideoUrl } from "@/lib/scraping/short-links";
 import type { CreatorAccount, Platform, TablesInsert } from "@/lib/database.types";
 
 /** Error con un mensaje listo para el creador (sin detalles internos, #125). */
@@ -58,7 +59,9 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
  * Mide una cuenta (TikTok con Chartex; Instagram y YouTube con Apify), la guarda y recalcula el precio sugerido del creador.
  * Usado por el onboarding (el propio creador) y por el admin (refrescar).
  */
-export async function measureAndStoreAccount(creatorId: string, platform: Platform, handle: string) {
+export async function measureAndStoreAccount(creatorId: string, platform: Platform, rawHandle: string) {
+  // El enlace corto de «Compartir perfil» de TikTok (vm.tiktok.com/…) se abre aquí: lleva a tiktok.com/@usuario.
+  const handle = await expandShortVideoUrl(rawHandle);
   const admin = createAdminClient();
   const params = await getPricingParams();
   const m = await measureProfile(platform, handle, params);
@@ -95,7 +98,7 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
 
 /** Guarda una cuenta con cifras escritas a mano: quedan como «declaradas» y no dan precio sugerido (#100). */
 export async function storeManualAccount(creatorId: string, platform: Platform, handle: string, followers: number | null, medianViews: number | null) {
-  const h = normalizeHandle(platform, handle);
+  const h = normalizeHandle(platform, await expandShortVideoUrl(handle));
   const account = await saveAccount(creatorId, platform, h, {
     followers,
     median_views_30d: medianViews,

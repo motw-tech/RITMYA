@@ -95,7 +95,6 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         ) : (
           <p className="mt-1 text-sm text-subtle">Lo calculamos en cuanto tengamos medidas las views de tu TikTok.</p>
         )}
-        <p className="mt-2 text-xs text-subtle">Según la mediana de views de tus vídeos de los últimos 30 días (con canción y sin publicidad). Cobras un 10 % menos de lo que pides. Si tu cuenta crece, tu rango sube.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
