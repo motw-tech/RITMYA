@@ -11,6 +11,7 @@ import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
 import { FORMAT_INFO, formatLabel, isFormat, rangeText, type Format } from "@/lib/campaign-formats";
+import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 
 export interface ProposalRange {
   minCents: number;
@@ -79,7 +80,10 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
   // Por formato: sin su media medida en esta red no tiene banda (la base de datos tampoco la dejaría proponer).
   const cpmMissing = formats ? !fBand : !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
-  const price = atLeast(eur, minEur);
+  // La barra enseña su rango, pero puede pedir menos, desde 1 € (22/11/2026); por arriba, el máximo de su tramo.
+  const floorEur = MIN_PRICE_CENTS / 100;
+  const price = atLeast(eur, Math.min(floorEur, minEur));
+  const belowRange = price < minEur;
 
   const openWith = (cents: number | null) => {
     setMsg(null);
@@ -223,12 +227,13 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             <p className="mt-1 text-[64px] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{formatEur(price * 100)}</p>
             {fee > 0 && <p className="mt-3 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}</p>}
             <div className="mt-5">
-              <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} showNumber={false} showRange={false} />
+              <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} inputMin={floorEur} showRange={false} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-muted" aria-hidden>
-              <span>Mínimo {formatEur(range.minCents)}</span>
+              <span>{formatEur(range.minCents)}</span>
               <span>Máximo {formatEur(Math.round(maxEur * 100))}</span>
             </div>
+            {belowRange && <p className="mt-2 text-xs font-semibold text-warn" role="status">Estás por debajo de tu rango</p>}
           </div>
         )}
         <button type="button" className="vz-app-btn w-full" disabled={pending || cpmMissing || !canApply} onClick={submit}>{pending ? "Enviando…" : `Proponer ${formatEur(price * 100)}`}</button>
@@ -288,17 +293,18 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             <p className="text-2xl font-semibold text-brand" aria-hidden>{formatEur(price * 100)}</p>
           </div>
           {fee > 0 && <p className="-mt-1 text-right text-[11px] text-subtle">Recibirás {formatMoney(net(Math.round(price * 100)))}</p>}
-          <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} showRange={false} />
+          <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} inputMin={floorEur} showRange={false} />
           <div className="-mt-1 flex justify-between text-[11px] text-dim" aria-hidden>
-            <span>Mínimo {formatEur(range.minCents)}</span>
+            <span>{formatEur(range.minCents)}</span>
             <span>Máximo {formatEur(Math.round(maxEur * 100))}</span>
           </div>
+          {belowRange && <p className="font-semibold text-warn" role="status">Estás por debajo de tu rango</p>}
           <p className="text-subtle">
             {formats && fBand
               ? `Con tus ${formatNumber(fBand.median)} views medias, con ${formatLabel(format).toLowerCase()} puedes pedir ${rangeText(range.minCents, Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : cpm && cpmBand?.median
-              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña tu mínimo asegurado es ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
-              : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : `Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento tu mínimo asegurado es ${formatMoney(range.minCents)}.`} El artista puede aceptar o hacerte una contraoferta.`}
+              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña tu rango empieza en ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : `Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento tu rango es ${rangeText(range.minCents, Math.round(maxEur * 100))}.`} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>
       )}

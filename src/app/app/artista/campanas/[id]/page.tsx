@@ -172,11 +172,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     return m?.id ? profileSummaryText(summaries.get(m.id)) : null;
   };
   // Rango del creador según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts), en neto, con el formato de su
-  // propuesta (o, sin formato, el de la campaña o baile: pricingFormat). Su mínimo es el suelo de la contraoferta; la base
-  // de datos lo vuelve a comprobar (campaign_applications_counter_floor, misma regla).
+  // propuesta (o, sin formato, el de la campaña o baile: pricingFormat), sin pasar del máximo por vídeo de la campaña
+  // (como campaign_format_band_cents). Es la barra de la contraoferta; por abajo es orientativo: se puede ofrecer desde
+  // 1 € (22/11/2026, campaign_applications_counter_floor).
   const medianOf = (uid: string, platform: string) => cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform);
-  const bandOf = (uid: string, platform: string, format: string | null) => (c.kind === "macro" ? null : tierRangeCents(medianOf(uid, platform), pricingFormat(format, c)));
-  const minOf = (uid: string, platform: string, format: string | null) => bandOf(uid, platform, format)?.minCents ?? null;
+  const bandOf = (uid: string, platform: string, format: string | null) => {
+    const b = c.kind === "macro" ? null : tierRangeCents(medianOf(uid, platform), pricingFormat(format, c));
+    if (!b || c.suggested_max_cents == null) return b;
+    const maxCents = Math.min(b.maxCents, c.suggested_max_cents);
+    return { minCents: Math.min(b.minCents, maxCents), maxCents };
+  };
   // En el precio que ve el artista (+ su % de servicio), al euro hacia dentro: el mínimo hacia arriba (para que el que se
   // ve siempre se pueda ofrecer) y el máximo hacia abajo. El recomendado, el centro de su rango.
   const grossRange = (uid: string, platform: string, format: string | null) => {
@@ -452,7 +457,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} minCents={gp(minOf(a.creator_id, a.platform, a.format))} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} /></div>}
                         </li>
                       );
                     })}

@@ -19,6 +19,7 @@ export function PriceSlider({
   showNumber = true,
   showRange = true,
   hint,
+  inputMin,
 }: {
   id: string;
   label: string;
@@ -32,8 +33,15 @@ export function PriceSlider({
   /** false: sin la fila de mínimo y máximo debajo (quien lo usa la pinta a su manera). */
   showRange?: boolean;
   hint?: string;
+  /**
+   * Mínimo del campo numérico si es menor que el de la barra (22/11/2026): la barra enseña el rango del creador, pero en
+   * el campo se puede escribir menos, desde este valor.
+   */
+  inputMin?: number;
 }) {
   const clamped = clampEur(value, min, max);
+  const floor = inputMin != null ? Math.min(inputMin, min) : min;
+  const typed = clampEur(value, floor, max);
   const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 100;
   const inputClass = variant === "auth" ? "vz-auth-input max-w-32" : "input max-w-28";
   return (
@@ -45,12 +53,12 @@ export function PriceSlider({
             type="number"
             inputMode="numeric"
             className={inputClass}
-            min={min}
+            min={floor}
             max={max}
             step={1}
             value={Number.isFinite(value) ? value : ""}
             onChange={(e) => onChange(Number(e.target.value))}
-            onBlur={() => onChange(clamped)}
+            onBlur={() => onChange(typed)}
             aria-describedby={`${id}-range`}
           />
         )}

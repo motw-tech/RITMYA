@@ -96,12 +96,11 @@ export function acceptBudgetProblem(freeCents: number | null, priceCents: number
 }
 
 /** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
-export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null, minCents: number | null = null): No {
+export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null): No {
   if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
   if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
   if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
-  // Suelo (16/11/2026): el mínimo del creador (CPM 0,40 sobre su mediana), en las mismas unidades que la contraoferta.
-  if (minCents != null && counterCents < minCents) return `No puedes ofrecer menos de ${formatMoney(minCents)} por vídeo: es el mínimo de este creador.`;
+  // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €, como su propuesta.
   if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa (o pídeselo al responsable) o baja la contraoferta.";
   return null;
 }

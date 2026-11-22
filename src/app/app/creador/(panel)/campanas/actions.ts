@@ -9,6 +9,7 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat, pricingFormat } from "@/lib/campaign-formats";
+import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
@@ -76,9 +77,10 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const free = freeData == null ? null : Number(freeData);
   let storedFormat: string | undefined = byFormat ? (format ?? undefined) : undefined;
   if (b.min_cents != null && b.max_cents != null) {
-    if (free != null && free < Math.max(100, b.min_cents)) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
+    if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    if (cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio mínimo es ${formatMoney(b.min_cents)}.`);
+    // Su rango es orientativo por abajo (22/11/2026): puede pedir menos, desde 1 €. Por arriba, el máximo de su tramo.
+    if (cents < MIN_PRICE_CENTS) return fail("El precio mínimo por vídeo es 1 €.");
     if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
     // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
     storedFormat = priceFormat;
@@ -89,7 +91,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const range = proposalRangeFor(accounts ?? [], creator?.audience_country, p.data.platform, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null);
-    if (cents < range.minCents) return fail(`Tu mínimo asegurado en esta campaña es ${formatMoney(range.minCents)}.`);
+    if (cents < MIN_PRICE_CENTS) return fail("El precio mínimo por vídeo es 1 €.");
     if (cents > range.maxCents) return fail("Ese precio supera el máximo que paga el artista en esta campaña: prueba con uno más bajo.");
   }
 

@@ -37,6 +37,13 @@ export const FIXED_UNTIL_VIEWS = 20_000;
 /** Precio mínimo real de una propuesta: 1 € (el Excel dice 0, pero no se puede proponer gratis). */
 export const TIER_MIN_CENTS = 100;
 
+/**
+ * Lo mínimo que se puede pedir u ofrecer por un vídeo (22/11/2026): 1 €. El rango del creador se le enseña, pero por
+ * abajo es orientativo (puede pedir menos); por arriba, el máximo de su tramo manda. Lo mismo en SQL
+ * (20261122100000_minimo_un_euro.sql).
+ */
+export const MIN_PRICE_CENTS = 100;
+
 /** Hoja «Parámetros» del Excel, columna a columna. */
 export const CPM_TIERS: Record<Format, FormatTiers> = {
   dance_trend: {
