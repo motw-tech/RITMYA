@@ -49,7 +49,7 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
  * centro); `rangeLabel`, el formato con el que se calcula («baile»).
  * La contraoferta se elige con una barra entre su mínimo y su máximo (19/11/2026, sin CPM de campaña).
  */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, minCents = null, range = null, rangeLabel = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; minCents?: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null }) {
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, range = null, rangeLabel = null }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
@@ -71,7 +71,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const sliderCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
   const sliderMax = sliderCap != null && sliderCap > sliderMin ? sliderCap : null;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
-  const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents, minCents);
+  const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
   const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0, bonusOf(proposedCents), bonusPoolLeftCents);
   const fitCounter = videosThatFit(freeCents, counterCents, bonusOf(counterCents), bonusPoolLeftCents);
@@ -110,13 +110,13 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
                   <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button>
                 </span>
               </div>
-              <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterEur === "" ? sliderMin : Number(counterEur)} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? String(eur) : "")} min={sliderMin} max={sliderMax} />
+              <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterEur === "" ? sliderMin : Number(counterEur)} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? String(eur) : "")} min={sliderMin} max={sliderMax} inputMin={1} />
             </div>
           ) : (
             <>
               <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
-              <input id={`${ids}-c`} type="number" min={minCents != null ? Math.ceil(minCents / 100) : 1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
-              <span className="text-muted">€ por vídeo{minCents != null ? ` · mínimo de este creador: ${formatMoney(minCents)}` : ""}</span>
+              <input id={`${ids}-c`} type="number" min={1} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
+              <span className="text-muted">€ por vídeo</span>
             </>
           )}
           <label htmlFor={`${ids}-n`} className="sr-only">Nota para el creador (opcional)</label>

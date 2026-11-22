@@ -41,11 +41,11 @@ insert into public.campaigns (id, org_id, name, status, budget_cents, formats, c
 select is((select row(min_cents, max_cents)::text from public.campaign_format_band_cents('58cccccc-cccc-cccc-cccc-cccccccccc01', '58111111-1111-1111-1111-111111111111', 'tiktok', 'dance_trend')),
   '(2500,9000)', 'en la campaña, el rango del tramo (100.000 en baile: 25–90 €), aunque su CPM sea 0,30');
 
--- Contraoferta: el suelo es el mínimo de su tramo en ese formato (25 €).
+-- Contraoferta: desde 1 € (22/11/2026), aunque su tramo empiece en 25 €.
 select public.apply_to_campaign('58111111-1111-1111-1111-111111111111', '58cccccc-cccc-cccc-cccc-cccccccccc01', 6000, null, 'tiktok', 'dance_trend');
-select throws_like($$ update public.campaign_applications set status = 'countered', counter_cents = 2400
-                       where campaign_id = '58cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '58111111-1111-1111-1111-111111111111' $$,
-  '%mínimo de este creador%', 'contraoferta por debajo del mínimo de su tramo: no');
+select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 2400
+                     where campaign_id = '58cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '58111111-1111-1111-1111-111111111111' $$,
+  'contraoferta por debajo de su rango: sí');
 select lives_ok($$ update public.campaign_applications set status = 'countered', counter_cents = 2500
                      where campaign_id = '58cccccc-cccc-cccc-cccc-cccccccccc01' and creator_id = '58111111-1111-1111-1111-111111111111' $$,
   'justo su mínimo, sí');

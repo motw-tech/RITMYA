@@ -72,8 +72,8 @@ select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-1
   '%no admite ese formato%', 'un formato que la campaña no admite: no');
 select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 2300, null, 'tiktok', 'lipsync') $$,
   '%como mucho%', 'por encima del máximo de su tramo: no');
-select throws_like($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 200, null, 'tiktok', 'lipsync') $$,
-  '%mínimo%', 'por debajo del mínimo de su tramo: no');
+select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 200, null, 'tiktok', 'lipsync') $$,
+  'por debajo de su rango, sí: desde 1 € (22/11/2026)');
 select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 300, null, 'tiktok', 'lipsync') $$,
   'justo el mínimo, sí');
 select lives_ok($$ select public.apply_to_campaign('52111111-1111-1111-1111-111111111111', '52cccccc-cccc-cccc-cccc-cccccccccc01', 2200, null, 'tiktok', 'lipsync') $$,

@@ -11,7 +11,7 @@ import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterO
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
-import { pricingFormat } from "@/lib/campaign-formats";
+import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 import { todayMadrid } from "@/lib/creator/rules";
 import { RITMYA_REVIEWS, RITMYA_SELECTS } from "@/lib/campaign-services";
 import type { CampaignBudget, OrgMoneySummary } from "@/lib/database.types";
@@ -186,16 +186,11 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
       return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo: baja la contraoferta.` };
     }
-    // Suelo: nunca menos que el mínimo del creador, el de su tramo de views en el formato de la propuesta (19/11/2026;
-    // sin formato, el de la campaña o baile: pricingFormat). La base de datos lo vuelve a comprobar con
-    // campaign_applications_counter_floor. Las colaboraciones de macroinfluencers, fuera.
-    if (c.kind !== "macro") {
-      const { data: minData, error: minError } = await admin.rpc("creator_tier_min_cents", { p_creator: app.creator_id, p_platform: app.platform, p_format: pricingFormat(app.format, c) });
-      if (minError) reportError("decideApplication: mínimo del creador", minError);
-      const min = minData == null ? null : Number(minData);
-      if (min != null && creatorShareCents(d.counter_cents, app.markup_pct) < min) {
-        return { ok: false, error: `No puedes ofrecer menos de ${fmt(min)} por vídeo: es el mínimo de este creador.` };
-      }
+    // Suelo: 1 € (22/11/2026). El rango del creador es orientativo por abajo; antes el suelo era el mínimo de su tramo y,
+    // con un máximo por vídeo por debajo de ese mínimo, no se podía contraofertar nada. La base de datos lo vuelve a
+    // comprobar con campaign_applications_counter_floor.
+    if (creatorShareCents(d.counter_cents, app.markup_pct) < MIN_PRICE_CENTS) {
+      return { ok: false, error: "La contraoferta tiene que ser de al menos 1 € por vídeo." };
     }
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
     let q = admin
@@ -206,7 +201,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     q = app.proposed_cents == null ? q.is("proposed_cents", null) : q.eq("proposed_cents", app.proposed_cents);
     const { data: rows, error } = await q.select("id");
     // El suelo de la base de datos lleva el mínimo en neto: a quien decide, sin cifras.
-    if (error?.hint === "below_creator_min") return { ok: false, error: "No puedes ofrecer menos que el mínimo de este creador. Recarga la página para verlo." };
+    if (error?.hint === "below_creator_min") return { ok: false, error: "La contraoferta tiene que ser de al menos 1 € por vídeo." };
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
