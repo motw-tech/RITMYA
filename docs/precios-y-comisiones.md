@@ -35,7 +35,10 @@ Sale del Excel «RITMYA · Rangos de CPM por formato» (19/11/2026), hecho con l
 - **Menos de 20.000 views:** precio fijo de 0 € a 20 € (baile), 18 € (lip sync) o 16 € (fotos).
 - **Desde 20.000:** mediana × CPM ÷ 1.000, con un CPM mínimo y máximo por tramo.
 - **Nunca baja al subir de tramo:** ni el mínimo ni el máximo quedan por debajo de la columna «Nunca baja de».
-- Al euro (la mitad, hacia arriba). La app nunca deja proponer menos de **1 €** (el Excel dice 0).
+- Al euro (la mitad, hacia arriba).
+- **Por abajo es orientativo** (22/11/2026): el creador puede pedir menos que su mínimo, desde **1 €**; la barra le
+  enseña su rango y, si baja de él, ve «Estás por debajo de tu rango». **Por arriba manda**: nunca más que el máximo
+  de su tramo.
 - Es lo que **pide** el creador: cobra un 10 % menos y el artista lo ve con un 20 % más.
 - La campaña solo lo **acota**: nunca por encima de su máximo por vídeo ni de lo que queda libre en la bolsa.
 
@@ -81,12 +84,12 @@ Ejemplos (comprobados en producción el 21/11/2026):
 
 ## 3. Negociación: propuesta, contraoferta y acuerdo
 
-1. El creador **propone** un precio dentro de su rango (en la app empieza en el centro del rango).
+1. El creador **propone** un precio: hasta el máximo de su rango y, por abajo, desde 1 € (en la app empieza en el centro).
 2. El artista (o Ritmya, si revisa ella) **acepta**, **rechaza** o hace **contraoferta** con una **barra** entre el
    mínimo y el máximo del creador (sin pasar de lo libre), con el «recomendado» (el centro) marcado. Ve el rango del
    creador en su precio (+20 %).
-3. Una contraoferta **no puede bajar del mínimo del tramo** del creador en ese formato. El creador la acepta o se
-   retira (no contraoferta de vuelta).
+3. La contraoferta va **desde 1 €** (sin suelo en el mínimo del creador desde el 22/11/2026) y su barra nunca pasa del
+   máximo por vídeo de la campaña. El creador la acepta o se retira (no contraoferta de vuelta).
 4. Al aceptar, el precio queda **reservado** en la bolsa hasta que envía el vídeo; aprobado, queda comprometido hasta
    pagarse. Varias aceptaciones nunca pasan de lo libre.
 5. **De la bolsa se descuenta lo acordado**, nunca un precio fijo por CPM.
@@ -175,3 +178,4 @@ Ejemplo: campaña de 1.000 € al 20 % y un creador de 150.000 views que pide 10
 | 16/11/2026 | Banda CPM ± 0,20, suelo de contraoferta CPM 0,40, macroinfluencers, la bolsa es el gasto |
 | 17/11/2026 | Cobros: anticipado desde 100 €, Revolut gratis, 2,50 € a otro banco |
 | 19/11/2026 | **Tramos del Excel** (sustituyen a la banda), sin factor por país, sin CPM de campaña, barra de contraoferta |
+| 22/11/2026 | Mínimo de 1 € para pedir y contraofertar: el rango es orientativo por abajo |

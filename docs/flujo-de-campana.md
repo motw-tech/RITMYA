@@ -65,12 +65,14 @@ Cambios después de publicada: la organización «propone cambios» y los aprueb
 ## 3. Propuestas
 
 1. El creador ve la campaña (web o app) con **su rango por formato** y propone (`apply_to_campaign`): elige formato y
-   un precio dentro del rango, acotado por el máximo por vídeo y lo libre. Necesita su TikTok vinculado.
+   un precio: hasta el máximo de su rango (acotado por el máximo por vídeo y lo libre) y, por abajo, desde 1 €, con el
+   aviso «Estás por debajo de tu rango». Necesita su TikTok vinculado.
 2. Puede cambiar su precio mientras esté pendiente (`requested`).
 3. La organización (o Ritmya, si contrató la selección) decide:
    - **Aceptar** (`accept_application`): comprueba plazas, fechas, pausa, que quepa en lo libre y el máximo por vídeo.
      El precio queda **reservado** en la bolsa y el creador tiene 3 días para entregar.
-   - **Contraoferta** con una barra entre el mínimo y el máximo del creador (nunca por debajo del mínimo de su tramo).
+   - **Contraoferta** con una barra con el rango del creador (se puede ofrecer menos, desde 1 €; nunca más del máximo
+     por vídeo).
    - **Rechazar**, con motivo opcional.
 4. Ante una contraoferta el creador solo puede **aceptarla** (`accept_counter`) o **retirarse**.
 5. El creador puede dejar la campaña en cualquier momento (`withdraw_application`).

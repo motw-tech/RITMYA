@@ -5,31 +5,21 @@ cuadra. Ordenado por importancia. Al arreglar algo, quítalo de aquí.
 
 ## A. Fallos (cambian lo que pasa)
 
-1. **La verificación probablemente manda casi todas las publicaciones a revisión manual.** `checkPublication`
-   (`src/lib/publication.ts`, comprobación de fecha) da por fallida la ventana si el vídeo se publicó más de 1 h antes
-   de aprobarse (`approvedAt = decided_at`, `src/lib/views.ts`). Pero hoy el creador publica **antes** de que se
-   apruebe (pega el enlace del vídeo ya publicado), así que casi siempre sale «El vídeo se publicó antes de que
-   aprobaran el borrador: lo revisamos a mano» y el pago espera a una revisión manual. Sin comprobar en los datos de
-   producción. Arreglo: la ventana debe empezar en la aceptación de la propuesta (o en la publicación de la campaña),
-   no en la aprobación del vídeo.
-2. **Contraoferta imposible** si el máximo por vídeo de la campaña es menor que el mínimo del tramo del creador: el
-   creador puede proponer ese máximo, pero el suelo de la contraoferta (`creator_tier_min_cents`, sin acotar) queda por
-   encima. Arreglo: suelo = `least(mínimo del tramo, máximo de la campaña)` en SQL y en `campaign-flow.ts`.
-3. **Push repetido si falla el correo**: `sendEmail` manda el push aunque el correo falle, y las tareas con `sendOnce`
+1. **Push repetido si falla el correo**: `sendEmail` manda el push aunque el correo falle, y las tareas con `sendOnce`
    reintentan correo y push en cada pasada (`src/lib/email.ts`, `src/lib/cron/jobs.ts`). Arreglo: push solo si el
    correo salió (o sacarlo de `sendEmail`).
-4. **Avisos de plazo a creadores sin email**: no les llegan ni por push ni a su panel (`jobs.ts`, `if (!email) return`).
+2. **Avisos de plazo a creadores sin email**: no les llegan ni por push ni a su panel (`jobs.ts`, `if (!email) return`).
    Además esos avisos nunca se guardan en Avisos del creador.
-5. **Envío manual «Todos los creadores»** incluye rechazados y suspendidos (`creatorIds` en `broadcast.ts` solo quita
+3. **Envío manual «Todos los creadores»** incluye rechazados y suspendidos (`creatorIds` en `broadcast.ts` solo quita
    `incomplete`). El texto del formulario dice «también los que están en revisión».
-6. **Envío manual que falla a medias**: no queda en Actividad y reintentarlo duplica avisos a quien ya lo recibió.
-7. **Lista de cuentas suspendidas y de baja cortada en 1.000** en los envíos (`broadcast.ts`, sin paginar), y las bajas
+4. **Envío manual que falla a medias**: no queda en Actividad y reintentarlo duplica avisos a quien ya lo recibió.
+5. **Lista de cuentas suspendidas y de baja cortada en 1.000** en los envíos (`broadcast.ts`, sin paginar), y las bajas
    no borran sus `push_devices`.
-8. **Anuncio de campaña nueva** aunque la organización esté en pausa; y su texto dice «apúntate» en las campañas con
+6. **Anuncio de campaña nueva** aunque la organización esté en pausa; y su texto dice «apúntate» en las campañas con
    CPM antiguo, que ya van por propuesta.
-9. **Un creador aceptado que no entrega** nunca sale solo: su reserva ocupa la bolsa hasta el fin de la campaña (solo
+7. **Un creador aceptado que no entrega** nunca sale solo: su reserva ocupa la bolsa hasta el fin de la campaña (solo
    recibe avisos; decisión #288 sin cerrar).
-10. **Particulares sin factura**: la remesa SEPA solo acepta cobros con factura recibida; a los particulares hay que
+8. **Particulares sin factura**: la remesa SEPA solo acepta cobros con factura recibida; a los particulares hay que
     pagarlos uno a uno (o marcar «factura recibida» sin factura).
 
 ## B. Textos que dicen algo que ya no es así
@@ -73,7 +63,11 @@ cuadra. Ordenado por importancia. Al arreglar algo, quítalo de aquí.
 - `APIFY_TIKTOK_ACTOR` y `APIFY_TIKTOK_VIDEO_ACTOR` (TikTok va por Chartex).
 - Claves de comisiones de referidos antiguas en producción (`referral_first_pct`, `referral_lifetime_pct`…).
 
-## E. A medias o apagado a propósito
+## E. A medias, apagado o decidido así
+
+- **Fecha de la publicación**: la verificación automática marca para revisión manual un vídeo publicado antes de
+  aprobarse, y hoy siempre es así (se pega el enlace ya publicado). Decidido el 22/11/2026: se deja como está; el pago a
+  los creadores es una transferencia manual y la aprobación (o «pedir cambios») es lo que decide.
 
 - PayPal «muy pronto». Instagram y YouTube «próximamente». Eventos apagados (`EVENTS_ENABLED`).
 - Pasarela (Redsys/Adyen) y remesas SEPA programadas, sin configurar.
