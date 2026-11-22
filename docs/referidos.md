@@ -1,7 +1,7 @@
 # Programa de referidos
 
 Definido el 12/11/2026. Lo paga **Ritmya**: el invitado cobra o paga exactamente lo mismo que si hubiera entrado solo.
-Los porcentajes y plazos se cambian en **Admin → Ajustes → Parámetros**; aquí van los valores de partida.
+Los porcentajes y plazos se cambian en **Admin → Ajustes → Precios y comisiones**; los de abajo son los de producción (22/11/2026).
 
 ## Creadores que traen creadores
 

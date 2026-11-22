@@ -1,22 +1,100 @@
-# Precios y comisiones de Ritmya
+# Precios, CPM y comisiones
 
-Referencia única para el código, la base de datos, los textos y el equipo. Revisado entero el 12/11/2026. Los importes
-son ejemplos: las reglas valen para cualquier cantidad y cualquier % de servicio.
+Referencia única de cómo se fija el precio de un vídeo y cómo se reparte el dinero. Escrito el 22/11/2026 con el código
+de `main` y los valores de producción. Los importes son ejemplos: las reglas valen para cualquier cantidad.
 
-## 1. Las reglas
+Resumen en una línea: **el creador pide un precio dentro de su rango (según sus views y el formato), el artista lo
+acepta o hace contraoferta dentro de ese rango, la bolsa de la campaña paga lo acordado, el creador recibe ese precio
+menos su 10 % y el artista lo ve con su 20 % de servicio encima.**
 
-| Regla | Valor | Dónde se cambia |
+## 1. Las reglas vigentes
+
+| Regla | Valor en producción | Dónde se cambia |
 | --- | --- | --- |
-| **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. |
-| **Bolsa de premios** | **5 % del total**, como mucho **150 €**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º (con el tope, 75 / 45 / 30 €) | Admin → Ajustes → Precios y comisiones |
-| **Comisión del creador** | **10 %** de su precio, al cobrar cada vídeo | Admin → Ajustes → Precios y comisiones |
-| **Precio que ve el artista** | El del creador **+ el % de servicio** de su organización | Se calcula al enseñarlo |
-| **Cobro anticipado del creador** | Gratis pasados los días de espera; antes, un % de lo que aún no los cumple | Admin → Ajustes → Precios y comisiones |
+| Rango de precio del creador | Tabla de tramos por views y formato (§2) | Código (`src/lib/cpm-tiers.ts`) y SQL (`cpm_tier_band_cents`) |
+| Servicio de Ritmya | **20 % del total** que paga el artista | Cada organización tiene el suyo (Admin → Organización); el de Parámetros es el de las nuevas |
+| Comisión del creador | **10 %** de su precio, al cobrar cada vídeo | Admin → Parámetros → Comisiones |
+| Bolsa de premios | **5 % del total**, tope **150 €**: 2,5 % / 1,5 % / 1 % al 1.º / 2.º / 3.º | Admin → Parámetros → Comisiones |
+| Cobro sin comisión | Pasados **30 días** en el saldo | Admin → Parámetros → Comisiones |
+| Cobro anticipado | **7,5 %** de lo que aún no cumple los 30 días, solo desde **100 €** | Admin → Parámetros → Comisiones |
+| Transferencia | A **Revolut**, gratis; a **otro banco**, **2,50 €** por cobro (se detecta por el IBAN). PayPal, «muy pronto» | Admin → Parámetros → Comisiones |
+| Mínimo para cobrar (sin comisión) | **50 €** | Admin → Panel de creador |
+| Servicios con cuota fija | Pack completo 150 € · Creamos el trend 100 € · Revisamos perfiles y contenido 100 € | Admin → Parámetros → Servicios |
+| Mínimo para entrar (creador) | 10.000 de media de views y 10.000 seguidores en TikTok | Admin → Parámetros → Mínimo para entrar |
 
-En la base de datos todo se guarda **en neto** (lo que es de verdad para campañas y creadores). Al artista se le enseña
-convertido; al creador, lo suyo; al admin, sobre todo lo interno.
+Todo se guarda **en neto** en la base de datos (lo que es de verdad para campañas y creadores). Al artista se le
+enseña convertido; al creador, lo suyo; al admin, lo interno.
 
-## 2. Una campaña, número a número
+## 2. El rango del creador: tramos de views por formato
+
+Sale del Excel «RITMYA · Rangos de CPM por formato» (19/11/2026), hecho con los 75 vídeos de TRA TRA TRA y Cyril Kamer.
+**Cada formato (baile, lip sync, fotos) tiene su tabla**: el formato mueve el rango arriba o abajo.
+
+- Depende **solo** de la **mediana de views** del creador (últimos 30 días, vídeos con canción y sin publicidad; si
+  tiene menos de 8 así, se usan sus últimos 8) y del **formato** del vídeo. Es igual en todas las campañas.
+- **Menos de 20.000 views:** precio fijo de 0 € a 20 € (baile), 18 € (lip sync) o 16 € (fotos).
+- **Desde 20.000:** mediana × CPM ÷ 1.000, con un CPM mínimo y máximo por tramo.
+- **Nunca baja al subir de tramo:** ni el mínimo ni el máximo quedan por debajo de la columna «Nunca baja de».
+- Al euro (la mitad, hacia arriba). La app nunca deja proponer menos de **1 €** (el Excel dice 0).
+- Es lo que **pide** el creador: cobra un 10 % menos y el artista lo ve con un 20 % más.
+- La campaña solo lo **acota**: nunca por encima de su máximo por vídeo ni de lo que queda libre en la bolsa.
+
+### Tabla (CPM en € por 1.000 views · «Nunca baja de» en €)
+
+| Tramo de views | Baile | Lip sync | Fotos |
+| --- | --- | --- | --- |
+| Menos de 20.000 | fijo 0–20 | fijo 0–18 | fijo 0–16 |
+| 20.000 – 40.000 | 0,15–1,20 | 0,14–1,10 | 0,12–0,95 |
+| 40.000 – 75.000 | 0,15–1,10 · nunca < 6–48 | 0,14–1,00 · nunca < 5,6–44 | 0,12–0,90 · nunca < 4,8–38 |
+| 75.000 – 150.000 | 0,25–0,90 · nunca < 11,25–82,5 | 0,23–0,80 · nunca < 10,5–75 | 0,20–0,70 · nunca < 9–67,5 |
+| 150.000 – 300.000 | 0,25–0,80 · nunca < 37,5–135 | 0,23–0,70 · nunca < 34,5–120 | 0,20–0,65 · nunca < 30–105 |
+| Más de 300.000 | 0,14–0,70 · nunca < 75–240 | 0,13–0,65 · nunca < 69–210 | 0,11–0,55 · nunca < 60–195 |
+
+Ejemplos (comprobados en producción el 21/11/2026):
+
+| Mediana | Baile | Lip sync | Fotos |
+| --- | --- | --- | --- |
+| 30.000 views | 5–36 € | 4–33 € | 4–29 € |
+| 100.000 views | 25–90 € | 23–80 € | 20–70 € |
+| 300.000 views | 75–240 € | 69–210 € | 60–195 € |
+
+### Qué formato se usa
+
+- Campañas nuevas: cada una admite uno, varios o los tres formatos (`campaigns.formats`). El creador **elige el
+  formato al proponer** (`campaign_applications.format`) y su rango es el de ese formato.
+- Propuestas sin formato (campañas antiguas «Precio por CPM»): el formato de la campaña si tiene uno solo; si no,
+  baile (`pricing_format` en SQL, `pricingFormat` en la app).
+- Campañas antiguas sin ningún CPM y colaboraciones de macroinfluencers (`kind = 'macro'`, precio fijo): fuera de la
+  tabla.
+
+### Lo que ya NO cuenta (para no confundirse)
+
+- **CPM por formato de Parámetros (0,70 / 0,80 / 0,90)** y el que se guarda en cada campaña (`cpm_by_format`): se
+  guardan y marcan qué formatos admite la campaña, pero **no cambian el precio**. La diferencia entre formatos está en
+  la tabla de arriba.
+- **CPM único de campaña** (`campaigns.cpm_eur`, «Precio por CPM»): ya no fija ni recoloca precios (19/11/2026).
+- **Banda «CPM ± 0,20»** (16/11) y **suelo CPM 0,40** de las contraofertas: sustituidos por la tabla.
+- **Factor por país**: todos a 1 desde el 19/11.
+- **Sugerido de referencia** (Parámetros → «Sugerido de referencia por vídeo»: mediana × 1 € por 1.000 views, entre 10 y
+  1.500 €): solo es una cifra orientativa en la ficha del creador, el precio de su perfil, las campañas antiguas sin CPM
+  y la calculadora de la web. **No es el rango de las campañas.**
+
+## 3. Negociación: propuesta, contraoferta y acuerdo
+
+1. El creador **propone** un precio dentro de su rango (en la app empieza en el centro del rango).
+2. El artista (o Ritmya, si revisa ella) **acepta**, **rechaza** o hace **contraoferta** con una **barra** entre el
+   mínimo y el máximo del creador (sin pasar de lo libre), con el «recomendado» (el centro) marcado. Ve el rango del
+   creador en su precio (+20 %).
+3. Una contraoferta **no puede bajar del mínimo del tramo** del creador en ese formato. El creador la acepta o se
+   retira (no contraoferta de vuelta).
+4. Al aceptar, el precio queda **reservado** en la bolsa hasta que envía el vídeo; aprobado, queda comprometido hasta
+   pagarse. Varias aceptaciones nunca pasan de lo libre.
+5. **De la bolsa se descuenta lo acordado**, nunca un precio fijo por CPM.
+
+Lo comprueban la app y la base de datos (`campaign_applications_cpm_price`, `campaign_applications_max_price`,
+`accept_application`, `approve_video`), venga del creador, del artista o del admin.
+
+## 4. Una campaña, número a número
 
 El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
 
@@ -25,178 +103,75 @@ El artista pone un total **T**. Con servicio **s** (20 % salvo acuerdo):
 | Lo que paga y ve el artista | T | 1.000 € | 2.500 € | 1.000 € |
 | Para Ritmya (servicio) | T × s | 200 € | 500 € | 100 € |
 | **Bolsa guardada** (`campaigns.budget_cents`) | T × (1 − s) | 800 € | 2.000 € | 900 € |
-| **Premios** (siempre sobre el total) | T × 5 % | **50 €** (25 / 15 / 10) | 125 € (62,50 / 37,50 / 25) | **50 €** (25 / 15 / 10) |
-| **Libre para vídeos** (precios de los creadores) | bolsa − premios | **750 €** | **1.875 €** | 850 € |
+| **Premios** (sobre el total, tope 150 €) | T × 5 % | 50 € (25 / 15 / 10) | 125 € | 50 € |
+| **Libre para vídeos** | bolsa − premios | **750 €** | **1.875 €** | **850 €** |
 
-- **Tope de 150 €** (12/11/2026): desde 3.000 € de total, los premios son 150 € (75 / 45 / 30 €) y el resto va a vídeos.
-  Se recalcula al cambiar el presupuesto de una campaña sin repartir.
-- **Premios exactos:** son siempre el 5 % del total (y 2,5 / 1,5 / 1 % por puesto), al céntimo, con cualquier % de
-  servicio. Como la bolsa se guarda en neto, cada campaña guarda sus % pasados a neto con ocho decimales
-  (`prize_settings_for_org`): 5 % al 20 % → 6,25 % de 800 € = 50 €. Ese 6,25 no lo ve nadie.
-- **Nunca se propone ni se acepta más de lo libre** (al empezar, bolsa − premios) **ni por encima del máximo por vídeo**
-  si la campaña lo tiene. Lo comprueban la app (rango del creador, también en campañas por CPM) y la base de datos
-  (`campaign_applications_max_price`, `accept_application`, `approve_video`), venga del creador, del artista o del admin.
-- Si el rango del creador queda por encima del de la campaña, **puede proponer igualmente**, con el tope de la campaña.
-- **Contraofertas con suelo** (16/11/2026): ni el artista ni Ritmya pueden ofrecer a un creador menos que su mínimo,
-  CPM 0,40 sobre su mediana de views (100.000 → 40 €; `creator_min_price_cents`), al euro hacia arriba. El artista lo ve
-  junto a la contraoferta (en bruto). Sin mediana medida no hay suelo; los macroinfluencers, fuera.
+- Desde 3.000 € de total, los premios son 150 € (75 / 45 / 30 €) y el resto va a vídeos.
+- Los premios son siempre el 5 % del total al céntimo, con cualquier % de servicio: cada campaña guarda sus % pasados a
+  neto (`prize_settings_for_org`; 5 % al 20 % → 6,25 % de 800 € = 50 €).
+- Los **servicios con cuota fija** (pack, trend, revisión) se suman aparte: se fijan al enviar la campaña y se cobran a
+  su saldo una sola vez cuando Ritmya la publica. No salen de la bolsa.
 
-## 3. Lo que ve cada uno
+### Un vídeo de 100 € (lo que pidió el creador)
 
-Ejemplo: campaña de **1.000 €** al 20 % y un creador que propone **100 €**.
-
-### Artista (organización)
-
-| Dónde | Qué ve |
+| Quién | Importe |
 | --- | --- |
-| Presupuesto de la campaña | **1.000 €** (lo que puso) |
-| Barra de la campaña (ficha y lista) | Empieza en el **5 %**: «quedan 950 €». Al pasar el ratón por ese tramo: «Bolsa de premios». El resto se llena en proporción a lo usado; con los 750 € libres gastados, «quedan 0 €» y 100 %. |
-| Premios | **50 €**: 25 € / 15 € / 10 € por puesto. Euros reales, sin servicio. |
-| Cada propuesta, contraoferta, precio acordado, coste de cada vídeo, máximo por vídeo | **120 €** (100 € + 20 %). El CPM no lo ve (§10, 13/11/2026). |
-| «Quedarán X libres» al aprobar un vídeo, avisos «quedan X en la bolsa» | La misma cifra que la barra |
-| Saldo y facturas | El ingreso, tal como lo pagó (1.000 €). Su saldo y cada cargo, con el servicio dentro: cada vídeo de 100 € se ve a 125 € (100 ÷ 0,80), para que el saldo cuadre con lo pagado. |
-| Informe y CSV de la campaña | Precios a 120 €; premios en euros reales |
-| Comisiones / % de servicio | **Nunca** (ni en pantallas, ni en avisos, ni en correos) |
-
-Lo que escribe (presupuesto, máximo por vídeo, contraoferta, ampliación) lo escribe como lo ve; al guardarse se pasa a
-neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
-
-### Creador
-
-| Dónde | Qué ve |
-| --- | --- |
-| La campaña | **Sin euros** (12/11/2026): la barra en % («Campaña completada · 5 %» al empezar, con el tramo de premios), los creadores dentro y el plazo |
-| Premios | **50 €**: 25 € / 15 € / 10 €, su posición y lo que ganaría |
-| Al proponer | Su precio (**100 €**) y debajo, en pequeño y gris, «Recibirás 90 €». El máximo que puede poner es lo libre (750 €) o el máximo por vídeo. |
-| Mis vídeos, Mi dinero | Lo que le llega de verdad (**90 €**). Lo cobra gratis pasados los días de espera o antes con el % de cobro anticipado. |
-| Al registrarse, en el inicio y en Mi cuenta | **Su rango por formato** (19/11/2026, §10 bis): «Baile: de 5 a 36 €». En el alta, un deslizador de ejemplo «Pides 27 € · Cobras 24 €» (no se guarda). La mediana sale de sus vídeos de los **últimos 30 días con canción y sin publicidad** (Chartex en TikTok); si no tiene 8 así, de todos. |
-
-El creador no ve el presupuesto de la campaña en euros: solo el % completado, su precio, lo que recibe y los premios.
-
-### Admin
-
-| Dónde | Qué ve |
-| --- | --- |
-| Lista y ficha de campañas | **Presupuesto total** (1.000 €), gastado y pendiente, en totales |
-| Propuestas | «Propone: 100 €» (el precio del creador), sin desglose |
-| Aprobar un vídeo | «Se cargan 100 € a la bolsa; al creador le llega ese precio menos su comisión» |
-| Organización | Su % de servicio, su saldo y sus movimientos (ingreso, servicio, cargos, margen) |
-
-## 4. Cómo se crea una campaña desde admin
-
-1. **Organización:** se elige; su % de servicio es el que manda (no el de Parámetros).
-2. **Presupuesto:** se escribe el **total** que paga el artista (1.000 €). Se guarda la bolsa en neto con el % de esa
-   organización (800 € al 20 %; 900 € al 10 %). Si no se puede leer su %, da error en vez de usar uno por defecto.
-3. **Premios:** se ponen solos al crearla (5 % del total, 50 € en 1.000 €). Si antes de publicarse cambia de
-   organización, se recalculan con el % de la nueva.
-4. **Máximo por vídeo** (opcional): se escribe **como lo ve el artista**, igual que en su panel. Un máximo de 100 € al
-   20 % se guarda como 83,33 € (precio del creador): el creador propone como mucho 83 € y el artista lo ve a 99,60 €,
-   nunca por encima de su máximo. El CPM, opcional, es un precio interno del creador.
-5. El artista la ve con 1.000 € y su barra empezando en el 5 %.
-
-## 5. Ingresos de la organización (saldo)
-
-- Admin → Organización → «Ingreso recibido»: se escribe lo que pagó (1.000 €). El servicio es **siempre el % de la
-  organización** (no se edita al registrar el ingreso): 20 % → 200 € de servicio y 800 € de saldo; 10 % → 100 € y 900 €.
-- El artista ve su saldo como lo pagó: 800 € ÷ 0,80 = **1.000 €**; 900 € ÷ 0,90 = **1.000 €**.
-- **Cambiar el % de una organización** con dinero o campañas dentro cambia cómo se le enseña todo lo guardado: hacerlo
-  solo al acordarlo y, si ya tiene saldo, recalcularlo (como se hizo con Grupo Mundo el 11/11/2026).
-
-## 6. Por dentro, cuando se paga un vídeo de 100 €
-
-| | Importe |
-| --- | --- |
-| Sale de la bolsa de la campaña | 100 € (de los 750 € libres) |
+| Sale de la bolsa | 100 € |
 | Le llega al creador | 90 € (`creator_net_cents`) |
-| Se queda Ritmya (margen) | 10 € (`org_transactions.margin_cents`) |
-| Se queda Ritmya al ingresar el artista | 200 € de servicio por cada 1.000 € (`org_transactions`, tipo `fee`) |
+| Margen de Ritmya | 10 € (`org_transactions.margin_cents`) |
+| Lo ve el artista como precio | 120 € (100 + 20 %) |
+| Se le carga en Saldo y facturas | 125 € (100 ÷ 0,80, para que el saldo cuadre con lo pagado) |
+
+## 5. Qué cifra ve cada uno
+
+Ejemplo: campaña de 1.000 € al 20 % y un creador de 150.000 views que pide 100 € en baile (su rango: 38–135 €).
+
+| | Artista | Creador | Admin |
+| --- | --- | --- | --- |
+| Presupuesto | 1.000 € | Nunca en euros: solo el % completado | 1.000 € total, gastado y pendiente |
+| Rango del creador | En su precio (+20 %): 46–162 € | Su rango por formato («Baile: de 38 a 135 €») | Sus views y su sugerido de referencia |
+| Precio de una propuesta | 120 € | 100 € y «Recibirás 90 €» | «Propone: 100 €» |
+| Al cobrar | — | 90 € (gratis a los 30 días; antes, −7,5 %) | El cobro y su comisión |
+| Premios | 50 € (25 / 15 / 10) | 50 € (25 / 15 / 10) y su puesto | Igual |
+| CPM, comisiones, % de servicio | **Nunca** | Nunca el del artista | Todo |
+| Saldo | El ingreso tal cual lo pagó; cada cargo con el servicio dentro | Saldo, pendiente y cobrado | Saldo real y margen |
+
+## 6. Ingresos de la organización (saldo)
+
+- Admin → Organización → «Ingreso recibido»: se escribe lo que pagó (1.000 €). El servicio es siempre el % de la
+  organización: 20 % → 200 € de servicio y 800 € de saldo.
+- El artista ve su saldo como lo pagó: 800 € ÷ 0,80 = 1.000 €.
+- La bolsa de cada campaña publicada se suma a su saldo (lo que falte) y lo no gastado se retira al cerrarla. El saldo
+  no bloquea aprobar ni pagar: puede quedar en negativo (16/11/2026).
+- Cambiar el % de una organización con dinero dentro cambia cómo se le enseña todo lo guardado: solo al acordarlo.
 
 ## 7. Consecuencias conocidas (aceptadas)
 
 - El precio que ve el artista (+20 %) y el reparto del total (20 % del total) son reglas distintas: una propuesta de
-  100 € se ve a **120 €**, pero baja el «quedan» de la barra en unos **127 €** (950 € ÷ 7,5 vídeos que caben) y se
-  carga en Saldo y facturas a **125 €**. La barra y «quedan» mandan: nunca dejan aceptar lo que no cabe.
-- Algunos mensajes de error que vienen de la base de datos (p. ej. «quedan X libres» al aceptar o aprobar si ya no
-  cabe) dan la cifra interna (lo libre para vídeos), no la de la barra.
+  100 € se ve a 120 €, baja el «quedan» de su barra en unos 127 € y se carga en Saldo y facturas a 125 €.
+- Algunos errores que vienen de la base de datos («quedan X libres») dan la cifra interna, no la de la barra.
+- Propuestas anteriores al 11/11/2026 conservan su sobreprecio del 10 % (`markup_pct`) y no tienen comisión al creador.
 
-## 8. Propuestas anteriores al 11/11/2026
+## 8. Dónde está en el código
 
-Conservan lo pactado entonces: sobreprecio del 10 % (`markup_pct`) y sin comisión al creador (`creator_fee_pct` vacío).
+- Rangos: `src/lib/cpm-tiers.ts` (`CPM_TIERS`, `tierRangeCents`) y `supabase/migrations/20261119120000_cpm_por_tramos.sql`
+  (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Sin CPM de campaña:
+  `20261119150000_sin_cpm_de_campana.sql`. Tests: `src/lib/cpm-tiers.test.ts`, `supabase/tests/59_cpm_por_tramos.test.sql`.
+- Formatos: `src/lib/campaign-formats.ts`.
+- Sugerido de referencia: `src/lib/pricing.ts`.
+- Reparto y conversiones: `src/lib/economics.ts` (`toOrgGross`, `toOrgPrice`, `orgInputToNet`, `campaignBar`,
+  `creatorNetCents`). Premios: `src/lib/prizes.ts`.
+- Base de datos del dinero: `20261111110000_comision_creador_servicio.sql`, `20261112100000_servicio_20_total.sql`,
+  `20261112110000_premios_exactos.sql`, `20261112120000_reserva_al_aceptar.sql`.
 
-## 9. Decisiones del 12/11/2026
+## 9. Historia de las reglas
 
-- **Reserva al aceptar:** al aceptar a un creador, su precio queda reservado en la bolsa hasta que envía su vídeo; luego
-  cuenta como vídeo en revisión y, aprobado, como comprometido hasta pagarse. Así varias aceptaciones nunca pasan de lo
-  libre. La barra lo cuenta como usado. El creador con la reserva puede enviar su vídeo aunque la bolsa esté llena.
-- **Sin aprobación automática:** el creador pega el enlace de su vídeo publicado y queda **en revisión**. El artista (o
-  Ritmya, si revisa ella) lo da por **bueno** (se compromete y, al verificarse la publicación, se paga) o pide que lo
-  **rehaga** (el enlace nuevo sustituye al anterior). Para darlo por bueno hace falta saldo.
-- **Contabilidad:** el CSV de movimientos de organizaciones lleva la columna «Margen Ritmya» (el 10 % de cada vídeo) y su
-  total.
-
-## 10. CPM por formato (reunión del 13/11/2026)
-
-- **Formatos:** cada campaña admite uno, varios o los tres: **fotos**, **lip sync** y **baile** (`campaigns.formats`). Ya
-  no hay «otro» en las nuevas; las anteriores conservan su tipo (`content_type`, que sigue al formato si es uno solo).
-- **CPM por formato** (`campaigns.cpm_by_format`): lo fija **Ritmya al publicar** la campaña (bandeja de revisión o ficha
-  del admin). Por defecto, los de Admin → Parámetros: **fotos 0,70 · lip sync 0,80 · baile 0,90**. El artista **nunca** lo
-  ve ni lo pone (solo ve las views estimadas). Todas las campañas nuevas van por formato; las anteriores siguen con su
-  CPM único (`cpm_eur`) o sin CPM.
-- **El creador elige el formato al proponer** (`campaign_applications.format`). Su rango (16/11/2026) va de su precio a
-  **CPM del formato − 0,20** a su precio a **CPM + 0,20** con su media de views (`cpm_price_cents`), nunca por encima del
-  máximo por vídeo ni de lo libre ni por debajo del mínimo global (`min_eur`, 10 €). Ej.: 100.000 views en fotos (0,70)
-  → de 50 a 90 €; 20.000 views en lip sync (0,80) → de 12 a 20 €. (Del 13/11 al 16/11: como mucho CPM + 0,10.)
-- Antes de proponer ve, por formato, «Fotos: de 10 a 18 € · Lip sync: de 12 a 20 €» (y el máximo de la campaña); en la
-  lista, «Desde 10 € hasta 20 €». El artista ve «Lip sync · propone 54 €» y puede seguir haciendo contraoferta.
-- **Cambiar el CPM de un formato** baja al nuevo tope las propuestas pendientes de ese formato que lo superen (vuelven a
-  «pendiente»); las que caben y las aceptadas no cambian.
-- Base de datos: `20261113120000_cpm_por_formato.sql` (`campaign_format_band_cents`, trigger
-  `campaign_applications_cpm_price`, `campaigns_format_cpm_reprice`, `apply_to_campaign` con `p_format`). App:
-  `src/lib/campaign-formats.ts`.
-
-## 10 bis. Rangos por tramos de views (19/11/2026)
-
-Sustituyen a la banda «CPM del formato ± 0,20» del §10 (y al suelo CPM 0,40 de las contraofertas). Salen del Excel
-«RITMYA · Rangos de CPM por formato», hecho con los 75 vídeos de las campañas TRA TRA TRA y Cyril Kamer: en los perfiles
-pequeños pagábamos por encima de lo que valían sus views y en los grandes, por debajo.
-
-- El rango depende **solo de la mediana de views (30 días) y del formato**, igual en todas las campañas. La campaña lo
-  acota con su máximo por vídeo y lo libre. El CPM por formato de la campaña se sigue guardando, pero ya no cuenta.
-- **Menos de 20.000 views:** precio fijo de 0 a 20 € (baile), 18 € (lip sync), 16 € (fotos). En la app, desde 1 €.
-- **Desde 20.000:** mediana × CPM / 1000, con CPM mín.–máx. por tramo (baile: 0,15–1,20 · 0,15–1,10 · 0,25–0,90 ·
-  0,25–0,80 · 0,14–0,70 en 20k / 40k / 75k / 150k / 300k).
-- **Nunca baja al subir de tramo** (columnas «Nunca baja de»): 300.000 views en baile → de 75 € a 240 €.
-- Lip sync, un 10 % más barato que baile; fotos, un 20 %.
-- Al euro (la mitad, hacia arriba). Es lo que **pide** el creador: cobra un 10 % menos y el artista lo ve +20 %.
-- **Sin factor por país** de la audiencia (todos × 1; antes, fuera de España × 0,5).
-- **Contraofertas:** no pueden bajar del mínimo del tramo del creador en el formato de la propuesta. Las propuestas sin
-  formato (campañas «Precio por CPM» y anteriores) usan el formato de la campaña si es uno solo y, si no, baile
-  (`pricingFormat` / `pricing_format`). Al contraofertar, el artista ve el rango del creador y un recomendado (el centro)
-  con el que arranca el campo.
-- El **artista** ve el rango de cada creador (en su precio, con su % de servicio) en cada propuesta y en los aceptados.
-- Código: `src/lib/cpm-tiers.ts` (tabla y `tierRangeCents`) y `supabase/migrations/20261119120000_cpm_por_tramos.sql`
-  (`cpm_tier_band_cents`, `campaign_format_band_cents`, `creator_tier_min_cents`). Tests con las cifras del Excel:
-  `src/lib/cpm-tiers.test.ts` y `supabase/tests/59_cpm_por_tramos.test.sql`.
-- **Sin CPM de campaña (19/11/2026, `20261119150000_sin_cpm_de_campana.sql`):** el CPM único de las campañas «Precio por
-  CPM» (`campaigns.cpm_eur`) ya no fija ni recoloca el precio. En esas campañas el creador propone dentro del mismo rango
-  (formato de `pricing_format`) y el artista acepta o contraoferta con una **barra** entre el mínimo y el máximo del
-  creador (sin pasar de lo libre). De la bolsa se descuenta **lo acordado** por vídeo. Las campañas anteriores sin
-  ningún CPM siguen con su rango de siempre.
-
-## 11. Dónde está en el código
-
-- `src/lib/economics.ts`:
-  - `toOrgGross` / `fromOrgGross` / `orgInputToNet`: presupuesto y saldo (% del total).
-  - `toOrgPrice` / `fromOrgPrice` / `orgPriceInputToNet`: precios por vídeo (+ %).
-  - `campaignBar`: la barra; `creatorNetCents`: lo que recibe el creador.
-- `src/lib/prizes.ts`: importes de premios. `src/components/app/PrizeBoard.tsx`: premios en euros reales para todos.
-- `src/components/app/campaign/BudgetProgress.tsx`: la barra del artista y del creador.
-- `src/lib/campaign-flow.ts`: avisos a la organización (`orgMoney` saldo, `orgPriceMoney` precios, `orgLeftMoney` «quedan»).
-- Base de datos:
-  - `20261111110000_comision_creador_servicio.sql`: comisión del creador y pago del vídeo.
-  - `20261111170000_enviar_video_y_tope_libre.sql`: tope por lo libre.
-  - `20261112100000_servicio_20_total.sql`: servicio al 20 % del total.
-  - `20261112110000_premios_exactos.sql`: premios al céntimo sobre el total con cualquier %.
-  - `20261112120000_reserva_al_aceptar.sql`: reserva al aceptar.
-  - `20261112125000_sin_aprobacion_automatica.sql`: el enlace queda en revisión.
-  - Producción: `supabase/snippets/produccion/servicio-20-y-saldos.sql` (aplicado el 11/11/2026).
+| Fecha | Cambio |
+| --- | --- |
+| 06/11/2026 | La bolsa paga lo que pide el creador + 10 % de sobreprecio |
+| 11/11/2026 | Sin sobreprecio: 10 % de comisión al creador y +20 % al artista |
+| 12/11/2026 | Servicio al 20 % del total, premios exactos, reserva al aceptar, sin aprobación automática |
+| 13/11/2026 | CPM por formato (fotos 0,70 · lip sync 0,80 · baile 0,90), creador como mucho CPM + 0,10 |
+| 16/11/2026 | Banda CPM ± 0,20, suelo de contraoferta CPM 0,40, macroinfluencers, la bolsa es el gasto |
+| 17/11/2026 | Cobros: anticipado desde 100 €, Revolut gratis, 2,50 € a otro banco |
+| 19/11/2026 | **Tramos del Excel** (sustituyen a la banda), sin factor por país, sin CPM de campaña, barra de contraoferta |

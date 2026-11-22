@@ -3,6 +3,14 @@
 Copias de las migraciones de `supabase/migrations/`, juntas y en una transacción, tal como se aplicaron a mano en producción.
 Se pueden ejecutar más de una vez. **No** se aplican solas.
 
+Así es como llegan hoy las migraciones a producción (no con `supabase db push`). Todo lo de esta lista **ya está
+aplicado** a 22/11/2026; queda como historial y para montar otro entorno en el mismo orden. Las reglas vigentes están en
+`docs/precios-y-comisiones.md`: varias de las de abajo (banda CPM ± 0,20, suelo CPM 0,40, CPM de campaña) ya están
+sustituidas por las del 19/11.
+
+- La de notificaciones push (`supabase/migrations/20261119100000_notificaciones_push.sql`) se pegó tal cual, más la
+  fila de `private.push_webhook` (ver `docs/notificaciones-push.md`); no tiene copia aquí.
+
 - `migraciones-10-11.sql`: creadores de baja fuera de la lista y premios sobre el total.
 - `migraciones-audios-10-11.sql`: banda de CPM ±0,20 y servicios en tres opciones.
 - `migracion-propuestas.sql`: propuestas comerciales del admin.
