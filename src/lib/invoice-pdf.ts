@@ -20,6 +20,8 @@ export interface InvoicePdfData {
   client: InvoiceClient;
   /** Anulada: se marca en el PDF. */
   void?: boolean;
+  /** Rectificativa (RD 1619/2012, art. 15): la factura que rectifica y el motivo. Importes en negativo. */
+  rectifies?: { number: string; issued_at: string; reason: string } | null;
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -46,7 +48,7 @@ function pctEs(p: number): string {
 
 export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`Factura ${d.number}`);
+  doc.setTitle(`${d.rectifies ? "Factura rectificativa" : "Factura"} ${d.number}`);
   doc.setAuthor(d.issuer.legal_name);
   doc.setCreator("Ritmya");
   doc.setProducer("Ritmya");
@@ -89,7 +91,7 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   // ---------- Cabecera ----------
   let y = H - M;
   page.drawRectangle({ x: 0, y: H - 8, width: W, height: 8, color: BRAND });
-  text(page, "FACTURA", M, y - 14, 24, bold);
+  text(page, d.rectifies ? "FACTURA RECTIFICATIVA" : "FACTURA", M, y - 14, d.rectifies ? 20 : 24, bold);
   right(page, `Nº ${d.number}`, W - M, y - 6, 12, bold);
   right(page, `Fecha de emisión: ${dateEs(d.issued_at)}`, W - M, y - 22, 10, font, MUTED);
   if (d.void) right(page, "ANULADA", W - M, y - 40, 12, bold, rgb(0.75, 0.1, 0.1));
@@ -112,6 +114,15 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   const yIssuer = block("EMISOR", d.issuer.legal_name, d.issuer.tax_id, d.issuer.address, d.issuer.email || null, M, top);
   const yClient = block("CLIENTE", d.client.name, d.client.tax_id, d.client.address, null, M + colW + 24, top);
   y = Math.min(yIssuer, yClient) - 28;
+
+  // ---------- Factura rectificada (art. 15 RD 1619/2012) ----------
+  if (d.rectifies) {
+    text(page, "FACTURA QUE SE RECTIFICA", M, y, 8, bold, MUTED);
+    y -= 16;
+    text(page, `Nº ${d.rectifies.number} · fecha de emisión ${dateEs(d.rectifies.issued_at)}`, M, y, 10, bold);
+    y -= 15;
+    y = lines(page, wrap(`Motivo: ${d.rectifies.reason}`, W - 2 * M), M, y, 10, 14) - 18;
+  }
 
   // ---------- Línea de concepto ----------
   const xAmount = W - M;
@@ -141,7 +152,7 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
 
   // ---------- Forma de pago (datos bancarios copiados al emitirla; las anteriores al 13/11/2026 no los tienen) ----------
   const bank = d.issuer.bank;
-  if (bank?.iban) {
+  if (bank?.iban && !d.rectifies) {
     y -= 46;
     text(page, "FORMA DE PAGO", M, y, 8, bold, MUTED);
     y -= 16;

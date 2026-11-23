@@ -1990,6 +1990,10 @@ export type Database = {
           issuer: Json | null
           number: string
           org_id: string
+          rect_reason: string | null
+          rectifies_id: string | null
+          rectifies_issued_at: string | null
+          rectifies_number: string | null
           status: string
           total_cents: number
           vat_cents: number | null
@@ -2011,6 +2015,10 @@ export type Database = {
           issuer?: Json | null
           number: string
           org_id: string
+          rect_reason?: string | null
+          rectifies_id?: string | null
+          rectifies_issued_at?: string | null
+          rectifies_number?: string | null
           status?: string
           total_cents: number
           vat_cents?: number | null
@@ -2032,6 +2040,10 @@ export type Database = {
           issuer?: Json | null
           number?: string
           org_id?: string
+          rect_reason?: string | null
+          rectifies_id?: string | null
+          rectifies_issued_at?: string | null
+          rectifies_number?: string | null
           status?: string
           total_cents?: number
           vat_cents?: number | null
@@ -4355,6 +4367,17 @@ export type Database = {
           p_source: string
           p_video: string
           p_views: number
+        }
+        Returns: Json
+      }
+      rectify_org_invoice: {
+        Args: {
+          p_actor: string
+          p_base_cents: number
+          p_invoice: string
+          p_issued_at: string
+          p_issuer: Json
+          p_reason: string
         }
         Returns: Json
       }

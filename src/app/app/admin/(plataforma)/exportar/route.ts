@@ -133,13 +133,13 @@ export async function GET(req: Request) {
   } else {
     const list = await fetchAll((a, b) => admin.from("org_invoices").select("*").gte("issued_at", desde).lte("issued_at", hasta).order("issued_at").order("id").range(a, b));
     const orgs = await orgInfo();
-    rows.push(["Número", "Fecha", "Organización", "Razón social", "CIF", "Concepto", "Importe (€)", "Estado", "Anulada el", "Motivo de anulación"]);
+    rows.push(["Número", "Fecha", "Organización", "Razón social", "CIF", "Concepto", "Importe (€)", "Estado", "Anulada el", "Motivo de anulación", "Rectifica a", "Motivo de rectificación"]);
     for (const x of list) {
       const o = orgs.get(x.org_id);
-      rows.push([x.number, date(x.issued_at), o?.name, o?.fiscal_name, o?.fiscal_id, x.concept, eur(x.amount_cents), x.status === "paid" ? "Pagada" : x.status === "void" ? "Anulada" : "Pendiente", date(x.voided_at), x.void_reason]);
+      rows.push([x.number, date(x.issued_at), o?.name, o?.fiscal_name, o?.fiscal_id, x.concept, eur(x.amount_cents), x.status === "void" ? "Anulada" : x.rectifies_id ? "Rectificativa" : x.status === "paid" ? "Pagada" : "Pendiente", date(x.voided_at), x.void_reason, x.rectifies_number, x.rect_reason]);
     }
     const valid = list.filter((x) => x.status !== "void");
-    rows.push([], ["TOTAL emitido (sin anuladas)", "", "", "", "", `${valid.length} facturas`, eur(valid.reduce((a, x) => a + x.amount_cents, 0))], ["TOTAL pendiente de cobro", "", "", "", "", "", eur(valid.filter((x) => x.status === "pending").reduce((a, x) => a + x.amount_cents, 0))]);
+    rows.push([], ["TOTAL emitido (sin anuladas, con rectificativas restando)", "", "", "", "", `${valid.length} facturas`, eur(valid.reduce((a, x) => a + x.amount_cents, 0))], ["TOTAL pendiente de cobro", "", "", "", "", "", eur(valid.filter((x) => x.status === "pending").reduce((a, x) => a + x.amount_cents, 0))]);
   }
 
   await audit(s.userId, "admin.export", "export", tipo, { tipo, desde, hasta, rows: rows.length });

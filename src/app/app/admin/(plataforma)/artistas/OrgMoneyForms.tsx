@@ -7,7 +7,7 @@ import { DEFAULT_VAT_PCT, baseFromTotal, computeVat, eurosToCents } from "@/lib/
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { addOrgTransaction, issueOrgInvoice, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
+import { addOrgTransaction, issueOrgInvoice, orgInvoiceContext, rectifyOrgInvoice, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
 
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? "";
 
@@ -308,7 +308,7 @@ function OrgInvoiceIssueForm({ orgId, orgName, deposits, blocked, onSaved }: { o
   );
 }
 
-export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, deposits }: { id: string; orgId: string; status: string; number: string; amountLabel: string; deposits: DepositOption[] }) {
+export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, deposits, rectificativa = false, hasRectifications = false }: { id: string; orgId: string; status: string; number: string; amountLabel: string; deposits: DepositOption[]; rectificativa?: boolean; hasRectifications?: boolean }) {
   const [mode, setMode] = useState<"idle" | "pay" | "void">("idle");
   // Guardado bien: se vuelve a los botones normales (si no, al volver a «pendiente» saldría el formulario abierto).
   const [sState, sAction, sPending] = useActionState(async (prev: ActionState, fd: FormData) => {
@@ -325,7 +325,7 @@ export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, d
   if (status === "void") return null;
   return (
     <span className="flex flex-wrap items-center gap-1">
-      {status === "paid" ? (
+      {rectificativa ? null : status === "paid" ? (
         <form action={sAction}>
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="org_id" value={orgId} />
@@ -356,9 +356,128 @@ export function OrgInvoiceRowActions({ id, orgId, status, number, amountLabel, d
           <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setMode("idle")}>No</button>
         </form>
       ) : (
-        mode === "idle" && <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => setMode("void")}>Anular</button>
+        mode === "idle" && !hasRectifications && <button type="button" className="btn-ghost px-2 text-xs text-danger" onClick={() => setMode("void")}>Anular</button>
       )}
       <FormMsg state={sState.error || sState.info ? sState : vState} okText="" className="w-full" />
     </span>
+  );
+}
+
+/**
+ * Factura rectificativa de una factura (total o parcial): importes en negativo, serie propia (2026-RT01…) y el motivo.
+ * `remainingCents`: lo que queda por rectificar (el total menos las rectificativas que ya tiene).
+ */
+export function OrgInvoiceRectify({ id, orgId, orgName, number, remainingCents, vatPct }: { id: string; orgId: string; orgName: string; number: string; remainingCents: number; vatPct: number }) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState<{ info: string; id?: string } | null>(null);
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const r = await rectifyOrgInvoice(prev, fd);
+    if (r.ok) {
+      setSaved({ info: r.info ?? "Rectificativa emitida.", id: r.id });
+      setOpen(false);
+    }
+    return r;
+  }, {} as ActionState);
+  const [mode, setMode] = useState<"full" | "partial">("full");
+  const [total, setTotal] = useState("");
+  const [reason, setReason] = useState("");
+  const uid = useId();
+  const fid = (n: string) => `${uid}-${n}`;
+  const cents = mode === "full" ? remainingCents : eurosToCents(total);
+  const vat = cents != null && cents > 0 && cents <= remainingCents ? computeVat(baseFromTotal(cents, vatPct), vatPct) : null;
+  if (saved && !open)
+    return (
+      <p role="status" className="w-full text-xs text-ok">
+        {saved.info} {saved.id && <a href={`/app/admin/dinero/facturas/pdf?id=${saved.id}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">Ver PDF</a>}
+      </p>
+    );
+  if (!open || remainingCents <= 0)
+    return remainingCents > 0 ? <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(true)}>Rectificar</button> : null;
+  return (
+    <form onSubmit={keepOnSubmit(action)} className="mt-1 grid w-full grid-cols-1 gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="org_id" value={orgId} />
+      <p className="text-xs font-semibold sm:col-span-2">Rectificar la factura {number} <span className="font-normal text-muted">· quedan {formatMoney(remainingCents)} por rectificar</span></p>
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor={fid("reason")}>Motivo</label>
+        <input id={fid("reason")} name="reason" className="input text-xs" placeholder="Baja de la organización: se devuelve lo no consumido" required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} {...fieldA11y(state, "reason")} />
+        <FieldError state={state} name="reason" />
+      </div>
+      <div>
+        <label className="label" htmlFor={fid("mode")}>Qué se rectifica</label>
+        <select id={fid("mode")} name="mode" className="input text-xs" value={mode} onChange={(e) => setMode(e.target.value === "partial" ? "partial" : "full")}>
+          <option value="full">Todo lo que queda ({formatMoney(remainingCents)})</option>
+          <option value="partial">Una parte (total con IVA)</option>
+        </select>
+        {mode === "partial" && (
+          <>
+            <label className="label mt-2" htmlFor={fid("total")}>Importe a devolver, IVA incluido (€)</label>
+            <input id={fid("total")} name="total_eur" inputMode="decimal" className="input text-xs" placeholder="500,00" required value={total} onChange={(e) => setTotal(e.target.value)} {...fieldA11y(state, "total_eur")} />
+            <FieldError state={state} name="total_eur" />
+          </>
+        )}
+      </div>
+      <div className="text-xs">
+        <label className="label" htmlFor={fid("date")}>Fecha de emisión</label>
+        <input id={fid("date")} name="issued_at" type="date" className="input text-xs" />
+        <p className="py-2">{vat ? <>Base −{formatMoney(vat.base_cents)} · IVA −{formatMoney(vat.vat_cents)} · <strong>Total −{formatMoney(vat.total_cents)}</strong></> : <span className="text-muted">Escribe un importe de hasta {formatMoney(remainingCents)}.</span>}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <ConfirmButton
+          label="Emitir rectificativa"
+          className="btn-primary text-xs"
+          pending={pending}
+          disabled={!vat || reason.trim().length < 3}
+          confirmLabel="Sí, emitir"
+          effect={vat ? <>Emite a <strong>{orgName}</strong> una factura rectificativa de <strong>−{formatMoney(vat.total_cents)}</strong> sobre la {number}, con el siguiente número de la serie RT. No se puede borrar. La devolución del dinero regístrala aparte en «Saldo».</> : null}
+        />
+        <button type="button" className="btn-ghost text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+        {state.error && <FormMsg state={state} />}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Emitir (o subir) una factura desde Dinero → Facturas: primero se elige la organización; al elegirla se cargan sus
+ * ingresos (para enlazar la factura si ya está pagada) y lo que falte para poder emitir.
+ */
+export function InvoiceIssuePicker({ orgs }: { orgs: { id: string; name: string }[] }) {
+  const [orgId, setOrgId] = useState("");
+  const [ctx, setCtx] = useState<{ orgId: string; deposits: DepositOption[]; blocked: string | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const uid = useId();
+  const choose = async (id: string) => {
+    setOrgId(id);
+    setCtx(null);
+    setError(null);
+    if (!id) return;
+    setLoading(true);
+    const r = await orgInvoiceContext(id).catch(() => ({ ok: false as const, error: "No se ha podido cargar la organización." }));
+    setLoading(false);
+    if (r.ok) setCtx({ orgId: id, deposits: r.deposits, blocked: r.blocked });
+    else setError(r.error);
+  };
+  const org = orgs.find((o) => o.id === orgId);
+  return (
+    <div>
+      <label className="label" htmlFor={`${uid}-org`}>Organización</label>
+      <select id={`${uid}-org`} className="input mb-3 max-w-md" value={orgId} onChange={(e) => void choose(e.target.value)}>
+        <option value="">Elige la organización…</option>
+        {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+      {loading && <p className="text-xs text-muted">Cargando…</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {ctx && org && ctx.orgId === orgId && (
+        <div key={orgId}>
+          <OrgInvoiceIssue orgId={org.id} orgName={org.name} deposits={ctx.deposits} blocked={ctx.blocked} />
+          <details className="mt-4 border-t border-border pt-3">
+            <summary className="cursor-pointer text-sm font-semibold">Subir una factura emitida fuera (PDF)</summary>
+            <div className="mt-3"><OrgInvoiceUpload orgId={org.id} deposits={ctx.deposits} /></div>
+          </details>
+        </div>
+      )}
+    </div>
   );
 }
