@@ -222,47 +222,57 @@ export function MemberRow({ id, orgId, name, email, role, status, canReviewVideo
   const [videoState, videoAction, videoPending] = useActionState(setMemberVideoPermission, {} as ActionState);
   const nextRole = role === "owner" ? "member" : "owner";
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{name || email} <span className="badge ml-1 bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>{status !== "active" && <span className="badge ml-1 bg-warn/15 text-warn">{memberStatusLabel[status]}</span>}{role === "owner" || canReviewVideos ? <span className="badge ml-1 bg-border text-xs">Aprueba vídeos</span> : <span className="badge ml-1 bg-border text-xs text-muted">No aprueba vídeos</span>}</p>
-        <p className="break-all text-xs text-muted">{email}</p>
+    // Dos filas: quién es (nombre, etiquetas y email, a todo el ancho) y debajo sus acciones. En una sola fila los botones
+    // estrechaban la columna del nombre hasta partir el email letra a letra.
+    <li className="py-3 text-sm">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium [overflow-wrap:anywhere]">{name || email}</span>
+          <span className="badge bg-border text-xs">{role === "owner" ? "Responsable" : "Miembro"}</span>
+          {status !== "active" && <span className="badge bg-warn/15 text-xs text-warn">{memberStatusLabel[status]}</span>}
+          {role === "owner" || canReviewVideos ? <span className="badge bg-border text-xs">Aprueba vídeos</span> : <span className="badge bg-border text-xs text-muted">No aprueba vídeos</span>}
+        </p>
+        {/* Sin nombre, el email ya va arriba: no se repite. */}
+        {name && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{email}</p>}
       </div>
-      {extra}
-      {/* Sin email: le lleva directo a crear su contraseña (16/11/2026). */}
-      {canLink && <AccessLinkButton email={email} name={name} kind="password" />}
-      {link ? (
-        <>
-          <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-          <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Ritmya (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
-        </>
-      ) : canLink && (
-        <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
-          {pending ? "Generando…" : "Enlace de acceso"}
-        </button>
-      )}
-      {/* Cambiar el rol: mismo permiso que quitar («Organizaciones y equipos»); la base de datos no deja quedarse sin responsable. */}
-      {canRemove && status === "active" && (
-        <form action={roleAction}>
-          <input type="hidden" name="member_id" value={id} />
-          <input type="hidden" name="org_id" value={orgId} />
-          <ConfirmButton label={nextRole === "owner" ? "Hacer responsable" : "Pasar a miembro"} name="role" value={nextRole} popover className="btn-ghost px-2 text-xs" pending={rolePending} confirmLabel="Sí, cambiar" effect={<>{name || email} pasará a ser {nextRole === "owner" ? "responsable: podrá gestionar el equipo, el dinero y las bolsas de las campañas" : "miembro: dejará de gestionar el equipo, el dinero y las bolsas de las campañas"}.</>} />
-        </form>
-      )}
-      {/* Permiso de aprobar vídeos (S3-4): solo para miembros (el responsable siempre puede); mismo permiso de admin que el rol. */}
-      {canRemove && role !== "owner" && status !== "removed" && (
-        <form action={videoAction}>
-          <input type="hidden" name="member_id" value={id} />
-          <input type="hidden" name="org_id" value={orgId} />
-          <ConfirmButton label={canReviewVideos ? "Quitar permiso de vídeos" : "Dejar aprobar vídeos"} name="can_review_videos" value={canReviewVideos ? "0" : "1"} popover className="btn-ghost px-2 text-xs" pending={videoPending} confirmLabel="Sí, cambiar" effect={<>{name || email} {canReviewVideos ? "dejará de poder aprobar, pedir cambios o rechazar vídeos y decidir publicaciones" : "podrá aprobar, pedir cambios o rechazar vídeos y decidir publicaciones: aprobar paga al creador con la bolsa de la campaña"}.</>} />
-        </form>
-      )}
-      {canRemove && (
-        <form action={rAction}>
-          <input type="hidden" name="member_id" value={id} />
-          <input type="hidden" name="org_id" value={orgId} />
-          <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
-        </form>
-      )}
+      <div className="mt-1.5 -ml-2 flex flex-wrap items-center gap-x-1 gap-y-1">
+        {extra}
+        {/* Sin email: le lleva directo a crear su contraseña (16/11/2026). */}
+        {canLink && <AccessLinkButton email={email} name={name} kind="password" />}
+        {link ? (
+          <>
+            <button type="button" className="btn-ghost px-2 text-xs" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? "Copiado" : "Copiar enlace"}</button>
+            <a className="btn-ghost px-2 text-xs" href={`https://wa.me/?text=${encodeURIComponent(`Hola ${name}, aquí tienes tu acceso al panel de Ritmya (de un solo uso, caduca en 1 hora): ${link}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          </>
+        ) : canLink && (
+          <button type="button" className="btn-ghost px-2 text-xs" disabled={pending} onClick={() => start(async () => { const r = await memberAccessLink(id, orgId); if (r.ok && r.link) setLink(r.link); else setErr(r.error ?? "Error"); })}>
+            {pending ? "Generando…" : "Enlace de acceso"}
+          </button>
+        )}
+        {/* Cambiar el rol: mismo permiso que quitar («Organizaciones y equipos»); la base de datos no deja quedarse sin responsable. */}
+        {canRemove && status === "active" && (
+          <form action={roleAction}>
+            <input type="hidden" name="member_id" value={id} />
+            <input type="hidden" name="org_id" value={orgId} />
+            <ConfirmButton label={nextRole === "owner" ? "Hacer responsable" : "Pasar a miembro"} name="role" value={nextRole} popover className="btn-ghost px-2 text-xs" pending={rolePending} confirmLabel="Sí, cambiar" effect={<>{name || email} pasará a ser {nextRole === "owner" ? "responsable: podrá gestionar el equipo, el dinero y las bolsas de las campañas" : "miembro: dejará de gestionar el equipo, el dinero y las bolsas de las campañas"}.</>} />
+          </form>
+        )}
+        {/* Permiso de aprobar vídeos (S3-4): solo para miembros (el responsable siempre puede); mismo permiso de admin que el rol. */}
+        {canRemove && role !== "owner" && status !== "removed" && (
+          <form action={videoAction}>
+            <input type="hidden" name="member_id" value={id} />
+            <input type="hidden" name="org_id" value={orgId} />
+            <ConfirmButton label={canReviewVideos ? "Quitar permiso de vídeos" : "Dejar aprobar vídeos"} name="can_review_videos" value={canReviewVideos ? "0" : "1"} popover className="btn-ghost px-2 text-xs" pending={videoPending} confirmLabel="Sí, cambiar" effect={<>{name || email} {canReviewVideos ? "dejará de poder aprobar, pedir cambios o rechazar vídeos y decidir publicaciones" : "podrá aprobar, pedir cambios o rechazar vídeos y decidir publicaciones: aprobar paga al creador con la bolsa de la campaña"}.</>} />
+          </form>
+        )}
+        {canRemove && (
+          <form action={rAction}>
+            <input type="hidden" name="member_id" value={id} />
+            <input type="hidden" name="org_id" value={orgId} />
+            <ConfirmButton label="Quitar" danger popover className="btn-ghost px-2 text-xs" pending={rPending} confirmLabel="Sí, quitar" effect={<>{name || email} dejará de ver el panel de la organización. Le avisamos por correo.</>} />
+          </form>
+        )}
+      </div>
       {err && <p role="alert" className="w-full text-xs text-danger">{err}</p>}
       {(rState.error || rState.ok) && <FormMsg state={rState} className="w-full" />}
       {(roleState.error || roleState.ok) && <FormMsg state={roleState} className="w-full" />}
