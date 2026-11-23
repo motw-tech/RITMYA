@@ -8,7 +8,7 @@ import { reportError, toJson } from "@/lib/db";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignHandles, checkPublication, measureOutcome, priorityBatches, removedNoticeText, reviewNoticeKey, staleDecision, verifyNotice, type PostStats } from "@/lib/publication";
 import { bonusLostText, bonusNotice } from "@/lib/bonus";
-import { instagramAudioId, parseVideoLink, tiktokMusicId, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
+import { parseVideoLink, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { anyPostsConfigured, fetchPosts, postsConfigured } from "@/lib/scraping/apify-posts";
 import { campaignBudget, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance, orgLeftMoney, orgMoney } from "@/lib/campaign-flow";
 import { sendOnce } from "@/lib/cron/run";
@@ -134,7 +134,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   if (!post.found && submittedAgoH < 24) return { result: "waiting", notes: ["Todavía no vemos el vídeo publicado."] };
 
   const [{ data: c }, { data: accounts }] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, sound_url, song_title, hashtags").eq("id", v.campaign_id).maybeSingle(),
+    admin.from("campaigns").select("id, name, org_id, hashtags").eq("id", v.campaign_id).maybeSingle(),
     admin.from("creator_accounts").select("handle, platform, link_status").eq("creator_id", v.creator_id).eq("platform", link.platform),
   ]);
   // Solo vale la cuenta con la que se aceptó la propuesta, aunque después se vincule otra (#328).
@@ -144,11 +144,12 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
     platform: link.platform,
     linkedHandles: campaignHandles(accounts ?? [], app?.account_handle ?? null),
     requiredHashtags: c.hashtags ?? [],
-    soundId: link.platform === "tiktok" ? tiktokMusicId(c.sound_url) : link.platform === "instagram" ? instagramAudioId(c.sound_url) : null,
-    songTitle: c.song_title,
     approvedAt: new Date(v.decided_at ?? Date.now()),
     deadline: v.publish_deadline_at ? new Date(v.publish_deadline_at) : null,
     graceHours: flow.publish_grace_hours,
+    // Enlace pegado antes de la aprobación (flujo del 12/11/2026): el artista aprobó viendo esta publicación. Si el
+    // creador pega otro después (tras un «no válido»), ese sí se comprueba entero.
+    reviewedByArtist: !!v.publication_submitted_at && !!v.decided_at && new Date(v.publication_submitted_at) <= new Date(v.decided_at),
   });
   const checks = toJson({ ...verdict.checks, notes: verdict.notes, handle: post.handle ?? null, views: post.views ?? null, published_at: post.publishedAt?.toISOString() ?? null, auto: true, at: new Date().toISOString() });
 

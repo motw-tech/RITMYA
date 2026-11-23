@@ -81,12 +81,15 @@ export interface PublicationContext {
   /** Usuarios de las cuentas VINCULADAS del creador en esa red (minúsculas, sin @). */
   linkedHandles: string[];
   requiredHashtags: string[];
-  /** Id del sound de la campaña (TikTok: id de la canción; Instagram: id del audio) y título de la canción. */
-  soundId: string | null;
-  songTitle: string | null;
   approvedAt: Date;
   deadline: Date | null;
   graceHours: number;
+  /**
+   * El artista (o Ritmya) aprobó el vídeo viendo ya este enlace publicado (flujo del 12/11/2026): lo que se ve en el
+   * vídeo (hashtags, menciones, fecha) ya lo ha dado por bueno. Solo se comprueba que existe y que es de la cuenta del
+   * creador; lo que la red no da no manda el vídeo a revisión. «Si un artista aprueba un vídeo, aprobado está» (23/11/2026).
+   */
+  reviewedByArtist?: boolean;
 }
 
 export interface PublicationVerdict {
@@ -97,8 +100,6 @@ export interface PublicationVerdict {
   /** Solo lo que el creador tiene que corregir (sin las notas de «lo revisamos a mano»): para su aviso de «failed». */
   fix: string[];
 }
-
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Compara la publicación con lo que pide la campaña. Las dudas (datos que la red no da) van a revisión manual. */
 export function checkPublication(post: PostStats, ctx: PublicationContext): PublicationVerdict {
@@ -116,6 +117,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
     return { checks, verdict: "failed", notes: [note], fix: [note] };
   }
 
+  const reviewed = ctx.reviewedByArtist === true;
   // Cuenta: el usuario de la publicación tiene que ser una cuenta vinculada del creador en esa red.
   const handle = post.handle?.replace(/^@/, "").toLowerCase() ?? null;
   if (!ctx.linkedHandles.length) {
@@ -124,10 +126,11 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
   } else if (handle) {
     checks.owner = ctx.linkedHandles.includes(handle) ? "ok" : "fail";
     if (checks.owner === "fail") mustFix(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (@${ctx.linkedHandles.join(", @")}).`);
-  } else notes.push("La red no indica desde qué cuenta se publicó: lo revisamos a mano.");
+  } else if (reviewed) checks.owner = "n/a";
+  else notes.push("La red no indica desde qué cuenta se publicó: lo revisamos a mano.");
 
   // Hashtags y/o menciones obligatorias (las menciones se guardan con @).
-  if (ctx.requiredHashtags.length) {
+  if (ctx.requiredHashtags.length && !reviewed) {
     const required = ctx.requiredHashtags.filter((t) => !t.startsWith("@"));
     const mentions = ctx.requiredHashtags.filter((t) => t.startsWith("@")).map((t) => t.slice(1).toLowerCase());
     const have = new Set([...(post.hashtags ?? []).map(normalizeTag), ...[...(post.caption ?? "").matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => normalizeTag(m[1]))]);
@@ -146,17 +149,14 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
     }
   }
 
-  // Sound de la campaña (si la campaña tiene uno).
-  if (ctx.soundId || ctx.songTitle) {
-    if (ctx.soundId && post.musicId) checks.sound = String(post.musicId) === ctx.soundId ? "ok" : "fail";
-    else if (ctx.songTitle && post.musicTitle) checks.sound = norm(post.musicTitle).includes(norm(ctx.songTitle)) ? "ok" : "fail";
-    else checks.sound = "unknown";
-    if (checks.sound === "fail") notes.push(`El sonido del vídeo${post.musicTitle ? ` («${post.musicTitle}»)` : ""} no parece el de la campaña: lo revisamos a mano.`);
-    if (checks.sound === "unknown" && ctx.platform !== "youtube") notes.push("No hemos podido leer el sonido del vídeo: lo revisamos a mano.");
-  }
+  // Sound de la campaña: ya no se comprueba (23/11/2026). Lo que lee la red no es fiable (versiones, remixes, sonidos
+  // originales con la canción) y mandaba a revisión vídeos que el artista ya había aprobado. El vídeo lo valida quien lo
+  // aprueba. `checks.sound` queda en «n/a» (las verificaciones antiguas lo siguen enseñando).
 
-  // Fecha: después de aprobar el borrador y antes del plazo (con margen).
-  if (post.publishedAt) {
+  // Fecha: después de aprobar el borrador y antes del plazo (con margen). Si el artista aprobó el enlace ya publicado,
+  // la fecha ya la ha visto (y siempre es anterior a su aprobación): no cuenta.
+  if (reviewed) checks.window = "n/a";
+  else if (post.publishedAt) {
     const early = post.publishedAt.getTime() < ctx.approvedAt.getTime() - 60 * 60 * 1000;
     const late = ctx.deadline != null && post.publishedAt.getTime() > ctx.deadline.getTime() + ctx.graceHours * 3600 * 1000;
     checks.window = early || late ? "fail" : "ok";
@@ -165,7 +165,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
   }
 
   const fixable = checks.owner === "fail" || checks.hashtags === "fail";
-  const allOk = (Object.values(checks) as CheckState[]).every((s) => s === "ok" || s === "n/a") || (ctx.platform === "youtube" && checks.sound === "unknown" && (["found", "owner", "hashtags", "window"] as CheckKey[]).every((k) => checks[k] === "ok" || checks[k] === "n/a"));
+  const allOk = (Object.values(checks) as CheckState[]).every((s) => s === "ok" || s === "n/a");
   return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes, fix };
 }
 

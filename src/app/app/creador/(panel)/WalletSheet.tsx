@@ -13,9 +13,10 @@ type State = Awaited<ReturnType<typeof getPayoutState<Payout>>>;
 
 /**
  * Hoja de saldo de la app (diseño del 19/11/2026): saldo, pendiente y cobrado; dónde cobra (Revolut gratis, otro banco
- * con la comisión de transferencia, PayPal muy pronto) según el IBAN de sus datos de cobro; y el botón de cobrar sin
- * comisión con las mismas reglas que Mi dinero (getPayoutState). El cobro anticipado, las facturas y los movimientos,
- * en Mi dinero.
+ * con la comisión de transferencia, PayPal muy pronto) según el IBAN de sus datos de cobro; y los dos botones de cobro,
+ * sin comisión y anticipado, con las mismas reglas que Mi dinero (getPayoutState). Las facturas y los movimientos, en
+ * Mi dinero. El anticipado estaba solo en Mi dinero y, en la app, con el dinero de menos de 30 días el creador solo veía
+ * «Cobrar» desactivado (23/11/2026).
  */
 export function WalletSheet({ summary, state }: { summary: MoneySummary; state: State }) {
   const method = !state.fiscal?.iban ? null : state.revolut ? "revolut" : "bank";
@@ -74,9 +75,12 @@ export function WalletSheet({ summary, state }: { summary: MoneySummary; state: 
           <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
         </Link>
       ) : (
-        <RequestPayoutButton className="vz-app-btn w-full" disabled={!state.canRequest} reason={state.reason} hint={`Desde ${state.minText}`} label={state.canRequest ? `Cobrar ${formatMoney(state.maturedNet)}` : "Cobrar"} />
+        <div className="space-y-3">
+          <RequestPayoutButton className="vz-app-btn w-full" disabled={!state.canRequest} reason={state.reason} hint={`Sin comisión · lo de hace más de ${state.waitDays} días · desde ${state.minText}`} label={state.canRequest ? `Cobrar ${formatMoney(state.maturedNet)} sin comisión` : "Cobrar sin comisión"} />
+          <RequestPayoutButton early className="vz-app-btn w-full" disabled={!state.canEarly} reason={state.earlyReason} hint={`Cobra todo ya · ${String(state.feePct).replace(".", ",")} % de comisión · desde ${state.earlyMinText}`} label={state.canEarly ? `Cobro anticipado: ${formatMoney(state.earlyNet)}` : "Cobro anticipado"} />
+        </div>
       )}
-      <Link href="/app/creador/dinero" className="block text-center text-sm font-semibold text-muted underline-offset-4 hover:underline">Movimientos, facturas y cobro anticipado</Link>
+      <Link href="/app/creador/dinero" className="block text-center text-sm font-semibold text-muted underline-offset-4 hover:underline">Movimientos y facturas</Link>
 
       {/* Cómo funciona el cobro (los mismos textos que Mi dinero, 17/11/2026; importes de Parámetros y del Panel de creador). */}
       <div>
