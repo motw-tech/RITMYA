@@ -161,3 +161,12 @@ export interface InvoiceClient {
   tax_id: string;
   address: string;
 }
+
+/* ---------- Estado y rectificativas ---------- */
+
+/** Estado para mostrar: una rectificativa (importes en negativo) no es un cobro, así que se dice qué es. */
+export function invoiceStatusLabel(i: { status: string; rectifies_id?: string | null }): string {
+  if (i.status === "void") return "Anulada";
+  if (i.rectifies_id) return "Rectificativa";
+  return i.status === "paid" ? "Pagada" : "Pendiente";
+}

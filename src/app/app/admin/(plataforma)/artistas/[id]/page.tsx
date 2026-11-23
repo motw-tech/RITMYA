@@ -13,7 +13,7 @@ import { formatEur, formatMoney } from "@/lib/pricing";
 import { must } from "@/lib/must";
 import { DeleteOrgButton, EditOrgForm, InviteMemberForm, MemberRow } from "../OrgForms";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
-import { OrgCreditForm, OrgInvoiceIssue, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
+import { OrgCreditForm, OrgInvoiceIssue, OrgInvoiceRectify, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
 import { orgTxLabel } from "@/lib/economics";
@@ -21,7 +21,7 @@ import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
 import { getInvoiceIssuer } from "@/lib/config";
-import { issuerMissing } from "@/lib/invoices";
+import { invoiceStatusLabel, issuerMissing } from "@/lib/invoices";
 
 // Avisos de la URL con un código cerrado (los genera createOrganization): nunca se pinta texto libre de ?aviso=.
 const AVISOS = {
@@ -68,6 +68,9 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const campaigns = must(campaignsRes, "campañas") ?? [];
   const txs = must(txsRes, "movimientos") ?? [];
   const invoices = must(invoicesRes, "facturas") ?? [];
+  // Lo ya rectificado de cada factura (rectificativas no anuladas, en positivo).
+  const rectifiedCents = new Map<string, number>();
+  for (const r of invoices) if (r.rectifies_id && r.status !== "void") rectifiedCents.set(r.rectifies_id, (rectifiedCents.get(r.rectifies_id) ?? 0) - r.total_cents);
   // Qué falta para poder emitir facturas: datos del emisor (Parámetros) y NIF y dirección fiscal de la organización.
   const issueBlocked = canMoney
     ? issuerMissing(await getInvoiceIssuer()) ?? (!org.fiscal_id?.trim() || !org.fiscal_address?.trim() ? "Faltan los datos fiscales de la organización (NIF y dirección): complétalos en los datos de la organización (NIF/CIF y dirección de facturación) antes de emitir una factura." : null)
@@ -194,13 +197,17 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             ) : readOnlyNote("Mover dinero")}
             {invoices.length ? (
               <ul className="mt-4 divide-y divide-border text-xs">
-                {invoices.map((i) => (
+                {invoices.map((i) => {
+                  const rectified = rectifiedCents.get(i.id) ?? 0;
+                  return (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · {i.file_path ? <PrivateFileLink path={i.file_path} label="PDF" /> : <a href={`/app/admin/dinero/facturas/pdf?id=${i.id}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">PDF</a>}</span>
-                    <span className={`badge ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
-                    {canMoney && <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} />}
+                    <span className={`flex-1 ${i.status === "void" ? "opacity-60" : ""}`}><span className="font-medium">{i.number}</span> · {formatMoney(i.amount_cents)} · {formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.rect_reason ? ` · motivo: ${i.rect_reason}` : ""}{rectified ? ` · rectificada ${formatMoney(rectified)}` : ""}{i.deposit_id ? " · enlazada a su ingreso" : ""}{i.void_reason ? ` · anulada: ${i.void_reason}` : ""} · {i.file_path ? <PrivateFileLink path={i.file_path} label="PDF" /> : <a href={`/app/admin/dinero/facturas/pdf?id=${i.id}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">PDF</a>}</span>
+                    <span className={`badge ${i.rectifies_id && i.status !== "void" ? "bg-brand/15 text-brand" : i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-border text-muted" : "bg-warn/15 text-warn"}`}>{invoiceStatusLabel(i)}</span>
+                    {canMoney && <OrgInvoiceRowActions id={i.id} orgId={org.id} status={i.status} number={i.number} amountLabel={formatMoney(i.amount_cents)} deposits={deposits} rectificativa={!!i.rectifies_id} hasRectifications={rectified > 0} />}
+                    {canMoney && !i.rectifies_id && i.status !== "void" && <OrgInvoiceRectify id={i.id} orgId={org.id} orgName={org.name} number={i.number} remainingCents={i.total_cents - rectified} vatPct={Number(i.vat_pct)} />}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             ) : null}
           </Card>

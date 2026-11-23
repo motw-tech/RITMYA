@@ -1,3 +1,4 @@
+import { invoiceStatusLabel } from "@/lib/invoices";
 import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Icon } from "@/components/app/icons";
@@ -143,10 +144,10 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
                 <li key={i.id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <Icon name="invoice" size={18} className="text-muted" aria-hidden="true" />
                   <div className="min-w-0 flex-1 basis-40">
-                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>Factura {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-muted"> (IVA incl.)</span> : null}</p>
-                    <p className="text-xs text-muted">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}</p>
+                    <p className={`font-medium ${i.status === "void" ? "line-through opacity-60" : ""}`}>{i.rectifies_id ? "Rectificativa" : "Factura"} {i.number} · {formatMoney(i.amount_cents)}{i.base_cents != null ? <span className="font-normal text-muted"> (IVA incl.)</span> : null}</p>
+                    <p className="text-xs text-muted">{formatDateEs(i.issued_at)}{i.concept ? ` · ${i.concept}` : ""}{i.rect_reason ? ` · ${i.rect_reason}` : ""}</p>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "paid" ? "bg-ok/15 text-ok" : i.status === "void" ? "bg-foreground/[0.07] text-muted" : "bg-warn/15 text-warn"}`}>{i.status === "paid" ? "Pagada" : i.status === "void" ? "Anulada" : "Pendiente"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "void" ? "bg-foreground/[0.07] text-muted" : i.rectifies_id ? "bg-brand/15 text-brand" : i.status === "paid" ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>{invoiceStatusLabel(i)}</span>
                   {/* Subida o generada por la plataforma: la misma ruta abre el archivo o dibuja el PDF. */}
                   <a href={`/app/artista/archivo?factura=${i.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a>
                 </li>

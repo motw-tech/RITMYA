@@ -4,10 +4,10 @@ import { issuerMissing, readInvoiceIssuer, type InvoiceClient } from "@/lib/invo
 import { getInvoiceBank } from "@/lib/config";
 import type { Tables } from "@/lib/database.generated";
 
-type InvoiceRow = Pick<Tables<"org_invoices">, "number" | "issued_at" | "concept" | "base_cents" | "vat_pct" | "vat_cents" | "total_cents" | "issuer" | "client" | "status">;
+type InvoiceRow = Pick<Tables<"org_invoices">, "number" | "issued_at" | "concept" | "base_cents" | "vat_pct" | "vat_cents" | "total_cents" | "issuer" | "client" | "status" | "rectifies_id" | "rectifies_number" | "rectifies_issued_at" | "rect_reason">;
 
 /** Columnas que necesita invoicePdfResponse. */
-export const INVOICE_PDF_COLUMNS = "number, issued_at, concept, base_cents, vat_pct, vat_cents, total_cents, issuer, client, status";
+export const INVOICE_PDF_COLUMNS = "number, issued_at, concept, base_cents, vat_pct, vat_cents, total_cents, issuer, client, status, rectifies_id, rectifies_number, rectifies_issued_at, rect_reason";
 
 /** ¿Es una factura generada por la plataforma (sin archivo subido)? */
 export const isGeneratedInvoice = (i: { file_path: string | null; base_cents: number | null }) => !i.file_path && i.base_cents != null;
@@ -43,8 +43,9 @@ export async function invoicePdfResponse(row: InvoiceRow): Promise<{ ok: true; r
     issuer,
     client,
     void: row.status === "void",
+    rectifies: row.rectifies_id && row.rectifies_number && row.rectifies_issued_at ? { number: row.rectifies_number, issued_at: row.rectifies_issued_at, reason: row.rect_reason ?? "" } : null,
   });
-  const name = `factura-${row.number.replace(/[^\w.-]+/g, "_")}.pdf`;
+  const name = `${row.rectifies_id ? "factura-rectificativa" : "factura"}-${row.number.replace(/[^\w.-]+/g, "_")}.pdf`;
   return {
     ok: true,
     response: new Response(Buffer.from(bytes), {

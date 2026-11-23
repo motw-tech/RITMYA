@@ -646,6 +646,83 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
   return { ok: true, id: inv.id, info: `Factura ${inv.number} emitida (${formatMoney(inv.total_cents)}). ${mailsInfo(sent, "persona(s) del equipo")}` };
 }
 
+/**
+ * Factura rectificativa (RD 1619/2012, art. 15): cuando hay que devolver lo facturado (p. ej. una organización se va y
+ * se le reembolsa), se emite una factura con importes en negativo que cita la original y el motivo. Total (lo que
+ * queda por rectificar) o parcial (un total con IVA). La devolución del dinero se registra aparte, en «Saldo».
+ */
+export async function rectifyOrgInvoice(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { error: denied };
+  const p = z
+    .object({
+      id: uuid(),
+      org_id: uuid(),
+      reason: z.string().trim().min(3, "Escribe el motivo de la rectificación.").max(300),
+      mode: z.enum(["full", "partial"]).default("full"),
+      total_eur: z.string().trim().max(30).optional(),
+      issued_at: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { ...LABELS, reason: "Motivo", total_eur: "Importe" });
+  const d = p.data;
+  const admin = createAdminClient();
+  const [{ data: inv }, { data: prevRects }] = await Promise.all([
+    admin.from("org_invoices").select("org_id, number, status, base_cents, vat_pct, total_cents, rectifies_id").eq("id", d.id).maybeSingle(),
+    admin.from("org_invoices").select("total_cents").eq("rectifies_id", d.id).neq("status", "void"),
+  ]);
+  if (!inv || inv.org_id !== d.org_id) return { error: "Factura no encontrada." };
+  if (inv.rectifies_id) return { error: "Una factura rectificativa no se puede rectificar." };
+  if (inv.status === "void") return { error: "La factura está anulada: no hay nada que rectificar." };
+  const done = -(prevRects ?? []).reduce((a, r) => a + Number(r.total_cents), 0);
+  const remaining = Number(inv.total_cents) - done;
+  if (remaining <= 0) return { error: `La factura ${inv.number} ya está rectificada entera.` };
+  const vatPct = Number(inv.vat_pct);
+  let base: number;
+  if (d.mode === "full") {
+    base = done === 0 && inv.base_cents != null ? Number(inv.base_cents) : baseFromTotal(remaining, vatPct);
+  } else {
+    const total = eurosToCents(d.total_eur ?? "");
+    if (total == null || total <= 0) return { error: "Revisa el importe.", fieldErrors: { total_eur: "Escribe un importe mayor que 0 (IVA incluido)." } };
+    if (total > remaining) return { error: `Como mucho ${formatMoney(remaining)}: es lo que queda por rectificar de la factura ${inv.number}.`, fieldErrors: { total_eur: `Máximo ${formatMoney(remaining)}.` } };
+    base = baseFromTotal(total, vatPct);
+  }
+  if (base <= 0) return { error: "El importe es demasiado pequeño para rectificar." };
+  const issuer = await getInvoiceIssuer();
+  const missing = issuerMissing(issuer);
+  if (missing) return { error: missing };
+  const { data, error } = await admin.rpc("rectify_org_invoice", {
+    p_invoice: d.id,
+    p_base_cents: base,
+    p_reason: d.reason,
+    p_issuer: JSON.parse(JSON.stringify(issuer)) as Json,
+    p_issued_at: d.issued_at || madridYmd(new Date()),
+    p_actor: s.userId,
+  });
+  if (error) return { error: error.code === "22023" || error.code === "P0002" ? error.message : dbErrorMessage(error) };
+  const r = data as { id: string; number: string; total_cents: number; base_cents: number; vat_cents: number; remaining_cents: number };
+  await audit(s.userId, "org.invoice_rectified", "organization", d.org_id, { invoice: r.id, number: r.number, rectifies: d.id, rectifies_number: inv.number, base_cents: r.base_cents, vat_cents: r.vat_cents, total_cents: r.total_cents, reason: d.reason });
+  const [{ data: members }, { data: org }] = await Promise.all([
+    admin.from("organization_members").select("email, full_name").eq("org_id", d.org_id).eq("status", "active"),
+    admin.from("organizations").select("name").eq("id", d.org_id).maybeSingle(),
+  ]);
+  const amount = formatMoney(-r.total_cents);
+  const sent = await sendEmails(
+    (members ?? []).map((m) => simpleMail(m.email, `Factura rectificativa ${r.number} de Ritmya`, hello(m.full_name, `hemos emitido la factura rectificativa ${r.number}, que rectifica la factura ${inv.number} por ${amount} (IVA incluido), de ${org?.name ?? "tu organización"}. Puedes descargarla desde Saldo y facturas.`), { label: "Ver facturas", href: `${siteUrl()}/app/artista/dinero?org=${d.org_id}` }, "org.invoice")),
+    { org_id: d.org_id },
+  );
+  await notifyOrg(d.org_id, `Factura rectificativa ${r.number}`, `Rectifica la factura ${inv.number} por ${amount} (IVA incluido). Puedes descargarla desde Saldo y facturas.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "invoice", email: false });
+  revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/admin/dinero/facturas");
+  revalidatePath("/app/artista", "layout");
+  return {
+    ok: true,
+    id: r.id,
+    info: `Rectificativa ${r.number} emitida (−${amount}).${r.remaining_cents > 0 ? ` Quedan ${formatMoney(r.remaining_cents)} de la ${inv.number} sin rectificar.` : ""} Si devuelves el dinero, regístralo como devolución en «Saldo». ${mailsInfo(sent, "persona(s) del equipo")}`,
+  };
+}
+
 /** Marca una factura como pagada o pendiente (de ESA organización). Al marcarla pagada se puede enlazar con su ingreso. */
 export async function setOrgInvoiceStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -654,9 +731,10 @@ export async function setOrgInvoiceStatus(_prev: ActionState, formData: FormData
   const p = z.object({ id: uuid(), org_id: uuid(), status: z.enum(["pending", "paid"]), deposit_id: z.union([z.literal(""), uuid()]).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error);
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("org_invoices").select("org_id, status, deposit_id, number").eq("id", p.data.id).maybeSingle();
+  const { data: inv } = await admin.from("org_invoices").select("org_id, status, deposit_id, number, rectifies_id").eq("id", p.data.id).maybeSingle();
   if (!inv || inv.org_id !== p.data.org_id) return { error: "Factura no encontrada." };
   if (inv.status === "void") return { error: "La factura está anulada." };
+  if (inv.rectifies_id) return { error: "Una rectificativa no se cobra: no tiene estado de pago." };
   if (p.data.deposit_id) {
     const { data: dep } = await admin.from("org_transactions").select("org_id, kind").eq("id", p.data.deposit_id).maybeSingle();
     if (!dep || dep.org_id !== p.data.org_id || dep.kind !== "deposit") return { error: "El ingreso elegido no es de esta organización." };
@@ -685,10 +763,11 @@ export async function voidOrgInvoice(_prev: ActionState, formData: FormData): Pr
     .eq("org_id", p.data.org_id)
     .neq("status", "void")
     .select("number, amount_cents");
-  if (error) return { error: dbErrorMessage(error) };
+  if (error) return { error: error.code === "22023" ? error.message : dbErrorMessage(error) };
   if (!rows?.length) return { error: "La factura no existe o ya está anulada." };
   await audit(s.userId, "org.invoice_void", "organization", p.data.org_id, { invoice: p.data.id, number: rows[0].number, amount_cents: rows[0].amount_cents, reason: p.data.reason });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
+  revalidatePath("/app/admin/dinero/facturas");
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: "Factura anulada. Si corresponde, emite una factura rectificativa con un número nuevo." };
 }

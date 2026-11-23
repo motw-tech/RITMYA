@@ -409,7 +409,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
         )}
 
         {counts.invoices_overdue > 0 && (
-          <Section k="dinero" filter={tipo} title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length} href="/app/admin/dinero/facturas">
+          <Section k="dinero" filter={tipo} title="Facturas a organizaciones sin cobrar (más de 30 días)" total={counts.invoices_overdue} shown={invoices.length} href="/app/admin/dinero/facturas?estado=vencidas">
             <ul className="divide-y divide-border">
               {invoices.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
