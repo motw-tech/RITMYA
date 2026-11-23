@@ -37,8 +37,6 @@ describe("verificación de la publicación", () => {
     platform: "tiktok",
     linkedHandles: ["lucia.baila"],
     requiredHashtags: ["viralizamos"],
-    soundId: "7301234567890123456",
-    songTitle: "Mi canción",
     approvedAt: new Date("2026-11-01T10:00:00Z"),
     deadline: new Date("2026-11-04T10:00:00Z"),
     graceHours: 24,
@@ -48,7 +46,7 @@ describe("verificación de la publicación", () => {
   it("todo correcto → verificado", () => {
     const r = checkPublication(post, ctx);
     expect(r.verdict).toBe("verified");
-    expect(r.checks).toEqual({ found: "ok", owner: "ok", sound: "ok", hashtags: "ok", window: "ok" });
+    expect(r.checks).toEqual({ found: "ok", owner: "ok", sound: "n/a", hashtags: "ok", window: "ok" });
   });
   it("no encontrado → no válido", () => {
     expect(checkPublication({ found: false }, ctx).verdict).toBe("failed");
@@ -70,16 +68,30 @@ describe("verificación de la publicación", () => {
   it("sin cuenta vinculada en esa red → no válido", () => {
     expect(checkPublication(post, { ...ctx, linkedHandles: [] }).verdict).toBe("failed");
   });
-  it("sound distinto, tarde o antes de aprobar → revisión manual", () => {
-    expect(checkPublication({ ...post, musicId: "1", musicTitle: "Otra" }, ctx).verdict).toBe("review");
+  it("el sound ya no se comprueba (23/11/2026): otro sonido no manda el vídeo a revisión", () => {
+    const r = checkPublication({ ...post, musicId: "1", musicTitle: "Otra" }, ctx);
+    expect(r.verdict).toBe("verified");
+    expect(r.notes.join(" ")).not.toMatch(/sonido/i);
+  });
+  it("tarde o antes de aprobar → revisión manual", () => {
     expect(checkPublication({ ...post, publishedAt: new Date("2026-11-06T12:00:00Z") }, ctx).verdict).toBe("review");
     expect(checkPublication({ ...post, publishedAt: new Date("2026-10-30T12:00:00Z") }, ctx).verdict).toBe("review");
     // Dentro del margen de 24 h tras el plazo: correcto.
     expect(checkPublication({ ...post, publishedAt: new Date("2026-11-05T09:00:00Z") }, ctx).verdict).toBe("verified");
   });
-  it("datos que la red no da → revisión manual; en YouTube el sound no cuenta", () => {
+  it("datos que la red no da → revisión manual", () => {
     expect(checkPublication({ ...post, handle: null }, ctx).verdict).toBe("review");
     expect(checkPublication({ ...post, musicId: null, musicTitle: null }, { ...ctx, platform: "youtube" }).verdict).toBe("verified");
+  });
+  it("aprobado por el artista con el enlace ya publicado → aprobado está (23/11/2026)", () => {
+    const reviewed = { ...ctx, reviewedByArtist: true };
+    // Publicado antes de su aprobación, sin el hashtag y sin poder leer la cuenta: verificado.
+    const r = checkPublication({ ...post, handle: null, caption: "Bailando", hashtags: [], publishedAt: new Date("2026-10-30T12:00:00Z") }, reviewed);
+    expect(r.verdict).toBe("verified");
+    expect(r.notes).toEqual([]);
+    // Lo único que sigue contando: que el vídeo exista y que sea de su cuenta.
+    expect(checkPublication({ found: false }, reviewed).verdict).toBe("failed");
+    expect(checkPublication({ ...post, handle: "otra" }, reviewed).verdict).toBe("failed");
   });
 });
 
