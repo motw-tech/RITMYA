@@ -40,3 +40,5 @@ ordenador, sigue igual (CreatorShell). El panel del artista no cambia.
 
 `/api/dev/app-preview?on=1` pone una cookie que hace que el servidor trate el navegador como la app;
 `?on=0` la quita. En producción esa ruta devuelve 404 y la cookie no se lee.
+
+<!-- Redeploy de producción tras el merge del #530 (23/11/2026). -->
