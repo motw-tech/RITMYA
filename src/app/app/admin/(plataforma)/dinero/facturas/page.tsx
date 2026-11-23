@@ -10,7 +10,7 @@ import { isoDaysAgo, waitingFor } from "@/lib/admin-labels";
 import { formatDateEs } from "@/lib/dates";
 import { invoiceStatusLabel } from "@/lib/invoices";
 import { z } from "@/lib/validation";
-import { OrgInvoiceRectify } from "../../artistas/OrgMoneyForms";
+import { InvoiceIssuePicker, OrgInvoiceRectify } from "../../artistas/OrgMoneyForms";
 
 const ESTADOS = {
   todas: "Todas",
@@ -77,6 +77,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     ids.length ? must(await admin.from("org_invoices").select("rectifies_id, total_cents").in("rectifies_id", ids).neq("status", "void"), "rectificativas") ?? [] : [],
   ]);
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  // Para emitir desde aquí: todas las organizaciones, por nombre.
+  const allOrgs = canMoney ? must(await admin.from("organizations").select("id, name").order("name").limit(2000), "organizaciones") ?? [] : [];
   const rectified = new Map<string, number>();
   for (const r of rects) if (r.rectifies_id) rectified.set(r.rectifies_id, (rectified.get(r.rectifies_id) ?? 0) - Number(r.total_cents));
 
@@ -84,9 +86,17 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <>
       <PageTitle
         title="Facturas"
-        intro="Todas las facturas emitidas a organizaciones. Para devolver dinero de una factura (p. ej. una organización que se va), emite una rectificativa; cobrarlas o anularlas, desde la ficha de cada organización."
+        intro="Todas las facturas emitidas a organizaciones. Desde aquí se emiten facturas nuevas y, para devolver dinero de una factura (p. ej. una organización que se va), rectificativas; cobrarlas o anularlas, desde la ficha de cada organización."
         actions={<Link href="/app/admin/dinero" className="btn-ghost">← Cobros</Link>}
       />
+      {canMoney && (
+        <Card className="mb-4">
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">+ Emitir factura</summary>
+            <div className="mt-3"><InvoiceIssuePicker orgs={allOrgs} /></div>
+          </details>
+        </Card>
+      )}
       <Card className="mb-4">
         <form className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Filtros">
           <div>

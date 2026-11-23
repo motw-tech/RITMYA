@@ -7,7 +7,7 @@ import { DEFAULT_VAT_PCT, baseFromTotal, computeVat, eurosToCents } from "@/lib/
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
-import { addOrgTransaction, issueOrgInvoice, rectifyOrgInvoice, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
+import { addOrgTransaction, issueOrgInvoice, orgInvoiceContext, rectifyOrgInvoice, registerOrgInvoice, reverseOrgTransaction, setOrgCreditLimit, setOrgInvoiceStatus, voidOrgInvoice } from "./actions";
 
 const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? "";
 
@@ -435,5 +435,49 @@ export function OrgInvoiceRectify({ id, orgId, orgName, number, remainingCents, 
         {state.error && <FormMsg state={state} />}
       </div>
     </form>
+  );
+}
+
+/**
+ * Emitir (o subir) una factura desde Dinero → Facturas: primero se elige la organización; al elegirla se cargan sus
+ * ingresos (para enlazar la factura si ya está pagada) y lo que falte para poder emitir.
+ */
+export function InvoiceIssuePicker({ orgs }: { orgs: { id: string; name: string }[] }) {
+  const [orgId, setOrgId] = useState("");
+  const [ctx, setCtx] = useState<{ orgId: string; deposits: DepositOption[]; blocked: string | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const uid = useId();
+  const choose = async (id: string) => {
+    setOrgId(id);
+    setCtx(null);
+    setError(null);
+    if (!id) return;
+    setLoading(true);
+    const r = await orgInvoiceContext(id).catch(() => ({ ok: false as const, error: "No se ha podido cargar la organización." }));
+    setLoading(false);
+    if (r.ok) setCtx({ orgId: id, deposits: r.deposits, blocked: r.blocked });
+    else setError(r.error);
+  };
+  const org = orgs.find((o) => o.id === orgId);
+  return (
+    <div>
+      <label className="label" htmlFor={`${uid}-org`}>Organización</label>
+      <select id={`${uid}-org`} className="input mb-3 max-w-md" value={orgId} onChange={(e) => void choose(e.target.value)}>
+        <option value="">Elige la organización…</option>
+        {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+      {loading && <p className="text-xs text-muted">Cargando…</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {ctx && org && ctx.orgId === orgId && (
+        <div key={orgId}>
+          <OrgInvoiceIssue orgId={org.id} orgName={org.name} deposits={ctx.deposits} blocked={ctx.blocked} />
+          <details className="mt-4 border-t border-border pt-3">
+            <summary className="cursor-pointer text-sm font-semibold">Subir una factura emitida fuera (PDF)</summary>
+            <div className="mt-3"><OrgInvoiceUpload orgId={org.id} deposits={ctx.deposits} /></div>
+          </details>
+        </div>
+      )}
+    </div>
   );
 }

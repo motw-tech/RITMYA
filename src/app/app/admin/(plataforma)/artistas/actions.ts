@@ -14,7 +14,7 @@ import { deliverableEmail, hello } from "@/lib/notify-text";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { madridYmd } from "@/lib/dates";
+import { formatDateEs, madridYmd } from "@/lib/dates";
 import { getCommissions, getInvoiceIssuer } from "@/lib/config";
 import { DEFAULT_VAT_PCT, baseFromTotal, eurosToCents, issuerMissing } from "@/lib/invoices";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
@@ -583,6 +583,7 @@ export async function registerOrgInvoice(_prev: ActionState, formData: FormData)
   // Aviso en el panel (y con él, el push de la app): el correo ya ha salido arriba.
   await notifyOrg(d.org_id, `Nueva factura ${d.number}`, `Hemos subido la factura ${d.number} (${formatMoney(cents)}). Puedes descargarla desde Saldo y facturas.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "invoice", email: false });
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/admin/dinero/facturas");
   revalidatePath("/app/artista", "layout");
   return { ok: true, info: `Factura guardada. ${mailsInfo(sent, "persona(s) del equipo")}` };
 }
@@ -642,8 +643,33 @@ export async function issueOrgInvoice(_prev: ActionState, formData: FormData): P
   );
   await notifyOrg(d.org_id, `Nueva factura ${inv.number}`, `Hemos emitido la factura ${inv.number} (${formatMoney(inv.total_cents)}, IVA incluido). Puedes descargarla desde Saldo y facturas.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "invoice", email: false });
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
+  revalidatePath("/app/admin/dinero/facturas");
   revalidatePath("/app/artista", "layout");
   return { ok: true, id: inv.id, info: `Factura ${inv.number} emitida (${formatMoney(inv.total_cents)}). ${mailsInfo(sent, "persona(s) del equipo")}` };
+}
+
+/**
+ * Lo que necesita el formulario de emitir/subir factura fuera de la ficha (Dinero → Facturas): los ingresos de la
+ * organización para enlazarlos y qué falta para poder emitir (datos del emisor o NIF/dirección de la organización).
+ */
+export async function orgInvoiceContext(orgId: string): Promise<{ ok: true; deposits: { id: string; label: string }[]; blocked: string | null } | { ok: false; error: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { ok: false, error: denied };
+  if (!uuid().safeParse(orgId).success) return { ok: false, error: "Organización no válida." };
+  const admin = createAdminClient();
+  const [{ data: org }, { data: deps, error }, { data: reversals }, issuer] = await Promise.all([
+    admin.from("organizations").select("fiscal_id, fiscal_address").eq("id", orgId).maybeSingle(),
+    admin.from("org_transactions").select("id, amount_cents, created_at, reason").eq("org_id", orgId).eq("kind", "deposit").order("created_at", { ascending: false }).limit(100),
+    admin.from("org_transactions").select("reversal_of").eq("org_id", orgId).not("reversal_of", "is", null),
+    getInvoiceIssuer(),
+  ]);
+  if (!org) return { ok: false, error: "Organización no encontrada." };
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const reversed = new Set((reversals ?? []).map((t) => t.reversal_of));
+  const deposits = (deps ?? []).filter((t) => !reversed.has(t.id)).map((t) => ({ id: t.id, label: `${formatDateEs(t.created_at)} · ${formatMoney(t.amount_cents)}${t.reason ? ` · ${t.reason.slice(0, 40)}` : ""}` }));
+  const blocked = issuerMissing(issuer) ?? (!org.fiscal_id?.trim() || !org.fiscal_address?.trim() ? "Faltan los datos fiscales de la organización (NIF y dirección): complétalos en su ficha antes de emitir una factura." : null);
+  return { ok: true, deposits, blocked };
 }
 
 /**
