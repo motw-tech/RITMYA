@@ -12,48 +12,73 @@ export interface AppMenuItem {
   badge?: string;
 }
 
-/** Pestañas de la barra inferior (diseño del 19/11/2026): Campañas, Avisos y Cuenta. */
-const TABS: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
-  { href: "/app/creador/campanas", label: "Campañas", icon: "music", match: (p) => /^\/app\/creador\/(campanas|eventos|premios|ranking)(\/|$)/.test(p) },
-  { href: "/app/creador/avisos", label: "Avisos", icon: "bell", match: (p) => p.startsWith("/app/creador/avisos") },
-  { href: "/app/creador/cuenta", label: "Cuenta", icon: "user", match: (p) => p.startsWith("/app/creador/cuenta") || p.startsWith("/app/creador/referidos") },
-];
-/** Páginas raíz (con el logo arriba); en el resto, botón de volver. */
-const ROOTS = new Set(["/app/creador", ...TABS.map((t) => t.href)]);
-/** A dónde vuelve cada página si no hay historial (p. ej. al abrir un aviso push). */
-const parentOf = (p: string) => (p.startsWith("/app/creador/campanas/") ? "/app/creador/campanas" : p.startsWith("/app/creador/eventos/") ? "/app/creador/eventos" : p.startsWith("/app/creador/referidos") ? "/app/creador/cuenta" : "/app/creador/campanas");
+export type AppRole = "creador" | "artista";
+
+interface Tab {
+  href: string;
+  label: string;
+  icon: IconName;
+  match: (p: string) => boolean;
+}
 
 /**
- * Panel del creador dentro de la app de iOS (diseño «RITMYA · Propuesta app creadores», 19/11/2026): cabecera con el
- * logo (o volver), el saldo, que abre la hoja de cobro, y «+», que abre el menú con el resto de apartados; barra
- * inferior con tres pestañas. En la web se sigue usando CreatorShell.
+ * Navegación de cada app (especificación del 20/11/2026): tres botones abajo, el del centro un círculo naranja grande.
+ * No hay pestaña de Avisos: lo pendiente se ve en Mis campañas y llega por notificación push.
+ *
+ * - Creador: Mis campañas · Campañas (centro) · Cuenta.
+ * - Artista: Mis campañas · Crear (centro, «+») · Cuenta.
+ *
+ * Aquí y no en el layout porque `match` y `parentOf` son funciones (no pasan del servidor al cliente).
+ */
+const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; roots: string[]; parentOf: (p: string) => string }> = {
+  creador: {
+    home: "/app/creador/campanas",
+    left: { href: "/app/creador/mis-campanas", label: "Mis campañas", icon: "list", match: (p) => /^\/app\/creador\/(mis-campanas|videos)(\/|$)/.test(p) },
+    center: { href: "/app/creador/campanas", label: "Campañas", icon: "music", match: (p) => /^\/app\/creador\/(campanas|eventos|premios|ranking)(\/|$)/.test(p) },
+    right: { href: "/app/creador/cuenta", label: "Cuenta", icon: "user", match: (p) => /^\/app\/creador\/(cuenta|referidos|cuentas-vinculadas)(\/|$)/.test(p) },
+    roots: ["/app/creador", "/app/creador/mis-campanas", "/app/creador/campanas", "/app/creador/cuenta"],
+    parentOf: (p) =>
+      p.startsWith("/app/creador/campanas/") ? "/app/creador/campanas" : p.startsWith("/app/creador/eventos/") ? "/app/creador/eventos" : /^\/app\/creador\/(referidos|cuentas-vinculadas)/.test(p) ? "/app/creador/cuenta" : p.startsWith("/app/creador/videos") ? "/app/creador/mis-campanas" : "/app/creador/campanas",
+  },
+  artista: {
+    home: "/app/artista/campanas",
+    left: { href: "/app/artista/campanas", label: "Mis campañas", icon: "list", match: (p) => /^\/app\/artista\/campanas(\/|$)/.test(p) && !p.startsWith("/app/artista/campanas/nueva") },
+    center: { href: "/app/artista/campanas/nueva", label: "Crear", icon: "plus", match: (p) => /^\/app\/artista\/(campanas\/nueva|macroinfluencers|eventos)(\/|$)/.test(p) },
+    right: { href: "/app/artista/cuenta", label: "Cuenta", icon: "user", match: (p) => /^\/app\/artista\/(cuenta|dinero|organizacion|referidos|ayuda|avisos)(\/|$)/.test(p) },
+    roots: ["/app/artista", "/app/artista/campanas", "/app/artista/campanas/nueva", "/app/artista/cuenta"],
+    parentOf: (p) => (p.startsWith("/app/artista/campanas/") ? "/app/artista/campanas" : "/app/artista/cuenta"),
+  },
+};
+
+/**
+ * Panel dentro de la app de iOS (especificación «RITMYA · app móvil», 20/11/2026), para el creador y el artista.
+ * Cabecera con el logo (o volver en las páginas interiores); en el creador, además, la pastilla de la cartera (→ Mi
+ * cartera) y «+» (hoja «Más»). El artista no tiene nada arriba. En la web se sigue usando CreatorShell.
  */
 export function AppShell({
+  role,
   logo,
   balance,
-  wallet,
   menu,
-  avisosBadge,
-  signOutAction,
+  pendingDot = false,
   viewingAs,
-  autoTheme = true,
   children,
 }: {
+  role: AppRole;
   logo?: LogoImage;
-  /** Saldo disponible ya formateado («0 €»). */
-  balance: string;
-  /** Contenido de la hoja de saldo (se pinta en el servidor). */
-  wallet: React.ReactNode;
-  menu: AppMenuItem[];
-  avisosBadge?: number;
-  signOutAction: () => Promise<void>;
+  /** Solo creador: cartera ya formateada («500 €»), o «—» si no se ha podido leer. */
+  balance?: string;
+  /** Solo creador: hoja «Más». */
+  menu?: AppMenuItem[];
+  /** Punto naranja en «Mis campañas»: hay algo por hacer. */
+  pendingDot?: boolean;
   viewingAs?: { adminEmail: string; userName: string; exitAction: () => Promise<void> };
-  autoTheme?: boolean;
   children: React.ReactNode;
 }) {
+  const nav = NAV[role];
   const pathname = usePathname();
   const router = useRouter();
-  const isRoot = ROOTS.has(pathname);
+  const isRoot = nav.roots.includes(pathname);
   // Enlaces a otras webs (referencias de TikTok, el sound, el material…): en la vista web de iOS un enlace con
   // target="_blank" puede no hacer nada. Se abren navegando en la propia vista y la app (Capacitor) los manda a Safari
   // o a la app de TikTok/Instagram, sin salir de Ritmya.
@@ -79,11 +104,28 @@ export function AppShell({
   }, []);
   const goBack = () => {
     if (window.history.length > 1) router.back();
-    else router.push(parentOf(pathname));
+    else router.push(nav.parentOf(pathname));
   };
 
+  const sideTab = (t: Tab, dot: boolean) => {
+    const active = t.match(pathname);
+    return (
+      <li className="flex-1">
+        <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-foreground" : "text-muted"}`}>
+          <span className="relative">
+            <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
+            {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
+          </span>
+          {t.label}
+          {dot && <span className="sr-only"> (tienes algo por hacer)</span>}
+        </Link>
+      </li>
+    );
+  };
+  const centerActive = nav.center.match(pathname);
+
   return (
-    <div className={`vz-panel vz-app ${autoTheme ? "vz-auto" : ""} min-h-screen bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] text-foreground [--vz-tabbar:calc(4.5rem+env(safe-area-inset-bottom))]`}>
+    <div className="vz-panel vz-app min-h-screen bg-background pb-[calc(4.75rem+env(safe-area-inset-bottom))] text-foreground [--vz-tabbar:calc(4.75rem+env(safe-area-inset-bottom))]">
       {viewingAs && (
         <div className="relative z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white">
           <span>Modo vista de <strong>{viewingAs.userName}</strong>: solo lectura.</span>
@@ -95,75 +137,60 @@ export function AppShell({
       <header className="sticky top-0 z-30 bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-lg items-center gap-3 px-4">
           {isRoot ? (
-            <span className="vz-app-logo"><Logo href="/app/creador/campanas" image={logo} /></span>
+            <span className="vz-app-logo"><Logo href={nav.home} image={logo} /></span>
           ) : (
             <button type="button" onClick={goBack} className="vz-app-round" aria-label="Volver">
               <Icon name="back" size={20} />
             </button>
           )}
-          <div className="ml-auto flex items-center gap-2.5">
-            <BottomSheet
-              label="Tu saldo"
-              trigger={({ open, expanded }) => (
-                <button type="button" onClick={open} aria-expanded={expanded} aria-haspopup="dialog" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[15px] font-bold tabular-nums text-foreground" aria-label={`Saldo: ${balance}. Ver cobros`}>
-                  <Icon name="wallet" size={18} /> {balance}
-                </button>
+          {role === "creador" && (
+            <div className="ml-auto flex items-center gap-2.5">
+              <Link href="/app/creador/dinero" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[15px] font-bold tabular-nums text-foreground" aria-label={`Mi cartera: ${balance ?? "—"}`}>
+                <Icon name="wallet" size={18} /> {balance ?? "—"}
+              </Link>
+              {menu && (
+                <BottomSheet
+                  label="Más"
+                  trigger={({ open, expanded }) => (
+                    <button type="button" onClick={open} aria-expanded={expanded} aria-haspopup="dialog" className="vz-app-plus" aria-label="Más opciones">
+                      <Icon name="plus" size={22} strokeWidth={2.2} />
+                      {menu.some((m) => m.badge) && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-brand" aria-hidden="true" />}
+                    </button>
+                  )}
+                >
+                  <ul className="vz-app-list">
+                    {menu.map((m) => (
+                      <li key={m.href}>
+                        <Link href={m.href} className="vz-app-row">
+                          <span className="flex-1">{m.label}</span>
+                          {m.badge && <span className="h-2.5 w-2.5 rounded-full bg-brand" aria-hidden="true" />}
+                          {m.badge && <span className="sr-only"> (tienes algo por hacer)</span>}
+                          <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </BottomSheet>
               )}
-            >
-              {wallet}
-            </BottomSheet>
-            <BottomSheet
-              label="Menú"
-              trigger={({ open, expanded }) => (
-                <button type="button" onClick={open} aria-expanded={expanded} aria-haspopup="dialog" className="vz-app-plus" aria-label="Más opciones">
-                  <Icon name="plus" size={22} strokeWidth={2.2} />
-                  {menu.some((m) => m.badge) && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-brand" aria-hidden="true" />}
-                </button>
-              )}
-            >
-              <ul className="vz-app-list">
-                {menu.map((m) => (
-                  <li key={m.href}>
-                    <Link href={m.href} className="vz-app-row">
-                      <span className="flex-1">{m.label}</span>
-                      {m.badge && <span className="rounded-full bg-brand px-2 text-[11px] font-bold leading-5 text-white">{m.badge}<span className="sr-only"> pendientes</span></span>}
-                      <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <form action={viewingAs ? viewingAs.exitAction : signOutAction} className="mt-3">
-                <button className="vz-app-row vz-app-card w-full text-left font-semibold text-danger">{viewingAs ? "Volver al admin" : "Cerrar sesión"}</button>
-              </form>
-            </BottomSheet>
-          </div>
+            </div>
+          )}
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-lg px-4 pb-6 pt-2">{children}</main>
 
       <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-        <ul className="mx-auto flex h-[4.5rem] max-w-lg items-stretch">
-          {TABS.map((t) => {
-            const active = t.match(pathname);
-            const badge = t.href === "/app/creador/avisos" && avisosBadge ? avisosBadge : 0;
-            return (
-              <li key={t.href} className="flex-1">
-                <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-medium ${active ? "text-brand-ink" : "text-muted"}`}>
-                  <span className="relative">
-                    <Icon name={t.icon} size={24} />
-                    {badge > 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
-                        {badge > 9 ? "9+" : badge}
-                        <span className="sr-only"> pendientes</span>
-                      </span>
-                    )}
-                  </span>
-                  {t.label}
-                </Link>
-              </li>
-            );
-          })}
+        <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
+          {sideTab(nav.left, pendingDot)}
+          <li className="flex-1">
+            <Link href={nav.center.href} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-foreground" : "text-muted"}`}>
+              <span className="vz-tabbar-center">
+                <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
+              </span>
+              {nav.center.label}
+            </Link>
+          </li>
+          {sideTab(nav.right, false)}
         </ul>
       </nav>
     </div>

@@ -9,11 +9,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { MEMBER_ROLE_LABEL } from "@/lib/org-types";
 import { DeleteArtistAccount } from "./DeleteArtistAccount";
+import { AppAccountMenu } from "./AppAccountMenu";
+import { isAppRequest } from "@/lib/in-app";
+import { getMyOrg } from "@/lib/orgs";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("artist");
   // Datos de acceso de la cuenta mostrada (en modo vista, los de la persona observada, no los del admin).
-  const [access, sp] = await Promise.all([getAccountAuth(s), searchParams]);
+  const [access, sp, inApp] = await Promise.all([getAccountAuth(s), searchParams, isAppRequest()]);
+  // En la app (especificación del 20/11/2026), Cuenta es también el menú: desde aquí se llega a todo lo demás.
+  const bundle = inApp ? await getMyOrg(s) : null;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   // ¿Es la única persona activa de alguna de sus organizaciones? (al borrar la cuenta, esa organización se pausa)
   const admin = createAdminClient();
@@ -23,7 +28,15 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
   const alone = orgIds.some((id) => (teams ?? []).filter((t) => t.org_id === id).length <= 1);
   return (
     <>
-      <Banner icon="user" title="Mi" highlight="cuenta" subtitle={access.email} />
+      {inApp ? (
+        <>
+          <h1 className="vz-app-h1 mb-5">Cuenta</h1>
+          <AppAccountMenu org={bundle ? { id: bundle.org.id, name: bundle.org.name, type: bundle.org.type } : null} role={bundle?.membership.role ?? null} orgs={bundle?.orgs ?? []} viewing={!!s.viewingAs} />
+          <h2 className="vz-app-h2 mb-3">Acceso</h2>
+        </>
+      ) : (
+        <Banner icon="user" title="Mi" highlight="cuenta" subtitle={access.email} />
+      )}
       {s.viewingAs ? (
         // En modo vista no se cambia la contraseña ni el email de nadie, y «salir» solo sale del modo vista (#241).
         <div className="grid gap-6 lg:grid-cols-2">

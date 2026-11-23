@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CreatorShell, type PanelNavGroup, type PanelTab } from "@/components/app/creator/CreatorShell";
+import { CreatorShell, type PanelNavGroup } from "@/components/app/creator/CreatorShell";
+import { AppShell } from "@/components/app/creator/AppShell";
 import { isAppRequest } from "@/lib/in-app";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
@@ -17,14 +18,6 @@ import { EVENTS_ENABLED } from "@/lib/events";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
-
-/** Barra inferior de la app de iOS (solo allí): los apartados de cada día; el resto, en «Más». */
-const APP_TABS: PanelTab[] = [
-  { href: "/app/artista" },
-  { href: "/app/artista/campanas", label: "Campañas" },
-  { href: "/app/artista/dinero", label: "Saldo" },
-  { href: "/app/artista/avisos" },
-];
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
@@ -61,32 +54,8 @@ export default async function ArtistLayout({ children }: { children: React.React
       ],
     },
   ];
-  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
-  return (
-    <CreatorShell
-      termsHref="/legal#terminos-artistas"
-      tabs={inApp ? APP_TABS : undefined}
-      autoTheme={inApp}
-      groups={groups}
-      user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
-      logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-      sideLinks={sideLinks}
-      signOutAction={signOut}
-      viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
-      kicker="Panel de artista"
-      roleLabel={bundle ? MEMBER_ROLE_LABEL[bundle.membership.role] : "Equipo"}
-      helpHref="/app/artista/ayuda"
-      accountHref="/app/artista/cuenta"
-      homeHref="/app/artista"
-      sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
-      // En la app los avisos están en la barra inferior: sin la campana repetida arriba.
-      headerExtra={
-        inApp ? undefined : <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
-          <Icon name="bell" size={18} />
-          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{counts.unread > 9 ? "9+" : counts.unread}</span>}
-        </Link>
-      }
-    >
+  const notices = (
+    <>
       {needsPassword && (
         <Notice tone="info" title="Crea tu contraseña">
           Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/artista/cuenta" className="underline">Mi cuenta</Link>.
@@ -111,6 +80,54 @@ export default async function ArtistLayout({ children }: { children: React.React
           )}
         </Notice>
       )}
+    </>
+  );
+
+  // App de iOS (especificación del 20/11/2026): abajo Mis campañas, Crear («+», centro) y Cuenta; arriba solo el logo o
+  // volver (el artista no tiene saldo ni «+» arriba). Sin pestaña de Avisos: lo pendiente, con punto en Mis campañas.
+  if (inApp) {
+    return (
+      <AppShell
+        role="artista"
+        logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
+        pendingDot={counts.todo > 0}
+        viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: s.profile.full_name || s.email, exitAction: stopViewAs } : undefined}
+      >
+        {notices}
+        <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
+        {s.viewingAs && (
+          <Suspense>
+            <ReadOnlyNotice />
+          </Suspense>
+        )}
+      </AppShell>
+    );
+  }
+
+  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
+  return (
+    <CreatorShell
+      termsHref="/legal#terminos-artistas"
+      groups={groups}
+      user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
+      logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
+      sideLinks={sideLinks}
+      signOutAction={signOut}
+      viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
+      kicker="Panel de artista"
+      roleLabel={bundle ? MEMBER_ROLE_LABEL[bundle.membership.role] : "Equipo"}
+      helpHref="/app/artista/ayuda"
+      accountHref="/app/artista/cuenta"
+      homeHref="/app/artista"
+      sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
+      headerExtra={
+        <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
+          <Icon name="bell" size={18} />
+          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{counts.unread > 9 ? "9+" : counts.unread}</span>}
+        </Link>
+      }
+    >
+      {notices}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { isAppRequest } from "@/lib/in-app";
 import { memberCan } from "@/lib/campaign-rules";
 import { Banner, EmptyState, LinkRow, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
@@ -24,6 +26,9 @@ function lateReply(since: string | null | undefined) {
 export default async function ArtistHome() {
   const s = await requireRole("artist");
   const [bundle, panel] = await Promise.all([getMyOrg(s), getPanelContent()]);
+  // En la app no hay Inicio (especificación del 20/11/2026): se abre en Mis campañas. Sin organización se queda aquí,
+  // que explica cómo vincular la cuenta.
+  if (bundle && (await isAppRequest())) redirect("/app/artista/campanas");
   const first = (s.profile.full_name ?? "").trim().split(" ")[0];
   // Sin nombre, el saludo no deja una coma colgando (#253).
   const hello = first ? `Hola, ${first}` : "Hola";

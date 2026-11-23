@@ -16,11 +16,8 @@ import { unreadCreatorNotices } from "@/lib/creator-notices";
 import { Icon } from "@/components/app/icons";
 import { AppShell, type AppMenuItem } from "@/components/app/creator/AppShell";
 import { getMoneySummary } from "@/lib/money";
-import { getPayoutState } from "@/lib/creator/payout-state";
 import { formatMoney } from "@/lib/pricing";
-import { createClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/db";
-import { WalletSheet } from "./WalletSheet";
 
 /** Título propio en cada página del panel: «Mi dinero · Ritmya» (#128). */
 export const metadata = { title: { default: "Panel de creador · Ritmya", template: "%s · Ritmya" } };
@@ -61,16 +58,10 @@ const groups = (todo: { campaigns: number; videos: number }, unread: number): Pa
   },
 ];
 
-/** Saldo y estado del cobro para la hoja de la app. Si falla, null: la cabecera enseña «—» en vez de 0 €. */
-async function walletFor(userId: string, fiscal: unknown) {
+/** Cartera para la pastilla de la cabecera de la app. Si falla, null: enseña «—» en vez de 0 €. */
+async function walletFor(userId: string): Promise<number | null> {
   try {
-    const supabase = await createClient();
-    const [summary, { data: payouts, error }] = await Promise.all([
-      getMoneySummary(userId),
-      supabase.from("payouts").select("*").eq("creator_id", userId).in("status", ["requested", "invoice_received"]),
-    ]);
-    if (error) throw error;
-    return { summary, state: await getPayoutState(userId, fiscal, payouts ?? []) };
+    return (await getMoneySummary(userId)).available_cents;
   } catch (e) {
     reportError("walletFor", e, { userId });
     return null;
@@ -94,26 +85,25 @@ export default async function CreatorLayout({ children }: { children: React.Reac
     </>
   );
 
-  // App de iOS (diseño del 19/11/2026): cabecera con el saldo y «+», y tres pestañas (Campañas, Avisos, Cuenta).
+  // App de iOS (especificación del 20/11/2026): cartera y «+» arriba; abajo Mis campañas, Campañas y Cuenta. Sin
+  // pestaña de Avisos: lo pendiente está en Mis campañas (punto naranja) y llega por push.
   if (inApp) {
-    const wallet = await walletFor(s.userId, creator.fiscal);
+    const wallet = await walletFor(s.userId);
     const menu: AppMenuItem[] = [
-      { href: "/app/creador/videos", label: "Mis vídeos", badge: todo.videos ? String(todo.videos) : undefined },
-      { href: "/app/creador/cuentas-vinculadas", label: "Cuentas vinculadas" },
-      { href: "/app/creador/dinero", label: "Mi dinero" },
       { href: "/app/creador/estadisticas", label: "Estadísticas" },
+      { href: "/app/creador/referidos", label: "Invita y gana" },
+      { href: "/app/creador/cuentas-vinculadas", label: "Cuenta de TikTok" },
       ...(EVENTS_ENABLED ? [{ href: "/app/creador/eventos", label: "Eventos" }] : []),
       ...(panel.community_url ? [{ href: panel.community_url, label: panel.community_label }] : []),
       { href: "/app/creador/ayuda", label: "Ayuda" },
     ];
     return (
       <AppShell
+        role="creador"
         logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-        balance={wallet ? formatMoney(wallet.summary.available_cents) : "—"}
-        wallet={wallet ? <WalletSheet summary={wallet.summary} state={wallet.state} /> : <p className="py-6 text-center text-sm text-muted">No hemos podido leer tu saldo. Inténtalo de nuevo en unos minutos.</p>}
+        balance={wallet === null ? "—" : formatMoney(wallet)}
         menu={menu}
-        avisosBadge={todo.campaigns + todo.videos + unread}
-        signOutAction={signOut}
+        pendingDot={todo.campaigns + todo.videos > 0}
         viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: creator.display_name || s.email, exitAction: stopViewAs } : undefined}
       >
         {notices}

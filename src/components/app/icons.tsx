@@ -6,7 +6,7 @@ export type IconName =
   | "upload" | "check" | "clock" | "alert" | "copy" | "whatsapp" | "logout" | "menu" | "close"
   | "search" | "chevron" | "external" | "invoice" | "shield" | "bell" | "sparkles" | "refresh" | "trash"
   | "tiktok" | "instagram" | "youtube" | "facebook" | "arrow" | "pause" | "play" | "ticket" | "camera" | "dance" | "mic" | "inbox" | "settings"
-  | "music" | "wallet" | "plus" | "gift" | "image" | "back";
+  | "music" | "wallet" | "plus" | "gift" | "image" | "back" | "trophy" | "banknote" | "list";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h5v-6h4v6h5V10" /></>,
@@ -55,6 +55,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
   gift: <><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12" /><path d="M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8c2.5 0 5 0 5-1.2C17 4.5 13.5 5 12 8z" /></>,
   image: <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9.5" r="1.6" /><path d="m20 15-4.5-4.5L6 20" /></>,
   back: <path d="m15 6-6 6 6 6" />,
+  // Bolsa de premios (especificación del 20/11/2026).
+  trophy: <><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5v1.5A3.5 3.5 0 0 0 8.5 11M16 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 13v4M8.5 20h7M9.5 17h5v3h-5z" /></>,
+  // Ampliar presupuesto (billete, no flecha).
+  banknote: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v.01M18 14.5v.01" /></>,
+  // Mis campañas.
+  list: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 9h8M8 12h8M8 15h5" /></>,
 };
 
 export function Icon({ name, size = 20, className = "", ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
