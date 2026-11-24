@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
@@ -32,7 +33,8 @@ import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
-import { Decide, ExtendBudget } from "./Decide";
+import { AppExtendBudget, Decide, ExtendBudget } from "./Decide";
+import { AppAudioViews } from "./AppAudioViews";
 import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
 import { ReportButton } from "@/components/app/ReportButton";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
@@ -76,7 +78,7 @@ function platformOf(url: string): { label: string; icon: IconName } {
   return { label: "Ver vídeo", icon: "external" };
 }
 
-export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string }> }) {
+export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string }> }) {
   const s = await requireRole("artist");
   const { id } = await params;
   const sp = await searchParams;
@@ -255,6 +257,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   const inApp = await isAppRequest();
+  // App (especificación de RITMYA): en Solicitudes, Pendientes de publicar y Aprobaciones, una tarjeta por creador o vídeo.
+  const appList = inApp ? "space-y-3" : "divide-y divide-border";
+  const appItem = inApp ? "rounded-[18px] border border-border bg-surface p-4" : "py-4";
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
   // Cobrado por creador en una pasada (antes: creadores × cargos × vídeos en cada render).
   const chargedByCreator = new Map<string, number>();
@@ -375,9 +380,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             )}
             <Link href={`${base}/informe`} className="vz-app-btn mt-4 w-full">Ver estadísticas</Link>
           </section>
+          {c.status !== "pending_review" && <Suspense fallback={null}><AppAudioViews c={c} /></Suspense>}
           <div className="grid grid-cols-2 gap-3">
             {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
-            {!extendNo && isOwner ? <a href="#ampliar-bolsa" className="vz-app-btn-ghost w-full"><Icon name="banknote" size={18} /> Ampliar</a> : <span />}
+            {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} /> : <span />}
           </div>
         </div>
       )}
@@ -419,7 +425,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             </ol>
           </details>
           </>}
-          {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
+          {!inApp && !extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
           {c.status === "pending_review" ? (
             c.review_note ? (
@@ -494,7 +500,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 ) : (
                   <>
                   <p className="mb-1 text-xs text-muted">De cada creador ves su nombre, su @, sus cifras y el precio que propone.</p>
-                  <ul className="divide-y divide-border">
+                  <ul className={appList}>
                     {[...pendingProps, ...countered].map((a) => {
                       const isCounter = a.status === "countered";
                       const perVideo = (isCounter ? a.counter_cents : a.proposed_cents) ?? 0;
@@ -503,7 +509,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       const possibleBonus = commissions && legacyBonus ? bonusCents(perVideo, LEGACY_BONUS_PCT) : null;
                       const fit = videosThatFit(free, perVideo, possibleBonus, poolLeft);
                       return (
-                        <li key={a.id} className="py-4">
+                        <li key={a.id} className={appItem}>
                           <div className="flex flex-wrap items-center gap-3">
                             <Avatar uid={a.creator_id} />
                             <div className="min-w-0 flex-1">
@@ -546,12 +552,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             <TabPanel k="creadores">
               {accepted.length ? (
-                <ul className="divide-y divide-border">
+                <ul className={appList}>
                   {accepted.map((a) => {
                     const mine = lite.filter((v) => v.application_id === a.id);
                     const late = overdueOf(a);
                     return (
-                      <li key={a.id} className="py-4">
+                      <li key={a.id} className={appItem}>
                         <div className="flex flex-wrap items-center gap-3">
                           <Avatar uid={a.creator_id} />
                           <div className="min-w-0 flex-1">
@@ -603,7 +609,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   )}
                 </div>
                 {vids.length ? (
-                  <ul className="divide-y divide-border">
+                  <ul className={appList}>
                     {vids.map((v) => {
                       const vs = VIDEO_STATUS[v.status];
                       const app = all.find((a) => a.id === v.application_id);
@@ -616,7 +622,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       // Con pay_on = 'publication' un borrador aprobado no está pagado hasta verificar la publicación (#304).
                       const unpaid = v.status === "approved" && !v.earning_id;
                       return (
-                        <li key={v.id} className="py-4">
+                        <li key={v.id} className={appItem}>
                           <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
                             <Avatar uid={v.creator_id} size={32} />
                             <div className="min-w-0 flex-1 basis-40">
@@ -659,7 +665,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos && !ritmyaReviews} />
                           {!ritmyaReviews && (v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} app={inApp} />
                             </div>
                           )}
                           {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={unpaid ? gp(price) : g(charge ?? price)} paid={!unpaid} /></div>}

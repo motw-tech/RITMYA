@@ -100,7 +100,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             ) : (
               <>
                 <Link href={x ? reviewHref(x) : `/app/artista/campanas/${c.id}`} className="vz-app-btn vz-app-btn-sm">Revisar</Link>
-                {isOwner && c.budget_cents != null ? <Link href={`/app/artista/campanas/${c.id}#ampliar-bolsa`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
+                {isOwner && c.budget_cents != null ? <Link href={`/app/artista/campanas/${c.id}?ampliar=1`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
               </>
             )}
           </div>

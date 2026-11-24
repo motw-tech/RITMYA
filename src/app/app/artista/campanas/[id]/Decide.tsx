@@ -8,6 +8,7 @@ import type { CampaignStatus } from "@/lib/database.types";
 import { canFinishCampaign, FINISH_EFFECT_ORG } from "@/lib/campaign-transitions";
 import { cancelBudgetRequestOrg, cancelCampaignOrg, decideCampaign, extendBudgetOrg, finishCampaignOrg, pauseCampaignOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
+import { BottomSheet } from "@/components/app/creator/BottomSheet";
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -143,5 +144,73 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
       </p>
       <ResultMsg msg={msg} className="w-full" />
     </form>
+  );
+}
+
+/** Importes fijos de «Ampliar» en la app (especificación de RITMYA, Campaña). */
+const APP_EXTEND_EUR = [250, 500, 1000, 2000];
+
+/**
+ * «Ampliar» en la app: botón que abre una hoja con +250 / +500 / +1.000 / +2.000 € u otra cantidad. Misma acción y misma
+ * regla que ExtendBudget (con saldo libre más crédito, al momento; si no, queda pendiente del próximo ingreso).
+ * `initialOpen`: abierta al entrar (el «Ampliar» de Mis campañas enlaza con ?ampliar=1).
+ */
+export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendingRequest, initialOpen = false }: { campaignId: string; freeOrgCents: number; creditCents?: number; pendingRequest: { id: string; amount_cents: number; created_at: string } | null; initialOpen?: boolean }) {
+  const { readOnly } = usePanel();
+  const [eur, setEur] = useState("");
+  const { pending, msg, run } = useAction();
+  const requestId = useRef<string | null>(null);
+  if (readOnly) return <span />;
+  const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
+  const room = freeOrgCents + creditCents;
+  return (
+    <BottomSheet
+      label="Ampliar presupuesto"
+      initialOpen={initialOpen}
+      trigger={({ open, expanded }) => (
+        <button id="ampliar-bolsa" type="button" onClick={open} aria-expanded={expanded} aria-haspopup="dialog" className="vz-app-btn-ghost w-full">
+          <Icon name="banknote" size={18} /> {pendingRequest ? "Ampliación pendiente" : "Ampliar"}
+        </button>
+      )}
+    >
+      {(close) =>
+        pendingRequest ? (
+          <div className="space-y-4">
+            <h2 className="vz-app-h2">Ampliación pendiente</h2>
+            <p className="text-[15px]">Has pedido ampliar <strong>{formatMoney(pendingRequest.amount_cents)}</strong>. Se aplica sola cuando registremos tu ingreso.</p>
+            <button type="button" className="vz-app-btn-ghost w-full" disabled={pending} aria-busy={pending} onClick={() => run(() => cancelBudgetRequestOrg(pendingRequest.id), close)}>Anular la ampliación</button>
+            <ResultMsg msg={msg} />
+          </div>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!cents) return;
+              requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null;
+              run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: requestId.current ?? undefined }), () => { requestId.current = null; setEur(""); close(); });
+            }}
+          >
+            <h2 className="vz-app-h2">Ampliar presupuesto</h2>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Cuánto añadir">
+              {APP_EXTEND_EUR.map((n) => (
+                <button key={n} type="button" aria-pressed={cents === n * 100} onClick={() => setEur(String(n))} className={`min-h-[52px] rounded-[14px] border text-[17px] font-extrabold tabular-nums ${cents === n * 100 ? "border-navy bg-navy text-cream" : "border-border bg-surface"}`}>
+                  +{formatMoney(n * 100)}
+                </button>
+              ))}
+            </div>
+            <div>
+              <label htmlFor="extend-eur-app" className="text-sm font-semibold">Otra cantidad (€)</label>
+              <input id="extend-eur-app" type="number" min={1} step={1} inputMode="numeric" className="input mt-1" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" />
+            </div>
+            <p className="text-sm text-muted">
+              Puedes ampliar al momento hasta {formatMoney(Math.max(room, 0))}.{cents > room ? " No llega: la ampliación quedará pendiente y se aplicará sola cuando registremos tu ingreso." : ""}
+            </p>
+            <button className="vz-app-btn w-full" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents ? (cents > room ? `Pedir ampliación de ${formatMoney(cents)}` : `Ampliar ${formatMoney(cents)}`) : "Elige cuánto"}</button>
+            <ResultMsg msg={msg} />
+          </form>
+        )
+      }
+    </BottomSheet>
   );
 }

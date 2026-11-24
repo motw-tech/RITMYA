@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetThresholdCrossed,
+  extendedDeadlineIso,
   fitPhrase,
   upcomingPrizeReserveCents,
   campaignEditMode,
@@ -244,5 +245,20 @@ describe("fitPhrase (#437)", () => {
   });
   it("sin dato de lo libre, nada", () => {
     expect(fitPhrase(null, 3, 9000)).toBe("");
+  });
+});
+
+describe("extendedDeadlineIso", () => {
+  const now = new Date("2026-11-24T10:00:00Z");
+  it("da 24 h desde ahora", () => {
+    expect(extendedDeadlineIso(now, null)).toBe("2026-11-25T10:00:00.000Z");
+    expect(extendedDeadlineIso(now, "2026-12-20T22:59:59.999Z")).toBe("2026-11-25T10:00:00.000Z");
+  });
+  it("no pasa del fin de la campaña", () => {
+    expect(extendedDeadlineIso(now, "2026-11-24T22:59:59.999Z")).toBe("2026-11-24T22:59:59.999Z");
+  });
+  it("null si la campaña ya terminó o queda menos de una hora", () => {
+    expect(extendedDeadlineIso(now, "2026-11-24T09:00:00Z")).toBeNull();
+    expect(extendedDeadlineIso(now, "2026-11-24T10:30:00Z")).toBeNull();
   });
 });

@@ -1,16 +1,21 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 /**
  * Hoja que sube desde abajo (diseño de la app del 19/11/2026: saldo y menú). Diálogo modal: foco dentro, Escape o tocar
- * el fondo para cerrar, y se cierra sola al cambiar de página. `trigger` pinta el botón que la abre.
+ * el fondo para cerrar, y se cierra sola al cambiar de página. `trigger` pinta el botón que la abre. `initialOpen`: abierta
+ * al entrar (un enlace con ?ampliar=1, por ejemplo). `children` puede ser una función que recibe `close`.
  */
-export function BottomSheet({ label, trigger, children }: { label: string; trigger: (p: { open: () => void; expanded: boolean }) => React.ReactNode; children: React.ReactNode }) {
+const noop = () => () => {};
+
+export function BottomSheet({ label, trigger, children, initialOpen = false }: { label: string; trigger: (p: { open: () => void; expanded: boolean }) => React.ReactNode; children: React.ReactNode | ((close: () => void) => React.ReactNode); initialOpen?: boolean }) {
   const pathname = usePathname();
-  const [openAt, setOpenAt] = useState<string | null>(null);
-  const open = openAt === pathname;
+  const [openAt, setOpenAt] = useState<string | null>(initialOpen ? pathname : null);
+  // Con initialOpen, el servidor no tiene document para el portal: se pinta abierta solo ya en el navegador.
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  const open = openAt === pathname && mounted;
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export function BottomSheet({ label, trigger, children }: { label: string; trigg
           <button type="button" className="vz-sheet-scrim absolute inset-0" aria-label="Cerrar" tabIndex={-1} onClick={() => setOpenAt(null)} />
           <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className="vz-sheet absolute inset-x-0 bottom-0 mx-auto max-h-[88vh] max-w-lg overflow-y-auto rounded-t-[28px] bg-background px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 outline-none">
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-foreground/15" aria-hidden="true" />
-            {children}
+            {typeof children === "function" ? children(() => setOpenAt(null)) : children}
           </div>
         </div>,
         // Dentro del panel (que lleva los colores de la app), fuera de la cabecera: su backdrop-blur rompería el fixed.

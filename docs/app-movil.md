@@ -71,10 +71,18 @@ Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo d
   canción · Qué tienen que hacer · Presupuesto y fechas, «Atrás» / «Siguiente» fijos abajo. Cada paso se comprueba antes
   de pasar; si al enviar hay errores, vuelve al primer paso con uno. Presupuesto con barra (100 €–10.000 €), «≈ X views
   estimadas» a 1,50 € por cada 1.000 views y la bolsa de premios (5 %, máx. 150 €). Son los mismos campos de la web.
+- **Ampliar** (`AppExtendBudget` en `Decide.tsx`): hoja que sube desde abajo con +250 / +500 / +1.000 / +2.000 € u otra
+  cantidad; misma acción que la web. Si hay una ampliación pendiente, la hoja deja anularla. El «Ampliar» de Mis
+  campañas abre la campaña con la hoja ya abierta (`?ampliar=1`).
+- **Views del audio en TikTok** (`AppAudioViews.tsx`): tarjeta crema bajo la azul con las views de todos los vídeos con
+  la canción desde que arrancó la campaña (Chartex, caché de 3 h, en Suspense).
+- **Darle 24 horas más** (`extendDeadlineOrg`, también en la web): a un creador fuera de plazo se le da un plazo nuevo
+  de 24 h desde ese momento, sin pasar del fin de la campaña; se le avisa (aviso y push). Sin límite de veces: solo
+  sale cuando ya está fuera de plazo.
+- **Apartados:** una tarjeta por creador o vídeo; «Pedir cambios» se llama «Repetir».
 
-Pendiente: instrucciones y vídeo de ejemplo por formato y filtro por género y ciudad al crear (necesitan base de datos),
-«Views del audio en TikTok», «Darle 24 horas más», «Pedir boost code», Ampliar como hoja con importes fijos
-y rediseño de las tarjetas de Solicitudes / Pendientes / Aprobaciones.
+Pendiente (necesita base de datos o decisión de RITMYA): instrucciones y vídeo de ejemplo por formato y filtro por
+género y ciudad al crear, «Pedir boost code» y opciones de fecha al ampliar.
 
 
 ## Diseño anterior (19/11/2026), en proceso de sustitución

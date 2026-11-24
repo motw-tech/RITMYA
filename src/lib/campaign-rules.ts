@@ -222,6 +222,20 @@ export function isOverdue(app: { status: string; deadline_at: string | null }, v
   return !videos.some(countsForDeadline);
 }
 
+/** «Darle 24 horas más» (especificación de RITMYA, Pendientes de publicar): horas que se dan a un creador fuera de plazo. */
+export const DEADLINE_EXTRA_HOURS = 24;
+
+/**
+ * Nuevo plazo al darle más tiempo a un creador fuera de plazo: 24 h desde ahora, sin pasar del fin de la campaña
+ * (`campaignEndIso`, fin del último día en Madrid). null si la campaña ya ha terminado o le quedaría menos de una hora.
+ */
+export function extendedDeadlineIso(now: Date, campaignEndIso: string | null): string | null {
+  const want = now.getTime() + DEADLINE_EXTRA_HOURS * 3_600_000;
+  const end = campaignEndIso ? new Date(campaignEndIso).getTime() : Infinity;
+  const at = Math.min(want, end);
+  return at - now.getTime() < 3_600_000 ? null : new Date(at).toISOString();
+}
+
 /* ---------- Vídeos ---------- */
 
 /** Aprobar (#43): pendiente, campaña aprobada/en marcha/terminada (no pausada ni cancelada) y creador aceptado. */

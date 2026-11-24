@@ -11,7 +11,9 @@ import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } f
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
-import { campaignEditMode, canApproveCampaign, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
+import { campaignEditMode, canApproveCampaign, DEADLINE_EXTRA_HOURS, extendedDeadlineIso, isOverdue, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
+import { madridDayEndIso } from "@/lib/dates";
+import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
 import { fromOrgGross, fromOrgPrice, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
@@ -727,4 +729,38 @@ export async function warnCreatorOrg(input: { application_id: string; category: 
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(app.campaign_id);
   return { ok: true, count: r.count, info: `Aviso enviado (lleva ${r.count} en los últimos 90 días).` };
+}
+
+/**
+ * «Darle 24 horas más» (especificación de RITMYA, Pendientes de publicar): a un creador fuera de plazo (aceptado, plazo
+ * vencido, sin vídeo que cuente) se le da un plazo nuevo de 24 h, sin pasar del fin de la campaña. Se le avisa.
+ */
+export async function extendDeadlineOrg(input: { application_id: string }): Promise<Result> {
+  const p = z.object({ application_id: uuid }).safeParse(input);
+  if (!p.success) return fail("Creador no válido.");
+  const g = await orgGuard({ applicationId: p.data.application_id });
+  if (!g.ok) return denied(g);
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("id, status, deadline_at, creator_id, campaign_id").eq("id", p.data.application_id).maybeSingle();
+  if (!app) return fail("No encontrado.");
+  const [{ data: c }, { data: vids }] = await Promise.all([
+    admin.from("campaigns").select("name, status, end_date").eq("id", app.campaign_id).maybeSingle(),
+    admin.from("campaign_videos").select("status").eq("application_id", app.id),
+  ]);
+  if (!c) return fail("No encontrado.");
+  if (!isOverdue(app, vids ?? [], new Date(), c.status)) return fail("Este creador no está fuera de plazo.");
+  const deadline = extendedDeadlineIso(new Date(), c.end_date ? madridDayEndIso(c.end_date) : null);
+  if (!deadline) return fail("La campaña termina antes: ya no se le puede dar más tiempo.");
+  // Solo si sigue igual (aceptado y con el mismo plazo): dos clics no suman 48 h.
+  const { data: upd, error } = await admin.from("campaign_applications").update({ deadline_at: deadline }).eq("id", app.id).eq("status", "accepted").eq("deadline_at", app.deadline_at!).select("id");
+  if (error) return fail(dbErrorMessage(error));
+  if (!upd?.length) return fail("Ya se había cambiado el plazo. Recarga la página.");
+  await log(g.s.userId, "org.deadline_extended", app.campaign_id, { application_id: app.id, deadline_at: deadline });
+  const notice = { title: `Tienes ${DEADLINE_EXTRA_HOURS} h más para publicar`, body: `El artista te da más tiempo en «${c.name}». Sube tu vídeo antes de que se acabe.`, href: "/app/creador/mis-campanas?apartado=pendientes" };
+  after(async () => {
+    await addCreatorNotice(app.creator_id, { ...notice, kind: "deadline" });
+    await pushCreatorNotice(app.creator_id, notice);
+  });
+  refresh(app.campaign_id);
+  return { ok: true, info: `Le has dado ${DEADLINE_EXTRA_HOURS} h más. Se le ha avisado.` };
 }
