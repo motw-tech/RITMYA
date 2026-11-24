@@ -137,8 +137,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     (f.review ? approvedFull.filter((v) => v.verification != null) : lite).filter((v) => f.statuses.includes(v.status) && (!f.pub || (f.pub as readonly (string | null)[]).includes(v.publication_status)) && (!creatorFilter || v.creator_id === creatorFilter)).length;
   const filterCounts = VIDEO_FILTERS.map(countVideos);
   const countOf = (key: string) => filterCounts[VIDEO_FILTERS.findIndex((f) => f.key === key)] ?? 0;
-  // Sin filtro elegido: lo que toca revisar (borradores y, si no hay, publicaciones).
-  const filter = VIDEO_FILTERS.find((f) => f.key === sp.estado) ?? (!countOf("pendientes") && countOf("publicacion") ? VIDEO_FILTERS.find((f) => f.key === "publicacion")! : VIDEO_FILTERS[0]);
+  const inApp = await isAppRequest();
+  // Sin filtro elegido: lo que toca revisar (borradores y, si no hay, publicaciones). En la app no hay filtros de estado
+  // (RITMYA, 24/11/2026): Aprobaciones enseña todos los vídeos.
+  const filter = inApp ? VIDEO_FILTERS.find((f) => f.key === "todos")! : VIDEO_FILTERS.find((f) => f.key === sp.estado) ??(!countOf("pendientes") && countOf("publicacion") ? VIDEO_FILTERS.find((f) => f.key === "publicacion")! : VIDEO_FILTERS[0]);
   let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
@@ -269,7 +271,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const legacyCharges = txs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
-  const inApp = await isAppRequest();
   // App (especificación de RITMYA): en Solicitudes, Pendientes de publicar y Aprobaciones, una tarjeta por creador o vídeo.
   const appList = inApp ? "space-y-3" : "divide-y divide-border";
   const appItem = inApp ? "rounded-[18px] border border-border bg-surface p-4" : "py-4";
@@ -621,8 +622,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <>
                 {ritmyaReviews && <div className="mb-4"><Notice tone="info" title="Ritmya gestiona las aprobaciones de esta campaña">Contrataste «Gestionad las aprobaciones»: aquí ves los vídeos y lo que cuesta cada uno, pero los aprueba, pide cambios o rechaza Ritmya, y también revisa las publicaciones.</Notice></div>}
                 {/* Filtros en la URL (#248) */}
-                <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
-                  {VIDEO_FILTERS.map((f, i) => (
+                {(!inApp || creatorFilter) && <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
+                  {!inApp && VIDEO_FILTERS.map((f, i) => (
                     <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>
                       {f.label} <span className="ml-1 text-muted">{filterCounts[i] ?? 0}</span>
                     </Link>
@@ -632,7 +633,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       {cr(creatorFilter)?.display_name ?? "Creador"} <Icon name="close" size={12} /><span className="sr-only">Quitar filtro de creador</span>
                     </Link>
                   )}
-                </div>
+                </div>}
                 {vids.length ? (
                   <ul className={appList}>
                     {vids.map((v) => {
@@ -701,7 +702,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                     })}
                   </ul>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
+                  <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{inApp && !creatorFilter ? "Todavía no hay vídeos. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
                 )}
                 {pages > 1 && (
                   <nav aria-label="Páginas de vídeos" className="mt-4 flex items-center justify-between text-xs text-muted">

@@ -147,7 +147,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       <div className="vz-app-card space-y-3 px-5 py-5 text-center">
         <p className="vz-app-kicker">Contraoferta</p>
         <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.counter_cents)}</p>
-        {fee > 0 && <p className="text-[15px] text-muted">Recibes {formatMoney(net(app.counter_cents))} · RITMYA se queda un {String(fee).replace(".", ",")} %</p>}
+        {fee > 0 && <p className="text-[15px] text-muted">Recibes {formatMoney(net(app.counter_cents))}</p>}
         {app.counter_note && <p className="text-sm text-foreground/80">«{app.counter_note}»</p>}
         <button type="button" className="vz-app-btn w-full" disabled={pending || !canApply} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
           {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
@@ -240,7 +240,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           <div className="vz-app-card px-5 pb-5 pt-5">
             <p className="text-[15px] font-bold">Tu precio por vídeo</p>
             <p className="mt-2 text-[56px] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{formatEur(price * 100)}</p>
-            <p className="mt-2 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}{fee > 0 ? ` · RITMYA se queda un ${String(fee).replace(".", ",")} %` : ""}</p>
+            <p className="mt-2 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}</p>
             {/* Sin mínimo ni máximo como texto (especificación): la barra va de su rango al máximo de la campaña. */}
             <div className="mt-5" data-no-swipe>
               <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} inputMin={floorEur} showRange={false} />
