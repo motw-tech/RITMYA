@@ -29,12 +29,12 @@ export interface CampaignFieldsBudget {
   grossPct?: number;
 }
 
-function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help, error, onValue }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string; error?: string; onValue?: (v: string) => void }) {
+function LimitedTextarea({ id, name, label, defaultValue, max, min, placeholder, rows = "min-h-32", help, error, onValue }: { id: string; name: string; label: string; defaultValue: string; max: number; min?: number; placeholder?: string; rows?: string; help?: string; error?: string; onValue?: (v: string) => void }) {
   const [len, setLen] = useState(defaultValue.length);
   return (
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
-      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => { setLen(e.target.value.length); onValue?.(e.target.value); }} />
+      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} minLength={min} required={min != null} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => { setLen(e.target.value.length); onValue?.(e.target.value); }} />
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
       <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
@@ -61,6 +61,22 @@ export interface CampaignFieldsCpm {
 
 
 export { estimatedViews };
+
+/** Pasos del asistente de la app: 1 La canción, 2 Qué tienen que hacer, 3 Presupuesto y fechas. */
+export type AppStep = 1 | 2 | 3;
+
+/** Paso de la app en el que está cada campo (para saltar al que tenga un error al enviar). */
+export const APP_STEP_OF_FIELD: Record<string, AppStep> = {
+  name: 1, artist_name: 1, song_title: 1, sound_url: 1, cover_url: 1,
+  formats: 2, platforms: 2, hashtags: 2, services: 2, brief: 2,
+  budget_eur: 3, cpm_eur: 3, suggested_min_eur: 3, suggested_max_eur: 3, max_creators: 3, rules: 3, start_date: 3, end_date: 3,
+};
+
+/** CPM de referencia de la app para las views estimadas (especificación de RITMYA: 1,50 € por cada 1.000 views). */
+export const APP_VIEWS_CPM_CENTS = 150;
+/** Bolsa de premios: 5 % del presupuesto, como mucho 150 € (PROPOSAL_PRIZE_CAP_CENTS). */
+const APP_PRIZE_PCT = 5;
+const APP_PRIZE_CAP_CENTS = 15000;
 
 /** Hashtags que aparecen en un texto («#uno … #dos» → "#uno #dos"), como mucho 10: se comprueban al verificar cada vídeo. */
 function hashtagsIn(text: string): string {
@@ -98,7 +114,10 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep }) {
+  // App de iOS (especificación de RITMYA, crear campaña en 3 pasos): todos los campos siguen en el formulario (se envían
+  // juntos) y solo se ve el bloque del paso actual. En la web los bloques son `contents` y no cambian nada.
+  const stepCls = (n: AppStep) => (appStep == null || appStep === n ? "contents" : "hidden");
   // Panel del artista: importes en bruto, ya convertidos en el servidor (auditoría 14/11/2026).
   const artist = artistProp || servicePct != null;
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
@@ -127,6 +146,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const allTags = [...new Set(`${tagsIn(tagText)} ${hashtagsIn(briefText)}`.split(/\s+/).filter(Boolean))].slice(0, 10).join(" ");
   return (
     <>
+      <div data-app-step="1" className={stepCls(1)}>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="name">Nombre de la campaña</label>
         <input className="input" id="name" name="name" defaultValue={v?.name ?? ""} maxLength={CAMPAIGN_LIMITS.name} placeholder="Ej.: Lanzamiento «Una vuelta»" required />
@@ -152,6 +172,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {/* Sin vídeo de portada ni material (reunión del 09/11/2026): se conservan los que ya tuviera la campaña. */}
       <input type="hidden" name="cover_video_url" value={v?.cover_video_url ?? ""} />
       <input type="hidden" name="material_url" value={v?.material_url ?? ""} />
+      </div>
+      <div data-app-step="2" className={stepCls(2)}>
       <fieldset>
         <legend className="label">Formatos</legend>
         <input type="hidden" name="formats" value={formats.join(",")} />
@@ -235,14 +257,30 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         </fieldset>
       )}
       {simple ? (
-        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción y requisitos de la campaña (opcional)" : "Descripción y requisitos de la campaña"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
+        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción y requisitos de la campaña (opcional)" : "Descripción y requisitos de la campaña"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} min={appStep != null && !briefOptional ? MIN_BRIEF : undefined} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
       ) : (
         <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción para los creadores (opcional)" : "Descripción para los creadores (obligatoria)"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       )}
+      </div>
+      <div data-app-step="3" className={stepCls(3)}>
       <div>
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
-          <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
+          <>
+            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null} />
+            {appStep != null && (
+              <div className="mt-3" data-no-swipe>
+                <input type="range" className="w-full accent-brand" min={100} max={10000} step={50} value={Math.min(10000, Math.max(100, Number(budgetEur) || 100))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
+                <div className="flex justify-between text-xs text-muted"><span>100 €</span><span>10.000 €</span></div>
+                {budgetCents != null && budgetCents > 0 && (
+                  <div className="mt-3 rounded-2xl bg-cream px-4 py-3 text-[15px]">
+                    <p><strong className="tabular-nums">≈ {formatNumber(Math.round((budgetCents / APP_VIEWS_CPM_CENTS) * 1000))}</strong> views estimadas</p>
+                    <p className="mt-0.5 text-sm text-muted">Bolsa de premios para el top 3: hasta {formatMoney(Math.min(APP_PRIZE_CAP_CENTS, Math.floor((budgetCents * APP_PRIZE_PCT) / 100)))} ({APP_PRIZE_PCT} % del presupuesto, máx. {formatMoney(APP_PRIZE_CAP_CENTS)}).</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
@@ -259,9 +297,13 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {artist && !cpm.editable ? (
         <div>
           <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
-          <p className="label">Views estimadas</p>
-          <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
-          <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
+          {appStep == null && (
+            <>
+              <p className="label">Views estimadas</p>
+              <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
+              <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
+            </>
+          )}
         </div>
       ) : !artist && formatMode ? (
         /* Admin (13/11/2026): CPM del creador por formato; el artista no lo ve. */
@@ -381,6 +423,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <p className="input flex items-center text-muted">Un mes{v?.end_date ? ` · termina el ${v.end_date.split("-").reverse().join("/")}` : " desde que se publica"}</p>
         <input type="hidden" name="end_date" value={v?.end_date ?? ""} />
         <Err errors={errors} name="end_date" />
+      </div>
       </div>
     </>
   );

@@ -67,9 +67,13 @@ Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo d
   estadísticas), Modificar y Ampliar; apartados Solicitudes · Pendientes de publicar · Aprobaciones y botón «Ranking de
   la bolsa de premios». En los vídeos por aprobar, «Te quedan X h para aprobar o rechazar» (48 h desde la subida).
 - **Estadísticas:** sin «media diaria» en la gráfica del sonido (también en la web).
+- **Crear campaña en 3 pasos** (`CampaignForm.tsx` con `app`, `CampaignFields` con `appStep`): barra de progreso, La
+  canción · Qué tienen que hacer · Presupuesto y fechas, «Atrás» / «Siguiente» fijos abajo. Cada paso se comprueba antes
+  de pasar; si al enviar hay errores, vuelve al primer paso con uno. Presupuesto con barra (100 €–10.000 €), «≈ X views
+  estimadas» a 1,50 € por cada 1.000 views y la bolsa de premios (5 %, máx. 150 €). Son los mismos campos de la web.
 
-Pendiente: crear campaña en 3 pasos (con formatos, instrucciones y vídeo por formato, género y ciudad, views estimadas a
-CPM 1,50 €), «Views del audio en TikTok», «Darle 24 horas más», «Pedir boost code», Ampliar como hoja con importes fijos
+Pendiente: instrucciones y vídeo de ejemplo por formato y filtro por género y ciudad al crear (necesitan base de datos),
+«Views del audio en TikTok», «Darle 24 horas más», «Pedir boost code», Ampliar como hoja con importes fijos
 y rediseño de las tarjetas de Solicitudes / Pendientes / Aprobaciones.
 
 

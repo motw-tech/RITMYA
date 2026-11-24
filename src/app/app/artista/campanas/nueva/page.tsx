@@ -19,8 +19,9 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
 
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
+  const inApp = await isAppRequest();
   // App: primero se elige el tipo (el botón central del menú abre aquí); «Influencers de mediano alcance» abre el formulario.
-  if ((await isAppRequest()) && (await searchParams).tipo !== "mediano") {
+  if (inApp && (await searchParams).tipo !== "mediano") {
     return (
       <>
         <h1 className="vz-app-h1 mb-2">Crear campaña</h1>
@@ -62,6 +63,17 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   // Cuenta sin aceptar (en revisión o rechazada): tampoco (createCampaignOrg lo rechaza).
   const notApproved = bundle.org.review_status !== "approved";
   const paused = bundle.org.status !== "active" || notApproved;
+  const form = <OrgCampaignForm mode="new" app={inApp} orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} />;
+  // App: asistente de 3 pasos (La canción · Qué tienen que hacer · Presupuesto y fechas), sin panel ni cabecera.
+  if (inApp) {
+    return (
+      <>
+        <h1 className="vz-app-h1 mb-4">Influencers de mediano alcance</h1>
+        {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
+        {form}
+      </>
+    );
+  }
   return (
     <>
       <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
@@ -69,7 +81,7 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       {paused && <div className="mb-6"><Notice tone="warn" title={`${bundle.org.name} está en pausa`}>Mientras esté en pausa no se pueden proponer campañas nuevas. Puedes preparar el lanzamiento y enviarla cuando Ritmya reactive la organización.</Notice></div>}
       {notApproved && <div className="mb-6"><Notice tone="info" title="Estamos revisando tu cuenta">Puedes preparar la campaña, pero no enviarla hasta que aceptemos la cuenta. Te avisamos por email.</Notice></div>}
       <Panel>
-        <OrgCampaignForm mode="new" orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} />
+        {form}
       </Panel>
     </>
   );
