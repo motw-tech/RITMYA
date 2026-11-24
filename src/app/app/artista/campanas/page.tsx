@@ -88,6 +88,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
               <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{!past && st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
             </div>
           </div>
+          {/* Fase 4 (especificación de RITMYA): campaña que Ritmya ha preparado y espera la aprobación del artista. */}
+          {x?.approval && <p className="mt-3 rounded-2xl bg-cream px-3 py-2 text-[13px] font-semibold">Nueva campaña para aprobar: Ritmya la ha preparado para ti. Los creadores no la ven hasta que la apruebes.</p>}
           {bar && (
             <div className="mt-3">
               <div className="vz-app-track" role="img" aria-label={`${bar.pct} % gastado`}><span style={{ width: `${Math.max(2, bar.pct)}%` }} /></div>
@@ -99,7 +101,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
               <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm col-span-2">Ver informe</Link>
             ) : (
               <>
-                <Link href={x ? reviewHref(x) : `/app/artista/campanas/${c.id}`} className="vz-app-btn vz-app-btn-sm">Revisar</Link>
+                <Link href={x?.approval ? `/app/artista/campanas/${c.id}` : x ? reviewHref(x) : `/app/artista/campanas/${c.id}`} className="vz-app-btn vz-app-btn-sm">{x?.approval ? "Revisar y aprobar" : "Revisar"}</Link>
                 {isOwner && c.budget_cents != null ? <Link href={`/app/artista/campanas/${c.id}?ampliar=1`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
               </>
             )}

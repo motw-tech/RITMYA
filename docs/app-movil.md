@@ -84,6 +84,22 @@ Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo d
 Pendiente (necesita base de datos o decisión de RITMYA): instrucciones y vídeo de ejemplo por formato y filtro por
 género y ciudad al crear, «Pedir boost code» y opciones de fecha al ampliar.
 
+## Fase 4 · Funciones de la web que faltan en la app (hecha)
+
+La app del artista usa las mismas páginas que la web, así que casi todo ya estaba: servicios de Ritmya, máximo € por
+vídeo, máximo de creadores y fecha de inicio al crear (pasos 2 y 3); «En revisión por Ritmya»; pausar, terminar,
+cancelar y comentario para Ritmya (bloque «Tu decisión»); ciudad, edad, audiencia y tipo de contenido en Solicitudes;
+denunciar, bloquear y retirar contraoferta; «Ampliación pendiente» en la hoja de Ampliar; y email, contraseña y cerrar
+sesión en todos los dispositivos en Cuenta (artista) y Editar perfil → Acceso (creador). Lo nuevo:
+
+- **Quién decidió** (`src/lib/decided-by.ts`, también en la web): «Contraoferta enviada por ti / por Ana / por Ritmya»,
+  «Aceptado por …» o «Aceptó la contraoferta» (si la aceptó el creador) y «Rechazada por …» en las cerradas. Sale de
+  `campaign_applications.decided_by`: si es alguien del equipo de la organización, su nombre; si no es del equipo ni el
+  creador, Ritmya.
+- **Nueva campaña para aprobar:** en Mis campañas, la tarjeta lo dice y el botón es «Revisar y aprobar». En la campaña,
+  el bloque para aprobar (con comentario para Ritmya y cancelar) va arriba, bajo la cabecera, en vez de al final. En la
+  web, el aviso enlaza a «Tu decisión».
+
 
 ## Diseño anterior (19/11/2026), en proceso de sustitución
 
