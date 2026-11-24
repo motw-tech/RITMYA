@@ -79,6 +79,42 @@ async function refreshTikTokAccount(handle: string): Promise<number | null> {
   return r && r.status !== 404 ? chartexRefreshFollowers(r.json) : null;
 }
 
+const VIDEO_QUERY = { sort_by: "tiktok_video_create_date", order: "desc", limit: 60 } as const;
+/** Esperas tras el refresco hasta que Chartex escribe las views nuevas (en las pruebas, menos de 5 s). */
+const REFRESH_POLL_MS = [2500, 2500, 3000, 4000];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Huella de las views de los vídeos para saber si el refresco ya las ha cambiado. */
+const viewsSignature = (json: unknown) => chartexItems(json).map((it) => `${(it as Record<string, unknown>).tiktok_video_id}:${(it as Record<string, unknown>).tiktok_video_views}`).join(",");
+
+/**
+ * Vídeos de la cuenta con las views recién refrescadas (24/11/2026). El refresco de Chartex pone al momento los
+ * seguidores, pero las views de los vídeos las escribe unos segundos después: leerlas justo tras el refresco daba las
+ * de antes y «Releer» no cambiaba la mediana. Se leen antes y después del refresco y, si el refresco fue de verdad
+ * nuevo, se vuelve a leer hasta que cambian (como mucho unos 12 s). Si Chartex ya tenía un refresco reciente (lo
+ * devuelve con su hora de entonces), lo guardado ya está al día y no se espera.
+ */
+async function freshVideoStatistics(handle: string): Promise<{ status: number; json: unknown; live: number | null }> {
+  const before = await call("GET", `${userPath(handle)}/video-statistics/`, { query: VIDEO_QUERY });
+  if (before.status === 404) return { ...before, live: null };
+  const startedAt = Date.now();
+  const r = await call("POST", `${userPath(handle)}/refresh/`).catch(() => null);
+  if (!r || r.status === 404) return { ...before, live: null };
+  const live = chartexRefreshFollowers(r.json);
+  const refreshedAt = Date.parse(String((chartexData(r.json) as Record<string, unknown> | null)?.refreshed_at ?? ""));
+  // Refresco reutilizado (de hace más de un minuto): lo de antes ya era lo refrescado.
+  if (Number.isFinite(refreshedAt) && refreshedAt < startedAt - 60_000) return { ...before, live };
+  const sig = viewsSignature(before.json);
+  let latest = before;
+  for (const wait of REFRESH_POLL_MS) {
+    await sleep(wait);
+    const now = await call("GET", `${userPath(handle)}/video-statistics/`, { query: VIDEO_QUERY }).catch(() => null);
+    if (!now || now.status === 404) break;
+    latest = now;
+    if (viewsSignature(now.json) !== sig) break;
+  }
+  return { ...latest, live };
+}
+
 const PENDING = "Estamos dando de alta la cuenta en nuestro medidor. Vuelve a intentarlo en una hora.";
 
 /** Metadatos de la cuenta; si Chartex no la tiene, la da de alta y lanza ScrapeError("pending"). */
@@ -94,12 +130,12 @@ export async function measureTikTokProfile(handle: string, params: PricingParams
   const metadata = await accountMetadata(handle);
   // Seguimiento diario de la cuenta: sin él Chartex solo guarda cifras básicas y no actualizaría sus vídeos.
   await trackTikTokAccount(handle).catch(() => undefined);
-  // Refresco con TikTok ANTES de leer los vídeos: Chartex guarda el perfil de vez en cuando (seguidores con meses de
-  // retraso) y las views de los vídeos una vez al día; el refresco pone al momento las dos cosas (17/11/2026). Si
-  // TikTok no responde, se sigue con lo guardado.
-  const live = await refreshTikTokAccount(handle);
-  const videos = await call("GET", `${userPath(handle)}/video-statistics/`, { query: { sort_by: "tiktok_video_create_date", order: "desc", limit: 60 } });
+  // Refresco con TikTok antes de medir: Chartex guarda el perfil de vez en cuando y las views una vez al día (17/11/2026);
+  // las views refrescadas tardan unos segundos en aparecer (freshVideoStatistics, 24/11/2026). Si TikTok no responde,
+  // se sigue con lo guardado.
+  const videos = await freshVideoStatistics(handle);
   if (videos.status === 404) throw new ScrapeError(PENDING, "pending");
+  const live = videos.live;
   const profile = parseChartexProfile(metadata, videos.json, handle);
   if (profile.videos.length === 0) throw new ScrapeError(profile.privateAccount ? "La cuenta es privada" : "No se han encontrado vídeos públicos en ese perfil", "no_data");
   return { followers: live ?? profile.followers, bio: profile.bio, raw: profile.raw, avatarUrl: profile.avatarUrl, ...summarizeVideos(profile.videos, params) };

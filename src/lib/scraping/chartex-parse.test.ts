@@ -94,6 +94,16 @@ describe("isAdText (16/11/2026)", () => {
     expect(isAdText("#adivinanza #baile")).toBe(false);
     expect(isAdText(null)).toBe(false);
   });
+  it("marca los hashtags de marca y los códigos de descuento (24/11/2026)", () => {
+    expect(isAdText("@BASED #BASEDpartner")).toBe(true);
+    expect(isAdText("Nuevas zapas #NikeAmbassador")).toBe(true);
+    expect(isAdText("Usa mi código SERGIO10 en la web")).toBe(true);
+    expect(isAdText("use code SERGIO for 10% off")).toBe(true);
+    expect(isAdText("Código de descuento en la bio")).toBe(true);
+    expect(isAdText("#navidad #ciudad #partnerdebaile")).toBe(false);
+    expect(isAdText("ig:@sergiiopm21 #publico")).toBe(false);
+    expect(isAdText("con el código postal no llega")).toBe(false);
+  });
 });
 
 describe("hashtagsFromText", () => {

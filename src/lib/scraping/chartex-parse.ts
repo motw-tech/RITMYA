@@ -78,11 +78,19 @@ export function hashtagsFromText(text: string | null | undefined): string[] {
 
 const description = (item: unknown) => str(get(item, "tiktok_video_description")) ?? str(get(item, "description"));
 
-/** Publicidad o colaboración pagada según la descripción (Chartex no da la etiqueta de TikTok). */
+/**
+ * Publicidad o colaboración pagada según la descripción (Chartex no da la etiqueta de TikTok):
+ * - hashtags de publicidad (#ad, #publi, #colab…);
+ * - hashtags de marca que terminan en partner, sponsor, collab, ambassador… (#BASEDpartner, #NikeAmbassador; 24/11/2026);
+ * - textos de colaboración pagada y códigos de descuento («usa mi código SERGIO10», «use code…»).
+ */
 export function isAdText(text: string | null | undefined): boolean {
   if (!text) return false;
   return /#(ad|ads|publi|publicidad|anuncio|patrocinado|patrocinio|sponsored|sponsor|colaboraci[oó]n|colab|collab|partner|paidpartnership|colaboracionpagada)(?![\p{L}\p{N}_])/iu.test(text) ||
-    /colaboraci[oó]n pagada|paid partnership|contenido patrocinado/i.test(text);
+    /#[\p{L}\p{N}_]*(partners?|sponsor|sponsored|patrocinado|patrocinador|collab|colab|ambassador|embajador|embajadora)(?![\p{L}\p{N}_])/iu.test(text) ||
+    /colaboraci[oó]n pagada|paid partnership|contenido patrocinado|c[oó]digo de descuento|discount code/i.test(text) ||
+    // «usa mi código SERGIO10»: el código en mayúsculas o cifras (no «con el código postal»).
+    /(?<![\p{L}\p{N}_])([Uu]sa|[Uu]se|[Cc]on) (mi |my |el )?([Cc][oó]digo|[Cc]ode) [\p{Lu}\p{N}_]{3,}(?![\p{L}\p{N}_])/u.test(text);
 }
 
 /** Vídeo de Chartex → PostStats (null si no trae id). `handle`: la cuenta consultada. */
