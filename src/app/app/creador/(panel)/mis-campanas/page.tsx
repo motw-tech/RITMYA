@@ -5,7 +5,10 @@ import { isAppRequest } from "@/lib/in-app";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { creatorTodo } from "@/lib/creator/todo";
-import { creatorShareCents } from "@/lib/economics";
+import { creatorNetCents, creatorShareCents } from "@/lib/economics";
+import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
+import { myPrizeText } from "@/components/app/creator/AppPrizePool";
+import { PublishLink } from "./PublishLink";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 import { getMyCreator } from "@/lib/creators";
@@ -41,10 +44,10 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Mis campañas del creador en la app (especificación del 20/11/2026, fase 1: estructura). Sustituye a la pestaña de
- * Avisos: barra de apartados Solicitudes · Ofertas · Pendientes de publicar · Terminadas, con punto naranja donde hay
- * algo por hacer. El detalle de cada tarjeta (enviar el enlace, boost code, motivo del rechazo, posición en la bolsa)
- * llega en la fase 2; de momento cada tarjeta lleva a la pantalla de siempre.
+ * Mis campañas del creador en la app (especificación de RITMYA). Sustituye a la pestaña de Avisos: barra de apartados
+ * Solicitudes · Ofertas · Pendientes de publicar · Terminadas, con punto naranja donde hay algo por hacer. Pendientes:
+ * horas para publicar y el enlace ahí mismo; un vídeo rechazado se despliega con el motivo del artista. Terminadas:
+ * lo que cobra, las views y la posición en la bolsa de premios. El boost code llega cuando exista en el backend.
  */
 export default async function MyCampaigns({ searchParams }: { searchParams: Promise<{ apartado?: string }> }) {
   if (!(await isAppRequest())) redirect("/app/creador/videos");
@@ -59,7 +62,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     admin.from("campaign_applications").select("id, campaign_id, proposed_cents, markup_pct, format, created_at").eq("creator_id", s.userId).eq("status", "requested").order("created_at", { ascending: false }).limit(30),
     admin
       .from("campaign_videos")
-      .select("id, campaign_id, status, publication_status, views, created_at")
+      .select("id, campaign_id, status, publication_status, views, created_at, org_comment")
       .eq("creator_id", s.userId)
       .in("status", ["submitted", "approved", "rejected"])
       .is("replaced_by", null)
@@ -67,6 +70,17 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
       .limit(40),
   ]);
   if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
+  // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
+  const [{ data: accepted }, { data: changeVids }] = await Promise.all([
+    admin.from("campaign_applications").select("campaign_id, agreed_cents, markup_pct, creator_fee_pct, deadline_at").eq("creator_id", s.userId).eq("status", "accepted").limit(100),
+    admin.from("campaign_videos").select("id, org_comment").eq("creator_id", s.userId).eq("status", "changes_requested").limit(50),
+  ]);
+  const netOf = (campaignId: string) => {
+    const a = (accepted ?? []).find((x) => x.campaign_id === campaignId);
+    return a ? creatorNetCents(a.agreed_cents, a.markup_pct, a.creator_fee_pct) : null;
+  };
+  const deadlineOf = (campaignId: string) => (accepted ?? []).find((x) => x.campaign_id === campaignId)?.deadline_at ?? null;
+  const reasonOf = (videoId: string) => (changeVids ?? []).find((v) => v.id === videoId)?.org_comment ?? null;
 
   const counters = todo.filter((t) => t.kind === "counter");
   const toPublish = todo.filter((t) => t.kind === "first" || t.kind === "publish" || t.kind === "failed" || t.kind === "changes");
@@ -77,7 +91,17 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     .sort((a, b) => (a.state === "review" ? 0 : 1) - (b.state === "review" ? 0 : 1));
 
   const ids = [...new Set([...todo.filter((t) => t.kind !== "event").map((t) => t.campaignId), ...(requested ?? []).map((a) => a.campaign_id), ...finished.map((v) => v.campaign_id)])];
-  const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name, artist_name, formats, content_type").in("id", ids) : { data: [] };
+  const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name, artist_name, formats, content_type, budget_cents, prize_pool_pct, prize_split, prizes_settled_at, prizes_awarded_cents, prizes_released_cents, prizes_note, prizes_no_balance_at").in("id", ids) : { data: [] };
+  // Posición en la bolsa de premios de las campañas de Terminadas (solo las que tienen bolsa); si falla, sin caja.
+  const prizeCamps = (camps ?? []).filter((c) => c.prize_pool_pct && finished.some((v) => v.campaign_id === c.id && v.state !== "rejected"));
+  const prizeText = new Map<string, string>();
+  await Promise.all(prizeCamps.map(async (c) => {
+    const info = await campaignPrizeInfo(c).catch(() => null);
+    if (!info) return;
+    const anon = anonymizePrizeInfo(info, s.userId);
+    const scored = anon.winners.some((w) => w.creator_id === s.userId) || anon.standings.some((r) => r.creator_id === s.userId && r.rank <= anon.amounts.length);
+    if (scored) prizeText.set(c.id, myPrizeText(anon, s.userId));
+  }));
   const camp = (id: string) => camps?.find((c) => c.id === id);
   const head = (id: string, format?: string | null) => {
     const c = camp(id);
@@ -155,29 +179,44 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const pendientes = toPublish.length ? (
     <ul className="space-y-3">
       {toPublish.map((t) => {
-        const hours = hoursLeft(t.deadline);
         const rejected = t.kind === "changes" || t.kind === "failed";
-        const href = t.kind === "publish" || t.kind === "failed" ? "/app/creador/videos" : `/app/creador/campanas/${t.campaignId}`;
+        const hours = hoursLeft(rejected ? deadlineOf(t.campaignId) : t.deadline);
+        const net = netOf(t.campaignId);
+        const reason = t.kind === "changes" ? reasonOf(t.id) : null;
         return (
           <li key={t.id} className="vz-app-card p-4">
-            {head(t.campaignId)}
+            <div className="flex items-start justify-between gap-3">
+              {head(t.campaignId)}
+              {net != null && <span className="shrink-0 text-2xl font-extrabold tabular-nums">{formatMoney(net)}</span>}
+            </div>
             {rejected ? (
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="font-bold text-danger">{t.kind === "changes" ? "Han rechazado tu vídeo" : "El enlace no es válido"}</p>
-                <Link href={href} className="vz-app-btn vz-app-btn-sm">Revisar</Link>
-              </div>
+              <details className="group mt-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                  <span className="font-bold text-danger">{t.kind === "changes" ? "Han rechazado tu vídeo" : "No hemos podido comprobar tu enlace"}</span>
+                  <span className="vz-app-btn vz-app-btn-sm group-open:hidden">Revisar</span>
+                </summary>
+                <div className="mt-3">
+                  <p className="text-sm font-bold">Qué tienes que cambiar:</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[15px] text-foreground/85">{reason ?? (t.kind === "failed" ? "El enlace no es de un vídeo publicado en tu cuenta o no cumple los requisitos. Revisa que esté público y pega el enlace correcto." : "Revisa los requisitos de la campaña y vuelve a publicarlo.")}</p>
+                  {hours !== null && <p className="mt-2 text-sm font-semibold text-brand-ink">Te quedan {hours} h para volver a publicarlo</p>}
+                  {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "failed" ? t.id : undefined} label="Enviar de nuevo" />}
+                </div>
+              </details>
             ) : (
               <>
                 {hours !== null && (
                   <div className="vz-app-dark mt-3 px-4 py-3">
                     <p className="flex items-center gap-1.5 text-sm"><Icon name="clock" size={16} /> Te quedan para publicarlo</p>
-                    <p className="mt-1 text-3xl font-extrabold tabular-nums">{hours} h</p>
+                    <p className="mt-1 text-4xl font-extrabold tabular-nums">{hours} h</p>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy-2" aria-hidden="true">
+                      <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.min(100, Math.max(3, (hours / 72) * 100))}%` }} />
+                    </div>
                   </div>
                 )}
-                <Link href={href} className="vz-app-btn mt-3 w-full">{t.kind === "first" ? "Subir vídeo" : "Enviar vídeo"}</Link>
+                {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "publish" ? t.id : undefined} />}
               </>
             )}
-            <Link href={`/app/creador/campanas/${t.campaignId}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink">Ver requisitos de la campaña</Link>
+            <Link href={`/app/creador/campanas/${t.campaignId}#requisitos`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink">Ver requisitos de la campaña</Link>
           </li>
         );
       })}
@@ -188,15 +227,28 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
 
   const terminadas = finished.length ? (
     <ul className="space-y-3">
-      {finished.map((v) => (
-        <li key={v.id} className="vz-app-card p-4">
-          <Link href={`/app/creador/campanas/${v.campaign_id}`} className="block">{head(v.campaign_id)}</Link>
-          <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-            {v.state === "review" ? <span className="vz-app-tag vz-app-tag-review">En revisión</span> : v.state === "paid" ? <span className="vz-app-tag vz-app-tag-ok">Cobrado</span> : <span className="vz-app-tag vz-app-tag-danger">Rechazado</span>}
-            {v.views != null && v.state === "paid" && <span className="text-muted tabular-nums">{v.views.toLocaleString("es-ES")} views</span>}
-          </div>
-        </li>
-      ))}
+      {finished.map((v) => {
+        const net = v.state === "rejected" ? null : netOf(v.campaign_id);
+        const prize = v.state !== "rejected" ? prizeText.get(v.campaign_id) : undefined;
+        return (
+          <li key={v.id} className="vz-app-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <Link href={`/app/creador/campanas/${v.campaign_id}`} className="block min-w-0">{head(v.campaign_id)}</Link>
+              {net != null && <span className="shrink-0 text-xl font-extrabold tabular-nums">{formatMoney(net)}</span>}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+              {v.state === "review" ? <span className="vz-app-tag vz-app-tag-review">En revisión</span> : v.state === "paid" ? <span className="vz-app-tag vz-app-tag-ok">Cobrado</span> : <span className="vz-app-tag vz-app-tag-danger">Rechazado</span>}
+              {v.views != null && v.state === "paid" && <span className="text-muted tabular-nums">{v.views.toLocaleString("es-ES")} views</span>}
+            </div>
+            {v.state === "rejected" && v.org_comment && <p className="mt-2 text-sm text-muted">Motivo: {v.org_comment}</p>}
+            {prize && (
+              <p className="vz-app-dark mt-3 flex items-center gap-2 px-4 py-3 text-sm font-semibold">
+                <Icon name="trophy" size={18} className="shrink-0" /> {prize}
+              </p>
+            )}
+          </li>
+        );
+      })}
     </ul>
   ) : (
     <Empty>Aquí verás tus vídeos enviados: primero los que están en revisión y después los cobrados.</Empty>

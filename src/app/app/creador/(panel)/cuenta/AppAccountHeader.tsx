@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Icon } from "@/components/app/icons";
 import { formatNumber } from "@/lib/pricing";
 import { tierRangesFor } from "@/lib/cpm-tiers";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { platformLabel } from "@/lib/platforms";
 import { formatMoney } from "@/lib/pricing";
 import { RefreshAccount } from "./RefreshAccount";
+import { FormatIcon } from "@/components/app/FormatIcon";
 
 /** «700 K», «1,2 M»; por debajo de mil, el número tal cual. */
 function compact(n: number | null | undefined): string {
@@ -18,14 +18,14 @@ function compact(n: number | null | undefined): string {
 /** «28–98 €» (o un solo importe si coinciden). */
 const span = (min: number, max: number) => (min >= max ? formatMoney(max) : `${formatMoney(min).replace(/\s?€$/, "")}–${formatMoney(max)}`);
 
-const ORDER: Format[] = ["lipsync", "dance_trend", "photo_trend"];
+const ORDER: Format[] = ["dance_trend", "lipsync", "photo_trend"];
 
 /**
  * Cabecera de Cuenta en la app (diseño del 19/11/2026): foto o iniciales, nombre y cuenta principal; seguidores y
  * views medias con «Actualizar» (vuelve a medir la cuenta); lo que puede pedir por vídeo en cada formato según su tramo
- * de views (src/lib/cpm-tiers.ts); y la tarjeta para invitar amigos.
+ * de views (src/lib/cpm-tiers.ts), con «¿No estás de acuerdo? Habla con nosotros» (especificación, Cuenta).
  */
-export function AppAccountHeader({ name, avatar, account, referralPct }: { name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; referralPct: string }) {
+export function AppAccountHeader({ name, avatar, account, status }: { name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "R";
   const ranges = account?.link_status === "linked" ? tierRangesFor(account.median_views_30d) : null;
   return (
@@ -40,6 +40,7 @@ export function AppAccountHeader({ name, avatar, account, referralPct }: { name:
         <div className="min-w-0">
           <h1 className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</h1>
           {account ? <p className="truncate text-[15px] text-muted">@{account.handle} · {platformLabel(account.platform)}</p> : <p className="text-[15px] text-muted">Sin cuenta conectada</p>}
+          {status && <span className={`vz-app-tag vz-app-tag-${status.tone} mt-1.5 inline-flex`}>{status.label}</span>}
         </div>
       </div>
 
@@ -67,7 +68,7 @@ export function AppAccountHeader({ name, avatar, account, referralPct }: { name:
           <ul className="vz-app-list">
             {ORDER.map((f) => (
               <li key={f} className="vz-app-row justify-between">
-                <span>{FORMAT_INFO[f].label}</span>
+                <span className="inline-flex items-center gap-2"><FormatIcon format={f} size={18} /> {FORMAT_INFO[f].label}</span>
                 <span className="font-extrabold tabular-nums">{span(ranges[f].minCents, ranges[f].maxCents)}</span>
               </li>
             ))}
@@ -77,14 +78,7 @@ export function AppAccountHeader({ name, avatar, account, referralPct }: { name:
         )}
       </div>
 
-      <Link href="/app/creador/referidos" className="vz-app-dark flex items-center gap-4 px-4 py-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-[#13213c]"><Icon name="gift" size={22} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[17px] font-extrabold leading-snug">Invita a tus amigos y gana dinero</span>
-          <span className="block text-sm text-white/75">Hasta un {referralPct} de lo que cobren</span>
-        </span>
-        <Icon name="chevron" size={18} className="-rotate-90 text-white/80" />
-      </Link>
+      <a href="mailto:hola@ritmya.com?subject=Lo%20que%20cobro%20por%20v%C3%ADdeo" className="-mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink">¿No estás de acuerdo? Habla con nosotros</a>
     </div>
   );
 }

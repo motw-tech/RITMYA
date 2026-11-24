@@ -12,6 +12,8 @@ import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
 import { FORMAT_INFO, formatLabel, isFormat, rangeText, type Format } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
+import { FormatIcon } from "@/components/app/FormatIcon";
+import { useAppFormat } from "./[id]/AppFormat";
 
 export interface ProposalRange {
   minCents: number;
@@ -59,7 +61,11 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const id = useId();
   const linked = platforms.filter((p) => p.linked);
   const [platform, setPlatform] = useState<string>(app?.platform && ranges[app.platform] ? app.platform : (linked[0]?.value ?? platforms[0]?.value ?? "tiktok"));
-  const [format, setFormat] = useState<Format | null>(() => (formats ? (isFormat(app?.format) && formats.list.includes(app.format) ? app.format : (formats.list.find((f) => formats.bands[platform]?.[f]) ?? formats.list[0] ?? null)) : null));
+  const [ownFormat, setOwnFormat] = useState<Format | null>(() => (formats ? (isFormat(app?.format) && formats.list.includes(app.format) ? app.format : (formats.list.find((f) => formats.bands[platform]?.[f]) ?? formats.list[0] ?? null)) : null));
+  // En la ficha de la app el formato se elige con los botones junto al título (AppFormatProvider).
+  const shared = useAppFormat();
+  const format = isApp && shared && formats ? (shared.format && formats.list.includes(shared.format) ? shared.format : ownFormat) : ownFormat;
+  const setFormat = (f: Format) => (isApp && shared ? shared.setFormat(f) : setOwnFormat(f));
   const fBand = formats && format ? (formats.bands[platform]?.[format] ?? null) : null;
   const range = fBand ? { ...fBand, confirmed: true } : (ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false });
   // En la app se parte del centro del rango al euro, el mismo precio que enseña la tarjeta del listado (recommendedCents).
@@ -76,6 +82,13 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  // Al cambiar de formato con los botones del título, el precio vuelve al centro del rango de ese formato.
+  const [lastFormat, setLastFormat] = useState(format);
+  if (lastFormat !== format) {
+    setLastFormat(format);
+    const b = formats && format ? formats.bands[platform]?.[format] : null;
+    if (b) setEur(clampEur(startOf(b) / 100, bandOf(b).min, bandOf(b).max));
+  }
   // Con CPM, la banda de la red elegida (sin media medida no puede proponer).
   const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
   // Por formato: sin su media medida en esta red no tiene banda (la base de datos tampoco la dejaría proponer).
@@ -96,6 +109,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       if (r.ok) {
         setOpen(false);
         setMsg({ ok: true, text: "Propuesta enviada. Te avisamos por email cuando el artista responda." });
+        // En la app, a Mis campañas → Solicitudes (especificación).
+        if (isApp) router.push("/app/creador/mis-campanas?apartado=solicitudes");
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
@@ -132,7 +147,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       <div className="vz-app-card space-y-3 px-5 py-5 text-center">
         <p className="vz-app-kicker">Contraoferta</p>
         <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.counter_cents)}</p>
-        <p className="text-[15px] text-muted">En vez de los {formatMoney(app.proposed_cents)} que pediste{fee > 0 ? ` · recibes ${formatMoney(net(app.counter_cents))}` : ""}</p>
+        {fee > 0 && <p className="text-[15px] text-muted">Recibes {formatMoney(net(app.counter_cents))} · RITMYA se queda un {String(fee).replace(".", ",")} %</p>}
         {app.counter_note && <p className="text-sm text-foreground/80">«{app.counter_note}»</p>}
         <button type="button" className="vz-app-btn w-full" disabled={pending || !canApply} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
           {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
@@ -204,7 +219,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
             </div>
           </fieldset>
         )}
-        {formats && formats.list.length > 1 && (
+        {formats && formats.list.length > 1 && !shared && (
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">¿Qué formato harás?</legend>
             <div className="flex flex-wrap gap-2">
@@ -222,23 +237,21 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         {cpmMissing ? (
           <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuentas vinculadas</Link>.</p>
         ) : (
-          <div className="vz-app-card px-5 pb-5 pt-6 text-center">
-            <p className="text-[15px] text-muted">Tu precio</p>
-            <p className="mt-1 text-[64px] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{formatEur(price * 100)}</p>
-            {fee > 0 && <p className="mt-3 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}</p>}
-            <div className="mt-5">
+          <div className="vz-app-card px-5 pb-5 pt-5">
+            <p className="text-[15px] font-bold">Tu precio por vídeo</p>
+            <p className="mt-2 text-[56px] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{formatEur(price * 100)}</p>
+            <p className="mt-2 text-[15px] text-muted">Recibes {formatMoney(net(Math.round(price * 100)))}{fee > 0 ? ` · RITMYA se queda un ${String(fee).replace(".", ",")} %` : ""}</p>
+            {/* Sin mínimo ni máximo como texto (especificación): la barra va de su rango al máximo de la campaña. */}
+            <div className="mt-5" data-no-swipe>
               <PriceSlider id={`${id}-price`} label="Tu precio por vídeo" value={eur} onChange={setEur} min={minEur} max={maxEur} inputMin={floorEur} showRange={false} />
             </div>
-            <div className="mt-2 flex justify-between text-xs text-muted" aria-hidden>
-              <span>{formatEur(range.minCents)}</span>
-              <span>Máximo {formatEur(Math.round(maxEur * 100))}</span>
-            </div>
-            {belowRange && <p className="mt-2 text-xs font-semibold text-warn" role="status">Estás por debajo de tu rango</p>}
           </div>
         )}
-        <button type="button" className="vz-app-btn w-full" disabled={pending || cpmMissing || !canApply} onClick={submit}>{pending ? "Enviando…" : `Proponer ${formatEur(price * 100)}`}</button>
+        <button type="button" className="vz-app-btn w-full" disabled={pending || cpmMissing || !canApply} onClick={submit}>
+          {format && <FormatIcon format={format} size={20} />} {pending ? "Enviando…" : `Participar por ${formatEur(price * 100)}`}
+        </button>
         {app && <button type="button" className="vz-app-btn-ghost w-full" disabled={pending} onClick={() => setOpen(false)}>Cancelar</button>}
-        <p className="px-1 text-center text-xs text-muted">Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.</p>
+        <p className="px-1 text-center text-sm text-muted">El artista acepta o te hace una contraoferta.</p>
         {!canApply && reason ? <p className="text-center text-sm text-muted">{reason}</p> : null}
         <FormMessage msg={msg} className="text-center text-sm" />
       </div>

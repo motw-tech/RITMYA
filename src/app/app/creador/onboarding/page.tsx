@@ -3,6 +3,7 @@ import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
 import { getCommissions, getCreatorMinimum, getPanelContent, getPricingParams } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
+import { isAppRequest } from "@/lib/in-app";
 import { ensureProfile } from "@/lib/admin-users";
 import { requireOnboardingCreator } from "./gate";
 
@@ -57,6 +58,7 @@ export default async function OnboardingPage() {
         feePct={Number(commissions.creator_fee_pct) || 0}
         contactHref={contactHref}
         introVideoUrl={panel.onboarding_video_url || null}
+        inApp={await isAppRequest()}
       />
     </div>
   );

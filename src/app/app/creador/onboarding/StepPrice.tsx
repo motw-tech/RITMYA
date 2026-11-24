@@ -36,6 +36,7 @@ export function StepPrice({
   initialPriceCents,
   feePct,
   contactHref,
+  onFinished,
 }: StepProps & {
   accounts: CreatorAccount[];
   setAccounts: (fn: (xs: CreatorAccount[]) => CreatorAccount[]) => void;
@@ -47,6 +48,8 @@ export function StepPrice({
   initialPriceCents: number | null;
   feePct: number;
   contactHref: string | null;
+  /** App: en vez de ir al panel, la pantalla «Listo» (Wizard). */
+  onFinished?: () => void;
 }) {
   const router = useRouter();
   const id = useId();
@@ -174,7 +177,7 @@ export function StepPrice({
         type="button"
         className="vz-auth-primary flex items-center justify-center gap-2 !py-4 text-lg"
         disabled={pending || !reachesMinimum}
-        onClick={() => run(() => savePrice({ price_eur: profilePrice, audience_country: audience }), () => router.push("/app/creador"))}
+        onClick={() => run(() => savePrice({ price_eur: profilePrice, audience_country: audience }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
       >
         {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
       </button>

@@ -27,6 +27,23 @@ interface PushPlugin {
 
 const PushNotifications = registerPlugin<PushPlugin>("PushNotifications");
 
+/**
+ * Pide el permiso de notificaciones al tocar «Activar notificaciones» (final del onboarding) y, si lo da, registra el
+ * iPhone (el token llega al listener de PushRegistration). true si quedan activadas; fuera de la app, false.
+ */
+export async function askPushPermission(): Promise<boolean> {
+  if (!supportsPush(appBuild(navigator.userAgent))) return false;
+  try {
+    let { receive } = await PushNotifications.checkPermissions();
+    if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
+    if (receive !== "granted") return false;
+    await PushNotifications.register();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function PushRegistration() {
   const router = useRouter();
   useEffect(() => {

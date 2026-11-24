@@ -27,6 +27,34 @@ Especificación: «RITMYA · Especificación de la app móvil para desarrollo» 
   perfil del sello, invitar, Macroinfluencers y Eventos (hasta el selector de tipo de la fase 3), ayuda y legales.
 - En la app no hay Inicio: el creador abre en Campañas y el artista en Mis campañas.
 
+## Fase 2 · Creador (hecha, salvo lo que necesita backend)
+
+- **Campañas** (`campanas/page.tsx` + `AppCampaigns.tsx`): «Pendientes» arriba solo con poco tiempo para publicar o un
+  vídeo rechazado; «Abiertas» con filtros Todas / Baile / Lip sync / Fotos (con icono); tarjeta con «Hasta X € extra»
+  (1.er premio de la bolsa), % completada, días que quedan y «Participar». Sin precio ni campañas en las que no entró.
+- **Detalle de campaña** (`campanas/[id]/page.tsx`, `AppFormat.tsx`): línea con formatos · días · %; portada, título,
+  «Sonido» y botones redondos de formato (comparten estado con el precio y los requisitos); «Tu precio por vídeo» con
+  «Recibes X € · RITMYA se queda un 10 %», barra sin mínimo/máximo y «Participar por X €» (→ Mis campañas →
+  Solicitudes); banda azul de la bolsa; requisitos en crema; bolsa de premios azul con «i», ranking anónimo y posición.
+- **Mis campañas:** Pendientes de publicar con horas, barra y el enlace ahí mismo (`PublishLink.tsx`); vídeo rechazado
+  con «Revisar» → motivo del artista y «Enviar de nuevo»; Terminadas con lo que cobra, views, motivo del rechazo y
+  posición en la bolsa.
+- **Mi cartera** (`dinero/AppWallet.tsx`): tarjeta azul con total y desglose, «Cobro anticipado» y «Sin comisión» del
+  mismo tamaño con confirmación de lo que recibe, dónde cobrar, Datos de cobro, Movimientos, Facturas y cobros y
+  «Cómo funciona el cobro».
+- **Cuenta** (`cuenta/AccountView.tsx`): perfil con etiqueta de estado, cifras y «Actualizar», lo que cobra por formato
+  con icono y «Habla con nosotros», filas (Estadísticas, Editar perfil, Avisos 0/3, Acceso), tarjeta de invitar y,
+  al final, Ayuda, Términos, Privacidad y Cerrar sesión. **Editar perfil** es `/app/creador/cuenta/perfil`.
+- **Inicio y Crear cuenta** (`(auth)/AppWelcome.tsx`): fondo negro, ecualizador (quieto con «reducir movimiento»),
+  titular, Apple / Google, «Crear cuenta con email» y «¿Eres artista o sello?». Crear cuenta lleva el recuadro
+  «¿Te ha invitado alguien?» con el código (se vincula con `applyReferral`).
+- **Onboarding** (`onboarding/AppScreens.tsx`): «Así funciona RITMYA» antes del paso 1 y «Listo» al final con
+  «Activar notificaciones» (`askPushPermission`).
+
+Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo de referencia por formato, plazo de
+48 h y «quedan 12 h» por push, pantalla de «aún no puedes entrar», y reordenar el onboarding a 3 pasos.
+
+
 ## Diseño anterior (19/11/2026), en proceso de sustitución
 
 ### Pantallas

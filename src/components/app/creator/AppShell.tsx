@@ -38,7 +38,7 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
     right: { href: "/app/creador/cuenta", label: "Cuenta", icon: "user", match: (p) => /^\/app\/creador\/(cuenta|referidos|cuentas-vinculadas)(\/|$)/.test(p) },
     roots: ["/app/creador", "/app/creador/mis-campanas", "/app/creador/campanas", "/app/creador/cuenta"],
     parentOf: (p) =>
-      p.startsWith("/app/creador/campanas/") ? "/app/creador/campanas" : p.startsWith("/app/creador/eventos/") ? "/app/creador/eventos" : /^\/app\/creador\/(referidos|cuentas-vinculadas)/.test(p) ? "/app/creador/cuenta" : p.startsWith("/app/creador/videos") ? "/app/creador/mis-campanas" : "/app/creador/campanas",
+      p.startsWith("/app/creador/campanas/") ? "/app/creador/campanas" : p.startsWith("/app/creador/eventos/") ? "/app/creador/eventos" : /^\/app\/creador\/(referidos|cuentas-vinculadas|cuenta\/|estadisticas|ayuda|dinero)/.test(p) ? "/app/creador/cuenta" : p.startsWith("/app/creador/videos") ? "/app/creador/mis-campanas" : "/app/creador/campanas",
   },
   artista: {
     home: "/app/artista/campanas",
