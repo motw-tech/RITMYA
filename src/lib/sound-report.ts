@@ -2,6 +2,7 @@ import "server-only";
 import { chartexConfigured, songDailyStats } from "@/lib/scraping/chartex";
 import type { SoundDay } from "@/lib/scraping/chartex-parse";
 import { tiktokMusicId } from "@/lib/video-links";
+import { unstable_cache } from "next/cache";
 
 export type { SoundDay };
 
@@ -70,5 +71,34 @@ export async function campaignSoundReport(c: { sound_url: string | null; start_d
   } catch (e) {
     console.error("[informe] Chartex", e instanceof Error ? e.message : e);
     return { missing: "error" };
+  }
+}
+
+/** Views del audio en TikTok desde que arrancó la campaña (todos los vídeos con la canción, no solo los de la campaña). */
+export interface AudioTotals {
+  views: number;
+  creates: number;
+}
+
+const audioTotalsCached = unstable_cache(
+  async (soundUrl: string, start: string): Promise<AudioTotals | null> => {
+    const r = await campaignSoundReport({ sound_url: soundUrl, start_date: start, created_at: start });
+    if ("missing" in r) return null;
+    const after = r.days.filter((d) => d.date >= r.start);
+    if (!after.length) return null;
+    return { views: after.reduce((a, d) => a + (d.views ?? 0), 0), creates: after.reduce((a, d) => a + (d.creates ?? 0), 0) };
+  },
+  ["sound:audio-totals:v1"],
+  // Cada llamada a Chartex cuesta: con unas horas basta para la cabecera de la campaña (el informe sigue en directo).
+  { revalidate: 3 * 3600 },
+);
+
+/** Totales del audio de la campaña para la app (cabecera de la campaña). null si no hay sound o datos. */
+export async function campaignAudioTotals(c: { sound_url: string | null; start_date: string | null; created_at: string }): Promise<AudioTotals | null> {
+  if (!c.sound_url) return null;
+  try {
+    return await audioTotalsCached(c.sound_url, c.start_date ?? c.created_at.slice(0, 10));
+  } catch {
+    return null;
   }
 }

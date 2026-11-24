@@ -22,7 +22,8 @@ export interface SignupOptions {
 }
 
 /** Pestaña «Crear cuenta» (dentro de AccessForm). El email lo comparte con la pestaña «Entrar». */
-export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator", email, setEmail }: SignupOptions & { auth: AuthContent; email: string; setEmail: (v: string) => void }) {
+export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator", email, setEmail, inApp = false }: SignupOptions & { auth: AuthContent; email: string; setEmail: (v: string) => void; /** En la app: recuadro «¿Te ha invitado alguien?» con el código (especificación, Crear cuenta). */ inApp?: boolean }) {
+  const [typedRef, setTypedRef] = useState("");
   const creatorRef = !!refCode && !invitedBy;
   // artistOnly: enlace de otra cuenta de artista (referidos de artistas), solo para dar de alta artistas o sellos.
   const [state, action, pending] = useActionState(signUp, {} as AuthState);
@@ -65,6 +66,13 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
         }}
       >
         {refCode && <input type="hidden" name="ref" value={refCode} />}
+        {/* Sin enlace de invitación, en la app se puede escribir el código: si es válido, se vincula al alta (applyReferral). */}
+        {!refCode && inApp && (
+          <div className="rounded-[14px] border border-brand/40 bg-brand/10 p-4">
+            <label className="block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien?</label>
+            <input className="vz-auth-input mt-2" id="signup-ref" name="ref" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
+          </div>
+        )}
         <input type="hidden" name="kind" value={kind} />
         {kind === "artist" && (
           <div>

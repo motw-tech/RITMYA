@@ -6,6 +6,7 @@ import { FormMessage } from "./ui";
 import { LoginForm } from "./entrar/LoginForm";
 import { RegisterForm, type SignupOptions } from "./registro/RegisterForm";
 import type { AuthContent } from "@/lib/auth-providers";
+import { AppWelcome } from "./AppWelcome";
 
 export type AccessTab = "login" | "signup";
 
@@ -41,6 +42,8 @@ export function AccessForm({
   const [open, setOpen] = useState(openCard);
   const [tab, setTab] = useState<AccessTab>(initialTab);
   const [email, setEmail] = useState("");
+  // «¿Eres artista o sello? Entra aquí» en el Inicio de la app: abre Crear cuenta como artista.
+  const [kind, setKind] = useState(signup.initialKind);
   const tabRefs = useRef<Record<AccessTab, HTMLButtonElement | null>>({ login: null, signup: null });
 
   const select = (t: AccessTab, focus = false) => {
@@ -49,6 +52,17 @@ export function AccessForm({
     const path = TABS.find((x) => x.id === t)!.path;
     if (window.location.pathname !== path) window.history.replaceState(null, "", `${path}${window.location.search}`);
   };
+
+  if (!open && inApp) {
+    return (
+      <AppWelcome
+        auth={auth}
+        next={next}
+        onEmail={(k) => { setKind(k); setOpen(true); select("signup"); }}
+        onLogin={() => { setOpen(true); select("login"); }}
+      />
+    );
+  }
 
   if (!open) {
     return (
@@ -126,7 +140,7 @@ export function AccessForm({
         {tab === "login" ? (
           <LoginForm next={next} auth={auth} inApp={inApp} email={email} setEmail={setEmail} />
         ) : (
-          <RegisterForm auth={auth} email={email} setEmail={setEmail} {...signup} />
+          <RegisterForm key={kind} auth={auth} email={email} setEmail={setEmail} {...signup} initialKind={kind} inApp={inApp} />
         )}
       </div>
     </div>

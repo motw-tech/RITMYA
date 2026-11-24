@@ -9,9 +9,10 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatMoney } from "@/lib/pricing";
-import { FORMAT_INFO, formatRangesText } from "@/lib/campaign-formats";
-import { tagsText } from "@/lib/campaign-form";
+import { formatEur, formatMoney } from "@/lib/pricing";
+import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat, type Format } from "@/lib/campaign-formats";
+import { targetProblem, targetText } from "@/lib/campaign-target";
+import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -28,7 +29,10 @@ import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { isAppRequest } from "@/lib/in-app";
-import { AppCover } from "../AppCampaigns";
+import { AppCover, daysLeftText } from "../AppCampaigns";
+import { AppFormatProvider, FormatButtons, Requirements } from "./AppFormat";
+import { AppPrizePool } from "@/components/app/creator/AppPrizePool";
+import { FormatIcon } from "@/components/app/FormatIcon";
 
 export const metadata: Metadata = { title: "Campaña" };
 
@@ -71,8 +75,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const appPlatform = app?.platform ?? (v.platforms.find((p) => p.linked) ?? v.platforms[0])?.value ?? "tiktok";
   const cancelled = c.status === "cancelled" && (app?.status === "removed" || app?.status === "rejected");
   const cancelReason = cancelled ? cancellationReason(app?.counter_note) : null;
+  // Quién puede participar (especificación de RITMYA): si no encaja y aún no tiene propuesta, no puede proponer.
+  const notForYou = app ? null : targetProblem(c, bundle?.creator ?? {});
+  const forWho = targetText(c);
+  const byFormat = parseFormatBriefs(c.format_briefs);
 
-  const proposal = cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
+  const proposal = cancelled ? null : notForYou ? (
+    <p className={inApp ? "vz-app-card px-5 py-5 text-center text-[15px] text-muted" : "text-sm text-subtle"}>{notForYou}</p>
+  ) : v.availability === "cerrada" && !app && !paused ? (
     <p className={inApp ? "vz-app-card px-5 py-5 text-center text-[15px] text-muted" : "text-sm text-subtle"}>{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
     <Proposal variant={inApp ? "app" : "web"} campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
@@ -85,36 +95,91 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ) : (
     app?.status === "removed" && <Notice tone="danger" title="Te han dado de baja de esta campaña">{app.counter_note}</Notice>
   );
-  const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+  // App de iOS (especificación de RITMYA, fase 2): una línea con formatos, días y %; portada, título, «Sonido» y los
+  // botones de formato; tu precio; la banda de la bolsa; requisitos; tus vídeos y la bolsa de premios.
+  if (inApp) {
+    const list = v.formats?.list ?? campaignFormats(c);
+    const daysLeft = c.end_date && !ended ? daysUntil(c.end_date) : null;
+    const prizeInfo = prizes && prizes !== "error" ? prizes : null;
+    const firstPrize = prizeInfo?.amounts[0] ?? 0;
+    const tags = c.hashtags?.length ? `${c.hashtags.some((h) => h.startsWith("@")) ? (c.hashtags.every((h) => h.startsWith("@")) ? "Menciones obligatorias" : "Hashtags y menciones obligatorias") : "Hashtags obligatorios"}: ${tagsText(c.hashtags)}` : null;
+    return (
+      <AppFormatProvider list={list} initial={isFormat(app?.format) ? app.format : null}>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted">
+          {[
+            list.length > 0 ? (
+              <span key="f" className="inline-flex items-center gap-1">
+                {list.map((f) => <FormatIcon key={f} format={f} size={14} />)} {list.map((f, i) => (i === 0 ? FORMAT_INFO[f].label : FORMAT_INFO[f].label.toLowerCase())).join(" o ")}
+              </span>
+            ) : null,
+            endedLabel || paused ? <span key="p">{pill.label}</span> : null,
+            daysLeft != null ? <span key="d">{daysLeftText(daysLeft)}</span> : null,
+            net != null && bar ? <span key="c">{bar.pct} % completada</span> : null,
+          ]
+            .filter(Boolean)
+            .flatMap((el, i) => (i ? [<span key={`s${i}`} aria-hidden="true">·</span>, el] : [el]))}
+        </p>
+        <div className="mt-3 flex items-start gap-3">
+          <AppCover image={c.cover_url} video={c.cover_video_url} className="h-20 w-20 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-extrabold leading-tight tracking-tight break-words">{c.name}</h1>
+            <p className="truncate text-[15px] text-muted">{c.artist_name ?? c.song_title}</p>
+            {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-[15px] font-semibold text-brand-ink"><Icon name="music" size={15} /> Sonido</a>}
+          </div>
+          <FormatButtons locked={!!app && app.status !== "rejected"} />
+        </div>
+        <div className="mt-5 space-y-4">
+          {c.kind === "macro" && (
+            <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.</p>
+          )}
+          {missingLink && !v.isIn && v.availability === "abierta" && (
+            <Notice tone="warn" title={`Para participar conecta tu cuenta de ${v.platforms.map((p) => platformLabel(p.value)).join(" o ")}`} action={<Link href="/app/creador/cuentas-vinculadas" className="btn-secondary text-xs">Conectar cuenta</Link>}>Leemos tus cifras para calcular lo que puedes cobrar.</Notice>
+          )}
+          {proposal}
+          {firstPrize > 0 && (
+            <a href="#bolsa" className="vz-app-dark flex items-center gap-3 px-4 py-3.5 text-[15px] font-semibold">
+              <Icon name="trophy" size={22} className="shrink-0" />
+              <span>Hasta {formatEur(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>
+            </a>
+          )}
+          {leave && <div className="text-center">{leave}</div>}
+          {outNotice}
+          {v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
+          {v.budgetShort && <Notice tone="warn" title="La bolsa de esta campaña está agotada">No puedes enviar más vídeos hasta que el artista amplíe la bolsa.</Notice>}
+          <Requirements
+            brief={c.brief ? <LinkifiedText text={c.brief} /> : null}
+            exampleUrl={c.material_url}
+            byFormat={byFormat}
+            items={[
+              ...(forWho ? [`Pueden participar: ${forWho}`] : []),
+              `${deliveryLabel(c.delivery_days)} para publicar desde que te aceptan`,
+              "Vídeo de mínimo 15 segundos, con tu cara",
+              "Sound oficial de la campaña, sin cortar ni acelerar",
+              ...(tags ? [tags] : []),
+              ...rules.map((r, i) => <LinkifiedText key={i} text={r} />),
+              "Publicado al menos 30 días",
+            ]}
+          />
+          {(v.isIn || v.videos.length > 0) && (
+            <section className="vz-app-card px-4 py-4" aria-labelledby="tus-videos">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="tus-videos" className="text-lg font-extrabold">Tus vídeos</h2>
+                {v.canUpload && !v.maxReached && !v.budgetShort && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
+              </div>
+              {!v.canUpload && noUploadText && <p className="mb-3 text-sm text-muted">{noUploadText}</p>}
+              <VideoList fee={app ? { markupPct: app.markup_pct, feePct: app.creator_fee_pct } : null} videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlockText(review)} />
+            </section>
+          )}
+          {prizeInfo ? <AppPrizePool info={prizeInfo} meId={s.userId} /> : prizes === "error" ? <p className="vz-app-card px-4 py-4 text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : null}
+        </div>
+      </AppFormatProvider>
+    );
+  }
 
   return (
     <>
-      {inApp ? (
-        // App de iOS (diseño del 19/11/2026): portada pequeña y título, etiquetas, la tarjeta «Tu precio» y «Proponer».
-        <>
-          <div className="flex items-center gap-4">
-            <AppCover image={c.cover_url} video={c.cover_video_url} className="h-24 w-24 shrink-0" />
-            <div className="min-w-0">
-              <h1 className="vz-app-h1 break-words">{c.name}</h1>
-              <p className="mt-1 truncate text-[15px] text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
-            </div>
-          </div>
-          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-            {(endedLabel || paused || v.availability !== "abierta") && <span className={`vz-app-tag ${pill.tone}`}>{pill.label}</span>}
-            {(v.formats?.list ?? []).map((f) => <span key={f} className="vz-app-tag">{FORMAT_INFO[f].label}</span>)}
-            {c.end_date && !endedLabel && <span className="vz-app-tag">{ended ? "Terminó el" : "Hasta"} {ddmm(c.end_date)}</span>}
-            <span className="vz-app-tag">{deliveryLabel(c.delivery_days)} para subirlo</span>
-          </div>
-          <div className="mt-4 space-y-3">
-            {c.kind === "macro" && (
-              <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.</p>
-            )}
-            {proposal}
-            {leave && <div className="text-center">{leave}</div>}
-            {outNotice}
-          </div>
-        </>
-      ) : (
+      {(
       <>
       <Link href="/app/creador/campanas" className="vz-text-btn mb-4 inline-flex items-center gap-1 text-xs text-subtle hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Volver a campañas</Link>
 
@@ -188,6 +253,19 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           <Panel>
             <SectionTitle icon="videos">Qué tiene que tener tu vídeo</SectionTitle>
             <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief ? <LinkifiedText text={c.brief} /> : "El artista aún no ha publicado el brief."}</p>
+            {forWho && <p className="mt-3 text-xs font-semibold">Pueden participar: {forWho}</p>}
+            {/* Instrucciones y vídeo de ejemplo por formato (especificación de RITMYA). */}
+            {Object.keys(byFormat).length > 0 && (
+              <ul className="mt-4 space-y-3">
+                {(Object.entries(byFormat) as [Format, { brief?: string; video_url?: string }][]).map(([f, b]) => (
+                  <li key={f} className="rounded-lg bg-foreground/[0.03] px-3 py-2 text-sm">
+                    <p className="flex items-center gap-1.5 font-semibold"><FormatIcon format={f} size={15} /> {FORMAT_INFO[f].label}</p>
+                    {b.brief && <p className="mt-1 whitespace-pre-wrap text-foreground/80"><LinkifiedText text={b.brief} /></p>}
+                    {b.video_url && <a href={b.video_url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-brand underline-offset-4 hover:underline"><Icon name="play" size={14} /> Ver vídeo de ejemplo de {FORMAT_INFO[f].label.toLowerCase()}</a>}
+                  </li>
+                ))}
+              </ul>
+            )}
             {(c.sound_url || c.material_url) && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="external" size={14} /> Abrir el sound</a>}
@@ -236,4 +314,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
       </div>
     </>
   );
+}
+
+/** Días que le quedan a una campaña que termina el día `end` (0 = último día). */
+function daysUntil(end: string): number {
+  return Math.max(0, Math.ceil((new Date(`${end}T23:59:59`).getTime() - Date.now()) / 86_400_000) - 1);
 }

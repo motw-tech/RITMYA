@@ -14,6 +14,10 @@ import { formatDateEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
 import type { CampaignBudget } from "@/lib/database.types";
+import { isAppRequest } from "@/lib/in-app";
+import { SegmentedTabs } from "@/components/app/SegmentedTabs";
+import { FormatIcon } from "@/components/app/FormatIcon";
+import { campaignFormats, FORMAT_INFO } from "@/lib/campaign-formats";
 
 export default async function ArtistCampaigns({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const s = await requireRole("artist");
@@ -49,6 +53,86 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   // con cambios pedidos: filtro «cambios» de la pestaña Vídeos; contraofertas: Propuestas).
   const reviewHref = (x: (typeof toReview)[number]) =>
     `/app/artista/campanas/${x.c.id}${x.proposals ? "?t=propuestas" : x.vids ? "?t=videos" : x.pubsToReview ? "?t=videos&estado=publicacion" : !x.approval && !x.countered && x.changes ? "?t=videos&estado=cambios" : "?t=propuestas"}`;
+
+  // App de iOS (especificación de RITMYA, Mis campañas): resumen de todas en azul, En marcha / Pasadas y una tarjeta por
+  // campaña con lo gastado, lo que queda, «Revisar» y «Ampliar».
+  if (await isAppRequest()) {
+    const pct = bundle?.org.service_pct;
+    const money = (cents: number) => formatMoney(toOrgGross(cents, pct));
+    const paidNet = campaigns.reduce((a, c) => a + (budgetOf(c.id)?.spent_cents ?? 0), 0);
+    const cpm = totalViews > 0 && paidNet > 0 ? toOrgGross(paidNet, pct) / totalViews * 1000 : null;
+    const pendingIds = new Set(toReview.filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval).map((x) => x.c.id));
+    const isOwner = bundle?.membership.role === "owner";
+    const card = (c: (typeof campaigns)[number], past: boolean) => {
+      const k = countsOf(c.id);
+      const b = budgetOf(c.id);
+      const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
+      const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) + (b.agreed_reserved_cents ?? 0) : 0;
+      const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct);
+      const x = toReview.find((t) => t.c.id === c.id);
+      const formats = campaignFormats(c);
+      const st = CAMPAIGN_STATUS[c.status];
+      return (
+        <li key={c.id} className="vz-app-card p-3">
+          <div className="flex gap-3">
+            <div className="relative shrink-0">
+              <CampaignCover image={c.cover_url} video={null} className="h-20 w-20" rounded="rounded-2xl" sizes="80px" />
+              {pendingIds.has(c.id) && <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-surface bg-brand" aria-label="Tienes algo por hacer" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-[17px] font-extrabold leading-tight">{c.name}</p>
+              <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
+                {[c.artist_name, formats.length ? formats.map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
+                {formats.map((f) => <FormatIcon key={f} format={f} size={13} />)}
+              </p>
+              <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{!past && st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
+            </div>
+          </div>
+          {/* Fase 4 (especificación de RITMYA): campaña que Ritmya ha preparado y espera la aprobación del artista. */}
+          {x?.approval && <p className="mt-3 rounded-2xl bg-cream px-3 py-2 text-[13px] font-semibold">Nueva campaña para aprobar: Ritmya la ha preparado para ti. Los creadores no la ven hasta que la apruebes.</p>}
+          {bar && (
+            <div className="mt-3">
+              <div className="vz-app-track" role="img" aria-label={`${bar.pct} % gastado`}><span style={{ width: `${Math.max(2, bar.pct)}%` }} /></div>
+              <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>{bar.pct} % gastado</span><span>Quedan {formatMoney(bar.left)} de {formatMoney(bar.total)}</span></div>
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {past ? (
+              <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm col-span-2">Ver informe</Link>
+            ) : (
+              <>
+                <Link href={x?.approval ? `/app/artista/campanas/${c.id}` : x ? reviewHref(x) : `/app/artista/campanas/${c.id}`} className="vz-app-btn vz-app-btn-sm">{x?.approval ? "Revisar y aprobar" : "Revisar"}</Link>
+                {isOwner && c.budget_cents != null ? <Link href={`/app/artista/campanas/${c.id}?ampliar=1`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
+              </>
+            )}
+          </div>
+        </li>
+      );
+    };
+    const running = campaigns.filter((c) => open(c.status));
+    const past = campaigns.filter((c) => !open(c.status));
+    const empty = (t: string) => <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">{t}</p>;
+    return (
+      <>
+        <h1 className="vz-app-h1 mb-4">Mis campañas</h1>
+        <section className="vz-app-dark mb-5 grid grid-cols-2 gap-3 px-5 py-5" aria-label="Resumen de todas las campañas">
+          <div><p className="text-xs opacity-75">Views</p><p className="text-2xl font-extrabold tabular-nums">{formatNumber(totalViews)}</p></div>
+          <div><p className="text-xs opacity-75">Pagado</p><p className="text-2xl font-extrabold tabular-nums">{money(paidNet)}</p></div>
+          <div><p className="text-xs opacity-75">Vídeos aprobados</p><p className="text-2xl font-extrabold tabular-nums">{totalVideos}</p></div>
+          <div><p className="text-xs opacity-75">Coste por 1.000 views</p><p className="text-2xl font-extrabold tabular-nums">{cpm != null ? formatMoney(Math.round(cpm)) : "—"}</p></div>
+        </section>
+        <SegmentedTabs
+          label="Campañas"
+          initial={f === "closed" ? "pasadas" : "marcha"}
+          segments={[{ id: "marcha", label: "En marcha", dot: pendingIds.size > 0 }, { id: "pasadas", label: "Pasadas" }]}
+          panels={[
+            running.length ? <ul className="space-y-3">{running.map((c) => card(c, false))}</ul> : empty("Aún no tienes campañas en marcha. Crea una con el botón del centro."),
+            past.length ? <ul className="space-y-3">{past.map((c) => card(c, true))}</ul> : empty("Aquí verás las campañas terminadas, con su informe."),
+          ]}
+        />
+      </>
+    );
+  }
 
   return (
     <>

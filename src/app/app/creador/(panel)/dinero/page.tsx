@@ -13,6 +13,8 @@ import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload, RequestPayoutButton } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs } from "@/lib/dates";
+import { isAppRequest } from "@/lib/in-app";
+import { AppPayoutRules, AppWallet } from "./AppWallet";
 
 export const metadata = { title: "Mi dinero" };
 
@@ -24,7 +26,8 @@ export default async function CreatorMoney() {
   const s = await requireRole("creator");
   const [bundle, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
   // Reglas del cobro (sin comisión a los N días, anticipado, IBAN, Revolut…): las mismas que la hoja de saldo de la app.
-  const { panel, com, waitDays, feePct, matured, young, earlyFee, fiscal, hasFiscal, revolut, bankFee, bankFeeCents, maturedNet, earlyNet, noInvoice, openPayout, minText, canRequest, canEarly, earlyReason, reason, nextMaturesAt } = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts);
+  const state = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts);
+  const { panel, com, waitDays, feePct, matured, young, earlyFee, fiscal, hasFiscal, revolut, bankFee, bankFeeCents, maturedNet, earlyNet, noInvoice, openPayout, minText, canRequest, canEarly, earlyReason, reason, nextMaturesAt } = state;
   const feeText = String(feePct).replace(".", ",");
   const bankFeeText = formatMoney(bankFeeCents);
   // Particulares: sin factura (07/11/2026). Los cobros que se pidieron por PayPal antes del 17/11 se pagan por PayPal.
@@ -33,6 +36,80 @@ export default async function CreatorMoney() {
   const fill = (t: string) => fillPanelText(t, { fee_pct: feePct, payout_wait: waitDays, payout_min: panel.payout_min_eur, payout_days: PAYOUT_WHEN, bonus_day: flow.bonus_day, early_min: com.early_payout_min_eur, bank_fee: com.bank_transfer_fee_eur });
   const nextDate = nextMaturesAt ? formatDateEs(nextMaturesAt.slice(0, 10)) : null;
   const invoice = openPayout ? await invoiceData(openPayout) : null;
+  // Cobro en curso: estado, datos para la factura y subirla (el mismo bloque en la web y en la app).
+  const openBlock = openPayout && invoice ? (
+      <div className="space-y-3">
+        <Notice tone={openPayout.status === "requested" && !paypal && !noInvoice ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
+          {paypal
+            ? `Te lo enviamos por PayPal a ${openPayout.destination ?? fiscal?.paypal_email ?? "tu cuenta"}: normalmente te llega en 24–48 h (como máximo, 15 días) y te avisamos por email. No necesitas factura.`
+            : noInvoice
+            ? `Te lo enviamos por transferencia a tu IBAN${openPayout.destination ? ` ${maskIban(openPayout.destination)}` : ""} en un máximo de 15 días y te avisamos por email. Como particular, no necesitas factura.`
+            : openPayout.status === "requested"
+            ? fill(panel.invoice_note)
+            : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
+        </Notice>
+        {!paypal && !noInvoice && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
+        {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
+        {paypal || noInvoice ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
+          <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
+        ) : (
+          <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
+        )}
+      </div>
+  ) : null;
+
+  // App de iOS (especificación de RITMYA, Mi cartera): total y desglose, los dos cobros, dónde cobra, datos de cobro,
+  // movimientos, facturas y cobros, y cómo funciona.
+  if (await isAppRequest()) {
+    return (
+      <div className="space-y-6">
+        <AppWallet summary={summary} state={state} openPayoutBlock={openBlock ? <div className="vz-app-card p-4">{openBlock}</div> : null} />
+        <section className="vz-app-card px-4 py-4" aria-labelledby="datos-titulo">
+          <span id="datos" className="block scroll-mt-24" aria-hidden="true" />
+          <h2 id="datos-titulo" className="mb-3 text-lg font-extrabold">Datos de cobro</h2>
+          {!hasFiscal && <p className="mb-4 text-sm text-muted">Los necesitamos para pagarte: van en tu factura y en la transferencia.</p>}
+          <FiscalForm initial={fiscal} bankFeeText={bankFeeText} hasPassword={access.hasPassword} openPayout={!!openPayout && !ibanFixable(openPayout)} ibanReturned={!!openPayout && ibanFixable(openPayout)} />
+        </section>
+        <section className="vz-app-card px-4 py-4" aria-labelledby="mov-titulo">
+          <h2 id="mov-titulo" className="mb-2 text-lg font-extrabold">Movimientos</h2>
+          {earnings.length ? (
+            <ul className="divide-y divide-border text-sm">
+              {earnings.slice(0, 30).map((e) => (
+                <li key={e.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
+                    <p className="text-xs text-muted">{formatDateEs(e.created_at)} · {earningStatusText(e)}</p>
+                  </div>
+                  <span className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos.</p>
+          )}
+        </section>
+        <section className="vz-app-card px-4 py-4" aria-labelledby="cobros-titulo">
+          <h2 id="cobros-titulo" className="mb-2 text-lg font-extrabold">Facturas y cobros</h2>
+          {payouts.length ? (
+            <ul className="divide-y divide-border text-sm">
+              {payouts.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold tabular-nums">{formatMoney(payoutBreakdown(p).net_cents)}</p>
+                    <p className="text-xs text-muted">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}</p>
+                  </div>
+                  <span className={`vz-app-tag ${p.status === "paid" ? "vz-app-tag-ok" : p.status === "rejected" ? "vz-app-tag-danger" : "vz-app-tag-review"}`}>{payoutStatusText(p)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Aún no has cobrado nada.</p>
+          )}
+        </section>
+        <AppPayoutRules state={state} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -85,26 +162,7 @@ export default async function CreatorMoney() {
                 {revolut ? <>Cobras a tu cuenta de <strong className="text-foreground">Revolut</strong>: la transferencia es gratis.</> : <>Cobras a otro banco: se descuentan <strong className="text-foreground">{bankFeeText}</strong> de transferencia en cada cobro. Con una cuenta de Revolut es gratis.</>}
               </p>
             )}
-            {openPayout && invoice && (
-              <div className="mt-4 space-y-3">
-                <Notice tone={openPayout.status === "requested" && !paypal && !noInvoice ? "warn" : "ok"} title={`Cobro ${invoice.reference} de ${formatMoney(invoice.amount_cents)} · ${payoutStatusText(openPayout)}`}>
-                  {paypal
-                    ? `Te lo enviamos por PayPal a ${openPayout.destination ?? fiscal?.paypal_email ?? "tu cuenta"}: normalmente te llega en 24–48 h (como máximo, 15 días) y te avisamos por email. No necesitas factura.`
-                    : noInvoice
-                    ? `Te lo enviamos por transferencia a tu IBAN${openPayout.destination ? ` ${maskIban(openPayout.destination)}` : ""} en un máximo de 15 días y te avisamos por email. Como particular, no necesitas factura.`
-                    : openPayout.status === "requested"
-                    ? fill(panel.invoice_note)
-                    : `Tenemos tu factura${openPayout.invoice_number ? ` nº ${openPayout.invoice_number}` : ""}. Te pagamos como tarde el ${invoice.due ? formatDateEs(invoice.due) : "día 15 desde que la recibimos"} y te avisamos por email.`}
-                </Notice>
-                {!paypal && !noInvoice && <InvoiceDataBlock data={invoice} fiscal={fiscal} payoutId={openPayout.id} />}
-                {/* En remesa o con transferencia iniciada la factura ya justifica el pago: no se sustituye (D1-7). */}
-                {paypal || noInvoice ? null : openPayout.batch_id || openPayout.transfer_provider_ref ? (
-                  <p className="text-xs text-subtle">Tu cobro ya está en proceso de pago, así que no se puede cambiar la factura. Si tiene algún error, escríbenos desde Ayuda.</p>
-                ) : (
-                  <InvoiceUpload payoutId={openPayout.id} userId={s.userId} replacing={openPayout.status === "invoice_received"} />
-                )}
-              </div>
-            )}
+            {openBlock && <div className="mt-4">{openBlock}</div>}
           </Panel>
 
           <Panel>

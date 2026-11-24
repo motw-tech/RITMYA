@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, MIN_BRIEF, tagsText } from "@/lib/campaign-form";
+import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, formatBriefsRow, MIN_BRIEF, parseFormatBriefs, tagsText, type FormatBriefs } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
 import { CAMPAIGN_CPM_LIMITS, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { fromOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 import { campaignFormats, defaultFormatCpms, FORMAT_INFO, FORMATS, parseCpmByFormat, rangeText, usesFormatCpm, type Format } from "@/lib/campaign-formats";
+import { TARGET_CITIES, TARGET_GENDERS } from "@/lib/campaign-target";
+import { FormatIcon } from "@/components/app/FormatIcon";
 import { tierRangeCents } from "@/lib/cpm-tiers";
 
 /**
@@ -29,12 +31,12 @@ export interface CampaignFieldsBudget {
   grossPct?: number;
 }
 
-function LimitedTextarea({ id, name, label, defaultValue, max, placeholder, rows = "min-h-32", help, error, onValue }: { id: string; name: string; label: string; defaultValue: string; max: number; placeholder?: string; rows?: string; help?: string; error?: string; onValue?: (v: string) => void }) {
+function LimitedTextarea({ id, name, label, defaultValue, max, min, placeholder, rows = "min-h-32", help, error, onValue }: { id: string; name: string; label: string; defaultValue: string; max: number; min?: number; placeholder?: string; rows?: string; help?: string; error?: string; onValue?: (v: string) => void }) {
   const [len, setLen] = useState(defaultValue.length);
   return (
     <div className="sm:col-span-2">
       <label className="label" htmlFor={id}>{label}</label>
-      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => { setLen(e.target.value.length); onValue?.(e.target.value); }} />
+      <textarea className={`input ${rows}`} id={id} name={name} defaultValue={defaultValue} maxLength={max} minLength={min} required={min != null} placeholder={placeholder} aria-describedby={`${id}-count`} aria-invalid={error ? true : undefined} onChange={(e) => { setLen(e.target.value.length); onValue?.(e.target.value); }} />
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
       <p id={`${id}-count`} className="help">{help ? `${help} · ` : ""}{formatNumber(len)} / {formatNumber(max)} caracteres</p>
     </div>
@@ -61,6 +63,22 @@ export interface CampaignFieldsCpm {
 
 
 export { estimatedViews };
+
+/** Pasos del asistente de la app: 1 La canción, 2 Qué tienen que hacer, 3 Presupuesto y fechas. */
+export type AppStep = 1 | 2 | 3;
+
+/** Paso de la app en el que está cada campo (para saltar al que tenga un error al enviar). */
+export const APP_STEP_OF_FIELD: Record<string, AppStep> = {
+  name: 1, artist_name: 1, song_title: 1, sound_url: 1, cover_url: 1,
+  formats: 2, platforms: 2, hashtags: 2, services: 2, brief: 2, format_briefs: 2, target_gender: 2, target_cities: 2,
+  budget_eur: 3, cpm_eur: 3, suggested_min_eur: 3, suggested_max_eur: 3, max_creators: 3, rules: 3, start_date: 3, end_date: 3,
+};
+
+/** CPM de referencia de la app para las views estimadas (especificación de RITMYA: 1,50 € por cada 1.000 views). */
+export const APP_VIEWS_CPM_CENTS = 150;
+/** Bolsa de premios: 5 % del presupuesto, como mucho 150 € (PROPOSAL_PRIZE_CAP_CENTS). */
+const APP_PRIZE_PCT = 5;
+const APP_PRIZE_CAP_CENTS = 15000;
 
 /** Hashtags que aparecen en un texto («#uno … #dos» → "#uno #dos"), como mucho 10: se comprueban al verificar cada vídeo. */
 function hashtagsIn(text: string): string {
@@ -98,7 +116,10 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep }) {
+  // App de iOS (especificación de RITMYA, crear campaña en 3 pasos): todos los campos siguen en el formulario (se envían
+  // juntos) y solo se ve el bloque del paso actual. En la web los bloques son `contents` y no cambian nada.
+  const stepCls = (n: AppStep) => (appStep == null || appStep === n ? "contents" : "hidden");
   // Panel del artista: importes en bruto, ya convertidos en el servidor (auditoría 14/11/2026).
   const artist = artistProp || servicePct != null;
   const [budgetEur, setBudgetEur] = useState(v?.budget_cents != null ? String(v.budget_cents / 100) : "");
@@ -122,11 +143,20 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // creador y 3 días para entregar son fijos; sí elige hashtags, máximo € por vídeo y máximo de creadores.
   const simple = artist;
   const [briefText, setBriefText] = useState(v?.brief ?? "");
+  // Instrucciones y vídeo de ejemplo por formato (especificación de RITMYA): una pestaña por formato si hay varios.
+  const [formatBriefs, setFormatBriefs] = useState<FormatBriefs>(() => parseFormatBriefs(v?.format_briefs));
+  const [briefTab, setBriefTab] = useState<Format | null>(null);
+  const activeBrief = briefTab && formats.includes(briefTab) ? briefTab : formats[0] ?? null;
+  const setFormatBrief = (fmt: Format, key: "brief" | "video_url", value: string) => setFormatBriefs((cur) => ({ ...cur, [fmt]: { ...cur[fmt], [key]: value } }));
+  // Quién puede participar: «Cualquiera / Solo chicos / Solo chicas» y, escondido, filtrar por ciudad.
+  const [targetGender, setTargetGender] = useState<string>(v?.target_gender ?? "any");
+  const [targetCities, setTargetCities] = useState<string[]>(() => [...(v?.target_cities ?? [])]);
   const [tagText, setTagText] = useState(tagsText(v?.hashtags));
   // Artista: los hashtags y menciones del campo más los hashtags que escriba en la descripción, sin repetir.
   const allTags = [...new Set(`${tagsIn(tagText)} ${hashtagsIn(briefText)}`.split(/\s+/).filter(Boolean))].slice(0, 10).join(" ");
   return (
     <>
+      <div data-app-step="1" className={stepCls(1)}>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="name">Nombre de la campaña</label>
         <input className="input" id="name" name="name" defaultValue={v?.name ?? ""} maxLength={CAMPAIGN_LIMITS.name} placeholder="Ej.: Lanzamiento «Una vuelta»" required />
@@ -152,6 +182,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {/* Sin vídeo de portada ni material (reunión del 09/11/2026): se conservan los que ya tuviera la campaña. */}
       <input type="hidden" name="cover_video_url" value={v?.cover_video_url ?? ""} />
       <input type="hidden" name="material_url" value={v?.material_url ?? ""} />
+      </div>
+      <div data-app-step="2" className={stepCls(2)}>
       <fieldset>
         <legend className="label">Formatos</legend>
         <input type="hidden" name="formats" value={formats.join(",")} />
@@ -166,6 +198,29 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="formats" />
         <p className="help">Uno, varios o los tres. Cada creador elige cuál hace al proponer, y pueden filtrar las campañas por formato.</p>
       </fieldset>
+      <input type="hidden" name="format_briefs" value={JSON.stringify(formatBriefsRow(formatBriefs, formats))} />
+      {activeBrief && (
+        <fieldset className="sm:col-span-2">
+          <legend className="label">{formats.length > 1 ? "Instrucciones para cada formato (opcional)" : `Instrucciones de ${FORMAT_INFO[activeBrief].label.toLowerCase()} (opcional)`}</legend>
+          {formats.length > 1 && (
+            <div className="mb-2 flex flex-wrap gap-1.5" role="tablist" aria-label="Formato">
+              {formats.map((fmt) => (
+                <button key={fmt} type="button" role="tab" aria-selected={fmt === activeBrief} aria-controls="format-brief-panel" onClick={() => setBriefTab(fmt)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold ${fmt === activeBrief ? "border-foreground bg-foreground text-background" : "border-border"}`}>
+                  <FormatIcon format={fmt} size={15} /> {FORMAT_INFO[fmt].label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div id="format-brief-panel" role={formats.length > 1 ? "tabpanel" : undefined} className="grid gap-2">
+            <label className="sr-only" htmlFor="format-brief-video">Vídeo de referencia</label>
+            <input className="input" id="format-brief-video" type="url" inputMode="url" value={formatBriefs[activeBrief]?.video_url ?? ""} onChange={(e) => setFormatBrief(activeBrief, "video_url", e.target.value)} placeholder="Vídeo de referencia (enlace de TikTok, opcional)" maxLength={CAMPAIGN_LIMITS.url} />
+            <label className="sr-only" htmlFor="format-brief-text">Instrucciones</label>
+            <textarea className="input min-h-24" id="format-brief-text" value={formatBriefs[activeBrief]?.brief ?? ""} onChange={(e) => setFormatBrief(activeBrief, "brief", e.target.value)} placeholder={`Qué tiene que hacer quien elija ${FORMAT_INFO[activeBrief].label.toLowerCase()}`} maxLength={CAMPAIGN_LIMITS.formatBrief} />
+          </div>
+          <Err errors={errors} name="format_briefs" />
+          <p className="help">{formats.length > 1 ? "Cada formato tiene su vídeo de referencia y sus instrucciones. El influencer ve las del formato que elija." : "El influencer las ve junto a la descripción de la campaña."}</p>
+        </fieldset>
+      )}
       {/* Solo TikTok por ahora (reunión del 09/11/2026). */}
       <input type="hidden" name="platforms" value="tiktok" />
       <Err errors={errors} name="platforms" />
@@ -235,14 +290,56 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         </fieldset>
       )}
       {simple ? (
-        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción y requisitos de la campaña (opcional)" : "Descripción y requisitos de la campaña"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
+        <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción y requisitos de la campaña (opcional)" : "Descripción y requisitos de la campaña"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} min={appStep != null && !briefOptional ? MIN_BRIEF : undefined} placeholder={"Qué tiene que hacer el creador y qué tiene que poner en la descripción del vídeo: hashtags, a quién etiquetar…\nEj.: Baila el estribillo. Pon #unavuelta #artista y etiqueta a @artista."} help={briefOptional ? "Ritmya crea el trend y completa la descripción" : `Mínimo ${MIN_BRIEF} caracteres. Los #hashtags que escribas se comprueban en cada vídeo publicado (como mucho 10)`} error={errors?.brief ?? errors?.hashtags} onValue={setBriefText} />
       ) : (
         <LimitedTextarea id="brief" name="brief" label={briefOptional ? "Descripción para los creadores (opcional)" : "Descripción para los creadores (obligatoria)"} defaultValue={v?.brief ?? ""} max={CAMPAIGN_LIMITS.brief} placeholder="Qué tipo de vídeo, qué parte del sound usar, qué no hacer, hashtags, menciones…" help={briefOptional ? "Ritmya crea el trend y completa el brief" : chosen.trend && services ? `«Creadme el trend»: escribe el brief del trend (mínimo ${MIN_BRIEF} caracteres) antes de publicarla` : `Mínimo ${MIN_BRIEF} caracteres`} error={errors?.brief} />
       )}
+      <fieldset className="sm:col-span-2">
+        <legend className="label">Quién puede participar</legend>
+        <div className="grid grid-cols-3 gap-2 py-1" role="radiogroup" aria-label="Quién puede participar">
+          {TARGET_GENDERS.map(([k, label]) => (
+            <label key={k} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-2 text-center text-sm font-semibold ${targetGender === k ? "border-brand/60 bg-brand/10" : "border-border"}`}>
+              <input type="radio" className="sr-only" name="target_gender" value={k} checked={targetGender === k} onChange={() => setTargetGender(k)} />
+              {label}
+            </label>
+          ))}
+        </div>
+        <Err errors={errors} name="target_gender" />
+        <input type="hidden" name="target_cities" value={targetCities.join(",")} />
+        <details className="mt-2" open={targetCities.length > 0}>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Filtrar por ciudad{targetCities.length ? ` (${targetCities.join(", ")})` : ""}</summary>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 pb-1">
+            {TARGET_CITIES.map((city) => (
+              <label key={city} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={targetCities.includes(city)} onChange={(e) => setTargetCities((cur) => TARGET_CITIES.filter((x) => (x === city ? e.target.checked : cur.includes(x))))} />
+                {city}
+              </label>
+            ))}
+          </div>
+          <p className="help">Sin marcar ninguna, toda España. Solo verán la campaña los creadores de las ciudades marcadas.</p>
+        </details>
+        <Err errors={errors} name="target_cities" />
+      </fieldset>
+      </div>
+      <div data-app-step="3" className={stepCls(3)}>
       <div>
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
-          <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} />
+          <>
+            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null} />
+            {appStep != null && (
+              <div className="mt-3" data-no-swipe>
+                <input type="range" className="w-full accent-brand" min={250} max={10000} step={50} value={Math.min(10000, Math.max(250, Number(budgetEur) || 250))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
+                <div className="flex justify-between text-xs text-muted"><span>250 €</span><span>10.000 €</span></div>
+                {budgetCents != null && budgetCents > 0 && (
+                  <div className="mt-3 rounded-2xl bg-cream px-4 py-3 text-[15px]">
+                    <p><strong className="tabular-nums">≈ {formatNumber(Math.round((budgetCents / APP_VIEWS_CPM_CENTS) * 1000))}</strong> views estimadas</p>
+                    <p className="mt-0.5 text-sm text-muted">Bolsa de premios para el top 3: hasta {formatMoney(Math.min(APP_PRIZE_CAP_CENTS, Math.floor((budgetCents * APP_PRIZE_PCT) / 100)))} ({APP_PRIZE_PCT} % del presupuesto, máx. {formatMoney(APP_PRIZE_CAP_CENTS)}).</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <p className="py-2 text-sm font-medium">{v?.budget_cents != null ? formatMoney(v.budget_cents) : "Sin tope"}</p>
         )}
@@ -259,9 +356,13 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       {artist && !cpm.editable ? (
         <div>
           <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
-          <p className="label">Views estimadas</p>
-          <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
-          <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
+          {appStep == null && (
+            <>
+              <p className="label">Views estimadas</p>
+              <p className="py-2 text-sm font-semibold">{viewsRange ? `Entre ${formatNumber(viewsRange.min)} y ${formatNumber(viewsRange.max)} views` : "Escribe el presupuesto"}</p>
+              <p className="help">Estimación con tu presupuesto: entre {formatMoney(VIEWS_CPM.max * 100)} y {formatMoney(VIEWS_CPM.min * 100)} por cada 1.000 views, según los creadores que entren.</p>
+            </>
+          )}
         </div>
       ) : !artist && formatMode ? (
         /* Admin (13/11/2026): CPM del creador por formato; el artista no lo ve. */
@@ -381,6 +482,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <p className="input flex items-center text-muted">Un mes{v?.end_date ? ` · termina el ${v.end_date.split("-").reverse().join("/")}` : " desde que se publica"}</p>
         <input type="hidden" name="end_date" value={v?.end_date ?? ""} />
         <Err errors={errors} name="end_date" />
+      </div>
       </div>
     </>
   );

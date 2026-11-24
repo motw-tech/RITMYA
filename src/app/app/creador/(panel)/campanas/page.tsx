@@ -16,9 +16,12 @@ import { createClient } from "@/lib/supabase/server";
 import type { Campaign, CampaignApplication } from "@/lib/database.types";
 import { bandsSpan, campaignFormats, FORMAT_INFO, formatBand, FORMATS, isFormat, parseCpmByFormat, pricingFormat, rangeText } from "@/lib/campaign-formats";
 import { isAppRequest } from "@/lib/in-app";
-import { AppCampaigns, type AppCampaignCard } from "./AppCampaigns";
+import { AppCampaigns, type AppCampaignCard, type AppPendingItem } from "./AppCampaigns";
+import { creatorTodo } from "@/lib/creator/todo";
+import { prizeAmounts } from "@/lib/prizes";
 import { cpmMedianFor } from "@/lib/pricing";
 import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
+import { targetProblem } from "@/lib/campaign-target";
 
 export const metadata = { title: "Campañas" };
 
@@ -43,7 +46,10 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // en las que ya tiene propuesta.
   const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
   const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
-  const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
+  // Quién puede participar (especificación de RITMYA): si la campaña es solo para chicos, chicas o unas ciudades y el
+  // creador no encaja, no le sale (salvo que ya tenga propuesta en ella).
+  const hasApp = (id: string) => (apps ?? []).some((a) => a.campaign_id === id);
+  const all = (campaigns ?? []).filter((c) => (!blockedOrgs.has(c.org_id) || hasApp(c.id)) && (!targetProblem(c, bundle?.creator ?? {}) || hasApp(c.id)));
   const list = typeFilter ? all.filter((c) => campaignFormats(c).includes(typeFilter)) : all;
   const [avail, pcts] = await Promise.all([availabilityOf(list), orgServicePcts(list.map((c) => c.org_id))]);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
@@ -57,31 +63,29 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // rechazadas (12/11/2026): el creador sigue viendo la campaña («Esta vez no»), aunque no puede volver a proponer.
   const past = list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.status === "rejected" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
 
-  // App de iOS (diseño del 19/11/2026): tarjetas con portada, % completado, precio y «Proponer».
+  // App de iOS (especificación de RITMYA, fase 2): «Pendientes» (poco tiempo para publicar o vídeo rechazado) y las
+  // abiertas en las que aún no ha propuesto, con «Hasta X € extra» y «Participar». Lo suyo está en Mis campañas.
   if (await isAppRequest()) {
     const appCard = (c: Campaign): AppCampaignCard => {
-      const app = appOf(c.id);
-      const base = app ? applicationStatusOf(app, c.status) : null;
-      const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
-      const status: AppCampaignCard["status"] =
-        app?.status === "accepted" ? { label: "Dentro", tone: "ok" }
-        : app?.status === "countered" ? { label: "Contraoferta", tone: "brand" }
-        : app?.status === "requested" ? { label: "Enviada", tone: "warn" }
-        : app?.status === "rejected" ? { label: base?.label === "Rechazado" ? "Esta vez no" : (base?.label ?? "Cerrada"), tone: "muted" }
-        : app?.status === "removed" ? { label: "De baja", tone: "muted" }
-        : state ? { label: state, tone: "muted" } : null;
-      const cents = app?.status === "accepted" ? app.agreed_cents : app?.status === "countered" ? app.counter_cents : app?.status === "requested" ? app.proposed_cents : status ? null : recommendedCents(c, bundle?.accounts ?? [], avail.get(c.id)?.free ?? null);
       const bar = creatorFacingBudget(c.budget_cents, Number(c.platform_pct)) != null ? campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, (avail.get(c.id)?.spent ?? 0) - prizeReservedCents(c)), pcts.get(c.org_id) ?? 20) : null;
-      return { id: c.id, name: c.name, artist: c.artist_name, formats: campaignFormats(c), cover: c.cover_url, video: c.cover_video_url, pct: bar?.pct ?? null, price: cents != null ? formatMoney(cents) : null, status };
+      const daysLeft = c.end_date ? daysUntil(c.end_date) : null;
+      const first = c.prize_pool_pct ? prizeAmounts(c.budget_cents, (c.prize_split ?? []).map(Number))[0] ?? null : null;
+      return { id: c.id, name: c.name, artist: c.artist_name, formats: campaignFormats(c).length ? campaignFormats(c) : c.cpm_eur != null ? [pricingFormat(null, c)] : [], cover: c.cover_url, video: c.cover_video_url, pct: bar?.pct ?? null, daysLeft, firstPrizeCents: first && first > 0 ? first : null };
     };
+    const todo = await creatorTodo(s.userId);
+    const pending: AppPendingItem[] = todo.flatMap((t): AppPendingItem[] =>
+      t.kind === "first" || t.kind === "publish"
+        ? [{ id: t.id, campaign: t.campaignName, kind: "time", hours: t.deadline ? hoursUntil(t.deadline) : null }]
+        : t.kind === "changes" || t.kind === "failed"
+        ? [{ id: t.id, campaign: t.campaignName, kind: "rejected", hours: null }]
+        : [],
+    );
     const notice = review === "suspended" ? <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>
       : isRejectedFinal(bundle?.creator) ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">Puedes ver las campañas, pero no participar en ellas. Si crees que es un error, escríbenos desde Ayuda.</Notice>
-      : review !== "approved" ? <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas; para proponer tu precio tenemos que aprobar tu perfil (menos de 24 h).</Notice>
+      : review !== "approved" ? <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas; para participar tenemos que aprobar tu perfil (menos de 24 h).</Notice>
       : undefined;
-    const emptyText = typeFilter && all.length ? `No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()} abiertas ahora mismo.` : mine.length || past.length ? "No hay más campañas abiertas ahora mismo." : "Todavía no hay campañas abiertas. Las nuevas aparecen aquí en cuanto se abren.";
-    // Las que siguen en marcha (sin entrar esta vez) aparte de las pausadas o terminadas.
-    const stillRunning = (c: Campaign) => running(c) && a(c) !== "terminada";
-    return <AppCampaigns filter={typeFilter} mine={mine.map(appCard)} open={open.map(appCard)} out={past.filter(stillRunning).map(appCard)} ended={past.filter((c) => !stillRunning(c)).map(appCard)} notice={notice} emptyText={emptyText} />;
+    const emptyText = typeFilter && all.length ? `No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()} abiertas ahora mismo.` : "No hay campañas abiertas ahora mismo. Las nuevas aparecen aquí en cuanto se abren.";
+    return <AppCampaigns filter={typeFilter} open={open.map(appCard)} pending={pending} notice={notice} emptyText={emptyText} />;
   }
 
   const card = (c: Campaign) => {
@@ -155,17 +159,14 @@ function formatSummary(c: Campaign, accounts: { platform: string; median_views_3
   return span == null ? null : `Puedes pedir ${rangeText(span.minCents, span.maxCents)} por vídeo`;
 }
 
-/**
- * Precio de partida que se enseña en la tarjeta de la app: el centro de su rango (al euro) con el primer formato de la
- * campaña, como el que propone la ficha (creatorCampaignView). null sin sus views medidas.
- */
-function recommendedCents(c: Campaign, accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], free: number | null): number | null {
-  const platform = (c.platforms ?? ["tiktok"]).find((p) => accounts.some((a) => a.platform === p && a.link_status === "linked")) ?? c.platforms?.[0] ?? "tiktok";
-  const median = cpmMedianFor(accounts, platform);
-  const formats = campaignFormats(c);
-  const band = formatBand({ median, format: formats[0] ?? pricingFormat(null, c), campaignMaxCents: c.suggested_max_cents, freeCents: free });
-  if (!band) return null;
-  return Math.min(band.maxCents, Math.max(band.minCents, Math.round((band.minCents + band.maxCents) / 200) * 100));
+/** Días que le quedan a una campaña que termina el día `end` (0 = último día). */
+function daysUntil(end: string): number {
+  return Math.max(0, Math.ceil((new Date(`${end}T23:59:59`).getTime() - Date.now()) / 86_400_000) - 1);
+}
+
+/** Horas enteras que quedan hasta `iso` (0 si ya pasó). */
+function hoursUntil(iso: string): number {
+  return Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 3_600_000));
 }
 
 function CampaignCard({ c, app, net, spent, pct, status, state, range }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; net: number | null; spent: number; pct: number; status: { label: string; tone: string } | null; state: string | null; range?: string | null }) {

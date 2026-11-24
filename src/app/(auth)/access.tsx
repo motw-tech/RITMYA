@@ -40,7 +40,8 @@ export async function AccessScreen({ tab, params }: { tab: AccessTab; params: Ac
       auth={auth}
       next={next}
       inApp={inApp}
-      openCard={tab === "signup" || !!rawNext || !!error || signedOut}
+      // En la app, el Inicio (AppWelcome) sale también con ?next= (al abrirla sin sesión se llega con /entrar?next=…).
+      openCard={tab === "signup" || (!!rawNext && !inApp) || !!error || signedOut}
       errorHint={errorHint}
       notice={signedOut ? "Has cerrado sesión." : undefined}
       signup={{

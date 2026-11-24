@@ -9,10 +9,30 @@ import { attachInvoice, requestPayout } from "./actions";
 
 export { FiscalForm } from "./FiscalForm";
 
-/** Pedir el cobro: sin comisión (lo que ya tiene 30 días) o anticipado (`early`, con la comisión de cobro anticipado). */
-export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false, className, hint }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean; /** Estilo propio del botón (la hoja de saldo de la app). */ className?: string; /** Texto bajo el botón cuando no hay motivo de bloqueo (p. ej. «Desde 50 €»). */ hint?: string }) {
+/**
+ * Pedir el cobro: sin comisión (lo que ya tiene 30 días) o anticipado (`early`, con la comisión de cobro anticipado).
+ * Con `confirmText` (Mi cartera de la app), el primer toque enseña cuánto recibirá y se confirma con un segundo toque.
+ */
+export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false, className, hint, confirmText }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean; /** Estilo propio del botón (la hoja de saldo de la app). */ className?: string; /** Texto bajo el botón cuando no hay motivo de bloqueo (p. ej. «Desde 50 €»). */ hint?: string; /** «Recibirás 462,50 €»: paso de confirmación antes de pedirlo. */ confirmText?: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const send = () =>
+    start(async () => {
+      const r = await requestPayout({ early });
+      // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
+      // «ahora sube tu factura» suelto se quedaba después de subirla.
+      setMsg(r.ok ? null : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
+      setConfirming(false);
+    });
+  if (confirming && confirmText)
+    return (
+      <div className="flex flex-col items-stretch gap-2 text-center" role="group" aria-label={label}>
+        <p className="text-[15px] font-bold" aria-live="polite">{confirmText}</p>
+        <button type="button" className={className ?? "btn-primary"} disabled={pending} onClick={send}>{pending ? "Solicitando…" : "Confirmar"}</button>
+        <button type="button" className="min-h-11 text-sm font-semibold text-muted" disabled={pending} onClick={() => setConfirming(false)}>Cancelar</button>
+      </div>
+    );
   return (
     <div className={className ? "flex flex-col items-stretch gap-1.5 text-center" : "flex flex-col items-end gap-1"}>
       <button
@@ -20,14 +40,7 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
         className={className ?? (secondary ? "btn-secondary" : "btn-primary")}
         disabled={disabled || pending}
         aria-describedby={reason ? (early ? "payout-reason-early" : "payout-reason") : undefined}
-        onClick={() =>
-          start(async () => {
-            const r = await requestPayout({ early });
-            // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
-            // «ahora sube tu factura» suelto se quedaba después de subirla.
-            setMsg(r.ok ? null : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
-          })
-        }
+        onClick={() => (confirmText ? (setMsg(null), setConfirming(true)) : send())}
       >
         {!className && <Icon name="money" size={16} />} {pending ? "Solicitando…" : label}
       </button>

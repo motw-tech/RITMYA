@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
+import { FormatIcon } from "@/components/app/FormatIcon";
 import { Icon } from "@/components/app/icons";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
+import { formatEur } from "@/lib/pricing";
 
 export interface AppCampaignCard {
   id: string;
@@ -12,16 +14,23 @@ export interface AppCampaignCard {
   video: string | null;
   /** % completado de la campaña (sin euros, como en la web); null sin bolsa. */
   pct: number | null;
-  /** Precio que se enseña: el acordado, el propuesto, la contraoferta o el recomendado según sus views. */
-  price: string | null;
-  /** Estado de su propuesta («Enviada», «Contraoferta»…) o de la campaña; sin estado, botón «Proponer». */
-  status: { label: string; tone: "brand" | "ok" | "warn" | "muted" } | null;
+  /** Días que le quedan (null sin fecha de fin). */
+  daysLeft: number | null;
+  /** 1.er premio de su bolsa de premios, en céntimos (null sin bolsa de premios). */
+  firstPrizeCents: number | null;
 }
 
-/** Orden de los filtros del diseño del 19/11/2026. */
-const FILTERS: Format[] = ["lipsync", "dance_trend", "photo_trend"];
+/** Algo que hacer ya: poco tiempo para publicar o un vídeo rechazado (especificación, Campañas → Pendientes). */
+export interface AppPendingItem {
+  id: string;
+  campaign: string;
+  kind: "time" | "rejected";
+  /** Horas que le quedan para publicar («time»). */
+  hours: number | null;
+}
 
-const tone = { brand: "bg-brand/15 text-brand-ink", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", muted: "bg-foreground/[0.07] text-foreground/80" } as const;
+/** Orden de los filtros de la especificación: Todas, Baile, Lip sync, Fotos. */
+const FILTERS: Format[] = ["dance_trend", "lipsync", "photo_trend"];
 
 /** Portada cuadrada; sin imagen ni vídeo, el hueco de la portada del diseño. */
 export function AppCover({ image, video, className = "" }: { image: string | null; video: string | null; className?: string }) {
@@ -34,56 +43,91 @@ export function AppCover({ image, video, className = "" }: { image: string | nul
   return <CampaignCover image={image} video={video} rounded="rounded-2xl" className={className} lazy sizes="160px" />;
 }
 
+/** «Quedan 19 días» / «Último día». */
+export const daysLeftText = (d: number) => (d <= 0 ? "Último día" : `Quedan ${d} ${d === 1 ? "día" : "días"}`);
+
+/** Etiqueta azul con el trofeo: «Hasta X € extra» (el 1.er premio de la bolsa). */
+export function ExtraTag({ cents, className = "" }: { cents: number; className?: string }) {
+  return (
+    <span className={`vz-app-tag vz-app-tag-navy inline-flex items-center gap-1 whitespace-nowrap ${className}`}>
+      <Icon name="trophy" size={13} /> Hasta {formatEur(cents)} extra
+    </span>
+  );
+}
+
 function Card({ c }: { c: AppCampaignCard }) {
   return (
-    <Link href={`/app/creador/campanas/${c.id}`} className="vz-app-card flex gap-4 p-3 transition active:scale-[0.99]">
-      <AppCover image={c.cover} video={c.video} className="aspect-square w-[42%] max-w-40 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col py-1">
-        <p className="line-clamp-2 break-words text-xl font-extrabold leading-tight tracking-tight">{c.name}</p>
-        <p className="truncate text-[15px] text-muted">{[c.artist, c.formats.map((f) => FORMAT_INFO[f].label).join(", ")].filter(Boolean).join(" · ")}</p>
-        {c.pct != null && (
-          <>
+    <Link href={`/app/creador/campanas/${c.id}`} className="vz-app-card block p-3 transition active:scale-[0.99]">
+      <div className="flex gap-4">
+        <div className="relative w-[38%] max-w-36 shrink-0">
+          <AppCover image={c.cover} video={c.video} className="aspect-square w-full" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col py-0.5">
+          {c.firstPrizeCents ? <ExtraTag cents={c.firstPrizeCents} className="mb-1.5 self-start" /> : null}
+          <p className="line-clamp-2 break-words text-lg font-extrabold leading-tight tracking-tight">{c.name}</p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-muted">
+            {c.artist && <span className="truncate">{c.artist}</span>}
+            {c.artist && c.formats.length > 0 && <span aria-hidden="true">·</span>}
+            {c.formats.map((f) => <FormatIcon key={f} format={f} size={14} className="shrink-0" />)}
+            <span className="truncate">{c.formats.map((f) => FORMAT_INFO[f].label).join(" o ")}</span>
+          </p>
+          {c.pct != null && (
             <div className="vz-app-track mt-2.5" role="img" aria-label={`Campaña completada al ${c.pct} %`}>
               <span style={{ width: `${Math.max(2, c.pct)}%` }} />
             </div>
-            <p className="mt-1.5 text-sm text-muted" aria-hidden="true">{c.pct} % completada</p>
-          </>
-        )}
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-          <span className="text-2xl font-extrabold tabular-nums tracking-tight">{c.price ?? ""}</span>
-          {c.status ? <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${tone[c.status.tone]}`}>{c.status.label}</span> : <span className="vz-app-btn vz-app-btn-sm">Proponer</span>}
+          )}
+          <p className="mt-1.5 text-[13px] text-muted">{[c.pct != null ? `${c.pct} % completada` : null, c.daysLeft != null ? daysLeftText(c.daysLeft) : null].filter(Boolean).join(" · ")}</p>
         </div>
       </div>
+      <span className="vz-app-btn mt-3 w-full">Participar</span>
     </Link>
   );
 }
 
-/** Campañas en la app (diseño del 19/11/2026): título, filtros por formato y tarjetas con portada, % y precio. */
 /**
- * `out`: campañas que siguen en marcha en las que esta vez no ha entrado (propuesta rechazada, de baja…); `ended`: las
- * pausadas o terminadas en las que participó. Por separado (20/11/2026): con un solo «Anteriores» parecía que una
- * campaña en marcha ya había terminado.
+ * Campañas en la app (especificación de RITMYA, fase 2): «Pendientes» arriba solo si queda poco tiempo para publicar o
+ * le han rechazado un vídeo; «Abiertas» con filtros por formato (con su icono) y una tarjeta por campaña con «Hasta X €
+ * extra» y «Participar». Sin precio en la tarjeta, sin las campañas en las que no entró ni las cerradas: lo suyo está
+ * en Mis campañas.
  */
-export function AppCampaigns({ filter, mine, open, out, ended, notice, emptyText }: { filter: Format | null; mine: AppCampaignCard[]; open: AppCampaignCard[]; out: AppCampaignCard[]; ended: AppCampaignCard[]; notice?: React.ReactNode; emptyText: string }) {
-  const past = [...out, ...ended];
+export function AppCampaigns({ filter, open, pending, notice, emptyText }: { filter: Format | null; open: AppCampaignCard[]; pending: AppPendingItem[]; notice?: React.ReactNode; emptyText: string }) {
   return (
     <>
       <h1 className="vz-app-h1 mb-4">Campañas</h1>
-      <nav aria-label="Filtrar por formato" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        <Link href="/app/creador/campanas" scroll={false} aria-current={!filter ? "page" : undefined} className="vz-app-chip">Todas</Link>
-        {FILTERS.map((f) => (
-          <Link key={f} href={`/app/creador/campanas?tipo=${f}`} scroll={false} aria-current={filter === f ? "page" : undefined} className="vz-app-chip">{FORMAT_INFO[f].label}</Link>
-        ))}
-      </nav>
       {notice && <div className="mb-4">{notice}</div>}
-      {mine.length > 0 && (
-        <section className="mb-6" aria-labelledby="tus-campanas">
-          <h2 id="tus-campanas" className="vz-app-h2 mb-3">Tus campañas</h2>
-          <div className="space-y-3">{mine.map((c) => <Card key={c.id} c={c} />)}</div>
+      {pending.length > 0 && (
+        <section className="mb-6" aria-labelledby="pendientes">
+          <h2 id="pendientes" className="vz-app-h2 mb-3">Pendientes</h2>
+          <ul className="vz-app-list">
+            {pending.map((p) => (
+              <li key={p.id}>
+                <Link href="/app/creador/mis-campanas?apartado=pendientes" className="vz-app-row">
+                  {p.kind === "time" ? <Icon name="clock" size={20} className="shrink-0 text-foreground" /> : <Icon name="alert" size={20} className="shrink-0 text-danger" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{p.campaign}</span>
+                    {p.kind === "time" ? (
+                      <span className="block text-sm font-medium text-muted">{p.hours != null && p.hours > 0 ? `Quedan ${p.hours} h para publicarlo` : "Se acaba tu plazo para publicarlo"}</span>
+                    ) : (
+                      <span className="block text-sm font-semibold text-danger">Han rechazado tu vídeo · Revisar</span>
+                    )}
+                  </span>
+                  <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       <section aria-labelledby="abiertas">
-        <h2 id="abiertas" className={mine.length || past.length ? "vz-app-h2 mb-3" : "sr-only"}>Abiertas</h2>
+        <h2 id="abiertas" className="vz-app-h2 mb-3">Abiertas</h2>
+        <nav aria-label="Filtrar por formato" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          <Link href="/app/creador/campanas" scroll={false} aria-current={!filter ? "page" : undefined} className="vz-app-chip">Todas</Link>
+          {FILTERS.map((f) => (
+            <Link key={f} href={`/app/creador/campanas?tipo=${f}`} scroll={false} aria-current={filter === f ? "page" : undefined} className="vz-app-chip">
+              <FormatIcon format={f} size={16} /> {FORMAT_INFO[f].label}
+            </Link>
+          ))}
+        </nav>
         {open.length ? (
           <div className="space-y-3">{open.map((c) => <Card key={c.id} c={c} />)}</div>
         ) : (
@@ -93,18 +137,6 @@ export function AppCampaigns({ filter, mine, open, out, ended, notice, emptyText
           </div>
         )}
       </section>
-      {out.length > 0 && (
-        <section className="mt-6" aria-labelledby="sin-entrar">
-          <h2 id="sin-entrar" className="vz-app-h2 mb-3">En las que esta vez no has entrado</h2>
-          <div className="space-y-3">{out.map((c) => <Card key={c.id} c={c} />)}</div>
-        </section>
-      )}
-      {ended.length > 0 && (
-        <section className="mt-6" aria-labelledby="terminadas">
-          <h2 id="terminadas" className="vz-app-h2 mb-3">Pausadas o terminadas</h2>
-          <div className="space-y-3">{ended.map((c) => <Card key={c.id} c={c} />)}</div>
-        </section>
-      )}
     </>
   );
 }

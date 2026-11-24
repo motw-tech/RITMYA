@@ -10,6 +10,8 @@ import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat, pricingFormat } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
+import { cleanBoostCode } from "@/lib/boost-code";
+import { targetProblem } from "@/lib/campaign-target";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 
@@ -47,8 +49,8 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
 
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
-    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
+    admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode, target_gender, target_cities").eq("id", p.data.campaign_id).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, gender, city").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
@@ -96,6 +98,9 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   }
 
   const { data: prev } = await admin.from("campaign_applications").select("status").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle();
+  // Quién puede participar (especificación de RITMYA): solo al entrar; quien ya tenía propuesta puede cambiar su precio.
+  const notForYou = prev ? null : targetProblem(c, creator ?? {});
+  if (notForYou) return fail(notForYou);
   // Solo contraoferta el artista (reunión del 07/11/2026): ante una contraoferta, el creador la acepta o se retira.
   if (prev?.status === "countered") return fail("Tienes una contraoferta del artista: acéptala o retírate de la campaña.");
   const { data, error } = await admin.rpc("apply_to_campaign", { p_creator: s.userId, p_campaign: c.id, p_cents: cents, p_message: null, p_platform: p.data.platform, p_format: storedFormat });
@@ -183,6 +188,33 @@ export async function withdrawApplication(input: { campaign_id: string; reason?:
     });
   }
   revalidatePath("/app/creador", "layout");
+  revalidatePath("/app/artista", "layout");
+  return ok();
+}
+
+/** Boost code (especificación de RITMYA): el creador pega el código de Spark Ads que le ha pedido el artista. */
+export async function sendBoostCode(input: { video_id: string; code: string }): Promise<ActionResult> {
+  const s = await requireRole("creator");
+  const p = z.object({ video_id: z.uuid(), code: z.string().max(2000) }).safeParse(input);
+  if (!p.success) return fail("Datos no válidos. Recarga la página.");
+  const clean = cleanBoostCode(p.data.code);
+  if ("error" in clean) return fail(clean.error);
+  const admin = createAdminClient();
+  const { data: v } = await admin.from("campaign_videos").select("id, creator_id, campaign_id, boost_requested_at, boost_code").eq("id", p.data.video_id).maybeSingle();
+  if (!v || v.creator_id !== s.userId) return fail("No encontramos ese vídeo.");
+  if (!v.boost_requested_at) return fail("El artista no te ha pedido el boost code de este vídeo.");
+  if (v.boost_code) return fail("Ya lo enviaste.");
+  // Solo si sigue sin código: un doble envío no lo pisa.
+  const { data: upd, error } = await admin.from("campaign_videos").update({ boost_code: clean.code, boost_sent_at: new Date().toISOString() }).eq("id", v.id).is("boost_code", null).select("id");
+  if (error) return fail(toUserError(error, "sendBoostCode"));
+  if (!upd?.length) return fail("Ya lo enviaste.");
+  notifyLater("sendBoostCode", async () => {
+    const name = await creatorDisplayName(s.userId, s.profile.full_name);
+    const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", v.campaign_id).maybeSingle();
+    if (!c) return;
+    await notifyOrg(c.org_id, `${name} te ha enviado el boost code`, `${name} ha enviado el boost code de su vídeo en «${c.name}». Lo tienes en Aprobaciones para copiarlo.`, `/app/artista/campanas/${v.campaign_id}?t=videos&estado=aprobados`);
+  });
+  // Sin revalidar el panel del creador: la tarjeta se queda con «Boost code enviado a …» (al volver ya no sale).
   revalidatePath("/app/artista", "layout");
   return ok();
 }
