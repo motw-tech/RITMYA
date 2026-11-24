@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { COUNTRIES, FAVORITE_ARTISTS, FISCAL_COUNTRIES, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
-import { cleanIban, cleanTaxId, ibanError, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { cleanIban, cleanRevolutTag, cleanTaxId, ibanError, isRevolutIban, revolutTagError, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { birthDateError } from "@/lib/creator/demographics";
 
 /**
@@ -65,6 +65,8 @@ export const fiscalSchema = z
     // Del sistema anterior (07/11/2026: particulares por PayPal). Desde el 17/11/2026 todos cobran a su IBAN y PayPal
     // está «próximamente»: se acepta para no romper datos guardados, pero ya no decide a dónde se paga.
     paypal_email: z.string().trim().toLowerCase().max(254, "Email demasiado largo.").optional(),
+    // Usuario de Revolut (@revtag) para pagar más rápido (24/11/2026): opcional y solo con un IBAN de Revolut.
+    revolut_tag: z.string().trim().max(40, "Usuario demasiado largo.").transform(cleanRevolutTag).optional(),
     kind: fiscalKindSchema.optional(),
     is_company: z.boolean().optional(),
     vat_registered: z.boolean().optional(),
@@ -73,6 +75,8 @@ export const fiscalSchema = z
     // Todos cobran por transferencia a su IBAN (17/11/2026); la misma regla que payout_destination_ok en SQL.
     const iban = ibanError(v.iban);
     if (iban) ctx.addIssue({ code: "custom", path: ["iban"], message: iban });
+    const tag = v.revolut_tag && isRevolutIban(v.iban) ? revolutTagError(v.revolut_tag) : null;
+    if (tag) ctx.addIssue({ code: "custom", path: ["revolut_tag"], message: tag });
     // En España solo vale NIF, NIE o CIF; el pasaporte, solo con otro país.
     if (v.country === "ES") {
       const tax = spanishTaxIdError(v.tax_id);
@@ -81,7 +85,9 @@ export const fiscalSchema = z
     } else if (v.tax_id.length < 5) {
       ctx.addIssue({ code: "custom", path: ["tax_id"], message: v.is_company ? "Escribe el identificador fiscal de tu empresa." : "Escribe tu identificador fiscal o tu número de pasaporte." });
     }
-  });
+  })
+  // El usuario de Revolut solo se guarda con un IBAN de Revolut (si cambia a otro banco, se quita).
+  .transform((v) => ({ ...v, revolut_tag: v.revolut_tag && isRevolutIban(v.iban) ? v.revolut_tag : undefined }));
 export type FiscalInput = z.input<typeof fiscalSchema>;
 /** Tipo fiscal: el guardado o, en datos antiguos, deducido de empresa / IVA. */
 export function fiscalKindOf(f: { kind?: string | null; is_company?: boolean | null; vat_registered?: boolean | null } | null | undefined): FiscalKind {
