@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/pricing";
 import { PriceSlider } from "@/components/app/creator/PriceSlider";
 import { bonusReserveCents, counterOfferProblem, DEADLINE_EXTRA_HOURS, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
-import { decideProposal, extendDeadlineOrg, removeCreatorOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
+import { decideProposal, extendDeadlineOrg, removeCreatorOrg, requestBoostCodeOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -257,6 +257,38 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
           <p className="w-full text-muted">{mode === "remove" ? "Sale de la campaña y sus vídeos pendientes se cierran. Los aprobados se mantienen." : "Un aviso por creador y campaña cada 14 días. Con 3 avisos en 90 días, Ritmya revisa su cuenta."}</p>
         </form>
       )}
+      <ResultMsg msg={msg} />
+    </div>
+  );
+}
+
+/**
+ * Boost code de un vídeo aprobado (especificación de RITMYA, Aprobaciones → Aprobados): «Pedir boost code»; después,
+ * «Boost code pedido»; cuando el creador lo envía, el código con «Copiar».
+ */
+export function BoostCode({ videoId, requested, code, canRequest }: { videoId: string; requested: boolean; code: string | null; canRequest: boolean }) {
+  const { readOnly } = usePanel();
+  const { pending, msg, run } = useRun();
+  const [copied, setCopied] = useState(false);
+  if (code) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold">Boost code:</span>
+        <code className="max-w-full truncate rounded-md bg-foreground/[0.06] px-2 py-1 font-mono text-[13px] select-all">{code}</code>
+        <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => navigator.clipboard?.writeText(code).then(() => setCopied(true), () => setCopied(false))}>
+          <Icon name="check" size={12} /> {copied ? "Copiado" : "Copiar"}
+        </button>
+        <span className="sr-only" role="status">{copied ? "Boost code copiado" : ""}</span>
+      </div>
+    );
+  }
+  if (requested) return <p className="text-xs font-semibold text-muted">Boost code pedido · esperando al creador</p>;
+  if (readOnly || !canRequest) return null;
+  return (
+    <div className="text-xs">
+      <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => run(() => requestBoostCodeOrg({ video_id: videoId }))}>
+        {pending ? "Pidiendo…" : "Pedir boost code"}
+      </button>
       <ResultMsg msg={msg} />
     </div>
   );

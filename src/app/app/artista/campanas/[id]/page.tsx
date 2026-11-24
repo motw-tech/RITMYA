@@ -12,7 +12,7 @@ import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
 import { isAppRequest } from "@/lib/in-app";
-import { campaignFormats, FORMAT_INFO } from "@/lib/campaign-formats";
+import { campaignFormats, FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
@@ -26,7 +26,8 @@ import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { getCommissions } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
-import { FIELD_LABEL, tagsText, type ChangeField } from "@/lib/campaign-form";
+import { FIELD_LABEL, parseFormatBriefs, tagsText, type ChangeField } from "@/lib/campaign-form";
+import { targetText } from "@/lib/campaign-target";
 import { AUDIENCE_COUNTRIES, cpmMedianFor, formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
@@ -35,7 +36,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
 import { AppExtendBudget, Decide, ExtendBudget } from "./Decide";
 import { AppAudioViews } from "./AppAudioViews";
-import { CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
+import { BoostCode, CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
 import { ReportButton } from "@/components/app/ReportButton";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
@@ -101,7 +102,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     getMyOrg(s),
     fetchAll((from, to) => supabase.from("campaign_applications").select("*").eq("campaign_id", id).order("created_at").order("id").range(from, to)),
     fetchAll((from, to) => supabase.from("org_transactions").select("kind, amount_cents, budget_used_cents, video_id, earning_id, reversal_of").eq("campaign_id", id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
-    supabase.from("campaign_budget_requests").select("id, amount_cents, created_at").eq("campaign_id", id).eq("status", "pending").maybeSingle(),
+    supabase.from("campaign_budget_requests").select("id, amount_cents, created_at, extend_days").eq("campaign_id", id).eq("status", "pending").maybeSingle(),
     supabase.from("campaign_change_requests").select("*").eq("campaign_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     getCampaignFlow(),
     // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
@@ -399,7 +400,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           {c.status !== "pending_review" && <Suspense fallback={null}><AppAudioViews c={c} /></Suspense>}
           <div className="grid grid-cols-2 gap-3">
             {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
-            {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} /> : <span />}
+            {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} endDate={c.end_date} /> : <span />}
           </div>
           {approveOnTop && (
             <section id="decision" className="vz-app-card p-4" aria-labelledby="decision-title">
@@ -692,6 +693,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} app={inApp} />
                             </div>
                           )}
+                          {/* Boost code (especificación de RITMYA): solo en vídeos aprobados. */}
+                          {v.status === "approved" && (v.boost_requested_at || canVideos) && <div className="mt-2"><BoostCode videoId={v.id} requested={!!v.boost_requested_at} code={v.boost_code} canRequest={canVideos && !s.viewingAs} /></div>}
                           {v.status === "approved" && !reverseNo && isOwner && !ritmyaReviews && <div className="mt-2"><ReverseApproval videoId={v.id} amountCents={unpaid ? gp(price) : g(charge ?? price)} paid={!unpaid} /></div>}
                         </li>
                       );
@@ -792,6 +795,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               </ul>
             )}
             {c.hashtags?.length ? <p className="mt-3 text-xs text-foreground/80">Hashtags y menciones obligatorias: <strong className="text-foreground [overflow-wrap:anywhere]">{tagsText(c.hashtags)}</strong></p> : null}
+            {targetText(c) && <p className="mt-3 text-xs text-foreground/80">Pueden participar: <strong className="text-foreground">{targetText(c)}</strong></p>}
+            {(Object.entries(parseFormatBriefs(c.format_briefs)) as [Format, { brief?: string; video_url?: string }][]).map(([f, b]) => (
+              <div key={f} className="mt-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs">
+                <p className="flex items-center gap-1.5 font-semibold"><FormatIcon format={f} size={14} /> {FORMAT_INFO[f].label}</p>
+                {b.brief && <p className="mt-1 whitespace-pre-wrap text-foreground/80">{b.brief}</p>}
+                {b.video_url && <a href={b.video_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 font-semibold text-brand hover:underline"><Icon name="external" size={12} /> Vídeo de ejemplo</a>}
+              </div>
+            ))}
           </Panel>
           {!approveOnTop && (
             <Panel>

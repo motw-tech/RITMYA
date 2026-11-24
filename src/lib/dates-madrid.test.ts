@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTimeEs, madridDayEndIso, madridDayStartIso, madridOffsetMinutes, madridYmd } from "@/lib/dates";
+import { addDaysYmd, formatDateTimeEs, madridDayEndIso, madridDayStartIso, madridOffsetMinutes, madridYmd } from "@/lib/dates";
 
 /** Límites de día en hora de Madrid para filtros y exportaciones (#322, #323). */
 describe("días en hora de Madrid", () => {
@@ -34,5 +34,13 @@ describe("días en hora de Madrid", () => {
 
   it("la hora se enseña en hora de Madrid", () => {
     expect(formatDateTimeEs("2026-07-01T08:00:00Z")).toContain("10:00");
+  });
+});
+
+describe("addDaysYmd", () => {
+  it("suma días cruzando meses y años", () => {
+    expect(addDaysYmd("2026-12-21", 14)).toBe("2027-01-04");
+    expect(addDaysYmd("2026-02-25", 7)).toBe("2026-03-04");
+    expect(addDaysYmd("2026-11-24", 0)).toBe("2026-11-24");
   });
 });

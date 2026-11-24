@@ -21,6 +21,7 @@ import { FormatIcon } from "@/components/app/FormatIcon";
 import { Icon } from "@/components/app/icons";
 import { CounterActions } from "../avisos/CounterActions";
 import { LeaveButton } from "../campanas/[id]/LeaveButton";
+import { BoostCodeForm } from "./BoostCodeForm";
 
 export const metadata = { title: "Mis campañas" };
 
@@ -47,7 +48,7 @@ function Empty({ children }: { children: React.ReactNode }) {
  * Mis campañas del creador en la app (especificación de RITMYA). Sustituye a la pestaña de Avisos: barra de apartados
  * Solicitudes · Ofertas · Pendientes de publicar · Terminadas, con punto naranja donde hay algo por hacer. Pendientes:
  * horas para publicar y el enlace ahí mismo; un vídeo rechazado se despliega con el motivo del artista. Terminadas:
- * lo que cobra, las views y la posición en la bolsa de premios. El boost code llega cuando exista en el backend.
+ * lo que cobra, las views y la posición en la bolsa de premios. Arriba de Solicitudes, las peticiones de boost code.
  */
 export default async function MyCampaigns({ searchParams }: { searchParams: Promise<{ apartado?: string }> }) {
   if (!(await isAppRequest())) redirect("/app/creador/videos");
@@ -71,9 +72,11 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   ]);
   if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
   // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
-  const [{ data: accepted }, { data: changeVids }] = await Promise.all([
+  const [{ data: accepted }, { data: changeVids }, { data: boosts }] = await Promise.all([
     admin.from("campaign_applications").select("campaign_id, agreed_cents, markup_pct, creator_fee_pct, deadline_at").eq("creator_id", s.userId).eq("status", "accepted").limit(100),
     admin.from("campaign_videos").select("id, org_comment").eq("creator_id", s.userId).eq("status", "changes_requested").limit(50),
+    // Boost code pedido por el artista y aún sin enviar (especificación de RITMYA).
+    admin.from("campaign_videos").select("id, campaign_id").eq("creator_id", s.userId).not("boost_requested_at", "is", null).is("boost_code", null).order("boost_requested_at").limit(20),
   ]);
   const netOf = (campaignId: string) => {
     const a = (accepted ?? []).find((x) => x.campaign_id === campaignId);
@@ -90,7 +93,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     .map((v) => ({ ...v, state: v.status === "rejected" ? ("rejected" as const) : v.publication_status === "verified" ? ("paid" as const) : ("review" as const) }))
     .sort((a, b) => (a.state === "review" ? 0 : 1) - (b.state === "review" ? 0 : 1));
 
-  const ids = [...new Set([...todo.filter((t) => t.kind !== "event").map((t) => t.campaignId), ...(requested ?? []).map((a) => a.campaign_id), ...finished.map((v) => v.campaign_id)])];
+  const ids = [...new Set([...todo.filter((t) => t.kind !== "event").map((t) => t.campaignId), ...(requested ?? []).map((a) => a.campaign_id), ...finished.map((v) => v.campaign_id), ...(boosts ?? []).map((b) => b.campaign_id)])];
   const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name, artist_name, formats, content_type, budget_cents, prize_pool_pct, prize_split, prizes_settled_at, prizes_awarded_cents, prizes_released_cents, prizes_note, prizes_no_balance_at").in("id", ids) : { data: [] };
   // Posición en la bolsa de premios de las campañas de Terminadas (solo las que tienen bolsa); si falla, sin caja.
   const prizeCamps = (camps ?? []).filter((c) => c.prize_pool_pct && finished.some((v) => v.campaign_id === c.id && v.state !== "rejected"));
@@ -127,14 +130,22 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const initial = SEGMENT_IDS.includes(sp.apartado as (typeof SEGMENT_IDS)[number]) ? sp.apartado : "solicitudes";
 
   const segments: Segment[] = [
-    { id: "solicitudes", label: "Solicitudes" },
+    { id: "solicitudes", label: "Solicitudes", dot: (boosts ?? []).length > 0 },
     { id: "ofertas", label: "Ofertas", dot: counters.length > 0 },
     { id: "pendientes", label: "Pendientes de publicar", wide: true, dot: toPublish.length > 0 },
     { id: "terminadas", label: "Terminadas" },
   ];
 
+  const boostCards = (boosts ?? []).length ? (
+    <ul className="mb-4 space-y-3">
+      {(boosts ?? []).map((b) => (
+        <li key={b.id}><BoostCodeForm videoId={b.id} artist={camp(b.campaign_id)?.artist_name || "El artista"} campaign={camp(b.campaign_id)?.name ?? "Campaña"} readOnly={!!s.viewingAs} /></li>
+      ))}
+    </ul>
+  ) : null;
   const solicitudes = (requested ?? []).length ? (
     <>
+      {boostCards}
       <p className="mb-3 text-sm text-muted">Campañas en las que esperas entrar.</p>
       <ul className="space-y-3">
         {(requested ?? []).map((a) => (
@@ -154,7 +165,10 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
       </ul>
     </>
   ) : (
-    <Empty>Cuando pidas entrar en una campaña, la verás aquí mientras el artista decide.</Empty>
+    <>
+      {boostCards}
+      <Empty>Cuando pidas entrar en una campaña, la verás aquí mientras el artista decide.</Empty>
+    </>
   );
 
   const ofertas = counters.length ? (

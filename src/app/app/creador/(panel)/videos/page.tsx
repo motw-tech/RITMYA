@@ -15,6 +15,7 @@ import type { Campaign, CampaignApplication, CampaignVideo } from "@/lib/databas
 import { VideoSubmit } from "./VideoSubmit";
 import { getCampaignFlow, type CampaignFlowSettings } from "@/lib/campaign-settings";
 import { toCreatorView } from "@/lib/economics";
+import { BoostCodeForm } from "../mis-campanas/BoostCodeForm";
 
 // La verificación del enlace publicado sigue después de responder (after) y puede tardar.
 export const maxDuration = 120;
@@ -61,6 +62,7 @@ export default async function CreatorVideos() {
   const profileBlock = review?.review_status === "suspended" ? SUSPENDED_TEXT : review?.review_status !== "approved" ? "Tu perfil tiene que estar aprobado para enviar vídeos." : undefined;
   const inReview = (videos ?? []).filter((v) => v.status === "submitted").length;
   const changes = (videos ?? []).filter((v) => v.status === "changes_requested").length;
+  const boosts = (videos ?? []).filter((v) => v.boost_requested_at && !v.boost_code);
 
   return (
     <>
@@ -70,6 +72,15 @@ export default async function CreatorVideos() {
         <Tile icon="check" label="Vídeos aprobados" value={totals.videos} hint={`${inReview} en revisión${changes ? ` · ${changes} con cambios pedidos` : ""}`} tone="ok" />
         <Tile icon="money" label="Ganado con vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo en todas tus campañas`} tone="brand" />
       </div>
+      {/* Boost code que el artista ha pedido y aún no ha enviado (especificación de RITMYA). */}
+      {boosts.length > 0 && (
+        <ul className="mt-6 space-y-3">
+          {boosts.map((v) => {
+            const c = (campaigns ?? []).find((x) => x.id === v.campaign_id);
+            return <li key={v.id}><BoostCodeForm web videoId={v.id} artist={c?.artist_name || "El artista"} campaign={c?.name ?? "Campaña"} readOnly={!!s.viewingAs} /></li>;
+          })}
+        </ul>
+      )}
 
       {running.length ? (
         <section className="mt-6 space-y-6" aria-labelledby="en-curso">

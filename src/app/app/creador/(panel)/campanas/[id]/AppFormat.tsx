@@ -3,6 +3,7 @@ import { createContext, useContext, useState } from "react";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { Icon } from "@/components/app/icons";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
+import type { FormatBriefs } from "@/lib/campaign-form";
 
 /**
  * Formato elegido en la ficha de campaña de la app (especificación, Detalle de campaña): los botones redondos junto al
@@ -39,21 +40,25 @@ export function FormatButtons({ locked = false }: { /** Con propuesta hecha, el 
 }
 
 /**
- * «Requisitos de la campaña» (tarjeta crema, checks azules): empieza por el formato elegido. El brief y el vídeo de
- * ejemplo son los de la campaña (de momento uno para todos los formatos).
+ * «Requisitos de la campaña» (tarjeta crema, checks azules): empieza por el formato elegido. Las instrucciones y el
+ * vídeo de ejemplo de ese formato (campaigns.format_briefs) van antes del brief general; sin vídeo del formato, el
+ * material de la campaña.
  */
-export function Requirements({ brief, exampleUrl, items }: { brief: React.ReactNode; exampleUrl: string | null; items: React.ReactNode[] }) {
+export function Requirements({ brief, exampleUrl, items, byFormat = {} }: { brief: React.ReactNode; exampleUrl: string | null; items: React.ReactNode[]; byFormat?: FormatBriefs }) {
   const ctx = useAppFormat();
   const f = ctx?.format ?? null;
   const label = f ? FORMAT_INFO[f].label : null;
+  const own = f ? byFormat[f] : undefined;
+  const example = own?.video_url || exampleUrl;
   return (
     <section className="rounded-[18px] bg-cream px-5 py-5" aria-labelledby="requisitos">
       <h2 id="requisitos" className="flex items-center gap-2 text-lg font-extrabold">
         {f && <FormatIcon format={f} size={20} />} Requisitos{label ? ` · ${label}` : ""}
       </h2>
+      {own?.brief && <div className="mt-3 whitespace-pre-wrap text-[15px] font-medium [overflow-wrap:anywhere]">{own.brief}</div>}
       {brief && <div className="mt-3 whitespace-pre-wrap text-[15px] text-foreground/85">{brief}</div>}
-      {exampleUrl && (
-        <a href={exampleUrl} target="_blank" rel="noreferrer noopener" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
+      {example && (
+        <a href={example} target="_blank" rel="noreferrer noopener" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
           <Icon name="play" size={16} /> Ver vídeo de ejemplo{label ? ` de ${label.toLowerCase()}` : ""}
         </a>
       )}

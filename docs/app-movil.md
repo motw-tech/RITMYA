@@ -51,8 +51,9 @@ Especificación: «RITMYA · Especificación de la app móvil para desarrollo» 
 - **Onboarding** (`onboarding/AppScreens.tsx`): «Así funciona RITMYA» antes del paso 1 y «Listo» al final con
   «Activar notificaciones» (`askPushPermission`).
 
-Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo de referencia por formato, plazo de
-48 h y «quedan 12 h» por push, pantalla de «aún no puedes entrar», y reordenar el onboarding a 3 pasos.
+Pendiente (necesita backend o decisión de RITMYA): plazo de 48 h y «quedan 12 h» por push, pantalla de «aún no
+puedes entrar», y reordenar el onboarding a 3 pasos. El boost code y las instrucciones por formato están en
+«Pendientes de la especificación», abajo.
 
 ## Fase 3 · Artista (hecha en parte)
 
@@ -81,8 +82,8 @@ Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo d
   sale cuando ya está fuera de plazo.
 - **Apartados:** una tarjeta por creador o vídeo; «Pedir cambios» se llama «Repetir».
 
-Pendiente (necesita base de datos o decisión de RITMYA): instrucciones y vídeo de ejemplo por formato y filtro por
-género y ciudad al crear, «Pedir boost code» y opciones de fecha al ampliar.
+Lo que quedaba pendiente (instrucciones por formato, género y ciudad, boost code y fechas al ampliar) está en
+«Pendientes de la especificación», abajo.
 
 ## Fase 4 · Funciones de la web que faltan en la app (hecha)
 
@@ -100,6 +101,28 @@ sesión en todos los dispositivos en Cuenta (artista) y Editar perfil → Acceso
   el bloque para aprobar (con comentario para Ritmya y cancelar) va arriba, bajo la cabecera, en vez de al final. En la
   web, el aviso enlaza a «Tu decisión».
 
+
+## Pendientes de la especificación (24/11/2026)
+
+Migración `20261124100000_app_pendientes.sql`. En la app y en la web.
+
+- **Ampliar con fecha:** la hoja de Ampliar (app) deja alargar el fin Igual / +7 / +14 días y enseña la fecha que
+  queda. Si la ampliación se aplica al momento, la fecha se alarga a la vez (`extendCampaignBudget`); si queda
+  pendiente, se guarda en `campaign_budget_requests.extend_days` y el trigger `campaign_budget_requests_extend_end`
+  la alarga cuando se aplica. La barra de presupuesto del asistente va de 250 € a 10.000 €, como pide la especificación.
+- **Boost code** (`src/lib/boost-code.ts`): en un vídeo aprobado, «Pedir boost code» (`requestBoostCodeOrg`; aviso y
+  push al creador). El creador lo pega en la tarjeta azul de Mis campañas → Solicitudes (app) o arriba de Mis vídeos
+  (web) (`sendBoostCode`; aviso al equipo). Al artista le sale «Boost code pedido» y, cuando llega, el código con
+  «Copiar». Columnas `campaign_videos.boost_*`.
+- **Instrucciones y vídeo de ejemplo por formato** (`campaigns.format_briefs`): en el paso 2, una pestaña por formato
+  (o un bloque si solo hay uno). El creador ve, en Requisitos, las del formato que tenga elegido y «Ver vídeo de ejemplo
+  de …»; sin vídeo del formato, el material de la campaña. También en la ficha web y en el brief del artista.
+- **Quién puede participar** (`src/lib/campaign-target.ts`, `campaigns.target_gender` y `target_cities`): Cualquiera /
+  Solo chicos / Solo chicas y, escondido, «Filtrar por ciudad» (Madrid, Barcelona, Valencia, Sevilla, Málaga, Bilbao).
+  Al creador que no encaja no le sale la campaña y, con el enlace directo, ve el motivo en lugar de «Participar» (la
+  acción también lo comprueba). «Solo chicos» admite solo a quien puso «hombre» y «Solo chicas», solo «mujer». La
+  ciudad del creador es texto libre: vale si contiene la ciudad («Madrid, España»). Quien ya tenía propuesta no se ve
+  afectado si se cambia el filtro después.
 
 ## Diseño anterior (19/11/2026), en proceso de sustitución
 

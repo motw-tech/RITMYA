@@ -82,3 +82,9 @@ export function ageEs(value: string | Date, now = new Date()): string {
 export function withinDays(value: string | Date, days: number, now = new Date()): boolean {
   return now.getTime() - new Date(value).getTime() < days * 86400_000;
 }
+
+/** Suma días a una fecha «AAAA-MM-DD» (sin horas ni zona: el fin de una campaña). */
+export function addDaysYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}

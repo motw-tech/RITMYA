@@ -358,6 +358,7 @@ export type Database = {
           applied_by: string | null
           campaign_id: string
           created_at: string
+          extend_days: number
           id: string
           note: string | null
           org_id: string
@@ -371,6 +372,7 @@ export type Database = {
           applied_by?: string | null
           campaign_id: string
           created_at?: string
+          extend_days?: number
           id?: string
           note?: string | null
           org_id: string
@@ -384,6 +386,7 @@ export type Database = {
           applied_by?: string | null
           campaign_id?: string
           created_at?: string
+          extend_days?: number
           id?: string
           note?: string | null
           org_id?: string
@@ -542,6 +545,10 @@ export type Database = {
           bonus_reserved_cents: number | null
           bonus_status: string | null
           bonus_target_views: number | null
+          boost_code: string | null
+          boost_requested_at: string | null
+          boost_requested_by: string | null
+          boost_sent_at: string | null
           campaign_id: string
           caption: string | null
           comments: number | null
@@ -593,6 +600,10 @@ export type Database = {
           bonus_reserved_cents?: number | null
           bonus_status?: string | null
           bonus_target_views?: number | null
+          boost_code?: string | null
+          boost_requested_at?: string | null
+          boost_requested_by?: string | null
+          boost_sent_at?: string | null
           campaign_id: string
           caption?: string | null
           comments?: number | null
@@ -644,6 +655,10 @@ export type Database = {
           bonus_reserved_cents?: number | null
           bonus_status?: string | null
           bonus_target_views?: number | null
+          boost_code?: string | null
+          boost_requested_at?: string | null
+          boost_requested_by?: string | null
+          boost_sent_at?: string | null
           campaign_id?: string
           caption?: string | null
           comments?: number | null
@@ -762,6 +777,7 @@ export type Database = {
           delivery_days: number
           end_date: string | null
           finished_at: string | null
+          format_briefs: Json
           formats: string[]
           hashtags: string[]
           id: string
@@ -801,6 +817,8 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          target_cities: string[]
+          target_gender: string
           trend_by_ritmya: boolean
           updated_at: string
         }
@@ -820,6 +838,7 @@ export type Database = {
           delivery_days?: number
           end_date?: string | null
           finished_at?: string | null
+          format_briefs?: Json
           formats?: string[]
           hashtags?: string[]
           id?: string
@@ -859,6 +878,8 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          target_cities?: string[]
+          target_gender?: string
           trend_by_ritmya?: boolean
           updated_at?: string
         }
@@ -878,6 +899,7 @@ export type Database = {
           delivery_days?: number
           end_date?: string | null
           finished_at?: string | null
+          format_briefs?: Json
           formats?: string[]
           hashtags?: string[]
           id?: string
@@ -917,6 +939,8 @@ export type Database = {
           submitted_by?: string | null
           suggested_max_cents?: number | null
           suggested_min_cents?: number | null
+          target_cities?: string[]
+          target_gender?: string
           trend_by_ritmya?: boolean
           updated_at?: string
         }

@@ -21,6 +21,7 @@ import { creatorTodo } from "@/lib/creator/todo";
 import { prizeAmounts } from "@/lib/prizes";
 import { cpmMedianFor } from "@/lib/pricing";
 import { CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
+import { targetProblem } from "@/lib/campaign-target";
 
 export const metadata = { title: "Campañas" };
 
@@ -45,7 +46,10 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // en las que ya tiene propuesta.
   const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
   const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
-  const all = (campaigns ?? []).filter((c) => !blockedOrgs.has(c.org_id) || (apps ?? []).some((a) => a.campaign_id === c.id));
+  // Quién puede participar (especificación de RITMYA): si la campaña es solo para chicos, chicas o unas ciudades y el
+  // creador no encaja, no le sale (salvo que ya tenga propuesta en ella).
+  const hasApp = (id: string) => (apps ?? []).some((a) => a.campaign_id === id);
+  const all = (campaigns ?? []).filter((c) => (!blockedOrgs.has(c.org_id) || hasApp(c.id)) && (!targetProblem(c, bundle?.creator ?? {}) || hasApp(c.id)));
   const list = typeFilter ? all.filter((c) => campaignFormats(c).includes(typeFilter)) : all;
   const [avail, pcts] = await Promise.all([availabilityOf(list), orgServicePcts(list.map((c) => c.org_id))]);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.

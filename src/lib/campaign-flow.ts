@@ -7,6 +7,7 @@ import { prizePoolCents } from "@/lib/prizes";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { addDaysYmd, formatDateEs } from "@/lib/dates";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
@@ -501,22 +502,41 @@ export async function campaignBudget(campaignId: string): Promise<CampaignBudget
  * Ampliar la bolsa (#48): con saldo libre se aplica al momento; si no llega, queda pendiente del próximo
  * ingreso (se aplica sola al registrarlo) y se avisa a Ritmya.
  */
-export async function extendCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, note?: string, requestId?: string): Promise<Res & { applied?: boolean }> {
+/**
+ * Ampliar la bolsa. `extendDays` (0, 7 o 14; especificación de RITMYA, hoja de Ampliar): alarga también el fin de la
+ * campaña. Si la ampliación se aplica al momento, aquí; si queda pendiente, se guarda en la petición y el trigger
+ * campaign_budget_requests_extend_end alarga la fecha cuando se aplique.
+ */
+export async function extendCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, note?: string, requestId?: string, extendDays = 0): Promise<Res & { applied?: boolean }> {
   const admin = createAdminClient();
   // requestId: el mismo en cada reenvío del formulario (doble clic, reintento); la función no amplía dos veces.
   const { data, error } = await admin.rpc("extend_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_note: note || null, ...(requestId ? { p_request_id: requestId } : {}) });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as { applied: boolean; duplicate?: boolean; budget_cents: number; free_cents: number; missing_cents?: number };
-  const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("name, org_id, end_date").eq("id", campaignId).maybeSingle();
+  let dateInfo = "";
+  if (extendDays > 0 && !r.duplicate) {
+    if (r.applied && c?.end_date) {
+      const end = addDaysYmd(c.end_date, extendDays);
+      // Condicionado a la fecha leída: un doble envío no alarga dos veces.
+      const { data: moved, error: dateError } = await admin.from("campaigns").update({ end_date: end }).eq("id", campaignId).eq("end_date", c.end_date).select("id");
+      if (dateError) reportError("ampliar: alargar fecha", dateError, { campaign: campaignId });
+      else if (moved?.length) dateInfo = ` La campaña termina ahora el ${formatDateEs(end)}.`;
+    } else if (!r.applied) {
+      const { error: daysError } = await admin.from("campaign_budget_requests").update({ extend_days: extendDays }).eq("campaign_id", campaignId).eq("status", "pending");
+      if (daysError) reportError("ampliar: días pendientes", daysError, { campaign: campaignId });
+      else dateInfo = ` Al aplicarse, la campaña se alargará ${extendDays} días.`;
+    }
+  }
   // La amplía la organización: sus mensajes y avisos van en bruto (con su % de servicio dentro); el de Ritmya, en neto.
   const fmt = c ? await orgMoney(c.org_id) : formatMoney;
   if (r.duplicate) return { ok: true, applied: r.applied, info: r.applied ? `Esa ampliación ya estaba hecha (doble envío): la bolsa es de ${fmt(r.budget_cents)}.` : "Esa ampliación ya estaba pedida (doble envío): se aplicará sola al registrar tu ingreso." };
   if (r.applied) {
     if (c) await notifyOrg(c.org_id, `Bolsa ampliada en ${c.name}`, `${actor.name} ha ampliado la bolsa de «${c.name}» en ${fmt(cents)} (ahora ${fmt(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
-    return { ok: true, applied: true, info: `Bolsa ampliada en ${fmt(cents)}: ahora es de ${fmt(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${fmt(r.free_cents)}.` : `Usas ${fmt(-r.free_cents)} de tu crédito permitido.`}` };
+    return { ok: true, applied: true, info: `Bolsa ampliada en ${fmt(cents)}: ahora es de ${fmt(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${fmt(r.free_cents)}.` : `Usas ${fmt(-r.free_cents)} de tu crédito permitido.`}` + dateInfo };
   }
   mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`, `/app/admin/campanas/${campaignId}`);
-  return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${fmt(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Ritmya.` };
+  return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${fmt(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Ritmya.` + dateInfo };
 }
 
 /* ---------- Campaña: pausa y cierre ---------- */

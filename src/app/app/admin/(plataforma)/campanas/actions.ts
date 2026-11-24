@@ -18,9 +18,9 @@ import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
-import type { CampaignStatus, VideoStatus } from "@/lib/database.types";
+import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, cpmField, formatsField, formatsProblem, hashtagsField, platformsField } from "@/lib/campaign-form";
+import { briefProblem, cpmField, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
@@ -62,6 +62,9 @@ const fieldsSchema = z.object({
   svc_trend: z.unknown().optional(),
   svc_review: z.unknown().optional(),
   brief: z.string().trim().max(5000).optional(),
+  format_briefs: formatBriefsField,
+  target_gender: targetGenderField,
+  target_cities: targetCitiesField,
   rules: z.string().trim().max(3000).optional(),
   delivery_days: requiredNumber(z.number().int().min(1).max(90)).default(3),
   max_videos_per_creator: limitInt,
@@ -116,6 +119,9 @@ const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
   content_type: contentTypeForFormats(d.formats),
   ...servicesRow(servicesFromForm(d)),
   brief: d.brief || null,
+  format_briefs: formatBriefsRow(d.format_briefs as FormatBriefs, d.formats) as Json,
+  target_gender: d.target_gender,
+  target_cities: d.target_cities,
   rules: d.rules || null,
   delivery_days: d.delivery_days,
   // Un vídeo por creador y campaña (reunión del 13/11/2026): también al editar, venga lo que venga del formulario.

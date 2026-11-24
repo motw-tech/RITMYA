@@ -13,6 +13,7 @@ import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign,
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
 import { campaignEditMode, canApproveCampaign, DEADLINE_EXTRA_HOURS, extendedDeadlineIso, isOverdue, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { madridDayEndIso } from "@/lib/dates";
+import { BOOST_HELP, boostRequestProblem } from "@/lib/boost-code";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
@@ -190,15 +191,15 @@ export async function pauseCampaignOrg(input: { campaign_id: string; pause: bool
 }
 
 /* ---------- Bolsa (#48) ---------- */
-export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: number; note?: string; request_id?: string }): Promise<Result> {
-  const p = z.object({ campaign_id: uuid, amount_eur: z.number({ error: "Indica el importe en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(), request_id: uuid.optional() }).safeParse(input);
+export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: number; note?: string; request_id?: string; extend_days?: number }): Promise<Result> {
+  const p = z.object({ campaign_id: uuid, amount_eur: z.number({ error: "Indica el importe en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(), request_id: uuid.optional(), extend_days: z.union([z.literal(0), z.literal(7), z.literal(14)], { error: "Alarga la fecha 7 o 14 días, o déjala igual." }).default(0) }).safeParse(input);
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
   if (!g.ok) return denied(g);
   // El artista escribe la ampliación en bruto (con su % de servicio dentro): la bolsa se amplía en neto.
   const pct = await orgServicePct(g.orgId);
   if (pct == null) return fail(NO_PCT);
-  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id);
+  const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id, p.data.extend_days);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
   return r;
@@ -763,4 +764,34 @@ export async function extendDeadlineOrg(input: { application_id: string }): Prom
   });
   refresh(app.campaign_id);
   return { ok: true, info: `Le has dado ${DEADLINE_EXTRA_HOURS} h más. Se le ha avisado.` };
+}
+
+/**
+ * «Pedir boost code» (especificación de RITMYA): sobre un vídeo aprobado, el artista pide al creador el código de
+ * Spark Ads. Al creador le llega un aviso y una push, y una tarjeta en Mis campañas → Solicitudes para pegarlo.
+ */
+export async function requestBoostCodeOrg(input: { video_id: string }): Promise<Result> {
+  const p = z.object({ video_id: uuid }).safeParse(input);
+  if (!p.success) return fail("Vídeo no válido.");
+  const g = await orgGuard({ videoId: p.data.video_id }, "videos");
+  if (!g.ok) return denied(g);
+  const admin = createAdminClient();
+  const { data: v } = await admin.from("campaign_videos").select("id, status, creator_id, campaign_id, boost_requested_at").eq("id", p.data.video_id).maybeSingle();
+  if (!v) return fail("No encontrado.");
+  const problem = boostRequestProblem(v);
+  if (problem) return fail(problem);
+  // Solo si aún no estaba pedido: dos clics no mandan dos avisos.
+  const { data: upd, error } = await admin.from("campaign_videos").update({ boost_requested_at: new Date().toISOString(), boost_requested_by: g.s.userId }).eq("id", v.id).is("boost_requested_at", null).select("id");
+  if (error) return fail(dbErrorMessage(error));
+  if (!upd?.length) return fail("Ya lo habías pedido.");
+  await log(g.s.userId, "org.boost_requested", v.campaign_id, { video_id: v.id });
+  const { data: c } = await admin.from("campaigns").select("name, artist_name").eq("id", v.campaign_id).maybeSingle();
+  const who = c?.artist_name || "El artista";
+  const notice = { title: `${who} te pide el boost code`, body: `${who} te pide el boost code de tu vídeo de «${c?.name ?? "la campaña"}». ${BOOST_HELP}`, href: "/app/creador/mis-campanas?apartado=solicitudes" };
+  after(async () => {
+    await addCreatorNotice(v.creator_id, { ...notice, kind: "boost" });
+    await pushCreatorNotice(v.creator_id, notice);
+  });
+  refresh(v.campaign_id);
+  return { ok: true, info: "Boost code pedido. Te avisamos cuando lo envíe." };
 }

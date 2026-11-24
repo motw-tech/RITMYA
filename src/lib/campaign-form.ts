@@ -4,11 +4,13 @@
  * Se usa en cliente (límites de los campos) y en servidor (validación con zod).
  */
 import { z } from "zod";
+import type { Json } from "@/lib/database.types";
 import { todayMadrid } from "@/lib/creator/rules";
 import { CAMPAIGN_CPM_LIMITS } from "@/lib/pricing";
-import { contentTypeForFormats, FORMATS, sortFormats } from "@/lib/campaign-formats";
+import { contentTypeForFormats, FORMATS, sortFormats, type Format } from "@/lib/campaign-formats";
+import { TARGET_CITIES } from "@/lib/campaign-target";
 
-export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000 } as const;
+export const CAMPAIGN_LIMITS = { name: 120, artist_name: 120, song_title: 160, url: 400, brief: 5000, rules: 3000, note: 3000, formatBrief: 2000 } as const;
 
 export const DELIVERY_OPTIONS: [number, string][] = [[1, "24 horas"], [2, "48 horas"], [3, "3 días"], [5, "5 días"], [7, "1 semana"], [10, "10 días"], [14, "2 semanas"], [30, "1 mes"]];
 
@@ -93,6 +95,53 @@ export function formatsProblem(formats: readonly string[], previous?: readonly s
   return "Elige al menos un formato: fotos, lip sync o baile.";
 }
 
+/**
+ * Instrucciones y vídeo de ejemplo por formato (especificación de RITMYA): campaigns.format_briefs =
+ * {"dance_trend": {"brief": "…", "video_url": "…"}}. En el formulario, un campo oculto con ese JSON.
+ */
+export type FormatBriefs = Partial<Record<Format, { brief?: string; video_url?: string }>>;
+const formatBriefEntry = z.object({
+  brief: z.string().trim().max(CAMPAIGN_LIMITS.formatBrief, `Instrucciones por formato: máximo ${CAMPAIGN_LIMITS.formatBrief} caracteres`).optional(),
+  video_url: z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, "Vídeo de ejemplo: enlace demasiado largo").url("Vídeo de ejemplo: enlace no válido").or(z.literal("")).optional()),
+});
+export const formatBriefsField = z.preprocess(
+  (v) => {
+    if (v == null || v === "") return {};
+    if (typeof v !== "string") return v;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return null;
+    }
+  },
+  z.partialRecord(z.enum(FORMATS), formatBriefEntry, { error: "Instrucciones por formato no válidas. Recarga la página." }),
+);
+
+/** Solo los formatos elegidos y sin bloques vacíos (lo que se guarda en campaigns.format_briefs). */
+export function formatBriefsRow(briefs: FormatBriefs, formats: readonly string[]): FormatBriefs {
+  const out: FormatBriefs = {};
+  for (const f of formats as Format[]) {
+    const b = briefs[f];
+    const brief = b?.brief?.trim() || undefined;
+    const video_url = b?.video_url?.trim() || undefined;
+    if (brief || video_url) out[f] = { ...(brief ? { brief } : {}), ...(video_url ? { video_url } : {}) };
+  }
+  return out;
+}
+
+/** Leer campaigns.format_briefs (jsonb) sin fiarse de su forma. */
+export function parseFormatBriefs(v: unknown): FormatBriefs {
+  const r = formatBriefsField.safeParse(v ?? {});
+  return r.success ? (r.data as FormatBriefs) : {};
+}
+
+/** Quién puede participar (src/lib/campaign-target.ts). Ciudades en el formulario: «Madrid,Bilbao». */
+export const targetGenderField = z.enum(["any", "male", "female"], { error: "Elige quién puede participar." }).default("any");
+export const targetCitiesField = z.preprocess(
+  (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",").map((t) => t.trim()).filter(Boolean) : []),
+  z.array(z.enum(TARGET_CITIES, { error: "Ciudad no válida." })).max(TARGET_CITIES.length).transform((l) => TARGET_CITIES.filter((c) => l.includes(c))),
+);
+
 export const campaignContentSchema = z
   .object({
     name: z.string().trim().min(2, "La campaña necesita un nombre").max(CAMPAIGN_LIMITS.name, `Nombre: máximo ${CAMPAIGN_LIMITS.name} caracteres`),
@@ -107,6 +156,9 @@ export const campaignContentSchema = z
     // Formatos (reunión del 13/11/2026; antes, un solo tipo de campaña en content_type).
     formats: formatsField,
     brief: text("Brief", CAMPAIGN_LIMITS.brief),
+    format_briefs: formatBriefsField,
+    target_gender: targetGenderField,
+    target_cities: targetCitiesField,
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(3),
     max_videos_per_creator: limit("Máx. vídeos por creador"),
@@ -148,6 +200,9 @@ export function campaignContentRow(d: CampaignContentInput) {
     // Tipo antiguo, para el código anterior: el formato si es uno solo; si no, «otro» (lo mismo hace la base de datos).
     content_type: contentTypeForFormats(d.formats),
     brief: d.brief || null,
+    format_briefs: formatBriefsRow(d.format_briefs as FormatBriefs, d.formats) as Json,
+    target_gender: d.target_gender,
+    target_cities: d.target_cities,
     rules: d.rules || null,
     delivery_days: d.delivery_days,
     max_videos_per_creator: 1, // Un vídeo por creador y campaña (13/11/2026), venga lo que venga del formulario.
@@ -163,7 +218,7 @@ export function campaignContentRow(d: CampaignContentInput) {
 export type CampaignContentRow = ReturnType<typeof campaignContentRow>;
 
 /** Campos que la organización puede cambiar en una campaña publicada (con aprobación de Ritmya). La bolsa va aparte (Ampliar bolsa). */
-export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "formats", "brief", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
+export const CHANGE_REQUEST_FIELDS = ["name", "artist_name", "song_title", "sound_url", "cover_url", "cover_video_url", "material_url", "platforms", "hashtags", "formats", "brief", "format_briefs", "target_gender", "target_cities", "rules", "delivery_days", "max_videos_per_creator", "suggested_min_cents", "suggested_max_cents", "max_creators", "start_date", "end_date", "cpm_eur"] as const;
 export type ChangeField = (typeof CHANGE_REQUEST_FIELDS)[number];
 
 export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", string> = {
@@ -179,6 +234,9 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", 
   content_type: "Tipo de campaña",
   formats: "Formatos",
   brief: "Brief",
+  format_briefs: "Instrucciones por formato",
+  target_gender: "Quién puede participar",
+  target_cities: "Ciudades",
   rules: "Reglas",
   delivery_days: "Plazo para entregar el vídeo",
   max_videos_per_creator: "Máx. vídeos por creador",
@@ -191,14 +249,22 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", 
   budget_cents: "Bolsa",
 };
 
+/** JSON con las claves ordenadas (jsonb reordena las claves al guardarlas). */
+function stableJson(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(stableJson).join(",")}]`;
+  if (x && typeof x === "object") return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${stableJson((x as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(x ?? null);
+}
+
 /** Diferencias (antes → después) entre la campaña guardada y lo pedido, solo en los campos indicados. */
 export function campaignDiff<K extends string>(before: Record<string, unknown>, after: Record<string, unknown>, fields: readonly K[]): Partial<Record<K, { from: unknown; to: unknown }>> {
   const out: Partial<Record<K, { from: unknown; to: unknown }>> = {};
   for (const k of fields) {
     const a = before[k] ?? null;
     const b = after[k] ?? null;
-    // Listas (redes, hashtags): se comparan como texto ("tiktok,instagram").
-    if (String(a ?? "") !== String(b ?? "")) out[k] = { from: a, to: b };
+    // Listas (redes, hashtags): se comparan como texto ("tiktok,instagram"); objetos (instrucciones por formato), en JSON.
+    const asText = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? stableJson(x) : String(x ?? ""));
+    if (asText(a) !== asText(b)) out[k] = { from: a, to: b };
   }
   return out;
 }

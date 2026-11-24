@@ -10,8 +10,9 @@ import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatEur, formatMoney } from "@/lib/pricing";
-import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat } from "@/lib/campaign-formats";
-import { tagsText } from "@/lib/campaign-form";
+import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat, type Format } from "@/lib/campaign-formats";
+import { targetProblem, targetText } from "@/lib/campaign-target";
+import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { platformInfo, platformLabel } from "@/lib/platforms";
@@ -74,8 +75,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const appPlatform = app?.platform ?? (v.platforms.find((p) => p.linked) ?? v.platforms[0])?.value ?? "tiktok";
   const cancelled = c.status === "cancelled" && (app?.status === "removed" || app?.status === "rejected");
   const cancelReason = cancelled ? cancellationReason(app?.counter_note) : null;
+  // Quién puede participar (especificación de RITMYA): si no encaja y aún no tiene propuesta, no puede proponer.
+  const notForYou = app ? null : targetProblem(c, bundle?.creator ?? {});
+  const forWho = targetText(c);
+  const byFormat = parseFormatBriefs(c.format_briefs);
 
-  const proposal = cancelled ? null : v.availability === "cerrada" && !app && !paused ? (
+  const proposal = cancelled ? null : notForYou ? (
+    <p className={inApp ? "vz-app-card px-5 py-5 text-center text-[15px] text-muted" : "text-sm text-subtle"}>{notForYou}</p>
+  ) : v.availability === "cerrada" && !app && !paused ? (
     <p className={inApp ? "vz-app-card px-5 py-5 text-center text-[15px] text-muted" : "text-sm text-subtle"}>{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
     <Proposal variant={inApp ? "app" : "web"} campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
@@ -143,7 +150,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           <Requirements
             brief={c.brief ? <LinkifiedText text={c.brief} /> : null}
             exampleUrl={c.material_url}
+            byFormat={byFormat}
             items={[
+              ...(forWho ? [`Pueden participar: ${forWho}`] : []),
               `${deliveryLabel(c.delivery_days)} para publicar desde que te aceptan`,
               "Vídeo de mínimo 15 segundos, con tu cara",
               "Sound oficial de la campaña, sin cortar ni acelerar",
@@ -244,6 +253,19 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           <Panel>
             <SectionTitle icon="videos">Qué tiene que tener tu vídeo</SectionTitle>
             <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief ? <LinkifiedText text={c.brief} /> : "El artista aún no ha publicado el brief."}</p>
+            {forWho && <p className="mt-3 text-xs font-semibold">Pueden participar: {forWho}</p>}
+            {/* Instrucciones y vídeo de ejemplo por formato (especificación de RITMYA). */}
+            {Object.keys(byFormat).length > 0 && (
+              <ul className="mt-4 space-y-3">
+                {(Object.entries(byFormat) as [Format, { brief?: string; video_url?: string }][]).map(([f, b]) => (
+                  <li key={f} className="rounded-lg bg-foreground/[0.03] px-3 py-2 text-sm">
+                    <p className="flex items-center gap-1.5 font-semibold"><FormatIcon format={f} size={15} /> {FORMAT_INFO[f].label}</p>
+                    {b.brief && <p className="mt-1 whitespace-pre-wrap text-foreground/80"><LinkifiedText text={b.brief} /></p>}
+                    {b.video_url && <a href={b.video_url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-brand underline-offset-4 hover:underline"><Icon name="play" size={14} /> Ver vídeo de ejemplo de {FORMAT_INFO[f].label.toLowerCase()}</a>}
+                  </li>
+                ))}
+              </ul>
+            )}
             {(c.sound_url || c.material_url) && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="btn-secondary text-xs"><Icon name="external" size={14} /> Abrir el sound</a>}
