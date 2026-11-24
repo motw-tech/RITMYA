@@ -14,6 +14,7 @@ import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { invoiceFree } from "@/lib/creator/validation";
 import { isRevolutIban } from "@/lib/creator/fiscal";
+import { formatIban } from "@/lib/invoices";
 import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
 import { dualApprovalThresholdCents } from "@/lib/money-ops";
@@ -133,7 +134,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN {p.destination.slice(0, 4)}…{p.destination.slice(-4)}{isRevolutIban(p.destination) ? " (Revolut)" : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
+                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? " (Revolut)" : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
