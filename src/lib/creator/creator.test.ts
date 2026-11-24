@@ -82,6 +82,16 @@ describe("datos fiscales (#233)", () => {
     expect(fiscalSchema.safeParse({ ...base, country: "OT" }).success).toBe(false);
     expect(fiscalSchema.safeParse({ ...base, tax_id: "12345678A" }).success).toBe(false);
   });
+  it("usuario de Revolut: sin @, en minúsculas y solo con IBAN de Revolut (24/11/2026)", () => {
+    const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", kind: "particular" as const };
+    const rev = fiscalSchema.safeParse({ ...base, iban: "LT353250012345678901", revolut_tag: " @Laura.Perez " });
+    expect(rev.success && rev.data.revolut_tag).toBe("laura.perez");
+    // Con un IBAN de otro banco no se guarda.
+    const bank = fiscalSchema.safeParse({ ...base, iban: "ES9121000418450200051332", revolut_tag: "laura" });
+    expect(bank.success && bank.data.revolut_tag).toBeUndefined();
+    expect(fiscalSchema.safeParse({ ...base, iban: "LT353250012345678901", revolut_tag: "la ura!" }).success).toBe(false);
+    expect(fiscalSchema.safeParse({ ...base, iban: "LT353250012345678901", revolut_tag: "" }).success).toBe(true);
+  });
   it("sonidos solo de la lista y como mucho 2; artistas de 1 a 4", () => {
     // Tipo de sonidos (16/11/2026): de la lista y como mucho 2; los tipos de vídeo de antes ya no valen.
     expect(nichesSchema.safeParse(["maleanteo", "pop"]).success).toBe(true);

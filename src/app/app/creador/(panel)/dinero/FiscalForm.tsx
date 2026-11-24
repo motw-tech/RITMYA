@@ -24,6 +24,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
     country: (FISCAL_COUNTRIES.some(([c]) => c === initial?.country) ? initial?.country : "ES") as FiscalInput["country"],
     iban: initial?.iban ?? "",
     paypal_email: initial?.paypal_email ?? "",
+    revolut_tag: initial?.revolut_tag ?? "",
     kind: fiscalKindOf(initial),
     is_company: initial?.is_company ?? false,
     vat_registered: initial?.vat_registered ?? false,
@@ -50,7 +51,7 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
         <div>
           <p className="font-semibold">{v.fiscal_name}</p>
           <p className="text-subtle">{v.tax_id} · {v.address}, {v.postal_code} {v.city} ({v.country})</p>
-          <p className="text-subtle">{v.iban ? `IBAN ${maskIban(v.iban)} · ${isRevolutIban(v.iban) ? "Revolut, sin comisión" : `otro banco, ${bankFeeText} por cobro`}` : "Falta tu IBAN (PayPal estará disponible muy pronto)."}</p>
+          <p className="text-subtle">{v.iban ? `IBAN ${maskIban(v.iban)} · ${isRevolutIban(v.iban) ? "Revolut, sin comisión" : `otro banco, ${bankFeeText} por cobro`}${isRevolutIban(v.iban) && v.revolut_tag ? ` · @${v.revolut_tag.replace(/^@+/, "")}` : ""}` : "Falta tu IBAN (PayPal estará disponible muy pronto)."}</p>
           <FormMessage msg={msg} className="mt-1 text-xs" />
         </div>
         <button type="button" className="btn-secondary text-xs" onClick={() => { setMsg(null); setEditing(true); }}>Editar</button>
@@ -132,6 +133,17 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
             : ibanHint ?? bankHint ?? (ibanReturned ? "Tu banco nos devolvió la última transferencia: corrige aquí tu IBAN y te la volvemos a enviar a la cuenta nueva." : "Solo lo usamos para hacerte la transferencia. De momento solo pagamos a cuentas con IBAN de la zona SEPA (Unión Europea, Suiza, Reino Unido, Noruega…).")}
         </p>
       </div>
+      {/* Usuario de Revolut (24/11/2026): con él el pago entre cuentas de Revolut es inmediato. */}
+      {revolut && (
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor={`${id}-revtag`}>Tu usuario de Revolut (opcional)</label>
+          <div className="relative max-w-72">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-subtle" aria-hidden="true">@</span>
+            <input id={`${id}-revtag`} className="input pl-7" value={(v.revolut_tag ?? "").replace(/^@+/, "")} onChange={(e) => set({ revolut_tag: e.target.value })} placeholder="tuusuario" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} aria-describedby={`${id}-revtag-help`} {...err("revolut_tag")} />
+          </div>
+          <p id={`${id}-revtag-help`} className="help">Con tu @ de Revolut te pagamos al momento, de Revolut a Revolut. Lo encuentras en Revolut → tu perfil.</p>
+        </div>
+      )}
       {ibanChanged && !adminSave && (
         <div className="sm:col-span-2">
           {hasPassword ? (
