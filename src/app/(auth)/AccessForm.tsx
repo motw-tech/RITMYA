@@ -58,8 +58,7 @@ export function AccessForm({
       <AppWelcome
         auth={auth}
         next={next}
-        onEmail={() => { setKind("creator"); setOpen(true); select("signup"); }}
-        onArtist={() => { setKind("artist"); setOpen(true); select("signup"); }}
+        onEmail={(k) => { setKind(k); setOpen(true); select("signup"); }}
         onLogin={() => { setOpen(true); select("login"); }}
       />
     );

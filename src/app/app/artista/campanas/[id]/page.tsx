@@ -10,6 +10,9 @@ import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
+import { isAppRequest } from "@/lib/in-app";
+import { campaignFormats, FORMAT_INFO } from "@/lib/campaign-formats";
+import { FormatIcon } from "@/components/app/FormatIcon";
 import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
@@ -51,6 +54,8 @@ const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = 
   { key: "videos", label: "Vídeos", icon: "videos", countLabel: "por revisar" },
   { key: "dinero", label: "Dinero por creador", icon: "money", countLabel: "" },
 ];
+/** Nombres de los apartados en la app (especificación de RITMYA). */
+const APP_TAB_LABEL: Record<Tab, string> = { propuestas: "Solicitudes", creadores: "Pendientes de publicar", videos: "Aprobaciones", dinero: "Dinero" };
 const PAGE = 25;
 // `pub`: estados de publicación; `review`: con resultado de la verificación (revisión manual pendiente) (#326).
 const VIDEO_FILTERS: { key: string; label: string; statuses: VideoStatus[]; pub?: PublicationStatus[]; review?: boolean }[] = [
@@ -249,6 +254,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const legacyCharges = txs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
+  const inApp = await isAppRequest();
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
   // Cobrado por creador en una pasada (antes: creadores × cargos × vídeos en cada render).
   const chargedByCreator = new Map<string, number>();
@@ -321,7 +327,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
   return (
     <>
-      <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
+      {!inApp && <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>}
 
       {/* El layout avisa de la pausa de la organización activa; si la campaña es de otra pausada, el aviso va aquí. */}
       {orgPaused && activeOrg?.org.id !== bundle.org.id && (
@@ -334,10 +340,51 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
       {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Ritmya">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
 
-      {/* Cabecera */}
-      <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
-        <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />
-        <div className="flex flex-col gap-4 p-6">
+      {/* Cabecera. En la app (especificación de RITMYA, Campaña): portada, título, artista · formato · fin; tarjeta azul con
+          las views, lo que queda de la bolsa y «Ver estadísticas»; Modificar y Ampliar. */}
+      {inApp && (
+        <div className="mb-4 space-y-4">
+          <div className="flex items-center gap-3">
+            <CampaignCover image={c.cover_url} video={c.cover_video_url} className="h-16 w-16 shrink-0" rounded="rounded-2xl" sizes="64px" />
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold leading-tight tracking-tight break-words">{c.name}</h1>
+              <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+                {[c.artist_name, campaignFormats(c).length ? campaignFormats(c).map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
+                {campaignFormats(c).map((f) => <FormatIcon key={f} format={f} size={14} />)}
+              </p>
+              <span className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
+            </div>
+          </div>
+          <section className="vz-app-dark px-5 py-5" aria-label="Resumen de la campaña">
+            <p className="text-sm opacity-80">Views gracias a tu campaña</p>
+            <p className="text-[40px] font-extrabold leading-tight tabular-nums">{formatNumber(totalViews)}</p>
+            <p className="text-xs opacity-75">{publishedCount} vídeo{publishedCount === 1 ? "" : "s"} publicado{publishedCount === 1 ? "" : "s"} · {accepted.length} creador{accepted.length === 1 ? "" : "es"} dentro</p>
+            {bar && (
+              <div className="mt-4">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {money(bar.left)}</p>
+                    <p className="text-xs opacity-75">de {money(bar.total)}</p>
+                  </div>
+                  <p className="shrink-0 whitespace-nowrap text-xs opacity-75">Completada al {bar.pct} %</p>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-navy-2" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, bar.pct)}%` }} />
+                </div>
+              </div>
+            )}
+            <Link href={`${base}/informe`} className="vz-app-btn mt-4 w-full">Ver estadísticas</Link>
+          </section>
+          <div className="grid grid-cols-2 gap-3">
+            {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
+            {!extendNo && isOwner ? <a href="#ampliar-bolsa" className="vz-app-btn-ghost w-full"><Icon name="banknote" size={18} /> Ampliar</a> : <span />}
+          </div>
+        </div>
+      )}
+      <div className={inApp ? "vz-app-card overflow-hidden" : "grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]"}>
+        {!inApp && <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />}
+        <div className={inApp ? "flex flex-col gap-4 p-4" : "flex flex-col gap-4 p-6"}>
+          {!inApp && <>
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
             <CampaignFormatBadges c={c} />
@@ -371,6 +418,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <li>Al terminar la campaña, los 3 vídeos con mejor rendimiento reciben un premio; lo que no se reparte vuelve a tu saldo.</li>
             </ol>
           </details>
+          </>}
           {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
           {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
           {c.status === "pending_review" ? (
@@ -405,7 +453,25 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       {/* Gestión */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Panel className="p-0! sm:p-0!">
-          <ClientTabs initial={tab}>
+          <ClientTabs initial={inApp && tab === "dinero" ? "propuestas" : tab}>
+          {inApp ? (
+            // App (especificación): Solicitudes · Pendientes de publicar · Aprobaciones; el ranking, con un botón aparte.
+            <>
+            <nav aria-label="Apartados de la campaña" className="vz-seg mx-3 mt-3">
+              {TABS.filter((tb) => tb.key !== "dinero").map((tb) => (
+                <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="vz-seg-tab aria-[current=page]:bg-surface aria-[current=page]:text-foreground aria-[current=page]:shadow-sm" activeClassName="" idleClassName="">
+                  <span className={tb.key === "creadores" ? "text-[12px] leading-tight" : ""}>{APP_TAB_LABEL[tb.key]}</span>
+                  {counts[tb.key] > 0 && tb.key !== "creadores" && <span className="vz-seg-dot" aria-hidden="true" />}
+                </TabLink>
+              ))}
+            </nav>
+            {prizes && (
+              <div className="mx-3 mt-2 flex justify-end">
+                <a href="#premios" className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-navy px-3 text-xs font-bold text-cream"><Icon name="trophy" size={14} /> Ranking de la bolsa de premios</a>
+              </div>
+            )}
+            </>
+          ) : (
           <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-border px-2 pt-2">
             {TABS.map((tb) => (
               <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition" activeClassName="bg-foreground/[0.05] text-foreground" idleClassName="text-muted hover:text-foreground">
@@ -414,6 +480,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               </TabLink>
             ))}
           </nav>
+          )}
           <div className="p-5">
             <TabPanel k="propuestas">
               <>
@@ -555,6 +622,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <div className="min-w-0 flex-1 basis-40">
                               <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${videoStage(v).tone || vs.tone}`}>{videoStage(v).label || vs.label}</span></p>
                               <p className="text-xs text-muted">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
+                              {/* Plazo de revisión (especificación de RITMYA): 48 h desde que se sube. */}
+                              {v.status === "submitted" && !ritmyaReviews && <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand-ink"><Icon name="clock" size={12} /> {reviewHoursText(v.created_at)}</p>}
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
                               {reviewLink(v) && (() => { const url = reviewLink(v)!; const pl = platformOf(url); return <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
@@ -669,6 +738,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <div className="space-y-6">
           {prizes && (
             <Panel>
+              <span id="premios" className="block scroll-mt-20" aria-hidden="true" />
               <SectionTitle icon="money">Bolsa de premios</SectionTitle>
               {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
             </Panel>
@@ -701,4 +771,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       </div>
     </>
   );
+}
+
+/** «Te quedan 31 h para aprobar o rechazar» (48 h desde la subida); pasado el plazo, «Plazo de revisión vencido». */
+function reviewHoursText(createdAt: string): string {
+  const h = Math.ceil((new Date(createdAt).getTime() + 48 * 3_600_000 - Date.now()) / 3_600_000);
+  return h > 0 ? `Te quedan ${h} h para aprobar o rechazar` : "Plazo de revisión de 48 h vencido";
 }

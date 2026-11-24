@@ -7,9 +7,45 @@ import { orgFreeBalance } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
 import { getServicePrices } from "@/lib/config";
+import { isAppRequest } from "@/lib/in-app";
 
-export default async function NewOrgCampaign() {
+/** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
+const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
+  { key: "mediano", title: "Influencers de mediano alcance", text: "Muchas cuentas a la vez. Ellos te proponen precio. Tú aceptas o contraofertas.", tag: "Más usada" },
+  { key: "macro", title: "Macroinfluencers", text: "Perfiles grandes con precio fijo por vídeo.", soon: true },
+  { key: "musica", title: "Creadores de contenido de música", text: "Cuentas que hablan de música y recomiendan canciones.", soon: true },
+  { key: "eventos", title: "Eventos", text: "Crea contenido con influencers para promocionar tu canción o tu concierto.", soon: true },
+];
+
+export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
+  // App: primero se elige el tipo (el botón central del menú abre aquí); «Influencers de mediano alcance» abre el formulario.
+  if ((await isAppRequest()) && (await searchParams).tipo !== "mediano") {
+    return (
+      <>
+        <h1 className="vz-app-h1 mb-2">Crear campaña</h1>
+        <p className="mb-5 text-[15px] text-muted">¿Qué tipo de campaña quieres lanzar?</p>
+        <ul className="space-y-3">
+          {TYPES.map((t) => (
+            <li key={t.key}>
+              {t.soon ? (
+                <div className="vz-app-card px-4 py-4 opacity-55" aria-disabled="true">
+                  <div className="flex items-start justify-between gap-3"><p className="text-[17px] font-extrabold">{t.title}</p><span className="vz-app-tag shrink-0">Pronto</span></div>
+                  <p className="mt-1 text-sm text-muted">{t.text}</p>
+                </div>
+              ) : (
+                <Link href={`/app/artista/campanas/nueva?tipo=${t.key}`} className="vz-app-card block border-2 !border-foreground px-4 py-4">
+                  <div className="flex items-start justify-between gap-3"><p className="text-[17px] font-extrabold">{t.title}</p>{t.tag && <span className="vz-app-tag vz-app-tag-navy shrink-0">{t.tag}</span>}</div>
+                  <p className="mt-1 text-sm text-muted">{t.text}</p>
+                  <span className="vz-app-btn vz-app-btn-sm mt-3 w-full">Empezar</span>
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
   const bundle = await getMyOrg(s);
   if (!bundle) {
     return (

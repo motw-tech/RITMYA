@@ -34,12 +34,7 @@ export function SoundChart({ days, start, songName }: { days: SoundDay[]; start:
   const x = (i: number) => M.l + (n > 1 ? (i / (n - 1)) * IW : IW / 2);
   const y = (pct: number) => M.t + IH - (pct / 100) * IH;
   const startIdx = days.findIndex((d) => d.date >= start);
-  const before = days.filter((d) => d.date < start);
   const after = days.filter((d) => d.date >= start);
-  const avg = (rows: SoundDay[], k: Key) => {
-    const v = rows.map((r) => r[k]).filter((x): x is number => x != null);
-    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-  };
   const sumAfter = (k: Key) => after.reduce((a, r) => a + (r[k] ?? 0), 0);
   const step = Math.max(1, Math.ceil(n / 10));
 
@@ -55,14 +50,12 @@ export function SoundChart({ days, start, songName }: { days: SoundDay[]; start:
     <div>
       <div className="grid gap-3 sm:grid-cols-3">
         {SERIES.map((s) => {
-          const b = avg(before, s.key);
-          const a = avg(after, s.key);
-          const ch = a != null && b ? a / b - 1 : null;
+          // Sin «media diaria» frente a antes (especificación de RITMYA, Estadísticas).
           return (
             <div key={s.key} className="rounded-xl border border-border p-3">
               <p className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden="true" />{s.name}</p>
               <p className="mt-1 text-xl font-semibold tabular-nums">{big(sumAfter(s.key))}</p>
-              <p className="text-[11px] text-muted">desde que arrancó la campaña{ch != null ? ` · media diaria ${ch >= 0 ? "+" : ""}${Math.round(ch * 100)} % frente a antes` : ""}</p>
+              <p className="text-[11px] text-muted">desde que arrancó la campaña</p>
             </div>
           );
         })}

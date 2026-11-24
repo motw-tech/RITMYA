@@ -54,6 +54,24 @@ Especificación: «RITMYA · Especificación de la app móvil para desarrollo» 
 Pendiente (necesita backend o decisión de RITMYA): boost code, brief y vídeo de referencia por formato, plazo de
 48 h y «quedan 12 h» por push, pantalla de «aún no puedes entrar», y reordenar el onboarding a 3 pasos.
 
+## Fase 3 · Artista (hecha en parte)
+
+- **Inicio del artista:** el enlace de abajo del Inicio cambia entre creador y artista (`AppWelcome.tsx`): «Para
+  artistas y sellos», «Tu música merece moverse sin pagar de más». El código de invitación también en el alta de artista.
+- **Crear · elegir tipo** (`campanas/nueva/page.tsx`): «Influencers de mediano alcance» (Más usada) abre el formulario
+  (`?tipo=mediano`); Macroinfluencers, Creadores de contenido de música y Eventos, apagados con «Pronto».
+- **Mis campañas** (`campanas/page.tsx`): resumen azul (Views, Pagado, Vídeos aprobados, Coste por 1.000 views), En
+  marcha / Pasadas, tarjeta con punto naranja si hay algo por hacer, «X % gastado», «Quedan X € de Y €», Revisar y
+  Ampliar (Pasadas: Ver informe).
+- **Campaña** (`campanas/[id]/page.tsx`): cabecera con tarjeta azul (views, lo que queda, % completado, Ver
+  estadísticas), Modificar y Ampliar; apartados Solicitudes · Pendientes de publicar · Aprobaciones y botón «Ranking de
+  la bolsa de premios». En los vídeos por aprobar, «Te quedan X h para aprobar o rechazar» (48 h desde la subida).
+- **Estadísticas:** sin «media diaria» en la gráfica del sonido (también en la web).
+
+Pendiente: crear campaña en 3 pasos (con formatos, instrucciones y vídeo por formato, género y ciudad, views estimadas a
+CPM 1,50 €), «Views del audio en TikTok», «Darle 24 horas más», «Pedir boost code», Ampliar como hoja con importes fijos
+y rediseño de las tarjetas de Solicitudes / Pendientes / Aprobaciones.
+
 
 ## Diseño anterior (19/11/2026), en proceso de sustitución
 
