@@ -109,7 +109,7 @@ export function spanishTaxIdError(raw: string): string | null {
 export const cleanTaxId = (v: string) => v.replace(/[\s.-]+/g, "").toUpperCase();
 
 /** Usuario de Revolut (revtag) sin la @ y en minúsculas: «@Sergio.PM» → «sergio.pm». */
-export const cleanRevolutTag = (raw: string) => raw.trim().replace(/^@+/, "").replace(/s+/g, "").toLowerCase();
+export const cleanRevolutTag = (raw: string) => raw.trim().replace(/^@+/, "").replace(/\s+/g, "").toLowerCase();
 /** Error del usuario de Revolut ya limpio, o null: letras, números, punto, guion o guion bajo, de 3 a 32. */
 export function revolutTagError(tag: string): string | null {
   if (!tag) return null;

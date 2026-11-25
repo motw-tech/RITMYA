@@ -24,11 +24,11 @@ select is((select count(*)::int from public.admin_tasks), 0, 'un artista no ve n
 select throws_ok($$ insert into public.admin_tasks (title) values ('Intruso') $$, '42501', null, 'un artista no puede crear tareas');
 reset role;
 
--- El admin las ve todas y puede crearlas.
+-- El admin las ve todas, pero solo se escriben desde el servidor, que comprueba su permiso (auditoría 25/11/2026).
 select set_config('request.jwt.claims', '{"sub":"49111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 set local role authenticated;
 select is((select count(*)::int from public.admin_tasks), 2, 'el admin ve todas las tareas');
-select lives_ok($$ insert into public.admin_tasks (title, status, position) values ('Cerrar mes', 'doing', 1) $$, 'el admin puede crear tareas');
+select throws_ok($$ insert into public.admin_tasks (title, status, position) values ('Cerrar mes', 'doing', 1) $$, '42501', null, 'ni el admin escribe tareas por la API');
 reset role;
 
 select * from finish();

@@ -2,7 +2,7 @@
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { FISCAL_COUNTRIES } from "@/lib/niches";
-import { cleanIban, ibanError, isRevolutIban, maskIban } from "@/lib/creator/fiscal";
+import { cleanIban, cleanRevolutTag, ibanError, isRevolutIban, maskIban } from "@/lib/creator/fiscal";
 import { FISCAL_KINDS, fiscalKindOf, type FiscalInput } from "@/lib/creator/validation";
 import type { Msg } from "@/lib/creator/result";
 import { saveFiscal } from "./actions";
@@ -42,6 +42,10 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
   const ibanChanged = !!destBefore && cleanIban(v.iban) !== cleanIban(initial?.iban ?? "");
   const ibanHint = v.iban.length >= 15 ? ibanError(v.iban) : null;
   const revolut = !ibanHint && isRevolutIban(v.iban);
+  // Un usuario de Revolut nuevo o distinto también cambia a dónde se paga: pide la contraseña, como el IBAN.
+  const tagAfter = revolut ? cleanRevolutTag(v.revolut_tag ?? "") : "";
+  const tagChanged = !!destBefore && !!tagAfter && tagAfter !== (initial?.revolut_tag ?? "");
+  const destChanged = ibanChanged || tagChanged;
   const bankHint = v.iban.length >= 15 && !ibanHint ? (revolut ? "Es una cuenta de Revolut: cobras sin comisión de transferencia." : `No es una cuenta de Revolut: se descuentan ${bankFeeText} de transferencia en cada cobro (a Revolut, gratis).`) : null;
   const err = (name: string) => (field === name && msg && !msg.ok ? { "aria-invalid": true, "aria-describedby": `${id}-msg` } : {});
 
@@ -66,9 +70,9 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = adminSave ? await adminSave(v) : await saveFiscal({ ...v, password: ibanChanged ? password : undefined });
+          const r = adminSave ? await adminSave(v) : await saveFiscal({ ...v, password: destChanged ? password : undefined });
           setField(r.ok ? null : (r.field ?? null));
-          setMsg(r.ok ? { ok: true, text: ibanChanged ? "Datos guardados. Te hemos enviado un email avisando del cambio de IBAN." : "Datos guardados." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
+          setMsg(r.ok ? { ok: true, text: destChanged ? "Datos guardados. Te hemos enviado un email avisando del cambio." : "Datos guardados." } : { ok: false, text: r.error ?? "No se ha podido guardar." });
           if (r.ok) {
             setSaved(v);
             setPassword("");
@@ -144,15 +148,15 @@ export function FiscalForm({ initial, hasPassword, openPayout, ibanReturned = fa
           <p id={`${id}-revtag-help`} className="help">Con tu @ de Revolut te pagamos al momento, de Revolut a Revolut. Lo encuentras en Revolut → tu perfil.</p>
         </div>
       )}
-      {ibanChanged && !adminSave && (
+      {destChanged && !adminSave && (
         <div className="sm:col-span-2">
           {hasPassword ? (
             <>
-              <label className="label" htmlFor={`${id}-pass`}>Tu contraseña actual (para cambiar el IBAN)</label>
+              <label className="label" htmlFor={`${id}-pass`}>Tu contraseña actual (para cambiar a dónde te pagamos)</label>
               <input id={`${id}-pass`} type="password" className="input max-w-72" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} {...err("password")} />
             </>
           ) : (
-            <p className="help">Por seguridad, para cambiar el IBAN tienes que haber entrado hace menos de 15 minutos. Te enviaremos un email avisando del cambio.</p>
+            <p className="help">Por seguridad, para cambiar a dónde te pagamos tienes que haber entrado hace menos de 15 minutos. Te enviaremos un email avisando del cambio.</p>
           )}
         </div>
       )}

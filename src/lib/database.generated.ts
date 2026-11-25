@@ -2972,6 +2972,7 @@ export type Database = {
           batch_id: string | null
           creator_id: string
           destination: string | null
+          destination_revtag: string | null
           fee_cents: number
           fee_pct: number
           id: string
@@ -2998,6 +2999,7 @@ export type Database = {
           batch_id?: string | null
           creator_id: string
           destination?: string | null
+          destination_revtag?: string | null
           fee_cents?: number
           fee_pct?: number
           id?: string
@@ -3024,6 +3026,7 @@ export type Database = {
           batch_id?: string | null
           creator_id?: string
           destination?: string | null
+          destination_revtag?: string | null
           fee_cents?: number
           fee_pct?: number
           id?: string

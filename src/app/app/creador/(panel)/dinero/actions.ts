@@ -32,28 +32,34 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
   const admin = createAdminClient();
   const { data: row, error: e0 } = await admin.from("creators").select("fiscal").eq("user_id", s.userId).maybeSingle();
   if (e0 || !row) return fail(toUserError(e0, "saveFiscal: leer"));
-  const before = (row.fiscal ?? null) as { iban?: string; paypal_email?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
+  const before = (row.fiscal ?? null) as { iban?: string; paypal_email?: string; revolut_tag?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const kind = fiscalKindOf(p.data);
   // A dónde va el dinero: el IBAN (17/11/2026, PayPal próximamente). Un particular que solo tenía PayPal y pone su IBAN
   // también lo cambia: mismas garantías (contraseña y aviso por email).
   const destBefore = before ? before.iban || before.paypal_email || "" : "";
   const destAfter = p.data.iban;
   const ibanChanged = !!destBefore && destBefore !== destAfter;
+  // El usuario de Revolut también es a dónde se paga (de Revolut a Revolut): poner uno nuevo o cambiarlo pide lo mismo
+  // que el IBAN (auditoría 25/11/2026). No bloquea un cobro abierto: el cobro guarda el usuario con el que se pidió.
+  const tagChanged = !!destBefore && !!p.data.revolut_tag && p.data.revolut_tag !== (before?.revolut_tag ?? "");
   if (ibanChanged) {
     // Con un cobro en curso no se cambia, salvo que la transferencia se devolviera (IBAN mal o cerrado) y no esté ya
     // en una remesa ni en una transferencia de Adyen: se le vuelve a pagar al IBAN corregido.
     const { data: open, error: e1 } = await admin.from("payouts").select("returned_at, batch_id, transfer_provider_ref, transfer_claimed_at").eq("creator_id", s.userId).in("status", ["requested", "invoice_received"]);
     if (e1) return fail(toUserError(e1, "saveFiscal: cobros"));
     if ((open ?? []).some((x) => !ibanFixable(x))) return fail("Tienes un cobro en curso: lo pagamos al IBAN con el que lo pediste. Podrás cambiarlo cuando esté pagado (o escríbenos desde Ayuda si es urgente).", "iban");
+  }
+  if (ibanChanged || tagChanged) {
     const reauth = await reauthenticate(s, typeof input.password === "string" ? input.password.slice(0, 200) : undefined);
     if (reauth) return fail(reauth, "password");
   }
   const { error } = await admin.from("creators").update({ fiscal: toJson({ ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "particular" ? false : (p.data.vat_registered ?? true), iban: p.data.iban, paypal_email: undefined }) }).eq("user_id", s.userId);
   if (error) return fail(toUserError(error, "saveFiscal"));
-  await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskDest(destBefore), to: maskDest(destAfter) } : undefined);
-  if (ibanChanged) {
-    notifyLater("saveFiscal: aviso de IBAN", () =>
-      sendEmail(simpleMail(s.email, "Tus datos de cobro han cambiado", `Hemos cambiado a dónde te pagamos: de ${maskDest(destBefore)} a ${maskDest(destAfter)}. Si no has sido tú, escríbenos cuanto antes respondiendo a este correo o desde Ayuda.`, { label: "Revisar mis datos", href: `${siteUrl()}/app/creador/dinero` })),
+  await logActivity(s.userId, ibanChanged ? "creator.iban_changed" : tagChanged ? "creator.revtag_changed" : "creator.fiscal", "creator", s.userId, ibanChanged ? { from: maskDest(destBefore), to: maskDest(destAfter) } : tagChanged ? { from: before?.revolut_tag ?? null, to: p.data.revolut_tag } : undefined);
+  if (ibanChanged || tagChanged) {
+    const what = ibanChanged ? `de ${maskDest(destBefore)} a ${maskDest(destAfter)}` : `tu usuario de Revolut ahora es @${p.data.revolut_tag}`;
+    notifyLater("saveFiscal: aviso de cambio de destino", () =>
+      sendEmail(simpleMail(s.email, "Tus datos de cobro han cambiado", `Hemos cambiado a dónde te pagamos: ${what}. Si no has sido tú, escríbenos cuanto antes respondiendo a este correo o desde Ayuda.`, { label: "Revisar mis datos", href: `${siteUrl()}/app/creador/dinero` })),
     );
   }
   revalidatePath("/app/creador/dinero");

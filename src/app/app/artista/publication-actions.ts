@@ -1,26 +1,10 @@
 "use server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
-import { assertMember, orgGuard } from "@/lib/orgs";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { orgGuard } from "@/lib/orgs";
 import { decidePublication, recheckPublication, type PublicationDecision } from "@/lib/publication-review";
 import { orgVideoDecisionBlocked } from "@/lib/campaign-flow";
 
 /** Acciones de la organización sobre la publicación de un vídeo aprobado (#291). */
-
-async function assertVideoMember(userId: string, videoId: string): Promise<string | null> {
-  if (!z.string().uuid().safeParse(videoId).success) return "Vídeo no encontrado.";
-  const admin = createAdminClient();
-  const { data: v } = await admin.from("campaign_videos").select("campaign_id").eq("id", videoId).maybeSingle();
-  const { data: c } = v ? await admin.from("campaigns").select("org_id").eq("id", v.campaign_id).maybeSingle() : { data: null };
-  if (!c) return "Vídeo no encontrado.";
-  try {
-    await assertMember(userId, c.org_id);
-    return null;
-  } catch (e) {
-    return e instanceof Error ? e.message : "Sin permiso";
-  }
-}
 
 /**
  * La organización verifica (o rechaza) a mano el enlace publicado. Con abono al publicar, darla por buena paga el
@@ -36,10 +20,15 @@ export async function decidePublicationOrg(input: PublicationDecision): Promise<
   return decidePublication("org", g.s.userId, input);
 }
 
-/** Vuelve a lanzar la comprobación automática de un enlace pendiente. */
+/**
+ * Vuelve a lanzar la comprobación automática de un enlace pendiente. Si pasa, con abono al publicar paga el vídeo:
+ * pide el mismo permiso que verificarlo a mano (auditoría 25/11/2026; antes bastaba con ser miembro).
+ */
 export async function recheckPublicationOrg(videoId: string): Promise<{ ok: boolean; error?: string; info?: string }> {
-  const s = await requireRole("artist");
-  const denied = await assertVideoMember(s.userId, videoId);
-  if (denied) return { ok: false, error: denied };
+  if (!z.string().uuid().safeParse(videoId).success) return { ok: false, error: "Vídeo no encontrado." };
+  const g = await orgGuard({ videoId }, "videos");
+  if (!g.ok) return { ok: false, error: g.error };
+  const ritmya = await orgVideoDecisionBlocked(videoId);
+  if (ritmya) return { ok: false, error: ritmya };
   return recheckPublication(videoId);
 }
