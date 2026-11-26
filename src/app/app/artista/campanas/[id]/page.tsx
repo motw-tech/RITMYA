@@ -350,7 +350,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
   return (
     <>
-      {!inApp && <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>}
+      {!inApp && <div className="vz-head"><Link href="/app/artista/campanas" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold"><Icon name="chevron" size={18} className="rotate-90" /> Mis campañas</Link></div>}
 
       {/* El layout avisa de la pausa de la organización activa; si la campaña es de otra pausada, el aviso va aquí. */}
       {orgPaused && activeOrg?.org.id !== bundle.org.id && (

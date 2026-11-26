@@ -55,6 +55,7 @@ export function PaperShell({
   wallet,
   primaryAction,
   headerExtra,
+  sidebarExtra,
   viewingAs,
   children,
 }: {
@@ -67,6 +68,8 @@ export function PaperShell({
   wallet?: { text: string; href: string; label: string };
   /** Botón destacado sobre el menú (el «+ Crear campaña» del artista). */
   primaryAction?: { href: string; label: string; icon: IconName };
+  /** Sobre el menú (el selector de organización del artista). */
+  sidebarExtra?: React.ReactNode;
   /** Junto a la cartera (p. ej. la campana de Avisos). */
   headerExtra?: React.ReactNode;
   /** Admin viendo el panel de otro usuario: barra superior y botón para salir. */
@@ -114,6 +117,7 @@ export function PaperShell({
 
   const nav = (
     <>
+      {sidebarExtra && <div className="px-4 pb-3">{sidebarExtra}</div>}
       {primaryAction && (
         <div className="px-4 pb-2">
           <Link href={primaryAction.href} className="vz-app-btn vz-app-btn-sm w-full">

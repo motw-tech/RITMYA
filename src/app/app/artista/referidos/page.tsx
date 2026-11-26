@@ -10,7 +10,7 @@ import { must } from "@/lib/must";
 import { formatDateEs } from "@/lib/dates";
 import { ShareLink } from "@/app/app/creador/(panel)/referidos/ShareLink";
 
-export const metadata = { title: "Invita a otros artistas" };
+export const metadata = { title: "Invita y gana" };
 
 const pct = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " %";
 const MONTH_MS = 30.4375 * 86_400_000;
@@ -57,7 +57,7 @@ export default async function ArtistReferrals() {
 
   return (
     <>
-      <Banner icon="referrals" title="Invita a otros" highlight="artistas" subtitle={`Por cada artista o sello que traigas, te dejamos en tu saldo un % de lo que invierta en Ritmya durante su primer año: ${scheme}.`} />
+      <Banner icon="referrals" title="Invita y gana" subtitle={`Por cada artista o sello que traigas, te dejamos en tu saldo un % de lo que invierta en Ritmya durante su primer año: ${scheme}.`} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="referrals" label="Cuentas invitadas" value={invited.length} hint={`${invited.filter((o) => tierOf(o.referred_at ?? o.created_at)).length} generando ahora`} />
