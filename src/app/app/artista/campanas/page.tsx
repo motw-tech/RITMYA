@@ -74,7 +74,11 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         <div className="flex gap-3">
           <div className="relative shrink-0">
             <CampaignCover image={c.cover_url} video={null} className="h-20 w-20" rounded="rounded-2xl" sizes="80px" />
-            {pendingIds.has(c.id) && <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-surface bg-brand" aria-label="Tienes algo por hacer" />}
+            {pendingIds.has(c.id) && x && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-surface bg-brand px-1 text-xs font-extrabold tabular-nums text-on-brand">
+                {Math.min(99, x.proposals + x.vids + x.pubsToReview + (x.approval ? 1 : 0))}<span className="sr-only"> por revisar</span>
+              </span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-[17px] font-extrabold leading-tight">{c.name}</p>

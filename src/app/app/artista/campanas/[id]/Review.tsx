@@ -147,7 +147,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
  * aprobar. `changesBlocked`: por qué no se pueden pedir cambios (la campaña ya no admite subidas): solo aprobar o rechazar.
  */
 /** `canDecide`: el responsable o un miembro con el permiso de aprobar vídeos (S3-4); si no, se explica a quién pedirlo. */
-export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, leftAfterCents = null, blocked, changesBlocked, canDecide = true, app = false }: { app?: boolean; videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; leftAfterCents?: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
+export function VideoDecision({ videoId, status, payOn = "approval", priceCents, bonusCents: bonus = null, bonusPoolLeftCents = null, freeCents, leftAfterCents = null, blocked, changesBlocked, canDecide = true }: { /** Ya no cambia nada (el botón dice «Pedir cambios» también en la app); se deja por compatibilidad. */ app?: boolean; videoId: string; status: string; payOn?: "approval" | "publication"; priceCents: number | null; bonusCents?: number | null; bonusPoolLeftCents?: number | null; freeCents: number | null; leftAfterCents?: number | null; blocked?: string; changesBlocked?: string; canDecide?: boolean }) {
   const { readOnly } = usePanel();
   const [comment, setComment] = useState("");
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
@@ -190,7 +190,7 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
       ) : (
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary min-h-11 text-xs" disabled={pending || !!blocked} aria-describedby={blocked ? `${id}-b` : undefined} onClick={() => setArm("approved")}><Icon name="check" size={12} /> {payOn === "publication" ? "Dar por bueno" : priceCents != null ? `Aprobar y pagar ${formatMoney(priceCents)}` : "Aprobar vídeo"}</button>
-          {status === "submitted" && !changesBlocked && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>{app ? "Repetir" : "Pedir cambios"}</button>}
+          {status === "submitted" && !changesBlocked && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => !needsComment("changes_requested") && send("changes_requested")}>Pedir cambios</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" disabled={pending} onClick={() => !needsComment("rejected") && setArm("rejected")}>Rechazar</button>
         </div>
       )}

@@ -45,7 +45,7 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
     left: { href: "/app/artista/campanas", label: "Mis campañas", icon: "list", match: (p) => /^\/app\/artista\/campanas(\/|$)/.test(p) && !p.startsWith("/app/artista/campanas/nueva") },
     center: { href: "/app/artista/campanas/nueva", label: "Crear", icon: "plus", match: (p) => /^\/app\/artista\/(campanas\/nueva|macroinfluencers|eventos)(\/|$)/.test(p) },
     right: { href: "/app/artista/cuenta", label: "Cuenta", icon: "user", match: (p) => /^\/app\/artista\/(cuenta|dinero|organizacion|referidos|ayuda|avisos)(\/|$)/.test(p) },
-    roots: ["/app/artista", "/app/artista/campanas", "/app/artista/campanas/nueva", "/app/artista/cuenta"],
+    roots: ["/app/artista", "/app/artista/campanas", "/app/artista/cuenta"],
     parentOf: (p) => (p.startsWith("/app/artista/campanas/") ? "/app/artista/campanas" : "/app/artista/cuenta"),
   },
 };
