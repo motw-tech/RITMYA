@@ -36,6 +36,7 @@ El acceso a la web es gratuito y supone aceptar este aviso legal. Los contenidos
 - **Métricas públicas:** leemos datos públicos de tus perfiles vinculados (seguidores y views de tus vídeos recientes) para comprobar que cumples el mínimo para entrar en la plataforma, sugerirte un precio y verificar los vídeos. Base: interés legítimo y ejecución del contrato. Puedes oponerte escribiendo a {email}; sin métricas no podemos sugerirte precio.
 - **Cobros y facturación:** datos fiscales (nombre o razón social, NIF, dirección), el IBAN de la cuenta donde cobras, y las facturas que subes para cobrar; y los ingresos de saldo de artistas y sellos. Base: ejecución del contrato y obligaciones legales fiscales y mercantiles.
 - **Programa de referidos:** quién te invitó o a quién invitaste, para calcular las comisiones de referido. Base: ejecución del contrato.
+- **Notificaciones en la app:** si las activas en la app de iOS, guardamos el identificador de notificaciones de tu iPhone para enviarte avisos de tus campañas y cobros. Base: tu consentimiento, que retiras desactivándolas en los Ajustes del iPhone o cerrando sesión.
 - **Contacto:** los datos del formulario de contacto, para responderte. Base: tu consentimiento, que puedes retirar en cualquier momento.
 - **Captación de creadores:** si no tienes cuenta, podemos haber recogido de tu perfil público de TikTok tu nombre de usuario, tus métricas públicas y el email de contacto que muestras en él, para escribirte una vez (y como mucho un recordatorio) invitándote a Ritmya. Base: interés legítimo. Puedes oponerte respondiendo al email o escribiendo a {email}: no te volvemos a escribir y solo guardamos lo necesario para no hacerlo.
 
@@ -44,8 +45,9 @@ No vendemos ni cedemos tus datos. Los tratan, como encargados y con contrato, es
 - **Supabase Inc.** (EE. UU.): base de datos, inicio de sesión y almacenamiento de archivos.
 - **Vercel Inc.** (EE. UU.): alojamiento de la web y medición anónima de visitas (Vercel Web Analytics: páginas vistas, país y tipo de dispositivo, sin cookies ni identificarte).
 - **Resend** (Plus Five Five, Inc., EE. UU.): envío de emails.
-- **PayPal (Europe) S.à r.l. et Cie, S.C.A.** (Luxemburgo, UE): pago de los cobros a creadores particulares (nombre, email de PayPal e importe).
 - **Apify Technologies s.r.o.** (República Checa, UE): lectura de métricas públicas de redes sociales.
+- **Chartex**: lectura de métricas públicas de TikTok (perfil y vídeos de las cuentas vinculadas).
+- **Apple Inc.** (EE. UU.): envío de notificaciones a la app de iOS (Apple Push Notification service: el identificador de notificaciones de tu iPhone y el texto del aviso).
 - **Redsys Servicios de Procesamiento, S.L.** (España, UE) o **Adyen N.V.** (Países Bajos, UE), según la pasarela de pago que esté activa: cobro de las recargas de saldo de artistas y sellos (los datos de la tarjeta se escriben en la página de la pasarela; nosotros no los vemos ni los guardamos) y, con Adyen, pago a creadores por transferencia (titular e IBAN).
 
 Las transferencias a EE. UU. se amparan en el Marco de Privacidad de Datos UE-EE. UU. cuando el proveedor está adherido y, en todo caso, en las cláusulas contractuales tipo de la Comisión Europea.

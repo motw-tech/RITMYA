@@ -94,7 +94,7 @@ export async function AppNotices({ userId, items, review, top }: { userId: strin
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="vz-app-h2">Pendientes</h2>
-        {pending.length > 0 && <span className="min-w-7 rounded-full bg-brand px-2 text-center text-sm font-bold leading-7 text-white">{pending.length}</span>}
+        {pending.length > 0 && <span className="min-w-7 rounded-full bg-brand px-2 text-center text-sm font-bold leading-7 text-on-brand">{pending.length}</span>}
       </div>
       {pending.length ? (
         <ul className="vz-app-list mb-7">

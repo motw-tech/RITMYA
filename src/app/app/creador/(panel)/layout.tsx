@@ -132,7 +132,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       headerExtra={
         <Link href="/app/creador/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={unread ? `Avisos: ${unread} sin leer` : "Avisos"}>
           <Icon name="bell" size={18} />
-          {unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 9 ? "9+" : unread}</span>}
+          {unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">{unread > 9 ? "9+" : unread}</span>}
         </Link>
       }
     >

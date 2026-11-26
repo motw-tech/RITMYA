@@ -13,7 +13,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
   return (
     <>
       {session?.viewingAs && (
-        <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 bg-brand px-4 py-2 text-center text-xs font-semibold text-white">
+        <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 bg-brand px-4 py-2 text-center text-xs font-semibold text-on-brand">
           Modo vista: estás viendo el asistente como <strong>{session.profile.full_name ?? session.email}</strong> (solo lectura).
           <form action={stopViewAs}><button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button></form>
         </div>

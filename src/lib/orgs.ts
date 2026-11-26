@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole, type SessionInfo } from "@/lib/auth";
 import { memberCan, PERMISSION_DENIED, type OrgPermission } from "@/lib/campaign-rules";
 import { reportError } from "@/lib/db";
-import { must } from "@/lib/must";
+import { fetchAll } from "@/lib/paginate";
 import type { Campaign, MemberRole, Organization, OrganizationMember, OrgType } from "@/lib/database.types";
 
 export { ORG_TYPES, orgTypeLabel, CAMPAIGN_STATUS } from "@/lib/org-types";
@@ -109,22 +109,27 @@ export async function getOrgForCampaign(who: SessionInfo, campaignId: string): P
 export async function getOrgCampaigns(orgId: string): Promise<Campaign[]> {
   // Desde el servidor (auditoría 14/11/2026): el artista no lee campaigns con su sesión. orgId sale siempre de su bundle.
   const supabase = createAdminClient();
-  // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas».
-  return must(await supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false }), "campañas") ?? [];
+  // Lanza si la lectura falla: no puede pasar por «todavía no hay campañas». Todas, en páginas de 1.000 (auditoría
+  // 25/11/2026: con más, PostgREST cortaba sin avisar y las antiguas desaparecían).
+  return fetchAll((from, to) => supabase.from("campaigns").select("*").eq("org_id", orgId).neq("status", "draft").order("created_at", { ascending: false }).order("id").range(from, to));
 }
 
 /** Listado de campañas de la organización: solo las columnas que enseña la lista (sin brief, reglas ni notas). Lanza si falla. */
 export async function getOrgCampaignList(orgId: string) {
   const supabase = createAdminClient();
-  const res = await supabase
-    .from("campaigns")
-    .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")
-    .eq("org_id", orgId)
-    .neq("status", "draft")
-    // Las propuestas a macroinfluencers (16/11/2026) van aparte, en su apartado.
-    .neq("kind", "macro")
-    .order("created_at", { ascending: false });
-  return must(res, "campañas") ?? [];
+  // Todas, en páginas de 1.000 (auditoría 25/11/2026): ver getOrgCampaigns.
+  return fetchAll((from, to) =>
+    supabase
+      .from("campaigns")
+      .select("id, name, status, artist_name, song_title, start_date, end_date, budget_cents, cover_url, cover_video_url, content_type, formats, selection_mode, review_mode, trend_by_ritmya")
+      .eq("org_id", orgId)
+      .neq("status", "draft")
+      // Las propuestas a macroinfluencers (16/11/2026) van aparte, en su apartado.
+      .neq("kind", "macro")
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 /**

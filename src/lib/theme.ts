@@ -57,6 +57,8 @@ export function derivedBrand(t: Pick<ThemeContent, "brand" | "background" | "sur
   return {
     brand_ink: ensureContrast(t.brand, bgs, 4.5),
     brand_display: ensureContrast(t.brand, [t.background, t.surface], 3),
+    // Texto sobre el color principal (botones, avisos): oscuro o blanco, el que más contraste dé.
+    on_brand: contrast("#160804", t.brand) >= contrast("#ffffff", t.brand) ? "#160804" : "#ffffff",
   };
 }
 
@@ -91,6 +93,7 @@ export function themeCss(t: ThemeContent): string {
     `--brand-soft:${safe("brand_soft")}`,
     `--brand-ink:${d.brand_ink}`,
     `--brand-display:${d.brand_display}`,
+    `--on-brand:${d.on_brand}`,
     `--accent:${safe("accent")}`,
   ].join(";");
   return `body:has(>[data-site]),body:has(>.vz-auth),[data-site],.vz-auth{${vars}}`;

@@ -19,9 +19,11 @@
      ink = texto pequeño y botones con texto blanco (≥ 4,5:1); display = titulares grandes (≥ 3:1). */
   --brand-ink: #c7462a;
   --brand-display: #fa5835;
+  /* Texto sobre el naranja: oscuro (6,3:1); el blanco solo da 3,1:1. Se recalcula con el tema (src/lib/theme.ts). */
+  --on-brand: #160804;
   --accent: #c7f464; /* lima cálido, uso puntual */
-  --ok: #1f9d55;
-  --warn: #d97706;
+  --ok: #15803d; /* ≥ 4,5:1 como texto pequeño (antes #1f9d55, 3,5:1) */
+  --warn: #b45309; /* ≥ 4,5:1 como texto pequeño (antes #d97706, 3,2:1) */
   --danger: #c0392b;
   --text-subtle: #5b6475;
   --text-dim: #5b6475;
@@ -38,6 +40,7 @@
   --color-brand-soft: var(--brand-soft);
   --color-brand-ink: var(--brand-ink);
   --color-brand-display: var(--brand-display);
+  --color-on-brand: var(--on-brand);
   --color-accent: var(--accent);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
@@ -81,7 +84,7 @@ h3,
   @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed;
 }
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed bg-brand text-white hover:bg-brand-strong;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed bg-brand text-on-brand hover:bg-brand-strong;
 }
 .btn-secondary {
   @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed border border-foreground/20 bg-transparent text-foreground hover:bg-foreground/5;
@@ -215,7 +218,7 @@ html:has([data-site]:not(.vz-preview)) body { background: var(--background); col
   display: inline-flex; align-items: center; justify-content: center; gap: .6rem; border-radius: 12px; padding: .8rem 1.25rem;
   font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; transition: background .2s ease, color .2s ease, border-color .2s ease, transform .1s ease;
 }
-[data-site] .btn-primary { background: var(--brand); color: #160804; border: 1px solid var(--brand); }
+[data-site] .btn-primary { background: var(--brand); color: var(--on-brand); border: 1px solid var(--brand); }
 [data-site] .btn-primary:hover, [data-site] .btn-primary:focus-visible { background: var(--brand-strong); border-color: var(--brand-strong); }
 [data-site] .btn-secondary { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--foreground); border: 1px solid var(--rule-strong); }
 [data-site] .btn-secondary:hover, [data-site] .btn-secondary:focus-visible { border-color: var(--foreground); background: var(--surface); }
@@ -286,7 +289,7 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 .vz-auth-btn { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: .6rem; border-radius: .6rem; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); padding: .7rem 1rem; font-size: .9rem; font-weight: 600; color: #fff; transition: background .2s, border-color .2s; }
 .vz-auth-btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); }
 .vz-auth-btn:disabled { opacity: .6; }
-.vz-auth-primary { display: inline-flex; width: 100%; align-items: center; justify-content: center; border-radius: .6rem; background: var(--brand); padding: .75rem 1rem; font-size: .9rem; font-weight: 700; color: #fff; transition: filter .2s, transform .1s; }
+.vz-auth-primary { display: inline-flex; width: 100%; align-items: center; justify-content: center; border-radius: .6rem; background: var(--brand); padding: .75rem 1rem; font-size: .9rem; font-weight: 700; color: var(--on-brand); transition: filter .2s, transform .1s; }
 .vz-auth-primary:hover { filter: brightness(1.08); }
 .vz-auth-primary:active { transform: scale(.99); }
 .vz-auth-primary:disabled { opacity: .6; }
@@ -502,7 +505,7 @@ html:has(body .vz-panel), html:has(body .vz-panel) body { background: #f7f7f8; c
   --cream: #f4efe7; /* Texto sobre azul, fondos suaves */
   --yellow: #ffe58a;
   --yellow-ink: #4a3700;
-  --ok: #1f9d55;
+  --ok: #15803d; /* ≥ 4,5:1 como texto pequeño (antes #1f9d55, 3,5:1) */
   --danger: #c0392b;
   --segment: #ede6da;
   --placeholder: #ede6da;

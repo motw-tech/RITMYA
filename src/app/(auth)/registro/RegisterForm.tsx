@@ -45,7 +45,7 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
       {!creatorRef && !artistOnly && (
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 text-sm" role="radiogroup" aria-label="Tipo de cuenta">
           {([["creator", "Soy creador"], ["artist", "Soy artista o sello"]] as const).map(([v, l]) => (
-            <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-white" : "text-white/70 hover:text-white"}`}>{l}</button>
+            <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-on-brand" : "text-white/70 hover:text-white"}`}>{l}</button>
           ))}
         </div>
       )}
