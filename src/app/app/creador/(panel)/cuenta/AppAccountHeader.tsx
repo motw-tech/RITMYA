@@ -37,11 +37,11 @@ export function AppAccountHeader({ name, avatar, account, status, titleTag: Titl
         ) : (
           <span className="vz-app-dark flex h-16 w-16 shrink-0 items-center justify-center !rounded-full text-xl font-extrabold" aria-hidden="true">{initials}</span>
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <Title className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</Title>
           {account ? <p className="truncate text-[15px] text-muted">@{account.handle} · {platformLabel(account.platform)}</p> : <p className="text-[15px] text-muted">Sin cuenta conectada</p>}
-          {status && <span className={`vz-app-tag vz-app-tag-${status.tone} mt-1.5 inline-flex`}>{status.label}</span>}
         </div>
+        {status && <span className={`vz-app-tag vz-app-tag-${status.tone} shrink-0 self-start`}>{status.label}</span>}
       </div>
 
       {account ? (
@@ -52,7 +52,7 @@ export function AppAccountHeader({ name, avatar, account, status, titleTag: Titl
               <p className="text-2xl font-extrabold tabular-nums tracking-tight">{compact(account.followers)}</p>
             </div>
             <div className="vz-app-card px-4 py-3">
-              <p className="text-sm text-muted">Media views</p>
+              <p className="text-sm text-muted">Views medias</p>
               <p className="text-2xl font-extrabold tabular-nums tracking-tight">{account.median_views_30d != null ? formatNumber(account.median_views_30d) : "—"}</p>
             </div>
           </div>

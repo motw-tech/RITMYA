@@ -24,7 +24,7 @@ export function AppWallet({ summary, state, openPayoutBlock }: { summary: MoneyS
           <a href="#como-funciona" className="flex h-11 w-11 items-center justify-center rounded-full border border-cream/30 text-base font-bold" aria-label="Cómo funciona el cobro">?</a>
         </div>
         <p className="text-[44px] font-extrabold leading-tight tracking-tight tabular-nums md:text-[56px]">{formatMoney(summary.available_cents)}</p>
-        <dl className="vz-app-dark-box mt-3 divide-y divide-cream/15 px-4 text-sm md:grid md:grid-cols-3 md:gap-3 md:divide-y-0 md:!bg-transparent md:px-0">
+        <dl className="mt-2 divide-y divide-cream/15 text-sm md:mt-3 md:grid md:grid-cols-3 md:gap-3 md:divide-y-0">
           <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace más de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.matured)}</dd></div>
           <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.young)}</dd></div>
           <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">Ya cobrado en anteriores retiros</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(summary.paid_cents)}</dd></div>

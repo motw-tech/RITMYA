@@ -111,7 +111,7 @@ export function AppShell({
     const active = t.match(pathname);
     return (
       <li className="flex-1">
-        <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-foreground" : "text-muted"}`}>
+        <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
             {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
@@ -135,7 +135,7 @@ export function AppShell({
         </div>
       )}
       <header className="sticky top-0 z-30 bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-lg items-center gap-3 px-4">
+        <div className="mx-auto flex h-16 max-w-lg items-center gap-3 px-5">
           {isRoot ? (
             <span className="vz-app-logo"><Logo href={nav.home} image={logo} /></span>
           ) : (
@@ -177,13 +177,13 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg px-4 pb-6 pt-2">{children}</main>
+      <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
 
       <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">
-            <Link href={nav.center.href} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-foreground" : "text-muted"}`}>
+            <Link href={nav.center.href} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
               <span className="vz-tabbar-center">
                 <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
               </span>

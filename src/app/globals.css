@@ -552,7 +552,7 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 :is(.vz-app, .vz-paper) .vz-range::-moz-range-thumb { width: 22px; height: 22px; background: var(--brand); border: 3px solid #fff; }
 :is(.vz-app, .vz-paper) .btn-primary { border-radius: 14px; color: var(--on-brand); }
 :is(.vz-app, .vz-paper) .btn-secondary { border-radius: 14px; }
-:is(.vz-app, .vz-paper) .vz-sheet-scrim { background: rgba(20, 33, 61, 0.45); }
+:is(.vz-app, .vz-paper) .vz-sheet-scrim { background: rgba(0, 0, 0, 0.45); }
 :is(.vz-app, .vz-paper) .vz-sheet { box-shadow: 0 -12px 40px rgba(20, 33, 61, 0.18); animation: vz-sheet-in .22s ease-out; }
 @keyframes vz-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { :is(.vz-app, .vz-paper) .vz-sheet { animation: none; } }
@@ -623,3 +623,10 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 /* Lo que solo se ve en la web (subtítulos de las páginas…) y lo que solo se ve en la app. */
 .vz-app .vz-web-only { display: none; }
 .vz-paper .vz-app-only { display: none; }
+/* App (especificación «creador app.pdf», 26/11/2026): chips de los formularios como rectángulos muy redondeados de 44 px,
+   el marcado en azul noche. Los de filtro (vz-app-chip) siguen siendo pastillas. */
+.vz-app .vz-chip { min-height: 44px; border-radius: 16px; padding: .5rem 1rem; font-size: 15px; font-weight: 600; color: var(--foreground); }
+.vz-app .vz-chip[data-on="true"] { border-color: var(--navy); background: var(--navy); color: var(--cream); }
+/* Acceso en la app (oscuro): «Continuar con Apple» en crema y el resto (Google…) en oscuro, como en el diseño. */
+.vz-auth .vz-auth-btn[data-provider="apple"] { background: #f4efe7; border-color: transparent; color: #160804; --au-icon-mono: #160804; }
+.vz-auth .vz-auth-btn[data-provider]:not([data-provider="apple"]) { background: #1a1715; border-color: rgba(255, 255, 255, .14); color: #f4efe7; }

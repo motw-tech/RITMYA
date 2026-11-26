@@ -65,7 +65,7 @@ export function Requirements({ brief, exampleUrl, items, byFormat = {} }: { brie
       <ul className="mt-3 space-y-2.5 text-[15px]">
         {items.map((it, i) => (
           <li key={i} className="flex gap-2.5">
-            <Icon name="check" size={18} className="mt-0.5 shrink-0 text-foreground" />
+            <span className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-navy text-cream" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
             <span className="min-w-0 [overflow-wrap:anywhere]">{it}</span>
           </li>
         ))}

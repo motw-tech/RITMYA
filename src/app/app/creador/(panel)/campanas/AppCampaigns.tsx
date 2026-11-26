@@ -129,7 +129,7 @@ export function AppCampaigns({ filter, open, pending, notice, emptyText }: { fil
       <section aria-labelledby="abiertas">
         <div className="md:mb-4 md:flex md:items-center md:justify-between md:gap-4">
           <h2 id="abiertas" className="vz-app-h2 mb-3 md:mb-0">Abiertas</h2>
-          <nav aria-label="Filtrar por formato" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:mb-0 md:px-0 md:pb-0">
+          <nav aria-label="Filtrar por formato" className="-mx-[var(--vz-px,1rem)] mb-4 flex gap-2 overflow-x-auto px-[var(--vz-px,1rem)] pb-1 [scrollbar-width:none] md:mx-0 md:mb-0 md:px-0 md:pb-0">
             <Link href="/app/creador/campanas" scroll={false} aria-current={!filter ? "page" : undefined} className="vz-app-chip md:!h-9 md:!text-[13px]">Todas</Link>
             {FILTERS.map((f) => (
               <Link key={f} href={`/app/creador/campanas?tipo=${f}`} scroll={false} aria-current={filter === f ? "page" : undefined} className="vz-app-chip md:!h-9 md:!text-[13px]">

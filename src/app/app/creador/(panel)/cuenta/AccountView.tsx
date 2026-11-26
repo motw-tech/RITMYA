@@ -12,7 +12,7 @@ import { isRejectedFinal } from "@/lib/creator/server";
 import { recentStrikes, STRIKE_WINDOW_DAYS } from "@/lib/creator/rules";
 import Link from "next/link";
 import { AppAccountHeader } from "./AppAccountHeader";
-import { Icon, type IconName } from "@/components/app/icons";
+import { Icon } from "@/components/app/icons";
 import { statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
@@ -159,32 +159,33 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
 
   if (mode === "app-menu") {
     const tone = reviewKey === "approved" ? "ok" : reviewKey === "pending" || reviewKey === "incomplete" ? "review" : "danger";
-    const rows: { href: string; label: string; icon: IconName; aside?: string }[] = [
-      { href: "/app/creador/estadisticas", label: "Estadísticas", icon: "stats" },
-      { href: "/app/creador/cuenta/perfil", label: "Editar perfil", icon: "user" },
-      { href: "/app/creador/cuenta/perfil#avisos", label: "Avisos y penalizaciones", icon: "shield", aside: `${recent.length}/3` },
-      { href: "/app/creador/cuenta/perfil#acceso", label: "Acceso", icon: "settings" },
+    // Filas con título y subtítulo, sin iconos (especificación «creador app.pdf», Cuenta).
+    const rows: { href: string; label: string; sub: string; aside?: string }[] = [
+      { href: "/app/creador/estadisticas", label: "Estadísticas", sub: "Lo ganado y tu audiencia" },
+      { href: "/app/creador/cuenta/perfil", label: "Editar perfil", sub: "Datos, sonidos, artistas y audiencia" },
+      { href: "/app/creador/cuenta/perfil#avisos", label: "Avisos y penalizaciones", sub: "Con 3 en 90 días revisamos la cuenta", aside: `${recent.length}/3` },
+      { href: "/app/creador/cuenta/perfil#acceso", label: "Acceso", sub: "Email y contraseña" },
     ];
-    const quiet: { href: string; label: string }[] = [
-      { href: "/app/creador/ayuda", label: "Ayuda e incidencias" },
-      { href: "/legal#terminos", label: "Términos y condiciones" },
-      { href: "/legal#privacidad", label: "Política de privacidad" },
-    ];
+    const list = (items: { href: string; label: string; sub?: string; aside?: string }[]) => (
+      <ul className="vz-app-list">
+        {items.map((r) => (
+          <li key={r.label}>
+            <Link href={r.href} className="vz-app-row">
+              <span className="min-w-0 flex-1">
+                <span className="block">{r.label}</span>
+                {r.sub && <span className="block text-[13px] font-normal text-muted">{r.sub}</span>}
+              </span>
+              {r.aside && <span className="text-[15px] font-extrabold tabular-nums text-foreground">{r.aside}</span>}
+              <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
     return (
       <div className="space-y-6">
         <AppAccountHeader name={creator.display_name || s.profile.full_name || "Creador"} avatar={creator.avatar_url} account={primaryAccount(accounts) ?? null} status={{ label: statusText[reviewKey] ?? reviewKey, tone }} />
-        <ul className="vz-app-list">
-          {rows.map((r) => (
-            <li key={r.label}>
-              <Link href={r.href} className="vz-app-row">
-                <Icon name={r.icon} size={20} className="shrink-0 text-muted" />
-                <span className="flex-1">{r.label}</span>
-                {r.aside && <span className="text-sm font-semibold tabular-nums text-muted">{r.aside}</span>}
-                <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {list(rows)}
         <Link href="/app/creador/referidos" className="vz-app-dark flex items-center gap-4 px-4 py-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-[#160804]"><Icon name="gift" size={22} /></span>
           <span className="min-w-0 flex-1">
@@ -193,16 +194,14 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
           </span>
           <Icon name="chevron" size={18} className="-rotate-90 opacity-80" />
         </Link>
-        <ul className="space-y-0.5 pt-2 text-[15px]">
-          {quiet.map((q) => (
-            <li key={q.label}><Link href={q.href} className="flex min-h-11 items-center text-muted">{q.label}</Link></li>
-          ))}
-          <li>
-            <form action={s.viewingAs ? stopViewAs : signOut}>
-              <button className="flex min-h-11 items-center font-semibold text-danger">{s.viewingAs ? "Volver al admin" : "Cerrar sesión"}</button>
-            </form>
-          </li>
-        </ul>
+        {list([{ href: "/app/creador/ayuda", label: "Ayuda e incidencias" }])}
+        {list([
+          { href: "/legal#terminos", label: "Términos y condiciones" },
+          { href: "/legal#privacidad", label: "Política de privacidad" },
+        ])}
+        <form action={s.viewingAs ? stopViewAs : signOut}>
+          <button className="vz-app-btn-ghost w-full !text-danger">{s.viewingAs ? "Volver al admin" : "Cerrar sesión"}</button>
+        </form>
       </div>
     );
   }
