@@ -132,9 +132,9 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   }
   const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
   const room = freeOrgCents + creditCents;
-  if (!open) return <button id="ampliar-bolsa" type="button" className="btn-secondary min-h-11 text-xs" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
+  if (!open) return <button id="ampliar-bolsa" type="button" className="vz-app-btn vz-app-btn-sm !min-h-11 !px-4 !text-sm" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
   return (
-    <form id="ampliar-bolsa" className="flex flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <form id="ampliar-bolsa" className="flex w-full flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <label htmlFor="extend-eur" className="sr-only">Euros que añadir a la bolsa</label>
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>

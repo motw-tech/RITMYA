@@ -41,12 +41,12 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
       }}
     >
       <fieldset>
-        <legend className="label flex w-full items-center justify-between"><span>Tipo de sonidos que usas</span><span className={`text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand" : "text-subtle"}`}>{niches.length}/{MAX_NICHES}</span></legend>
+        <legend className="label flex w-full items-center justify-between"><span>Sonidos que usas · máx. {MAX_NICHES}</span><span className={`float-right ml-2 text-xs font-normal ${niches.length >= MAX_NICHES ? "text-brand-ink" : "text-muted"}`}>{niches.length}/{MAX_NICHES}</span></legend>
         <div className="flex flex-wrap gap-2">
           {NICHES.map(([v, l]) => {
             const on = niches.includes(v);
             return (
-              <button key={v} type="button" className="vz-chip" data-on={on} aria-pressed={on} disabled={!on && niches.length >= MAX_NICHES} onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_NICHES ? [...xs, v] : xs))}>
+              <button key={v} type="button" className="vz-app-chip" data-on={on} aria-pressed={on} disabled={!on && niches.length >= MAX_NICHES} onClick={() => setNiches((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_NICHES ? [...xs, v] : xs))}>
                 {l}
               </button>
             );
@@ -54,50 +54,50 @@ export function ProfileForm({ initial, params, accounts, priceCents, overrideCen
         </div>
       </fieldset>
       <fieldset>
-        <legend className="label flex w-full items-center justify-between"><span>Artistas que sueles usar</span><span className={`text-xs font-normal ${artists.length >= MAX_FAVORITE_ARTISTS ? "text-brand" : "text-subtle"}`}>{artists.length}/{MAX_FAVORITE_ARTISTS}</span></legend>
+        <legend className="label flex w-full items-center justify-between"><span>Artistas que sueles usar · máx. {MAX_FAVORITE_ARTISTS}</span><span className={`float-right ml-2 text-xs font-normal ${artists.length >= MAX_FAVORITE_ARTISTS ? "text-brand-ink" : "text-muted"}`}>{artists.length}/{MAX_FAVORITE_ARTISTS}</span></legend>
         <div className="flex flex-wrap gap-2">
           {FAVORITE_ARTISTS.map(([v, l]) => {
             const on = artists.includes(v);
             return (
-              <button key={v} type="button" className="vz-chip" data-on={on} aria-pressed={on} disabled={!on && artists.length >= MAX_FAVORITE_ARTISTS} onClick={() => setArtists((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_FAVORITE_ARTISTS ? [...xs, v] : xs))}>
+              <button key={v} type="button" className="vz-app-chip" data-on={on} aria-pressed={on} disabled={!on && artists.length >= MAX_FAVORITE_ARTISTS} onClick={() => setArtists((xs) => (on ? xs.filter((x) => x !== v) : xs.length < MAX_FAVORITE_ARTISTS ? [...xs, v] : xs))}>
                 {l}
               </button>
             );
           })}
         </div>
       </fieldset>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 md:gap-3">
         <div>
-          <label className="label" htmlFor={`${id}-lang`}>Idioma de tu contenido</label>
+          <label className="label" htmlFor={`${id}-lang`}>Idioma</label>
           <select id={`${id}-lang`} className="input" value={lang} onChange={(e) => setLang(e.target.value)}>
             {LANGS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
           </select>
         </div>
         <div>
-          <label className="label" htmlFor={`${id}-aud`}>De dónde es la mayoría de tu audiencia</label>
+          <label className="label" htmlFor={`${id}-aud`}>Tu audiencia es sobre todo de</label>
           <select id={`${id}-aud`} className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>
             {AUDIENCE_COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
           </select>
         </div>
       </div>
       {/* Rango por formato según su tramo de views (19/11/2026, src/lib/cpm-tiers.ts). */}
-      <div className="rounded-xl border border-border p-4">
+      <div className="rounded-[14px] border border-border p-4">
         <p className="text-sm font-semibold">Lo que puedes pedir por vídeo</p>
         {ranges ? (
-          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+          <ul className="mt-2 grid gap-2 md:grid-cols-3">
             {FORMATS.slice().reverse().map((f) => (
-              <li key={f} className="rounded-lg bg-foreground/[0.04] px-3 py-2">
-                <span className="block text-xs text-subtle">{FORMAT_INFO[f].label}</span>
-                <span className="block text-lg font-semibold">{rangeText(ranges[f].minCents, ranges[f].maxCents)}</span>
+              <li key={f} className="rounded-xl bg-[var(--segment)] px-3 py-2">
+                <span className="block text-xs text-muted">{FORMAT_INFO[f].label}</span>
+                <span className="block text-lg font-extrabold">{rangeText(ranges[f].minCents, ranges[f].maxCents)}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-sm text-subtle">Lo calculamos en cuanto tengamos medidas las views de tu TikTok.</p>
+          <p className="mt-1 text-sm text-muted">Lo calculamos en cuanto tengamos medidas las views de tu TikTok.</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
+      <div className="flex flex-wrap items-center gap-3 md:flex-row-reverse md:justify-start">
+        <button className="vz-app-btn w-full md:w-auto md:!min-h-[42px] md:px-8" disabled={pending || niches.length === 0 || artists.length === 0 || suspended}>{pending ? "Guardando…" : reviewStatus === "rejected" ? "Guardar y reenviar a revisión" : "Guardar perfil"}</button>
         <FormMessage msg={msg} />
       </div>
     </form>
