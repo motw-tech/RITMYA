@@ -121,12 +121,10 @@ export async function attachInvoice(input: { payout_id: string; path: string; in
     await removeUpload("invoice", s.userId, p.data.path);
     return fail(toUserError(error, "attachInvoice"));
   }
-  // La factura sustituida ya no justifica nada: se borra (la sustitución queda en activity_log).
+  // La factura sustituida se borra si ya no justifica ningún cobro (la sustitución queda en activity_log). Si la usa
+  // otro cobro, se queda (auditoría 25/11/2026).
   const previous = (data as { previous_path: string | null }).previous_path;
-  if (previous) {
-    const { error: e } = await admin.storage.from("privado").remove([previous]);
-    if (e) toUserError(e, "attachInvoice: borrar factura anterior");
-  }
+  if (previous) await removeUpload("invoice", s.userId, previous);
   revalidatePath("/app/creador/dinero");
   return ok();
 }

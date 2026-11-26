@@ -4,6 +4,7 @@ import { outreachFromStatus, outreachMail, sendEmail } from "@/lib/email";
 import { getOutreach } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { reportError } from "@/lib/db";
+import { claimNotice, releaseNotice } from "@/lib/cron/run";
 import { runActor, ScrapeError } from "@/lib/scraping/apify";
 import { todayMadrid } from "@/lib/creator/rules";
 import { emailInText, GENERIC_HASHTAGS, normalizeTikTokHandle, renderOutreach, type OutreachConfig } from "@/lib/outreach-defaults";
@@ -393,6 +394,9 @@ export function renderStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig)
   return { subject, title: subject.replace(/^re:\s*/i, ""), paragraphs, text: body };
 }
 
+/** Clave de la reserva de cada correo de captación (scheduled_notices): evita escribir dos veces el mismo paso. */
+export const outreachSentKey = (leadId: string, step: 1 | 2) => `outreach:${leadId}:${step}`;
+
 /** Envía un paso a un contacto y lo registra. Devuelve el error si lo hubo. */
 export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): Promise<{ ok: boolean; error?: string; config?: boolean }> {
   const admin = db();
@@ -400,6 +404,13 @@ export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachCon
   if (await isSuppressed(lead.email)) {
     await admin.from("outreach_leads").update({ status: "excluded", note: "Email en la lista de exclusión" }).eq("id", lead.id);
     return { ok: false, error: "Email excluido" };
+  }
+  // Reserva del envío (auditoría 25/11/2026): si el correo salió pero no se pudo guardar el contacto como enviado, en
+  // la siguiente pasada no se le vuelve a escribir; se corrige su estado. Solo se libera si el envío falla.
+  const sentKey = outreachSentKey(lead.id, step);
+  if (!(await claimNotice(sentKey, { lead_id: lead.id, step }))) {
+    await admin.from("outreach_leads").update(step === 1 ? { status: "sent" } : { status: "followed_up" }).eq("id", lead.id).in("status", step === 1 ? ["new"] : ["sent"]);
+    return { ok: false, error: "Este correo ya se le envió: se ha corregido su estado." };
   }
   const r = renderStep(lead, step, cfg);
   const fromStatus = outreachFromStatus();
@@ -415,6 +426,7 @@ export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachCon
   });
   const res = await sendEmail(mail, { lead_id: lead.id, handle: lead.handle, step, from: fromStatus.from });
   const ok = res.ok;
+  if (!ok) await releaseNotice(sentKey);
   await admin.from("outreach_messages").insert({ lead_id: lead.id, step, subject: r.subject, body_text: r.text, ok, error: res.error?.slice(0, 500) ?? (res.skipped ? "Sin RESEND_API_KEY" : null) });
   const now = new Date().toISOString();
   if (ok) {

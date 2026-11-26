@@ -36,6 +36,13 @@ export async function runJob(job: string, fn: () => Promise<Record<string, unkno
   // Una sola ejecución abierta por tarea (índice cron_runs_one_open_per_job, auditoría 14/11/2026): si ya hay otra en
   // marcha (cron entregado dos veces o lanzado a la vez desde el admin), esta no hace nada.
   if (runError?.code === "23505") return { ok: true, summary: { skipped: "Ya hay una ejecución en marcha de esta tarea." } };
+  // Sin la fila no hay bloqueo: con cualquier otro error la tarea no se ejecuta (auditoría 25/11/2026), se reintenta
+  // en la siguiente llamada.
+  if (runError || !run) {
+    reportError(`cron ${job}: no se ha podido abrir la ejecución`, runError ?? new Error("cron_runs sin id"));
+    await notifyProblems(job);
+    return { ok: false, error: "No se ha podido registrar la ejecución: no se ha lanzado." };
+  }
   try {
     const summary = await fn();
     // Errores por elemento (#313): la tarea termina, pero queda anotado y se avisa al equipo.
@@ -89,11 +96,25 @@ export async function releaseNotice(key: string): Promise<void> {
  * se da por hecha cuando lo están las dos (al reintentar, la parte que ya salió no se repite).
  */
 export async function sendOnce(key: string, send: () => Promise<boolean>, details?: Record<string, unknown>): Promise<boolean> {
-  const { error } = await createAdminClient().from("scheduled_notices").insert({ key, details: details ? toJson(details) : null });
+  const admin = createAdminClient();
+  // La reserva nace «pending» y se marca hecha al salir el aviso. Si la función se corta entre medias (tiempo máximo),
+  // la reserva queda pendiente y, pasados STALE_NOTICE_MIN, otra pasada la retoma (auditoría 25/11/2026): antes el
+  // aviso se perdía para siempre.
+  const { error } = await admin.from("scheduled_notices").insert({ key, pending: true, details: details ? toJson(details) : null });
   if (error) {
-    if (error.code === "23505") return true; // ya reservado: hecho (o en curso) en otra pasada
-    reportError("sendOnce: reserva", error, { key });
-    return false; // no se ha podido reservar: se intenta en la siguiente pasada
+    if (error.code !== "23505") {
+      reportError("sendOnce: reserva", error, { key });
+      return false; // no se ha podido reservar: se intenta en la siguiente pasada
+    }
+    const { data: stale, error: e2 } = await admin
+      .from("scheduled_notices")
+      .update({ sent_at: new Date().toISOString() })
+      .eq("key", key)
+      .eq("pending", true)
+      .lt("sent_at", new Date(Date.now() - STALE_NOTICE_MIN * 60_000).toISOString())
+      .select("key");
+    if (e2) reportError("sendOnce: retomar reserva", e2, { key });
+    if (!stale?.length) return true; // ya reservado: hecho (o en curso) en otra pasada
   }
   let done = false;
   try {
@@ -102,5 +123,12 @@ export async function sendOnce(key: string, send: () => Promise<boolean>, detail
     reportError(`aviso ${key}`, e);
   }
   if (!done) await releaseNotice(key);
+  else {
+    const { error: e3 } = await admin.from("scheduled_notices").update({ pending: false }).eq("key", key);
+    if (e3) reportError("sendOnce: marcar hecho", e3, { key });
+  }
   return done;
 }
+
+/** Minutos tras los que una reserva de aviso sin terminar se da por cortada (las funciones duran como mucho 5). */
+const STALE_NOTICE_MIN = 15;

@@ -7,7 +7,7 @@ import { getOutreach } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
-import { discover, expandDueSeeds, expandSeed, markSignups, runSearch, send, sendStep, sentToday } from "@/lib/outreach";
+import { discover, expandDueSeeds, expandSeed, markSignups, outreachSentKey, runSearch, send, sendStep, sentToday } from "@/lib/outreach";
 import { normalizeTikTokHandle } from "@/lib/outreach-defaults";
 import { runJob } from "@/lib/cron/run";
 import { invalid, uuid, z } from "@/lib/validation";
@@ -251,6 +251,8 @@ export async function setLeadStatus(id: string, status: string, note?: string): 
   if (st.data === "new" && lead.email) await admin.from("outreach_suppressions").delete().eq("email", lead.email.toLowerCase()).neq("reason", "unsubscribed");
   const { error } = await admin.from("outreach_leads").update({ status: st.data, note: note?.trim().slice(0, 1000) || null, ...(st.data === "new" ? { attempts: 0, last_error: null, follow_up_at: null } : {}) }).eq("id", id);
   if (error) return { error: dbErrorMessage(error) };
+  // Vuelve a la cola a propósito: se liberan las reservas de sus correos para que se le pueda escribir otra vez.
+  if (st.data === "new") await admin.from("scheduled_notices").delete().in("key", [outreachSentKey(id, 1), outreachSentKey(id, 2)]);
   await audit(s.userId, "outreach.lead.status", "outreach_lead", id, { from: lead.status, to: st.data });
   revalidatePath(PATH);
   return { ok: true };
