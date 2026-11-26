@@ -1,0 +1,121 @@
+/*
+  Pantallas de acceso y alta del creador en la WEB: estilo claro «Papel» (especificación web del creador, §1 y págs. 1–3).
+
+  Los componentes (formularios de entrar/crear cuenta, recuperar, confirmar, pasos del asistente…) son los mismos que usa
+  la app de iOS, que sigue con el fondo oscuro de siempre (AuthShell oscuro, .vz-auth). Por eso aquí no se toca nada del
+  modo oscuro: los componentes llevan sus clases de Tailwind de siempre más unas clases-gancho (au-*) que solo cambian
+  dentro de .vz-auth-paper. Estas reglas no están en ninguna capa (@layer), así que ganan a las utilidades de Tailwind.
+*/
+
+.vz-auth-paper {
+  --background: #fbf8f3;
+  --surface: #ffffff;
+  --foreground: #14213d;
+  --muted: #5b6478;
+  --border: #ece6dc;
+  --brand: #ff5a36;
+  --brand-ink: #c7462a;
+  --on-brand: #160804;
+  --navy: #14213d;
+  --navy-2: #2a3757;
+  --cream: #f4efe7;
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #c0392b;
+  --text-subtle: #5b6478;
+  --text-dim: #5b6478;
+  --au-segment: #ede6da;
+  /* Logos de proveedor en blanco (Apple, X): del color del texto del botón. */
+  --au-icon-mono: currentColor;
+  background: #fbf8f3;
+  color: #14213d;
+  font-family: var(--font-jakarta), "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
+}
+html:has(body .vz-auth-paper),
+html:has(body .vz-auth-paper) body { background: #fbf8f3; color-scheme: light; }
+
+/* Títulos en Plus Jakarta Sans 800 con tracking negativo (no Outfit en mayúsculas). */
+.vz-auth-paper :is(h1, h2, h3, .font-display) { font-family: var(--font-jakarta), "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.03em; }
+.vz-auth-paper .au-head { text-align: left; }
+.vz-auth-paper .au-title { text-transform: none; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; color: #14213d; }
+
+/* Textos. */
+.vz-auth-paper .au-fg { color: #14213d; }
+.vz-auth-paper .au-muted { color: #5b6478; }
+.vz-auth-paper .au-link { color: #c7462a; font-weight: 700; }
+.vz-auth-paper :is(a, button).au-muted:hover { color: #14213d; }
+.vz-auth-paper .au-err { color: #b3261e; }
+.vz-auth-paper .au-ok { color: #15803d; }
+.vz-auth-paper .au-line { border-color: #ece6dc; }
+.vz-auth-paper .au-divider { background: #ece6dc; }
+.vz-auth-paper .au-code { background: #f4efe7; color: #14213d; }
+
+/* Avisos de los formularios. */
+.vz-auth-paper .au-msg-err { background: #fdece6; color: #b3261e; }
+.vz-auth-paper .au-msg-info { background: color-mix(in srgb, #15803d 10%, #fff); color: #15803d; }
+.vz-auth-paper .au-note { border: 1px solid #ece6dc; background: #f4efe7; color: #14213d; }
+
+/* .vz-auth-card fija textos secundarios blancos para el fondo oscuro: aquí, los de Papel. */
+.vz-auth-paper .vz-auth-card { --text-subtle: #5b6478; --text-dim: #5b6478; }
+
+/* Contenedor del formulario: en la web no hay tarjeta (columna sobre Papel). */
+.vz-auth-paper .au-sheet { max-width: 405px; border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+
+/* Campos. */
+.vz-auth-paper .vz-auth-input { min-height: 44px; border-radius: 10px; border: 1px solid #ece6dc; background: #fff; padding: .6rem .875rem; font-size: 15px; color: #14213d; }
+.vz-auth-paper .vz-auth-input::placeholder { color: #8a8f9c; }
+.vz-auth-paper .vz-auth-input:focus { border-color: #14213d; box-shadow: 0 0 0 3px rgba(20, 33, 61, .12); }
+.vz-auth-paper .au-pw-toggle { color: #5b6478; }
+.vz-auth-paper .au-pw-toggle:hover { background: #f4efe7; color: #14213d; }
+.vz-auth-paper input[type="checkbox"] { accent-color: #14213d; width: 18px; height: 18px; }
+.vz-auth-paper label { color: inherit; }
+.vz-auth-paper .au-label { font-size: 13px; font-weight: 700; color: #14213d; }
+
+/* Botones. Principal naranja con texto oscuro (nunca blanco); secundario blanco con borde; Apple azul noche. */
+.vz-auth-paper .vz-auth-primary { min-height: 48px; border-radius: 12px; background: #ff5a36; padding: 0 1.25rem; font-size: 15px; font-weight: 700; color: #160804; }
+.vz-auth-paper .vz-auth-primary.au-lg { min-height: 50px; }
+.vz-auth-paper .vz-auth-btn { min-height: 50px; border-radius: 12px; border: 1px solid #ece6dc; background: #fff; padding: 0 1rem; font-size: 15px; font-weight: 700; color: #14213d; }
+.vz-auth-paper .vz-auth-btn:hover { background: #fff; border-color: #d8cfc1; }
+.vz-auth-paper .vz-auth-btn[data-provider="apple"] { border-color: #14213d; background: #14213d; color: #fff; }
+.vz-auth-paper .vz-auth-btn[data-provider="apple"]:hover { background: #1d2c4d; }
+.vz-auth-paper .au-back { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 12px; border: 1px solid #ece6dc; background: #fff; padding: 0 1.1rem; font-size: 15px; font-weight: 700; color: #14213d; }
+.vz-auth-paper .au-back:hover { border-color: #d8cfc1; color: #14213d; }
+.vz-auth-paper .au-back:disabled { opacity: .5; }
+
+/* Control segmentado (Entrar | Crear cuenta, Soy creador | Soy artista o sello). */
+.vz-auth-paper .au-seg { border: 0; border-radius: 12px; background: #ede6da; padding: 4px; }
+.vz-auth-paper .au-seg-tab { min-height: 40px; border-radius: 10px; font-size: 14px; font-weight: 700; color: #5b6478; background: transparent; }
+.vz-auth-paper .au-seg-tab:hover { color: #14213d; }
+.vz-auth-paper .au-seg-tab:is([aria-selected="true"], [aria-checked="true"]) { background: #fff; color: #14213d; box-shadow: 0 1px 2px rgba(20, 33, 61, .08); }
+
+/* Recuadro «¿Te ha invitado alguien?»: naranja suave con borde discontinuo. */
+.vz-auth-paper .au-invite { border: 1px dashed #ff5a36; border-radius: 12px; background: #fdece6; }
+.vz-auth-paper .au-badge { background: #fdece6; color: #c7462a; }
+
+/* ---------- Asistente de alta (onboarding) ---------- */
+.vz-auth-paper .au-card { border: 1px solid #ece6dc; border-radius: 16px; background: #fff; padding: 20px; }
+@media (min-width: 640px) { .vz-auth-paper .au-card { padding: 24px; } }
+.vz-auth-paper .au-card-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: #14213d; }
+/* Chips de formulario: 36 px, radio 12; el elegido azul noche con texto blanco. */
+.vz-auth-paper .au-chip { min-height: 36px; border-radius: 12px; border: 1px solid #ece6dc; background: #fff; padding: 0 .9rem; font-size: 13px; font-weight: 600; color: #14213d; }
+.vz-auth-paper .au-chip:hover:not(:disabled) { border-color: #14213d; }
+.vz-auth-paper .au-chip[aria-pressed="true"] { border-color: #14213d; background: #14213d; color: #fff; }
+.vz-auth-paper .au-chip:disabled { opacity: .45; }
+/* Opción grande seleccionable («¿Cómo cobras?», formatos del precio): elegida con fondo crema y borde azul noche. */
+.vz-auth-paper .au-option { border: 1px solid #ece6dc; border-radius: 12px; background: #fff; color: #14213d; }
+.vz-auth-paper .au-option:hover { border-color: #cfc5b5; }
+.vz-auth-paper .au-option:is([data-on="true"], [aria-selected="true"]) { border: 1.5px solid #14213d; background: #f4efe7; color: #14213d; }
+.vz-auth-paper .au-option .au-option-hint { color: #5b6478; }
+.vz-auth-paper .au-panel { border: 1px solid #ece6dc; border-radius: 16px; background: #fff; }
+.vz-auth-paper .au-soft { border-color: #ece6dc; background: #f4efe7; }
+.vz-auth-paper .au-skeleton { background: #ede6da; }
+.vz-auth-paper .au-icon-tile { background: #14213d; color: #fff; }
+.vz-auth-paper .au-dot { background: #ede6da; }
+.vz-auth-paper .au-dot[data-on="true"] { background: #ff5a36; }
+.vz-auth-paper .au-big { color: #14213d; }
+.vz-auth-paper .au-accent { color: #c7462a; }
+.vz-auth-paper .vz-range { background: linear-gradient(90deg, #ff5a36 var(--pct, 50%), #ede6da var(--pct, 50%)); }
+.vz-auth-paper .au-divide > :not(:last-child) { border-color: #ece6dc; }
+.vz-auth-paper .au-minimum { border-radius: 16px; padding: 20px; }
+.vz-auth-paper .au-minimum dd { font-size: 16px; font-weight: 800; }

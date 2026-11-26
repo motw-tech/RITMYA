@@ -25,7 +25,7 @@ const ORDER: Format[] = ["dance_trend", "lipsync", "photo_trend"];
  * views medias con «Actualizar» (vuelve a medir la cuenta); lo que puede pedir por vídeo en cada formato según su tramo
  * de views (src/lib/cpm-tiers.ts), con «¿No estás de acuerdo? Habla con nosotros» (especificación, Cuenta).
  */
-export function AppAccountHeader({ name, avatar, account, status }: { name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
+export function AppAccountHeader({ name, avatar, account, status, titleTag: Title = "h1" }: { /** En la web la página ya tiene su h1 («Cuenta»). */ titleTag?: "h1" | "h2"; name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "R";
   const ranges = account?.link_status === "linked" ? tierRangesFor(account.median_views_30d) : null;
   return (
@@ -38,7 +38,7 @@ export function AppAccountHeader({ name, avatar, account, status }: { name: stri
           <span className="vz-app-dark flex h-16 w-16 shrink-0 items-center justify-center !rounded-full text-xl font-extrabold" aria-hidden="true">{initials}</span>
         )}
         <div className="min-w-0">
-          <h1 className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</h1>
+          <Title className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</Title>
           {account ? <p className="truncate text-[15px] text-muted">@{account.handle} · {platformLabel(account.platform)}</p> : <p className="text-[15px] text-muted">Sin cuenta conectada</p>}
           {status && <span className={`vz-app-tag vz-app-tag-${status.tone} mt-1.5 inline-flex`}>{status.label}</span>}
         </div>

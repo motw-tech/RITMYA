@@ -20,7 +20,7 @@ export default async function CreatorHelp() {
   const rules = panel.help_rules.map(fill);
   return (
     <>
-      <Banner icon="help" title="Centro de" highlight="ayuda" subtitle="Cobros, campañas, verificación y normas. Si no lo encuentras, escríbenos: somos personas, no un bot." />
+      <Banner icon="help" title="Ayuda" subtitle="Si no lo encuentras, escríbenos: somos personas, no un bot." />
       <HelpCenter faq={faq} guides={guides} rules={rules} supportEmail={panel.support_email} whatsapp={panel.support_whatsapp} />
     </>
   );

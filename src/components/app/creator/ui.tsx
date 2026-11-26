@@ -125,3 +125,19 @@ export function StatusPill({ status }: { status: string }) {
   const tone = status === "approved" ? "bg-ok/15 text-ok" : status === "pending" ? "bg-warn/15 text-warn" : status === "incomplete" ? "bg-foreground/[0.07] text-muted" : "bg-danger/15 text-danger";
   return <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ${tone}`}>{statusText[status] ?? status}</span>;
 }
+
+/**
+ * Título de una página del panel con el sistema Papel (web y app, rediseño del 26/11/2026). En la web es la cabecera a
+ * todo el ancho con su raya y el subtítulo; en la app, el título grande del diseño (el subtítulo solo si `subtitleInApp`).
+ */
+export function PageTitle({ title, subtitle, subtitleInApp = false, action }: { title: ReactNode; subtitle?: ReactNode; subtitleInApp?: boolean; action?: ReactNode }) {
+  return (
+    <div className="vz-head vz-page-title flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="vz-head-title font-extrabold leading-tight tracking-tight">{title}</h1>
+        {subtitle && <p className={`mt-1 text-[14px] text-muted ${subtitleInApp ? "" : "vz-web-only"}`}>{subtitle}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}

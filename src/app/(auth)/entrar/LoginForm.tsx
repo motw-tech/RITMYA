@@ -45,28 +45,28 @@ export function LoginForm({ next, auth, inApp, email, setEmail }: { next: string
 
   return (
     <>
-      <div className="text-center">
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{auth.login_title}</h1>
-        <p className="mt-1 text-sm text-white/70">{auth.login_subtitle}</p>
+      <div className="au-head text-center">
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">{auth.login_title}</h1>
+        <p className="au-muted mt-1 text-sm text-white/70">{auth.login_subtitle}</p>
       </div>
 
       <div className="mt-6">
-        <SocialButtons auth={auth} next={next} legalNote />
+        <SocialButtons auth={auth} next={next} legalNote dividerLabel={inApp ? "o" : "o con tu email"} />
       </div>
 
       {!magic || inApp ? (
         <form onSubmit={submitWith(pwAction)} className="mt-5 space-y-4">
           <input type="hidden" name="next" value={next} />
           <div>
-            <label className="mb-1.5 block text-sm font-semibold" htmlFor="login-email">Correo electrónico</label>
+            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="login-email">{inApp ? "Correo electrónico" : "Email"}</label>
             <input className="vz-auth-input" id="login-email" name="email" type="email" required autoComplete="username" inputMode="email" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} />
           </div>
           <PasswordField id="login-password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="current-password" inputRef={passwordRef} invalid={!!pwState.error} describedBy={pwState.error ? "login-error" : undefined} />
           <FormMessage id="login-error" error={pwState.error} />
           {pwState.code === "email_not_confirmed" && (
-            <div className="text-sm text-white/75">
+            <div className="au-muted text-sm text-white/75">
               ¿No te ha llegado?{" "}
-              <button type="button" onClick={resend} className="font-semibold text-brand hover:underline" disabled={rsPending}>
+              <button type="button" onClick={resend} className="au-link font-semibold text-brand hover:underline" disabled={rsPending}>
                 {rsPending ? "Enviando…" : "Reenviar el email de confirmación"}
               </button>
               <div className="mt-2">
@@ -74,15 +74,15 @@ export function LoginForm({ next, auth, inApp, email, setEmail }: { next: string
               </div>
             </div>
           )}
-          <button className="vz-auth-primary" disabled={pwPending}>
+          <button className="vz-auth-primary au-lg" disabled={pwPending}>
             {pwPending ? "Entrando…" : "Entrar"}
           </button>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <Link href="/recuperar" className="text-white/70 hover:text-white hover:underline">
+            <Link href="/recuperar" className="au-link text-white/70 hover:text-white hover:underline">
               ¿Has olvidado tu contraseña?
             </Link>
             {!inApp && (
-              <button type="button" className="text-white/70 hover:text-white hover:underline" onClick={() => toggleMagic(true)}>
+              <button type="button" className="au-muted text-white/70 hover:text-white hover:underline" onClick={() => toggleMagic(true)}>
                 Prefiero recibir un enlace por email
               </button>
             )}
@@ -92,17 +92,17 @@ export function LoginForm({ next, auth, inApp, email, setEmail }: { next: string
         <form onSubmit={submitWith(mlAction)} className="mt-5 space-y-4">
           <input type="hidden" name="next" value={next} />
           <div>
-            <label className="mb-1.5 block text-sm font-semibold" htmlFor="magic-email">Correo electrónico</label>
+            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="magic-email">Email</label>
             <input ref={magicRef} className="vz-auth-input" id="magic-email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} aria-describedby="magic-hint" />
           </div>
-          <p id="magic-hint" className="text-sm text-white/75">
+          <p id="magic-hint" className="au-muted text-sm text-white/75">
             Te enviamos un enlace a tu correo; al abrirlo entras sin contraseña.
           </p>
           <FormMessage error={mlState.error} info={mlState.info} />
-          <button className="vz-auth-primary" disabled={mlPending}>
+          <button className="vz-auth-primary au-lg" disabled={mlPending}>
             {mlPending ? "Enviando…" : "Enviarme el enlace"}
           </button>
-          <button type="button" className="block w-full text-center text-xs text-white/70 hover:text-white hover:underline" onClick={() => toggleMagic(false)}>
+          <button type="button" className="au-muted block w-full text-center text-xs text-white/70 hover:text-white hover:underline" onClick={() => toggleMagic(false)}>
             Volver a la contraseña
           </button>
         </form>

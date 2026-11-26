@@ -50,7 +50,8 @@ export function ProviderIcon({ provider, src, size = 18 }: { provider: OAuthProv
   const p = PATHS[provider];
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden focusable="false">
-      <path fill={p.color} d={p.d} />
+      {/* Los logos blancos (Apple, X) siguen el color del texto del botón en la web clara (--au-icon-mono, auth-theme.css). */}
+      <path d={p.d} style={{ fill: p.color === "#ffffff" ? "var(--au-icon-mono, #ffffff)" : p.color }} />
     </svg>
   );
 }

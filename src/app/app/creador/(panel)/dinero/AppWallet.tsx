@@ -15,26 +15,19 @@ const eurShort = (n: number) => `${String(n).replace(".", ",")} €`;
  * de Datos de cobro. Las reglas son las de getPayoutState, las mismas que la web.
  */
 export function AppWallet({ summary, state, openPayoutBlock }: { summary: MoneySummary; state: State; /** Cobro en curso (estado y factura), si lo hay. */ openPayoutBlock?: React.ReactNode }) {
-  const method = !state.fiscal?.iban ? null : state.revolut ? "revolut" : "bank";
   const feeText = String(state.feePct).replace(".", ",");
-  const options = [
-    { key: "revolut", label: "Revolut", note: "Gratis", soon: false },
-    { key: "bank", label: "Otro banco", note: `${formatMoney(state.bankFeeCents)} por cobro`, soon: false },
-    { key: "paypal", label: "PayPal", note: "Muy pronto", soon: true },
-  ];
   return (
     <div className="space-y-4">
-      <h1 className="vz-app-h1">Mi cartera</h1>
       <section className="vz-app-dark px-5 py-5" aria-labelledby="total-cartera">
         <div className="flex items-center justify-between gap-3">
           <p id="total-cartera" className="text-[15px] font-semibold opacity-85">Total en tu cartera</p>
           <a href="#como-funciona" className="flex h-11 w-11 items-center justify-center rounded-full border border-cream/30 text-base font-bold" aria-label="Cómo funciona el cobro">?</a>
         </div>
-        <p className="text-[44px] font-extrabold leading-tight tracking-tight tabular-nums">{formatMoney(summary.available_cents)}</p>
-        <dl className="vz-app-dark-box mt-3 divide-y divide-cream/15 px-4 text-sm">
-          <div className="flex justify-between gap-3 py-2.5"><dt className="opacity-85">De campañas de hace más de {state.waitDays} días</dt><dd className="font-bold tabular-nums">{formatMoney(state.matured)}</dd></div>
-          <div className="flex justify-between gap-3 py-2.5"><dt className="opacity-85">De campañas de hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums">{formatMoney(state.young)}</dd></div>
-          <div className="flex justify-between gap-3 py-2.5"><dt className="opacity-85">Ya cobrado en anteriores retiros</dt><dd className="font-bold tabular-nums">{formatMoney(summary.paid_cents)}</dd></div>
+        <p className="text-[44px] font-extrabold leading-tight tracking-tight tabular-nums md:text-[56px]">{formatMoney(summary.available_cents)}</p>
+        <dl className="vz-app-dark-box mt-3 divide-y divide-cream/15 px-4 text-sm md:grid md:grid-cols-3 md:gap-3 md:divide-y-0 md:!bg-transparent md:px-0">
+          <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace más de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.matured)}</dd></div>
+          <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.young)}</dd></div>
+          <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">Ya cobrado en anteriores retiros</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(summary.paid_cents)}</dd></div>
         </dl>
       </section>
 
@@ -62,6 +55,20 @@ export function AppWallet({ summary, state, openPayoutBlock }: { summary: MoneyS
         </div>
       )}
 
+    </div>
+  );
+}
+
+/** «Dónde quieres cobrar» y la fila de Datos de cobro (en la web, en la columna de la derecha). */
+export function AppPayoutWhere({ state }: { state: State }) {
+  const method = !state.fiscal?.iban ? null : state.revolut ? "revolut" : "bank";
+  const options = [
+    { key: "revolut", label: "Revolut", note: "Gratis", soon: false },
+    { key: "bank", label: "Otro banco", note: `${formatMoney(state.bankFeeCents)} por cobro`, soon: false },
+    { key: "paypal", label: "PayPal", note: "Muy pronto", soon: true },
+  ];
+  return (
+    <div className="space-y-4">
       <section aria-labelledby="donde-cobrar">
         <h2 id="donde-cobrar" className="vz-app-h2 mb-2">Dónde quieres cobrar</h2>
         <ul className="vz-app-list">

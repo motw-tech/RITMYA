@@ -14,7 +14,7 @@ import { ProviderIcon } from "./ProviderIcon";
  */
 const noSubscribe = () => () => {};
 
-export function SocialButtons({ auth, next = "/app", refCode, legalNote = false }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean }) {
+export function SocialButtons({ auth, next = "/app", refCode, legalNote = false, dividerLabel = "o" }: { auth: AuthContent; next?: string; refCode?: string; legalNote?: boolean; /** Texto de la raya de debajo («o»; en la web, «o con tu email»). */ dividerLabel?: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // En la app de iOS (Capacitor, user agent «RitmyaApp/<build>») solo algunas redes (ver app-client.ts): la build 1
@@ -56,34 +56,34 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false 
     <div className="space-y-3">
       <div className="grid gap-2">
         {providers.map((p) => (
-          <button key={p} type="button" onClick={() => go(p)} disabled={busy !== null} className="vz-auth-btn">
+          <button key={p} type="button" onClick={() => go(p)} disabled={busy !== null} className="vz-auth-btn" data-provider={p}>
             <ProviderIcon provider={p} src={providerIcon(auth, p)} />
             {busy === p ? "Conectando…" : `Continuar con ${PROVIDER_LABEL[p]}`}
           </button>
         ))}
       </div>
       {error && (
-        <p role="alert" className="text-sm text-[#ff9a86]">
+        <p role="alert" className="au-err text-sm text-[#ff9a86]">
           {error}
         </p>
       )}
       {legalNote && (
-        <p className="text-center text-[11px] leading-snug text-white/65">
+        <p className="au-muted text-center text-[11px] leading-snug text-white/65">
           Si aún no tienes cuenta, al continuar con una red social creas una y aceptas los{" "}
-          <Link href="/legal#terminos" className="underline hover:text-white" target="_blank">
+          <Link href="/legal#terminos" className="au-muted underline hover:text-white" target="_blank">
             términos
           </Link>{" "}
           y la{" "}
-          <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
+          <Link href="/legal#privacidad" className="au-muted underline hover:text-white" target="_blank">
             política de privacidad
           </Link>
           , y confirmas que tienes 18 años o más.
         </p>
       )}
-      <div className="flex items-center gap-3 text-xs text-white/65" aria-hidden>
-        <span className="h-px flex-1 bg-white/15" />
-        o
-        <span className="h-px flex-1 bg-white/15" />
+      <div className="au-muted flex items-center gap-3 text-xs text-white/65" aria-hidden>
+        <span className="au-divider h-px flex-1 bg-white/15" />
+        {dividerLabel}
+        <span className="au-divider h-px flex-1 bg-white/15" />
       </div>
     </div>
   );

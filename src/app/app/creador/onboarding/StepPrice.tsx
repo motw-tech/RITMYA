@@ -18,7 +18,7 @@ const TABS: Format[] = ["dance_trend", "lipsync", "photo_trend"];
 /**
  * Último paso: «Este es tu precio» (19/11/2026). Con su mediana de views de los últimos 30 días enseña, por formato, el
  * rango que puede pedir en una campaña (tramos del Excel, src/lib/cpm-tiers.ts) y un deslizador de ejemplo: «Pides X € ·
- * Cobras Y €» (lo que pide menos su comisión). El deslizador es solo un ejemplo: no se guarda. Al aceptar se guarda el
+ * Cobras Y €» (lo que le llega; sin nombrar el porcentaje de comisión). El deslizador es solo un ejemplo: no se guarda. Al aceptar se guarda el
  * perfil como antes (saveProfileAndPrice, con el precio de referencia dentro de sus límites) y pasa a revisión.
  */
 export function StepPrice({
@@ -83,109 +83,116 @@ export function StepPrice({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">
-          Este es tu <span className="italic text-brand">precio.</span>
+        <h1 className="au-big font-display text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">
+          Este es tu <span className="au-accent italic text-brand">precio.</span>
         </h1>
-        <p className="mt-3 text-base text-white/70">
+        <p className="au-muted mt-3 text-base text-white/70">
           {median ? (
-            <>Con tus <strong className="text-white">{formatNumber(median)} views de media</strong> en los últimos 30 días. Desliza y elige cuánto pedirías en una campaña.</>
+            <>Con tus <strong className="au-fg text-white">{formatNumber(median)} views de media</strong> en los últimos 30 días. Desliza y elige cuánto pedirías en una campaña.</>
           ) : (
             <>Lo calculamos con la media de views de tus vídeos de los últimos 30 días.</>
           )}
         </p>
       </div>
 
-      {ranges && (
-        <div role="tablist" aria-label="Tipo de vídeo" className="grid grid-cols-3 gap-2">
-          {TABS.map((f) => {
-            const on = f === tab;
-            return (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                aria-controls={`${id}-panel`}
-                className={`flex flex-col items-center gap-2 rounded-xl border px-2 py-4 text-sm font-semibold transition ${on ? "border-brand bg-brand text-[#141416]" : "border-white/10 bg-white/[0.03] text-white hover:border-white/25"}`}
-                onClick={() => {
-                  setTab(f);
-                  setAsk(start(f));
-                }}
-              >
-                <Icon name={FORMAT_INFO[f].icon} size={22} />
-                {FORMAT_INFO[f].label}
-              </button>
-            );
-          })}
+      {/* Web ancha: el precio a la izquierda; audiencia, mínimo y botones a la derecha. En la app, en columna. */}
+      <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @3xl:items-start @3xl:gap-5">
+        <div className="space-y-6 @3xl:space-y-4">
+          {ranges && (
+            <div role="tablist" aria-label="Tipo de vídeo" className="grid grid-cols-3 gap-2">
+              {TABS.map((f) => {
+                const on = f === tab;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    aria-controls={`${id}-panel`}
+                    className={`au-option flex flex-col items-center gap-2 rounded-xl border px-2 py-4 text-sm font-semibold transition ${on ? "border-brand bg-brand text-[#141416]" : "border-white/10 bg-white/[0.03] text-white hover:border-white/25"}`}
+                    onClick={() => {
+                      setTab(f);
+                      setAsk(start(f));
+                    }}
+                  >
+                    <Icon name={FORMAT_INFO[f].icon} size={22} />
+                    {FORMAT_INFO[f].label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div id={`${id}-panel`} role={ranges ? "tabpanel" : undefined} className="au-panel rounded-2xl border border-brand/40 bg-black/30 p-5 sm:p-6" aria-live="polite">
+            {calculating ? (
+              <>
+                <p className="au-muted text-sm text-white/70">Calculando tu precio…</p>
+                <p className="mt-3 h-12 w-40 animate-pulse rounded-lg bg-white/10 au-skeleton" aria-hidden="true" />
+              </>
+            ) : range ? (
+              <>
+                <div className="flex items-baseline justify-between gap-3 text-xs sm:text-sm">
+                  <p className="au-fg whitespace-nowrap font-mono uppercase tracking-[0.15em] text-white/80">Campaña de {FORMAT_INFO[tab].label.toLowerCase()}</p>
+                  <p className="au-muted text-right text-white/55">Ejemplo de solicitud</p>
+                </div>
+                <div className="mt-5 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="au-muted text-sm text-white/60">Pides</p>
+                    <p className="font-display text-6xl font-extrabold leading-none tracking-tight">{formatEur(askEur * 100)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="au-muted text-sm text-white/60">Cobras</p>
+                    <p className="font-display text-3xl font-extrabold text-brand">{formatEur(creatorGetsCents(askEur * 100, feePct))}</p>
+                  </div>
+                </div>
+                <p className="au-muted mt-6 text-sm text-white/70">Desliza para elegir tu precio</p>
+                <div className="mt-3">
+                  <PriceSlider id={`${id}-ask`} label={`Lo que pedirías en una campaña de ${FORMAT_INFO[tab].label.toLowerCase()}`} value={askEur} onChange={setAsk} min={minEur} max={maxEur} variant="auth" showNumber={false} showRange={false} />
+                </div>
+                <p className="au-muted mt-2 flex justify-between text-sm text-white/60" aria-hidden>
+                  <span>Mínimo {formatEur(range.minCents)}</span>
+                  <span>Máximo {formatEur(range.maxCents)}</span>
+                </p>
+              </>
+            ) : (
+              <p className="au-muted text-sm text-white/70">Aún no tenemos medidas las views de tu TikTok. En cuanto las tengamos verás aquí cuánto puedes pedir por vídeo.</p>
+            )}
+          </div>
         </div>
-      )}
 
-      <div id={`${id}-panel`} role={ranges ? "tabpanel" : undefined} className="rounded-2xl border border-brand/40 bg-black/30 p-5 sm:p-6" aria-live="polite">
-        {calculating ? (
-          <>
-            <p className="text-sm text-white/70">Calculando tu precio…</p>
-            <p className="mt-3 h-12 w-40 animate-pulse rounded-lg bg-white/10" aria-hidden="true" />
-          </>
-        ) : range ? (
-          <>
-            <div className="flex items-baseline justify-between gap-3 text-xs sm:text-sm">
-              <p className="whitespace-nowrap font-mono uppercase tracking-[0.15em] text-white/80">Campaña de {FORMAT_INFO[tab].label.toLowerCase()}</p>
-              <p className="text-right text-white/55">Ejemplo de solicitud</p>
-            </div>
-            <div className="mt-5 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm text-white/60">Pides</p>
-                <p className="font-display text-6xl font-extrabold leading-none tracking-tight">{formatEur(askEur * 100)}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm text-white/60">Cobras</p>
-                <p className="font-display text-3xl font-extrabold text-brand">{formatEur(creatorGetsCents(askEur * 100, feePct))}</p>
-              </div>
-            </div>
-            <p className="mt-6 text-sm text-white/70">Desliza para elegir tu precio</p>
-            <div className="mt-3">
-              <PriceSlider id={`${id}-ask`} label={`Lo que pedirías en una campaña de ${FORMAT_INFO[tab].label.toLowerCase()}`} value={askEur} onChange={setAsk} min={minEur} max={maxEur} variant="auth" showNumber={false} showRange={false} />
-            </div>
-            <p className="mt-2 flex justify-between text-sm text-white/60" aria-hidden>
-              <span>Mínimo {formatEur(range.minCents)}</span>
-              <span>Máximo {formatEur(range.maxCents)}</span>
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-white/70">Aún no tenemos medidas las views de tu TikTok. En cuanto las tengamos verás aquí cuánto puedes pedir por vídeo.</p>
-        )}
-      </div>
+        <div className="space-y-6 @3xl:space-y-5">
+          <p className="au-muted text-base text-white/70">
+            Por cada vídeo aprobado cobras un precio fijo: lo que ves en «Cobras». Si tu vídeo rinde por encima de lo esperado, entras en la <strong className="au-fg text-white">bolsa de premios</strong>. Tu rango cambia si tu perfil sube o baja.
+          </p>
 
-      <p className="text-base text-white/70">
-        Cobras un precio fijo por cada vídeo aprobado (lo que pides menos un {feePct}{" "}%). Si tu vídeo rinde por encima de lo esperado, entras en la <strong className="text-white">bolsa de premios</strong>. Tu rango cambia si tu perfil sube o baja.
-      </p>
+          <div>
+            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-audience`}>¿De dónde es la mayoría de tu audiencia?</label>
+            <select id={`${id}-audience`} className="vz-auth-input" value={audience} aria-describedby={`${id}-audience-help`} onChange={(e) => setAudience(e.target.value)}>
+              {AUDIENCE_COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+            </select>
+            <p id={`${id}-audience-help`} className="au-muted mt-1 text-xs text-dim">Lo ves en TikTok: Herramientas del creador → Análisis → Espectadores. No cambia tu precio; ayuda a los artistas a elegir.</p>
+          </div>
 
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-audience`}>¿De dónde es la mayoría de tu audiencia?</label>
-        <select id={`${id}-audience`} className="vz-auth-input" value={audience} aria-describedby={`${id}-audience-help`} onChange={(e) => setAudience(e.target.value)}>
-          {AUDIENCE_COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-        </select>
-        <p id={`${id}-audience-help`} className="mt-1 text-xs text-dim">Lo ves en TikTok: Herramientas del creador → Análisis → Espectadores. No cambia tu precio; ayuda a los artistas a elegir.</p>
-      </div>
+          {!reachesMinimum && (
+            <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
+          )}
+          <StepError error={error} />
 
-      {!reachesMinimum && (
-        <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
-      )}
-      <StepError error={error} />
-
-      <button
-        type="button"
-        className="vz-auth-primary flex items-center justify-center gap-2 !py-4 text-lg"
-        disabled={pending || !reachesMinimum}
-        onClick={() => run(() => savePrice({ price_eur: profilePrice, audience_country: audience }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
-      >
-        {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
-      </button>
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <button type="button" className="font-semibold text-white/60 hover:text-white" onClick={() => go(4)}>Atrás</button>
-        {contactHref && (
-          <a href={contactHref} target="_blank" rel="noreferrer noopener" className="text-brand underline underline-offset-4 hover:text-white">¿Crees que deberías cobrar más? Habla con nosotros</a>
-        )}
+          <button
+            type="button"
+            className="vz-auth-primary au-lg flex items-center justify-center gap-2 !py-4 text-lg"
+            disabled={pending || !reachesMinimum}
+            onClick={() => run(() => savePrice({ price_eur: profilePrice, audience_country: audience }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
+          >
+            {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
+          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <button type="button" className="au-back font-semibold text-white/60 hover:text-white" onClick={() => go(4)}>Atrás</button>
+            {contactHref && (
+              <a href={contactHref} target="_blank" rel="noreferrer noopener" className="au-link text-brand underline underline-offset-4 hover:text-white">¿Crees que deberías cobrar más? Habla con nosotros</a>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

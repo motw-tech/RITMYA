@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Banner, Notice, Panel, SectionTitle, StatusPill } from "@/components/app/creator/ui";
+import { Banner, Notice, PageTitle, Panel, SectionTitle, StatusPill } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getCommissions, getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
@@ -16,6 +16,7 @@ import { Icon, type IconName } from "@/components/app/icons";
 import { statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
+import type { FiscalInput } from "@/lib/creator/validation";
 
 /**
  * Cuenta del creador. En la web, todo en una página. En la app (especificación de RITMYA, Cuenta y Editar perfil):
@@ -48,6 +49,113 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
   const recent = recentStrikes(strikes ?? []);
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   const reviewKey = rejectedFinal ? "rejected_final" : creator.review_status;
+
+  // Web (rediseño del 26/11/2026, «web creador.pdf»): submenú a la izquierda y una columna de tarjetas. Mismos
+  // formularios y acciones que antes, cada uno con su botón de guardar; los datos de cobro siguen en Mi cartera.
+  if (mode === "web") {
+    const tone = reviewKey === "approved" ? "ok" : reviewKey === "pending" || reviewKey === "incomplete" ? "review" : "danger";
+    const sections: { id: string; label: string; href?: string }[] = [
+      { id: "perfil", label: "Perfil" },
+      { id: "tiktok", label: "TikTok y precios" },
+      { id: "contenido", label: "Tu contenido" },
+      { id: "cobro", label: "Datos de cobro", href: "/app/creador/dinero#datos" },
+      { id: "avisos", label: "Avisos" },
+      { id: "acceso", label: "Acceso" },
+      { id: "legal", label: "Legal" },
+    ];
+    // Como getPayoutState: con NIF e IBAN, listos para cobrar.
+    const fiscal = (creator.fiscal ?? null) as Partial<FiscalInput> | null;
+    const fiscalReady = !!fiscal?.tax_id && !!fiscal?.iban;
+    const card = "vz-app-card scroll-mt-6 px-5 py-5 md:px-6";
+    return (
+      <>
+        <PageTitle title="Cuenta" subtitle="Tus datos, tu perfil de creador y tu acceso." />
+        <div className="md:grid md:grid-cols-[150px_minmax(0,1fr)] md:items-start md:gap-6 lg:grid-cols-[170px_minmax(0,760px)]">
+          <nav aria-label="Apartados de Cuenta" className="mb-4 hidden md:sticky md:top-6 md:mb-0 md:block">
+            <ul className="space-y-0.5 text-[13px] font-semibold">
+              {sections.map((x) => (
+                <li key={x.id}>
+                  <a href={x.href ?? `#${x.id}`} className="block rounded-lg px-3 py-2 text-foreground/80 transition hover:bg-[var(--segment)] hover:text-foreground">{x.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="space-y-4">
+            {creator.review_status === "suspended" && <Notice tone="danger" title="Tu perfil está suspendido">{creator.review_note ? `${creator.review_note} ` : ""}No puedes cambiar tu perfil ni participar en campañas. Si crees que es un error, escríbenos desde Ayuda.</Notice>}
+            {creator.review_status === "rejected" && !rejectedFinal && <Notice tone="danger" title="Nos faltan cambios para aprobarte">{creator.review_note || "Revisa tu perfil y vuelve a enviarlo."}</Notice>}
+            {rejectedFinal && <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@ritmya.com.</Notice>}
+
+            <section id="perfil" className={card} aria-labelledby="perfil-titulo">
+              <h2 id="perfil-titulo" className="mb-4 text-lg font-extrabold">Perfil</h2>
+              <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "" }} disabled={creator.review_status === "suspended" || rejectedFinal} />
+            </section>
+
+            <section id="tiktok" className={card} aria-label="TikTok y precios">
+              <AppAccountHeader titleTag="h2" name={creator.display_name || s.profile.full_name || "Creador"} avatar={creator.avatar_url} account={primaryAccount(accounts) ?? null} status={{ label: statusText[reviewKey] ?? reviewKey, tone }} />
+              <p className="mt-4 text-sm"><Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline-offset-4 hover:underline">Gestionar mis cuentas vinculadas</Link></p>
+            </section>
+
+            <section id="contenido" className={card} aria-labelledby="contenido-titulo">
+              <h2 id="contenido-titulo" className="mb-4 text-lg font-extrabold">Tu contenido</h2>
+              <ProfileForm
+                initial={{ niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
+                params={params}
+                accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
+                priceCents={creator.price_cents}
+                overrideCents={creator.suggested_override_cents}
+                reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
+              />
+            </section>
+
+            <Link id="cobro" href="/app/creador/dinero#datos" className="vz-app-row vz-app-card scroll-mt-6 !px-5 md:!px-6">
+              <span className="flex-1">
+                <span className="block text-lg font-extrabold">Datos de cobro</span>
+                <span className="block text-sm font-normal text-muted">Tu IBAN y los datos de tu factura, en Mi cartera.</span>
+              </span>
+              {fiscalReady ? <span className="text-sm font-semibold text-ok">Listos</span> : <span className="text-sm font-semibold text-brand-ink">Faltan</span>}
+              <Icon name="chevron" size={16} className="-rotate-90 text-muted" />
+            </Link>
+
+            <section id="avisos" className={card} aria-labelledby="avisos-titulo">
+              <div className="mb-3 flex items-baseline justify-between gap-3">
+                <h2 id="avisos-titulo" className="text-lg font-extrabold">Avisos y penalizaciones</h2>
+                <span className="text-sm font-semibold tabular-nums text-muted">{recent.length}/3 en {STRIKE_WINDOW_DAYS} días</span>
+              </div>
+              {strikes?.length ? (
+                <ul className="divide-y divide-border text-sm">
+                  {strikes.map((st) => (
+                    <li key={st.id} className="flex items-start gap-3 py-2.5">
+                      <span className={`vz-app-tag ${st.kind === "penalty" ? "vz-app-tag-danger" : "vz-app-tag-review"} mt-0.5`}>{st.kind === "penalty" ? `Penalización ${st.amount_cents != null ? formatMoney(st.amount_cents) : ""}` : "Aviso"}</span>
+                      <div className="min-w-0 flex-1">
+                        <p>{st.reason}</p>
+                        <p className="text-xs text-muted">{formatDateEs(st.created_at)} · {st.issued_by_role === "org" ? "del artista" : "de Ritmya"}{recent.includes(st) ? "" : ` · ya no cuenta (más de ${STRIKE_WINDOW_DAYS} días)`}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">Ninguno. Cumple los plazos y el brief de cada campaña y seguirá así. Con 3 avisos en 90 días revisamos la cuenta y podemos suspenderla.</p>
+              )}
+            </section>
+
+            <section id="acceso" className={card} aria-labelledby="acceso-titulo">
+              <h2 id="acceso-titulo" className="mb-4 text-lg font-extrabold">Acceso</h2>
+              <AccessForms email={access.email} provider={provider} hasPassword={hasPassword} emailStatus={emailStatus} />
+            </section>
+
+            <section id="legal" className={card} aria-labelledby="legal-titulo">
+              <h2 id="legal-titulo" className="mb-2 text-lg font-extrabold">Legal y sesión</h2>
+              <ul className="mb-4 text-[15px]">
+                <li><Link href="/legal#terminos" className="flex min-h-11 items-center gap-1.5 font-semibold">Términos y condiciones <Icon name="external" size={14} className="text-muted" /></Link></li>
+                <li><Link href="/legal#privacidad" className="flex min-h-11 items-center gap-1.5 font-semibold">Política de privacidad <Icon name="external" size={14} className="text-muted" /></Link></li>
+              </ul>
+              <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(dm.availableCents), pending: formatMoney(dm.pendingCents) } : null} confirmCents={dm.confirmCents} awaiting={dm.awaitingCents ? formatMoney(dm.awaitingCents) : null} lostBonus={dm.lostBonusCents ? formatMoney(dm.lostBonusCents) : null} viewing={!!s.viewingAs} openPayout={openPayout} />
+            </section>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (mode === "app-menu") {
     const tone = reviewKey === "approved" ? "ok" : reviewKey === "pending" || reviewKey === "incomplete" ? "review" : "danger";

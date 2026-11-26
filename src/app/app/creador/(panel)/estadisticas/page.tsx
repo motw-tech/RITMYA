@@ -43,7 +43,7 @@ export default async function CreatorStats() {
 
   return (
     <>
-      <Banner icon="stats" title="Tus" highlight="estadísticas" subtitle="Lo que has ganado por cada sound." />
+      <Banner icon="stats" title="Estadísticas" subtitle="Lo que has ganado y tu audiencia." />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />

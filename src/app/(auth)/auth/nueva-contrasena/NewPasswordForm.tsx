@@ -12,9 +12,9 @@ export function NewPasswordForm({ email }: { email: string }) {
   const mismatch = confirm.length > 0 && password !== confirm;
   return (
     <div className={CARD}>
-      <div className="text-center">
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Nueva contraseña</h1>
-        <p className="mt-1 text-sm text-white/70">Elige una contraseña nueva para tu cuenta.</p>
+      <div className="au-head text-center">
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Nueva contraseña</h1>
+        <p className="mt-1 text-sm au-muted text-white/70">Elige una contraseña nueva para tu cuenta.</p>
       </div>
       <form action={action} className="mt-6 space-y-4">
         {/* Para que el gestor de contraseñas guarde la nueva con el email correcto. */}
@@ -27,7 +27,7 @@ export function NewPasswordForm({ email }: { email: string }) {
         <div>
           <PasswordField id="confirm" name="confirm" label="Repítela" value={confirm} onChange={setConfirm} autoComplete="new-password" invalid={mismatch} describedBy={mismatch ? "np-mismatch" : undefined} />
           {mismatch && (
-            <p id="np-mismatch" className="mt-1 text-xs text-[#ff9a86]">
+            <p id="np-mismatch" className="mt-1 text-xs au-err text-[#ff9a86]">
               No coinciden.
             </p>
           )}

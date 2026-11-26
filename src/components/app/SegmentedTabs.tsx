@@ -109,7 +109,7 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
           </div>
         ))}
       </div>
-      <p className="mt-6 text-center text-xs text-muted" aria-hidden="true">Desliza para cambiar de apartado</p>
+      <p className="mt-6 text-center text-xs text-muted md:hidden" aria-hidden="true">Desliza para cambiar de apartado</p>
     </div>
   );
 }

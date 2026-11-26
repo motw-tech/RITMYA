@@ -49,20 +49,20 @@ export default async function ConfirmarPage({ searchParams }: { searchParams: Pr
     }
     return (
       <div className={CARD}>
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{t.title}</h1>
-        <p className="mt-2 text-sm text-white/75">{t.text}</p>
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">{t.title}</h1>
+        <p className="mt-2 text-sm au-muted text-white/75">{t.text}</p>
         {account && (
-          <p className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
-            Vas a entrar como <strong className="text-white">{account}</strong>
+          <p className="mt-3 au-note rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+            Vas a entrar como <strong className="au-fg text-white">{account}</strong>
           </p>
         )}
         {openAccount && (
-          <p className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
-            Ahora tienes abierta la cuenta <strong className="text-white">{openAccount}</strong>; al continuar entrarás con otra.
+          <p className="mt-3 au-note rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+            Ahora tienes abierta la cuenta <strong className="au-fg text-white">{openAccount}</strong>; al continuar entrarás con otra.
           </p>
         )}
         <ConfirmLinkForm tokenHash={tokenHash} type={type} next={safeNext(sp.next)} button={t.button} />
-        <p className="mt-4 text-xs text-white/65">Si no has pedido este enlace, cierra esta página: no pasa nada.</p>
+        <p className="mt-4 text-xs au-muted text-white/65">Si no has pedido este enlace, cierra esta página: no pasa nada.</p>
       </div>
     );
   }
@@ -71,19 +71,19 @@ export default async function ConfirmarPage({ searchParams }: { searchParams: Pr
   const email = sp.email && sp.email.length <= 254 && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(sp.email) ? sp.email : undefined;
   return (
     <div className={CARD}>
-      <h1 className="text-2xl font-bold">Revisa tu correo</h1>
-      <p className="mt-2 text-sm text-white/75">
+      <h1 className="au-title text-2xl font-bold">Revisa tu correo</h1>
+      <p className="mt-2 text-sm au-muted text-white/75">
         Si el email no tenía cuenta, te hemos enviado un enlace de confirmación{email ? ` a ${email}` : ""}. Ábrelo para activar tu cuenta y continuar.
       </p>
-      <p className="mt-3 text-xs text-white/65">Si no lo ves en unos minutos, mira en spam o promociones, o pide que te lo reenviemos.</p>
+      <p className="mt-3 text-xs au-muted text-white/65">Si no lo ves en unos minutos, mira en spam o promociones, o pide que te lo reenviemos.</p>
       <ResendForm email={email} />
-      <p className="mt-5 text-sm text-white/75">
+      <p className="mt-5 text-sm au-muted text-white/75">
         ¿Ya tenías cuenta?{" "}
-        <Link href="/entrar" className="font-semibold text-brand hover:underline">
+        <Link href="/entrar" className="au-link font-semibold text-brand hover:underline">
           Entra
         </Link>{" "}
         o{" "}
-        <Link href="/recuperar" className="font-semibold text-brand hover:underline">
+        <Link href="/recuperar" className="au-link font-semibold text-brand hover:underline">
           recupera tu contraseña
         </Link>
         .
