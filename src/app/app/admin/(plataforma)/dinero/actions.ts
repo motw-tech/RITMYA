@@ -9,7 +9,7 @@ import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { madridYmd } from "@/lib/dates";
 import { userContact } from "@/lib/notify";
-import { verifyUpload } from "@/lib/creator/server";
+import { removeUpload, verifyUpload } from "@/lib/creator/server";
 import { permissionError } from "@/lib/admin-permissions";
 import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, execReturnPayout, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import { parseCountryShares } from "@/lib/countries";
@@ -180,12 +180,8 @@ export async function attachCreatorInvoice(payoutId: string, path: string, invoi
   const number = String(invoiceNumber ?? "").trim().slice(0, 60);
   const admin = createAdminClient();
   // Lo subido que no llega a adjuntarse se borra (si no, queda huérfano en la carpeta del creador), salvo que ya sea la
-  // factura del cobro (doble envío).
-  const discard = async (creatorId: string) => {
-    const { data: cur } = await admin.from("payouts").select("invoice_path").eq("id", payoutId).maybeSingle();
-    if (cur?.invoice_path === path) return;
-    if (typeof path === "string" && path.startsWith(`${creatorId}/facturas/`) && !path.includes("..")) await admin.storage.from("privado").remove([path]);
-  };
+  // factura de este u otro cobro (doble envío, o un archivo que ya justifica otro cobro: auditoría 25/11/2026).
+  const discard = (creatorId: string) => removeUpload("invoice", creatorId, typeof path === "string" ? path : null);
   const p = await invoicePayout(payoutId);
   if ("error" in p) {
     const { data: owner } = uuid().safeParse(payoutId).success ? await admin.from("payouts").select("creator_id").eq("id", payoutId).maybeSingle() : { data: null };
@@ -202,11 +198,9 @@ export async function attachCreatorInvoice(payoutId: string, path: string, invoi
     await discard(p.creatorId);
     return { error: dbErrorMessage(error) };
   }
+  // La factura sustituida se borra solo si ya no la usa ningún cobro.
   const previous = (data as { previous_path: string | null }).previous_path;
-  if (previous) {
-    const { error: e } = await admin.storage.from("privado").remove([previous]);
-    if (e) reportError("attachCreatorInvoice: borrar factura anterior", e, { payout: payoutId });
-  }
+  if (previous) await removeUpload("invoice", p.creatorId, previous);
   await audit(s.userId, "payout.invoice_by_admin", "payout", payoutId, { path, number: number || null, previous });
   revalidatePath("/app/admin/dinero");
   return { ok: true, info: "Factura adjuntada al cobro." };

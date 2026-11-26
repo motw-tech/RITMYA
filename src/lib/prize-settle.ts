@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, mailDone, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { reportError } from "@/lib/db";
+import { reportError, toJson } from "@/lib/db";
 import { sendOnce } from "@/lib/cron/run";
 import { notifyOrg, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
@@ -56,12 +56,33 @@ export async function settlePrizes(opts: { deadline?: number } = {}) {
     const r = data as unknown as SettleResult;
     counts[`prizes_${r.result}`] = (counts[`prizes_${r.result}`] ?? 0) + 1;
     try {
-      if (r.result === "settled") await notifySettled(c.id, r);
-      else if (r.result === "no_balance" && r.first) await sendOnce(`prizes-no-balance:${c.id}`, () => notifyNoBalance(c.id, r));
+      if (r.result === "settled") {
+        // La campaña ya no vuelve a salir en prize_campaigns_due: se apunta el reparto para reintentar los avisos que
+        // fallen (auditoría 25/11/2026). Se borra cuando han salido todos.
+        const { error: pe } = await admin.from("scheduled_notices").upsert({ key: pendingKey(c.id), pending: true, details: toJson(r) }, { onConflict: "key", ignoreDuplicates: true });
+        if (pe) reportError("premios: apuntar avisos pendientes", pe, { campaign: c.id });
+        if (await notifySettled(c.id, r)) await clearPending(c.id);
+      } else if (r.result === "no_balance" && r.first) await sendOnce(`prizes-no-balance:${c.id}`, () => notifyNoBalance(c.id, r));
     } catch (e) {
       // El reparto ya está hecho: un aviso que falla no deshace nada (sendOnce lo reintenta en la siguiente pasada).
       errors++;
       reportError("aviso de premios", e, { campaign: c.id });
+    }
+  }
+  // Avisos de repartos anteriores que no salieron (correo caído, función cortada): se reintentan.
+  const { data: retry, error: retryErr } = await admin.from("scheduled_notices").select("key, details").like("key", "prizes-pending:%").eq("pending", true).limit(50);
+  if (retryErr) {
+    errors++;
+    reportError("premios: avisos pendientes", retryErr);
+  }
+  for (const row of retry ?? []) {
+    if (Date.now() > deadline - 15_000) break;
+    const campaignId = row.key.slice("prizes-pending:".length);
+    try {
+      if (await notifySettled(campaignId, (row.details ?? {}) as unknown as SettleResult)) await clearPending(campaignId);
+    } catch (e) {
+      errors++;
+      reportError("aviso de premios (reintento)", e, { campaign: campaignId });
     }
   }
   // Vídeos sin medir después del cierre (puntúan con su última medida): aviso a Ritmya una vez por vídeo.
@@ -80,12 +101,22 @@ export async function settlePrizes(opts: { deadline?: number } = {}) {
   return { prize_campaigns: due.length, prize_deferred: deferred, prize_errors: errors, prize_unmeasured: unmeasured, ...counts };
 }
 
-/** Premios repartidos: email a cada premiado y aviso (panel + email) a la organización, cada uno una sola vez. */
-async function notifySettled(campaignId: string, r: SettleResult): Promise<void> {
+const pendingKey = (campaignId: string) => `prizes-pending:${campaignId}`;
+async function clearPending(campaignId: string) {
+  const { error } = await db().from("scheduled_notices").delete().eq("key", pendingKey(campaignId));
+  if (error) reportError("premios: borrar avisos pendientes", error, { campaign: campaignId });
+}
+
+/**
+ * Premios repartidos: email a cada premiado y aviso (panel + email) a la organización, cada uno una sola vez.
+ * Devuelve true cuando han salido todos (si alguno falla, se reintenta en la siguiente pasada sin repetir los demás).
+ */
+async function notifySettled(campaignId: string, r: SettleResult): Promise<boolean> {
   const name = r.name ?? "la campaña";
   const winners = r.winners ?? [];
+  let all = true;
   for (const w of winners) {
-    await sendOnce(`prize:${campaignId}:${w.creator_id}`, async () => {
+    all = (await sendOnce(`prize:${campaignId}:${w.creator_id}`, async () => {
       const email = await userEmail(w.creator_id);
       if (!email) return true;
       return mailDone(
@@ -93,11 +124,11 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<void>
           simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
         ),
       );
-    });
+    })) && all;
   }
-  if (!r.org_id) return;
+  if (!r.org_id) return all;
   const orgId = r.org_id;
-  await sendOnce(`prizes-org:${campaignId}`, async () => {
+  const org = await sendOnce(`prizes-org:${campaignId}`, async () => {
     const list = winners.map((w) => `${placeLabel(w.rank)} ${w.name} (${formatMoney(w.cents)})`).join(", ");
     const released = r.released_cents ?? 0;
     const text = winners.length
@@ -106,6 +137,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<void>
     await notifyOrg(orgId, `Premios repartidos · ${name}`, text, `/app/artista/campanas/${campaignId}`, { kind: "charge", wait: true });
     return true;
   });
+  return all && org;
 }
 
 /** Sin saldo para los premios: aviso a Ritmya y a los responsables (la primera vez; se reintenta a diario). */

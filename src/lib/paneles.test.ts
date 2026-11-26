@@ -91,6 +91,10 @@ describe("campaña cancelada (#349)", () => {
   it("una baja de verdad en una campaña en marcha sigue siendo una baja", () => {
     expect(applicationStatusOf({ status: "removed", agreed_cents: 10000, counter_note: "No entregó" }, "active").label).toBe("Dado de baja");
   });
+  it("aceptado sin vídeo al terminar la campaña: «Campaña terminada», no una baja (auditoría 25/11/2026)", () => {
+    expect(applicationStatusOf({ status: "removed", agreed_cents: 10000, counter_note: "Campaña terminada sin vídeo entregado" }, "finished").label).toBe("Campaña terminada");
+    expect(applicationStatusOf({ status: "removed", agreed_cents: 10000, counter_note: "No entregó" }, "finished").label).toBe("Dado de baja");
+  });
 });
 
 describe("fechas en hora de Madrid (#331)", () => {

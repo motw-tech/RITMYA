@@ -81,8 +81,9 @@ export function applicationStatusOf(app: { status: string; agreed_cents: number 
   if (campaignStatus === "cancelled" && (app.status === "removed" || app.status === "rejected") && (app.counter_note ?? "").startsWith(CANCELLED_PREFIX)) {
     return { label: "Campaña cancelada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
   }
-  // Igual al terminar: las propuestas que quedaban abiertas se cierran con «Campaña terminada», no por un rechazo.
-  if (campaignStatus === "finished" && app.status === "rejected" && (app.counter_note ?? "").startsWith(FINISHED_PREFIX)) {
+  // Igual al terminar: las propuestas abiertas y los aceptados sin vídeo se cierran con «Campaña terminada», no como
+  // un rechazo o una baja.
+  if (campaignStatus === "finished" && (app.status === "rejected" || app.status === "removed") && (app.counter_note ?? "").startsWith(FINISHED_PREFIX)) {
     return { label: "Campaña terminada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
   }
   const key = app.status === "withdrawn" && app.agreed_cents != null ? "left" : app.status;

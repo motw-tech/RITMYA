@@ -3278,16 +3278,19 @@ export type Database = {
         Row: {
           details: Json | null
           key: string
+          pending: boolean
           sent_at: string
         }
         Insert: {
           details?: Json | null
           key: string
+          pending?: boolean
           sent_at?: string
         }
         Update: {
           details?: Json | null
           key?: string
+          pending?: boolean
           sent_at?: string
         }
         Relationships: []
