@@ -123,7 +123,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       headerExtra={
         <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
           <Icon name="bell" size={18} />
-          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">{counts.unread > 9 ? "9+" : counts.unread}</span>}
+          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">{counts.unread > 9 ? "9+" : counts.unread}</span>}
         </Link>
       }
     >

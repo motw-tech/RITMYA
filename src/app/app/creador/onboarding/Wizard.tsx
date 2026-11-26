@@ -81,7 +81,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
       <ol className="mb-7 flex items-center gap-2 text-xs" aria-label="Pasos del alta">
         {STEPS.map((t, i) => (
           <li key={t} className={`flex items-center gap-2 ${i + 1 === step ? "text-brand" : "text-dim"}`} aria-current={i + 1 === step ? "step" : undefined}>
-            <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold ${i + 1 <= step ? "border-brand bg-brand text-white" : "border-white/20"}`}>{i + 1}</span>
+            <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold ${i + 1 <= step ? "border-brand bg-brand text-on-brand" : "border-white/20"}`}>{i + 1}</span>
             <span className="hidden sm:inline">{t}</span>
             {i < STEPS.length - 1 && <span className="mx-1 h-px w-6 bg-white/15" aria-hidden />}
           </li>

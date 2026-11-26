@@ -22,7 +22,7 @@ function Bubbles({ options, value, max, onChange, legend }: { options: readonly 
         {options.map(([v, l]) => {
           const on = value.includes(v);
           return (
-            <button key={v} type="button" aria-pressed={on} disabled={!on && value.length >= max} onClick={() => onChange(on ? value.filter((x) => x !== v) : value.length < max ? [...value, v] : value)} className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-white" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
+            <button key={v} type="button" aria-pressed={on} disabled={!on && value.length >= max} onClick={() => onChange(on ? value.filter((x) => x !== v) : value.length < max ? [...value, v] : value)} className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-on-brand" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
               {l}
             </button>
           );

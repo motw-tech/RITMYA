@@ -34,7 +34,9 @@ describe("textos legales por defecto (#335)", () => {
   });
 
   it("la privacidad declara la pasarela de pago y los datos del acceso con redes", () => {
-    for (const p of ["Supabase", "Vercel", "Resend", "Apify", "Redsys", "Adyen", "Google", "Discord"]) expect(LEGAL_DEFAULTS.privacidad).toContain(p);
+    for (const p of ["Supabase", "Vercel", "Resend", "Apify", "Chartex", "Redsys", "Adyen", "Google", "Discord", "Apple Push Notification"]) expect(LEGAL_DEFAULTS.privacidad).toContain(p);
+    // PayPal ya no se usa para pagar (17/11/2026).
+    expect(LEGAL_DEFAULTS.privacidad).not.toContain("PayPal (Europe)");
   });
 });
 

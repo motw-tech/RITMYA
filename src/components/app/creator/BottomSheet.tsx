@@ -21,7 +21,7 @@ export function BottomSheet({ label, trigger, children, initialOpen = false }: {
   useEffect(() => {
     if (!open) return;
     const el = panelRef.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input, select, [tabindex]:not([tabindex='-1'])") ?? []);
+    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? []);
     // El botón que la abrió (aún con el foco): se le devuelve al cerrar.
     const opener = document.activeElement as HTMLElement | null;
     el?.focus();
@@ -31,18 +31,30 @@ export function BottomSheet({ label, trigger, children, initialOpen = false }: {
       if (e.key === "Escape") return setOpenAt(null);
       if (e.key !== "Tab") return;
       const f = focusables();
-      if (!f.length) return;
-      if (e.shiftKey && document.activeElement === f[0]) {
+      if (!f.length) {
+        e.preventDefault();
+        return;
+      }
+      // Con el foco en la propia hoja (al abrirla) o fuera de sus controles, Tab va al primero y Mayús+Tab al último
+      // (auditoría 25/11/2026: Mayús+Tab nada más abrir sacaba el foco de la hoja).
+      const i = f.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey && i <= 0) {
         e.preventDefault();
         f[f.length - 1].focus();
-      } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) {
+      } else if (!e.shiftKey && (i === -1 || i === f.length - 1)) {
         e.preventDefault();
         f[0].focus();
       }
     };
+    // Si el foco acaba fuera (un clic, el lector de pantalla), vuelve a la hoja.
+    const onFocusIn = (e: FocusEvent) => {
+      if (el && e.target instanceof Node && !el.contains(e.target)) el.focus();
+    };
     document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
       document.body.style.overflow = prevOverflow;
       opener?.focus();
     };

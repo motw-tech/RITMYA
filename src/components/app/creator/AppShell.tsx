@@ -127,7 +127,7 @@ export function AppShell({
   return (
     <div className="vz-panel vz-app min-h-screen bg-background pb-[calc(4.75rem+env(safe-area-inset-bottom))] text-foreground [--vz-tabbar:calc(4.75rem+env(safe-area-inset-bottom))]">
       {viewingAs && (
-        <div className="relative z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white">
+        <div className="relative z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-on-brand">
           <span>Modo vista de <strong>{viewingAs.userName}</strong>: solo lectura.</span>
           <form action={viewingAs.exitAction}>
             <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button>

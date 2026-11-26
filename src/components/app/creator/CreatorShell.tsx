@@ -233,7 +233,7 @@ export function CreatorShell({
   return (
     <div className={`vz-panel ${autoTheme ? "vz-auto" : ""} min-h-screen bg-background text-foreground md:grid ${hasTabs ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] [--vz-tabbar:calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0 md:[--vz-tabbar:0px]" : ""} ${collapsed ? "md:grid-cols-[60px_minmax(0,1fr)]" : "md:grid-cols-[232px_minmax(0,1fr)]"}`}>
       {viewingAs && (
-        <div className="relative z-[60] flex min-h-10 md:sticky md:top-0 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
+        <div className="relative z-[60] flex min-h-10 md:sticky md:top-0 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-on-brand md:col-span-2 md:h-10 md:overflow-hidden md:py-0">
           {/* En el móvil el texto ocupa dos líneas en vez de cortarse: lo importante es «solo lectura». */}
           <Icon name="user" size={14} className="shrink-0" /> <span className="md:truncate">Modo vista de <strong>{user.name}</strong>: solo lectura, los formularios y botones están bloqueados.</span>
           <form action={viewingAs.exitAction}>
@@ -312,7 +312,7 @@ export function CreatorShell({
                     <span className="relative">
                       <Icon name={it.icon} size={22} className={active ? "text-brand" : ""} />
                       {it.badge && (
-                        <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
+                        <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">
                           {Number(it.badge) > 9 ? "9+" : it.badge}
                           <span className="sr-only"> ({it.badge} pendientes)</span>
                         </span>
@@ -328,7 +328,7 @@ export function CreatorShell({
                 <span className="relative">
                   <Icon name="menu" size={22} className={moreActive ? "text-brand" : ""} />
                   {moreBadges.length > 0 && (moreCount > 0 ? (
-                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-white">
+                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">
                       {moreCount > 9 ? "9+" : moreCount}
                       <span className="sr-only"> ({moreCount} pendientes en otras secciones)</span>
                     </span>

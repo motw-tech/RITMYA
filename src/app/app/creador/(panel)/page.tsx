@@ -167,7 +167,7 @@ export default async function CreatorHome() {
           <LinkRow href="/app/creador/referidos" icon="referrals" title="Invita a otros creadores" text="Gana un % de lo que cobren." />
           {panel.community_url && (
             <a href={panel.community_url} target="_blank" rel="noreferrer noopener" className="group flex items-center gap-3 rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 transition hover:bg-brand/15">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white"><Icon name="whatsapp" size={18} /></span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-on-brand"><Icon name="whatsapp" size={18} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{panel.community_label}</span>
                 <span className="block text-xs text-subtle">Avisos de campañas nuevas y dudas rápidas.</span>
