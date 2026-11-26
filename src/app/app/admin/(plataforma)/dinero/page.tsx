@@ -71,8 +71,6 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const { data: payFiscal } = payouts.length ? await admin.from("creators").select("user_id, fiscal").in("user_id", [...new Set(payouts.map((p) => p.creator_id))]) : { data: [] };
   const fiscalOf = (c: { fiscal: unknown }) => (c.fiscal ?? null) as { paypal_email?: string; revolut_tag?: string; kind?: string; is_company?: boolean; vat_registered?: boolean } | null;
   const paypalOf = new Map((payFiscal ?? []).flatMap((c) => { const fz = fiscalOf(c); return fz?.paypal_email ? [[c.user_id, fz.paypal_email] as const] : []; }));
-  // Usuario de Revolut (24/11/2026): se enseña junto al IBAN de Revolut para pagarle de Revolut a Revolut.
-  const revtagOf = new Map((payFiscal ?? []).flatMap((c) => { const fz = fiscalOf(c); return fz?.revolut_tag ? [[c.user_id, fz.revolut_tag] as const] : []; }));
   const particular = new Set((payFiscal ?? []).filter((c) => invoiceFree(fiscalOf(c))).map((c) => c.user_id));
   // Remesas de los cobros de esta página: un cobro en una remesa enviada al banco no se toca desde aquí (#295).
   const batchIds = [...new Set(payouts.map((p) => p.batch_id).filter((x): x is string => !!x))];
@@ -136,7 +134,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (revtagOf.get(p.creator_id) ? <> (Revolut <strong className="select-all text-foreground">@{revtagOf.get(p.creator_id)}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
+                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (p.destination_revtag ? <> (Revolut <strong className="select-all text-foreground">@{p.destination_revtag}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}

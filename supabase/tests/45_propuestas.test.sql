@@ -31,11 +31,11 @@ select is((select count(*)::int from public.proposals), 0, 'un artista no ve nin
 select throws_ok($$ insert into public.proposals (recipient_name) values ('Intruso') $$, '42501', null, 'un artista no puede crear propuestas');
 reset role;
 
--- El admin las ve todas y puede crearlas.
+-- El admin las ve todas, pero solo se escriben desde el servidor, que comprueba su permiso (auditoría 25/11/2026).
 select set_config('request.jwt.claims', '{"sub":"45111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 set local role authenticated;
 select is((select count(*)::int from public.proposals), 3, 'el admin ve todas las propuestas');
-select lives_ok($$ insert into public.proposals (recipient_name) values ('Distribuidora C') $$, 'el admin puede crear propuestas');
+select throws_ok($$ insert into public.proposals (recipient_name) values ('Distribuidora C') $$, '42501', null, 'ni el admin escribe propuestas por la API');
 reset role;
 
 select * from finish();

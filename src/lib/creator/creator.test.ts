@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseAnyVideoUrl, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
-import { cleanIban, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
+import { cleanIban, cleanRevolutTag, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { favoriteArtistsSchema, fiscalSchema, invoiceFree, nichesSchema } from "@/lib/creator/validation";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
@@ -86,6 +86,11 @@ describe("datos fiscales (#233)", () => {
     const base = { fiscal_name: "Laura Pérez", tax_id: "12345678Z", address: "Calle Mayor 1", city: "Madrid", postal_code: "28001", country: "ES", kind: "particular" as const };
     const rev = fiscalSchema.safeParse({ ...base, iban: "LT353250012345678901", revolut_tag: " @Laura.Perez " });
     expect(rev.success && rev.data.revolut_tag).toBe("laura.perez");
+    // Las «s» se conservan; solo se quitan los espacios (auditoría 25/11/2026: /s+/ borraba todas las «s»).
+    const s = fiscalSchema.safeParse({ ...base, iban: "LT353250012345678901", revolut_tag: "@sergiopm" });
+    expect(s.success && s.data.revolut_tag).toBe("sergiopm");
+    expect(cleanRevolutTag(" @Jesus Sanz ")).toBe("jesussanz");
+    expect(cleanRevolutTag("@sss")).toBe("sss");
     // Con un IBAN de otro banco no se guarda.
     const bank = fiscalSchema.safeParse({ ...base, iban: "ES9121000418450200051332", revolut_tag: "laura" });
     expect(bank.success && bank.data.revolut_tag).toBeUndefined();
