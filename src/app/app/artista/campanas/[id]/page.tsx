@@ -430,8 +430,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <div className="mt-4">
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {money(bar.left)}</p>
-                    <p className="text-xs opacity-75">de {money(bar.total)}</p>
+                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {formatMoney(bar.left)}</p>
+                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}</p>
                   </div>
                   <p className="shrink-0 whitespace-nowrap text-xs opacity-75">Completada al {bar.pct} %</p>
                 </div>
