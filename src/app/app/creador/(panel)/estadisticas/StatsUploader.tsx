@@ -80,29 +80,30 @@ export function StatsUploader({ userId }: { userId: string }) {
           file={file}
           onFile={(f) => void pick(f)}
           inputRef={input}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${file ? "border-brand/60 bg-brand/5" : "border-border hover:border-brand/50 hover:bg-foreground/[0.03]"}`}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-5 py-7 text-center transition md:py-9 ${file ? "border-brand bg-brand/5" : "border-foreground/25 hover:border-brand hover:bg-foreground/[0.03]"}`}
         >
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/15 text-brand"><Icon name="upload" size={22} /></span>
+          <Icon name="upload" size={20} className="text-foreground" />
           {file ? (
             <>
-              <span className="text-sm font-semibold">{file.name}</span>
-              <span className="text-xs text-subtle">{(file.size / 1024 / 1024).toFixed(1)} MB · pulsa para cambiarlo</span>
+              <span className="break-all text-sm font-bold">{file.name}</span>
+              <span className="text-xs text-muted">{(file.size / 1024 / 1024).toFixed(1)} MB · pulsa para cambiarlo</span>
             </>
           ) : (
             <>
-              <span className="text-sm font-semibold">Arrastra aquí tu grabación o pulsa para elegirla</span>
-              <span className="text-xs text-subtle">mp4, mov o webm · máximo 200 MB · 2 minutos como mucho</span>
+              {/* Diseño: en la web, «Arrastra aquí…»; en la app (sin arrastrar), «Subir grabación». */}
+              <span className="text-sm font-bold"><span className="vz-web-only">Arrastra aquí tu grabación o pulsa para elegirla</span><span className="vz-app-only">Subir grabación</span></span>
+              <span className="text-xs text-muted">mp4, mov o webm · máximo 200 MB · 2 minutos</span>
             </>
           )}
         </FileField>
       </div>
       <div>
-        <label className="label" htmlFor={`${id}-note`}>Algo que debamos saber (opcional)</label>
-        <input id={`${id}-note`} className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: tengo dos cuentas, esta es la principal" maxLength={500} />
+        <label className="sr-only" htmlFor={`${id}-note`}>Algo que debamos saber (opcional)</label>
+        <textarea id={`${id}-note`} className="input min-h-[70px] resize-y" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Algo que debamos saber (opcional)" maxLength={500} />
       </div>
       {state === "uploading" && <UploadProgress percent={percent} onCancel={cancel} />}
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary" disabled={!file || pending} onClick={submit}>
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+        <button type="button" className="vz-app-btn w-full md:w-auto md:!min-h-11 md:!rounded-xl md:!text-[15px]" disabled={!file || pending} onClick={submit}>
           {pending ? (state === "uploading" ? "Subiendo… no cierres la página" : "Guardando…") : "Enviar estadísticas"}
         </button>
         <FormMessage msg={error ? { ok: false, text: error } : msg} />

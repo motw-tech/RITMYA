@@ -43,9 +43,9 @@ export function Intro({ onDone, videoUrl, median, handle, feePct = 10 }: { onDon
           extra: (
             <ul className="mt-4 grid grid-cols-3 gap-2">
               {ORDER.map((f) => (
-                <li key={f} className="rounded-xl bg-white/[0.06] px-2 py-3 text-center">
-                  <Icon name={FORMAT_INFO[f].icon} size={18} className="mx-auto text-brand" />
-                  <span className="mt-1 block text-xs text-white/60">{FORMAT_INFO[f].label}</span>
+                <li key={f} className="au-soft rounded-xl bg-white/[0.06] px-2 py-3 text-center">
+                  <Icon name={FORMAT_INFO[f].icon} size={18} className="au-accent mx-auto text-brand" />
+                  <span className="au-muted mt-1 block text-xs text-white/60">{FORMAT_INFO[f].label}</span>
                   <span className="block text-sm font-bold">{rangeText(ranges[f].minCents, ranges[f].maxCents)}</span>
                 </li>
               ))}
@@ -60,35 +60,35 @@ export function Intro({ onDone, videoUrl, median, handle, feePct = 10 }: { onDon
     {
       icon: "check",
       title: "Publica y cobra",
-      text: `Publicas el vídeo y pegas el enlace. Cobras un precio fijo por cada vídeo aprobado, haga las views que haga${exampleCents ? `: si pides ${formatEur(exampleCents)} por un baile, te llegan ${formatMoney(creatorGetsCents(exampleCents, feePct))}` : ` (lo que pides menos un ${feePct} %)`}. Y si tu vídeo rinde mucho, entras en la bolsa de premios.`,
+      text: `Publicas el vídeo y pegas el enlace. Cobras un precio fijo por cada vídeo aprobado, haga las views que haga${exampleCents ? `: si pides ${formatEur(exampleCents)} por un baile, te llegan ${formatMoney(creatorGetsCents(exampleCents, feePct))}` : ""}. Y si tu vídeo rinde mucho, entras en la bolsa de premios.`,
     },
   ];
   const s = slides[i];
   const last = i === slides.length - 1;
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center justify-between">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">Cómo funciona · {i + 1} de {slides.length}</p>
-        <button type="button" className="text-sm font-semibold text-white/60 hover:text-white" onClick={onDone}>Saltar</button>
+        <p className="au-accent font-mono text-xs uppercase tracking-[0.2em] text-brand">Cómo funciona · {i + 1} de {slides.length}</p>
+        <button type="button" className="au-muted text-sm font-semibold text-white/60 hover:text-white" onClick={onDone}>Saltar</button>
       </div>
       {videoUrl && i === 0 && (
         <video className="aspect-video w-full rounded-xl bg-black" src={videoUrl} controls playsInline preload="metadata">
           Tu navegador no puede reproducir el vídeo.
         </video>
       )}
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6" aria-live="polite">
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-[#141416]"><Icon name={s.icon} size={28} /></span>
-        <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight">{s.title}</h1>
-        <p className="mt-2 text-base text-white/75">{s.text}</p>
+      <div className="au-panel rounded-2xl border border-white/10 bg-white/[0.03] p-6" aria-live="polite">
+        <span className="au-icon-tile flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-[#141416]"><Icon name={s.icon} size={28} /></span>
+        <h1 className="au-big mt-5 font-display text-3xl font-extrabold tracking-tight">{s.title}</h1>
+        <p className="au-muted mt-2 text-base text-white/75">{s.text}</p>
         {s.extra}
       </div>
       <div className="flex justify-center gap-2" aria-hidden>
         {slides.map((_, k) => (
-          <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? "w-8 bg-brand" : "w-1.5 bg-white/25"}`} />
+          <span key={k} data-on={k === i} className={`au-dot h-1.5 rounded-full transition-all ${k === i ? "w-8 bg-brand" : "w-1.5 bg-white/25"}`} />
         ))}
       </div>
       <div className="flex gap-2">
-        {i > 0 && <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => setI(i - 1)}>Atrás</button>}
+        {i > 0 && <button type="button" className="au-back rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => setI(i - 1)}>Atrás</button>}
         <button type="button" className="vz-auth-primary" onClick={() => (last ? onDone() : setI(i + 1))}>{last ? "Seguir con el alta" : "Siguiente"}</button>
       </div>
     </div>

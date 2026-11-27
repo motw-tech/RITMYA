@@ -184,7 +184,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       <input type="hidden" name="material_url" value={v?.material_url ?? ""} />
       </div>
       <div data-app-step="2" className={stepCls(2)}>
-      <fieldset>
+      {/* Asistente en la web de escritorio (rejilla de 2 columnas, CampaignForm): a todo el ancho. */}
+      <fieldset className={appStep != null ? "md:col-span-2" : undefined}>
         <legend className="label">Formatos</legend>
         <input type="hidden" name="formats" value={formats.join(",")} />
         <div className="flex flex-wrap gap-x-4 gap-y-1 py-1">
@@ -354,7 +355,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       {/* Panel del artista (10/11/2026): sin CPM a la vista (lo fija Ritmya); en su lugar, las views estimadas con el presupuesto. */}
       {artist && !cpm.editable ? (
-        <div>
+        /* En el asistente queda vacío: en la web de escritorio no ocupa una celda de la rejilla. */
+        <div className={appStep != null ? "md:hidden" : undefined}>
           <input type="hidden" name="cpm_eur" value={cpmText(v?.cpm_eur)} />
           {appStep == null && (
             <>

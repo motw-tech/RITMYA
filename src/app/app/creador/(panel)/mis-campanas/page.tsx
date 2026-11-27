@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
-import { isAppRequest } from "@/lib/in-app";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { creatorTodo } from "@/lib/creator/todo";
@@ -14,7 +12,7 @@ import { reportError } from "@/lib/db";
 import { getMyCreator } from "@/lib/creators";
 import { recentStrikes } from "@/lib/creator/rules";
 import { missingDemographics } from "@/lib/creator/demographics";
-import { Notice } from "@/components/app/creator/ui";
+import { Notice, PageTitle } from "@/components/app/creator/ui";
 import { DemographicsNotice } from "@/components/app/creator/DemographicsNotice";
 import { SegmentedTabs, type Segment } from "@/components/app/SegmentedTabs";
 import { FormatIcon } from "@/components/app/FormatIcon";
@@ -45,13 +43,12 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Mis campañas del creador en la app (especificación de RITMYA). Sustituye a la pestaña de Avisos: barra de apartados
+ * Mis campañas del creador, en la app y en la web (especificación de RITMYA; web desde el 26/11/2026). Sustituye a la pestaña de Avisos: barra de apartados
  * Solicitudes · Ofertas · Pendientes de publicar · Terminadas, con punto naranja donde hay algo por hacer. Pendientes:
  * horas para publicar y el enlace ahí mismo; un vídeo rechazado se despliega con el motivo del artista. Terminadas:
  * lo que cobra, las views y la posición en la bolsa de premios. Arriba de Solicitudes, las peticiones de boost code.
  */
 export default async function MyCampaigns({ searchParams }: { searchParams: Promise<{ apartado?: string }> }) {
-  if (!(await isAppRequest())) redirect("/app/creador/videos");
   const s = await requireRole("creator");
   const admin = createAdminClient();
   const supabase = await createClient();
@@ -147,7 +144,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     <>
       {boostCards}
       <p className="mb-3 text-sm text-muted">Campañas en las que esperas entrar.</p>
-      <ul className="space-y-3">
+      <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
         {(requested ?? []).map((a) => (
           <li key={a.id} className="vz-app-card p-4">
             <Link href={`/app/creador/campanas/${a.campaign_id}`} className="block">{head(a.campaign_id, a.format)}</Link>
@@ -172,7 +169,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   );
 
   const ofertas = counters.length ? (
-    <ul className="space-y-3">
+    <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
       {counters.map((t) => {
         const artist = camp(t.campaignId)?.artist_name || "El artista";
         return (
@@ -191,7 +188,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   );
 
   const pendientes = toPublish.length ? (
-    <ul className="space-y-3">
+    <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
       {toPublish.map((t) => {
         const rejected = t.kind === "changes" || t.kind === "failed";
         const hours = hoursLeft(rejected ? deadlineOf(t.campaignId) : t.deadline);
@@ -240,7 +237,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   );
 
   const terminadas = finished.length ? (
-    <ul className="space-y-3">
+    <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
       {finished.map((v) => {
         const net = v.state === "rejected" ? null : netOf(v.campaign_id);
         const prize = v.state !== "rejected" ? prizeText.get(v.campaign_id) : undefined;
@@ -270,7 +267,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <h1 className="vz-app-h1 mb-5">Mis campañas</h1>
+      <PageTitle title="Mis campañas" subtitle="Tus solicitudes, ofertas y vídeos." />
       {recent.length > 0 && (
         <div className="mb-5">
           <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>

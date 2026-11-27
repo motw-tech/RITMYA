@@ -21,8 +21,12 @@ export interface SignupOptions {
   initialKind?: "creator" | "artist";
 }
 
-/** Pestaña «Crear cuenta» (dentro de AccessForm). El email lo comparte con la pestaña «Entrar». */
-export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator", email, setEmail, inApp = false }: SignupOptions & { auth: AuthContent; email: string; setEmail: (v: string) => void; /** En la app: recuadro «¿Te ha invitado alguien?» con el código (especificación, Crear cuenta). */ inApp?: boolean }) {
+/**
+ * Pestaña «Crear cuenta» (dentro de AccessForm). El email lo comparte con la pestaña «Entrar».
+ * Sin enlace de invitación se puede escribir el código en «¿Te ha invitado alguien?» (web y app): viaja como `ref`
+ * igual que el del enlace y signUp lo vincula si es válido (applyReferral / applyArtistInviteLink).
+ */
+export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, initialKind = "creator", email, setEmail, inApp = false }: SignupOptions & { auth: AuthContent; email: string; setEmail: (v: string) => void; inApp?: boolean }) {
   const [typedRef, setTypedRef] = useState("");
   const creatorRef = !!refCode && !invitedBy;
   // artistOnly: enlace de otra cuenta de artista (referidos de artistas), solo para dar de alta artistas o sellos.
@@ -33,26 +37,34 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const pwBad = password.length > 0 && !passwordOk(password);
+  const canSwitch = !creatorRef && !artistOnly;
+  // «¿Te ha invitado alguien?»: en la app, arriba del todo (como hasta ahora); en la web, tras la contraseña (diseño).
+  const inviteBox = !refCode && (
+    <div className="au-invite rounded-[14px] border border-brand/40 bg-brand/10 p-4">
+      <label className="au-label block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien?</label>
+      <input className="vz-auth-input mt-2" id="signup-ref" name="ref" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
+    </div>
+  );
 
   return (
     <>
-      <div className="text-center">
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">{auth.signup_title}</h1>
-        <p className="mt-1 text-sm text-white/70">{auth.signup_subtitle}</p>
-        {refCode && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 {invitedBy ? `Te invita ${invitedBy}` : "Vienes invitado por otro creador"}</p>}
+      <div className="au-head text-center">
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">{auth.signup_title}</h1>
+        <p className="au-muted mt-1 text-sm text-white/70">{auth.signup_subtitle}</p>
+        {refCode && <p className="au-badge mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">🎉 {invitedBy ? `Te invita ${invitedBy}` : "Vienes invitado por otro creador"}</p>}
       </div>
 
-      {!creatorRef && !artistOnly && (
-        <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 text-sm" role="radiogroup" aria-label="Tipo de cuenta">
+      {canSwitch && (
+        <div className="au-seg mt-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 text-sm" role="radiogroup" aria-label="Tipo de cuenta">
           {([["creator", "Soy creador"], ["artist", "Soy artista o sello"]] as const).map(([v, l]) => (
-            <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-on-brand" : "text-white/70 hover:text-white"}`}>{l}</button>
+            <button key={v} type="button" role="radio" aria-checked={kind === v} onClick={() => setKind(v)} className={`au-seg-tab rounded-lg px-3 py-2 font-semibold transition ${kind === v ? "bg-brand text-on-brand" : "text-white/70 hover:text-white"}`}>{l}</button>
           ))}
         </div>
       )}
 
       {kind === "creator" && (
         <div className="mt-5">
-          <SocialButtons auth={auth} next="/app" refCode={refCode} legalNote />
+          <SocialButtons auth={auth} next="/app" refCode={refCode} legalNote dividerLabel={inApp ? "o" : "o con tu email"} />
         </div>
       )}
 
@@ -66,53 +78,57 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
         }}
       >
         {refCode && <input type="hidden" name="ref" value={refCode} />}
-        {/* Sin enlace de invitación, en la app se puede escribir el código: si es válido, se vincula al alta (applyReferral). */}
-        {!refCode && inApp && (
-          <div className="rounded-[14px] border border-brand/40 bg-brand/10 p-4">
-            <label className="block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien?</label>
-            <input className="vz-auth-input mt-2" id="signup-ref" name="ref" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
-          </div>
-        )}
+        {/* Sin enlace de invitación se puede escribir el código: si es válido, se vincula al alta (signUp → applyReferral). */}
+        {inApp && inviteBox}
         <input type="hidden" name="kind" value={kind} />
         {kind === "artist" && (
           <div>
-            <label className="mb-1.5 block text-sm font-semibold" htmlFor="org_name">Nombre del artista o del sello</label>
+            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="org_name">Nombre del artista o del sello</label>
             <input className="vz-auth-input" id="org_name" name="org_name" required maxLength={120} value={orgName} onChange={(e) => setOrgName(e.target.value)} />
           </div>
         )}
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="full_name">Tu nombre</label>
+          <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="full_name">Tu nombre</label>
           <input className="vz-auth-input" id="full_name" name="full_name" required autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="signup-email">Correo electrónico</label>
+          <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="signup-email">{inApp ? "Correo electrónico" : "Email"}</label>
           <input className="vz-auth-input" id="signup-email" name="email" type="email" required autoComplete="email" inputMode="email" placeholder="tu@correo.com" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <PasswordField id="signup-password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="new-password" invalid={pwBad} describedBy="password-rules" />
+          <PasswordField id="signup-password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="new-password" invalid={pwBad} describedBy="password-rules" placeholder={inApp ? undefined : "Mínimo 8 caracteres"} />
           <PasswordRulesList id="password-rules" value={password} />
         </div>
-        <label className="flex items-start gap-2 text-xs text-white/75">
-          <input type="checkbox" name="consent" required className="mt-0.5 accent-[var(--brand)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        {!inApp && inviteBox}
+        <label className="au-muted flex items-start gap-2 text-xs text-white/75">
+          <input type="checkbox" name="consent" required className="mt-0.5 shrink-0 accent-[var(--brand)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
-            Acepto los{" "}
-            <Link href="/legal#terminos" className="underline hover:text-white" target="_blank">
+            Tengo 18 años o más y acepto los{" "}
+            <Link href="/legal#terminos" className="au-muted underline hover:text-white" target="_blank">
               términos
             </Link>{" "}
             y la{" "}
-            <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
+            <Link href="/legal#privacidad" className="au-muted underline hover:text-white" target="_blank">
               política de privacidad
-            </Link>{" "}
-            y confirmo que tengo 18 años o más.
+            </Link>
+            .
           </span>
         </label>
         <FormMessage error={state.error} />
-        <button className="vz-auth-primary" disabled={pending}>
-          {pending ? "Creando cuenta…" : "Continuar"}
+        <button className="vz-auth-primary au-lg" disabled={pending}>
+          {pending ? "Creando cuenta…" : inApp ? "Continuar" : "Crear cuenta"}
         </button>
       </form>
 
-      {kind === "artist" && <p className="mt-4 text-center text-xs text-white/65">Revisamos cada cuenta de artista antes de que pueda lanzar campañas. Mientras tanto puedes entrar y verlo todo.</p>}
+      {kind === "artist" && <p className="au-muted mt-4 text-center text-xs text-white/65">Revisamos cada cuenta de artista antes de que pueda lanzar campañas. Mientras tanto puedes entrar y verlo todo.</p>}
+      {/* El mismo cambio que el conmutador de arriba, como en el diseño web («¿Eres artista o sello? Entra aquí»). */}
+      {canSwitch && !inApp && (
+        <p className="mt-4 text-center text-[13px]">
+          <button type="button" className="au-link font-semibold text-brand hover:underline" onClick={() => setKind(kind === "creator" ? "artist" : "creator")}>
+            {kind === "creator" ? "¿Eres artista o sello? Entra aquí" : "¿Eres creador o influencer? Entra aquí"}
+          </button>
+        </p>
+      )}
     </>
   );
 }

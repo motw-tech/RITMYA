@@ -20,70 +20,85 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
   const [terms, setTerms] = useState(false);
   const [country, setCountry] = useState(COUNTRIES.some(([c]) => c === initial.country) ? initial.country : "ES");
   return (
-    <div className="space-y-4">
-      <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Cuéntanos quién eres</h1>
+    <div className="space-y-4 @3xl:space-y-6">
       <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-name`}>Nombre con el que te verán los artistas</label>
-        <input id={`${id}-name`} className="vz-auth-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" />
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Cuéntanos quién eres</h1>
+        <p className="au-muted mt-1 hidden text-sm @3xl:block">Así te llegan campañas que encajan contigo. Los artistas buscan creadores por ciudad, edad y género.</p>
       </div>
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-country`}>País</label>
-        <select id={`${id}-country`} className="vz-auth-input" value={country} onChange={(e) => setCountry(e.target.value)}>
-          {COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-        </select>
-      </div>
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-city`}>Ciudad</label>
-        <input id={`${id}-city`} className="vz-auth-input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" placeholder="Madrid" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
-          <input id={`${id}-birth`} type="date" className="vz-auth-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" />
-          <p className="mt-1 text-xs text-white/45">Tienes que tener 18 años o más.</p>
-        </div>
-        <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-gender`}>Género</label>
-          <select id={`${id}-gender`} className="vz-auth-input" value={gender} onChange={(e) => setGender(e.target.value)}>
-            <option value="" disabled>Elige una opción</option>
-            {GENDERS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-          </select>
-        </div>
-      </div>
-      <fieldset>
-        <legend className="mb-1.5 block text-sm font-semibold">¿Cómo cobras?</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {FISCAL_KINDS.map(([v, l, hint]) => (
-            <label key={v} className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${fiscalKind === v ? "border-brand bg-brand/10" : "border-white/15 hover:border-white/30"}`}>
-              <input type="radio" name={`${id}-fiscal`} value={v} checked={fiscalKind === v} onChange={() => setFiscalKind(v)} className="sr-only" />
-              <span className="block font-semibold">{l}</span>
-              <span className="block text-xs text-white/55">{hint}</span>
+      {/* Web ancha: dos tarjetas (tus datos | cómo cobras). En la app y en móvil, una columna como siempre. */}
+      <div className="grid gap-4 @3xl:grid-cols-2 @3xl:items-start @3xl:gap-5">
+        <section className="au-card space-y-4" aria-label="Sobre ti">
+          <h2 className="au-card-title hidden @3xl:block">Sobre ti</h2>
+          <div>
+            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-name`}>Nombre con el que te verán los artistas</label>
+            <input id={`${id}-name`} className="vz-auth-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" />
+          </div>
+          <div className="grid gap-4 @3xl:grid-cols-2">
+            <div>
+              <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-country`}>País</label>
+              <select id={`${id}-country`} className="vz-auth-input" value={country} onChange={(e) => setCountry(e.target.value)}>
+                {COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+              </select>
+            </div>
+            <div>
+              <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-city`}>Ciudad</label>
+              <input id={`${id}-city`} className="vz-auth-input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" placeholder="Madrid" />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
+              <input id={`${id}-birth`} type="date" className="vz-auth-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" />
+              <p className="au-muted mt-1 text-xs text-white/45">Tienes que tener 18 años o más.</p>
+            </div>
+            <div>
+              <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-gender`}>Género</label>
+              <select id={`${id}-gender`} className="vz-auth-input" value={gender} onChange={(e) => setGender(e.target.value)}>
+                <option value="" disabled>Elige una opción</option>
+                {GENDERS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+              </select>
+            </div>
+          </div>
+        </section>
+        <section className="au-card space-y-4" aria-label="Cómo cobras">
+          <fieldset>
+            <legend className="au-label au-card-title mb-1.5 block text-sm font-semibold @3xl:mb-3">¿Cómo cobras?</legend>
+            <div className="grid gap-2 sm:grid-cols-3 @3xl:grid-cols-1">
+              {FISCAL_KINDS.map(([v, l, hint]) => (
+                <label key={v} data-on={fiscalKind === v} className={`au-option cursor-pointer rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${fiscalKind === v ? "border-brand bg-brand/10" : "border-white/15 hover:border-white/30"}`}>
+                  <input type="radio" name={`${id}-fiscal`} value={v} checked={fiscalKind === v} onChange={() => setFiscalKind(v)} className="sr-only" />
+                  <span className="block font-semibold">{l}</span>
+                  <span className="au-option-hint block text-xs text-white/55">{hint}</span>
+                </label>
+              ))}
+            </div>
+            <p className="au-muted mt-1.5 text-xs text-white/45 @3xl:mt-3">Los datos para cobrar (NIF e IBAN) te los pedimos cuando retires tu dinero. Te pagamos por transferencia: a Revolut, gratis. Si eres particular, sin factura.</p>
+          </fieldset>
+          {/* Solo si aún no los ha aceptado (alta con Apple, Google o Discord): así no hay una pantalla aparte antes. */}
+          {termsRequired && (
+            <label className="flex items-start gap-2 text-sm text-white/80">
+              <input type="checkbox" required className="mt-1 shrink-0 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+              <span>
+                Acepto los{" "}
+                <Link href="/legal#terminos" className="au-link underline hover:text-white" target="_blank">
+                  términos
+                </Link>{" "}
+                y la{" "}
+                <Link href="/legal#privacidad" className="au-link underline hover:text-white" target="_blank">
+                  política de privacidad
+                </Link>
+                .
+              </span>
             </label>
-          ))}
-        </div>
-        <p className="mt-1.5 text-xs text-white/45">Los datos para cobrar (NIF e IBAN) te los pedimos cuando retires tu dinero. Te pagamos por transferencia: a Revolut, gratis. Si eres particular, sin factura.</p>
-      </fieldset>
-      {/* Solo si aún no los ha aceptado (alta con Apple, Google o Discord): así no hay una pantalla aparte antes. */}
-      {termsRequired && (
-        <label className="flex items-start gap-2 text-sm text-white/80">
-          <input type="checkbox" required className="mt-1 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
-          <span>
-            Acepto los{" "}
-            <Link href="/legal#terminos" className="underline hover:text-white" target="_blank">
-              términos
-            </Link>{" "}
-            y la{" "}
-            <Link href="/legal#privacidad" className="underline hover:text-white" target="_blank">
-              política de privacidad
-            </Link>
-            .
-          </span>
-        </label>
-      )}
+          )}
+        </section>
+      </div>
       <StepError error={error} />
-      <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || !city.trim() || !birthDate || !gender || (termsRequired && !terms)} onClick={() => run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, city, birth_date: birthDate, gender, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind, city, birthDate, gender }); go(2); })}>
-        {pending ? "Guardando…" : "Continuar"}
-      </button>
+      <div className="flex gap-2 @3xl:justify-end">
+        <button type="button" className="vz-auth-primary !w-auto px-6 @3xl:min-w-48" disabled={pending || !city.trim() || !birthDate || !gender || (termsRequired && !terms)} onClick={() => run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, city, birth_date: birthDate, gender, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind, city, birthDate, gender }); go(2); })}>
+          {pending ? "Guardando…" : "Continuar"}
+        </button>
+      </div>
     </div>
   );
 }

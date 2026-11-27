@@ -42,7 +42,7 @@ export function MfaFlow({ mode, factors = [], next, adding = false }: { mode: "e
   if (mode === "enroll" && !factorId) {
     return (
       <div className="mt-6 space-y-4">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-white/75">
+        <ol className="list-decimal space-y-1 pl-5 text-sm au-muted text-white/75">
           <li>Instala una app de autenticación en {adding ? "el otro dispositivo" : "tu móvil"}.</li>
           <li>Escanea el código QR que te enseñaremos.</li>
           <li>Escribe el código de 6 cifras que te dé la app.</li>
@@ -62,15 +62,15 @@ export function MfaFlow({ mode, factors = [], next, adding = false }: { mode: "e
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Código QR para tu app de autenticación" width={180} height={180} className="mx-auto rounded-lg bg-white p-2" />
           {secret && (
-            <p className="text-xs text-white/70">
-              ¿No puedes escanearlo? Escribe esta clave: <code className="select-all break-all rounded bg-white/10 px-1 text-white">{secret}</code>
+            <p className="text-xs au-muted text-white/70">
+              ¿No puedes escanearlo? Escribe esta clave: <code className="au-code select-all break-all rounded bg-white/10 px-1 text-white">{secret}</code>
             </p>
           )}
         </div>
       )}
       {factors.length > 1 && (
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="mfa-factor">Dispositivo</label>
+          <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="mfa-factor">Dispositivo</label>
           <select id="mfa-factor" className="vz-auth-input" value={factorId} onChange={(e) => setFactorId(e.target.value)}>
             {factors.map((f) => (
               <option key={f.id} value={f.id}>
@@ -81,7 +81,7 @@ export function MfaFlow({ mode, factors = [], next, adding = false }: { mode: "e
         </div>
       )}
       <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor="mfa-code">Código de 6 cifras</label>
+        <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="mfa-code">Código de 6 cifras</label>
         <input
           className="vz-auth-input text-center !text-lg tracking-[0.4em]"
           id="mfa-code"

@@ -14,15 +14,15 @@ export interface NicheValue {
 function Bubbles({ options, value, max, onChange, legend }: { options: readonly (readonly [string, string])[]; value: string[]; max: number; onChange: (v: string[]) => void; legend: string }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-semibold">
+      <legend className="au-label mb-1.5 flex w-full items-center justify-between text-sm font-semibold @3xl:mb-3">
         <span>{legend}</span>
-        <span className={`text-xs font-normal ${value.length >= max ? "text-brand" : "text-dim"}`}>{value.length}/{max} elegidos</span>
+        <span className={`text-xs font-normal ${value.length >= max ? "au-link text-brand" : "au-muted text-dim"}`}>{value.length}/{max} elegidos</span>
       </legend>
       <div className="flex flex-wrap gap-2">
         {options.map(([v, l]) => {
           const on = value.includes(v);
           return (
-            <button key={v} type="button" aria-pressed={on} disabled={!on && value.length >= max} onClick={() => onChange(on ? value.filter((x) => x !== v) : value.length < max ? [...value, v] : value)} className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-on-brand" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
+            <button key={v} type="button" aria-pressed={on} disabled={!on && value.length >= max} onClick={() => onChange(on ? value.filter((x) => x !== v) : value.length < max ? [...value, v] : value)} className={`au-chip rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-brand bg-brand text-on-brand" : "border-white/20 text-white/80 hover:border-brand disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/20"}`}>
               {l}
             </button>
           );
@@ -38,21 +38,26 @@ export function StepSounds({ go, value, onChange }: Pick<StepProps, "go"> & { va
   const [niches, setNiches] = useState<string[]>(knownNiches(value.niches));
   const [lang, setLang] = useState(LANGS.some(([v]) => v === value.lang) ? value.lang : "es");
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 @3xl:space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tus sonidos</h1>
-        <p className="mt-1 text-sm text-white/65">Para saber con qué canciones encajas. Dos clics y listo.</p>
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Tus sonidos</h1>
+        <p className="au-muted mt-1 text-sm text-white/65">Para saber con qué canciones encajas. Dos clics y listo.</p>
       </div>
-      <Bubbles legend="¿Qué tipo de sonidos usas en tu contenido?" options={NICHES} value={niches} max={MAX_NICHES} onChange={setNiches} />
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold" htmlFor={`${id}-lang`}>Idioma de tu contenido</label>
-        <select id={`${id}-lang`} className="vz-auth-input" value={lang} onChange={(e) => setLang(e.target.value)}>
-          {LANGS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-        </select>
+      {/* Web ancha: sonidos | idioma, en dos tarjetas. En la app, uno debajo del otro. */}
+      <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] @3xl:items-start">
+        <section className="au-card">
+          <Bubbles legend="¿Qué tipo de sonidos usas en tu contenido?" options={NICHES} value={niches} max={MAX_NICHES} onChange={setNiches} />
+        </section>
+        <section className="au-card">
+          <label className="au-label mb-1.5 block text-sm font-semibold @3xl:mb-3" htmlFor={`${id}-lang`}>Idioma de tu contenido</label>
+          <select id={`${id}-lang`} className="vz-auth-input" value={lang} onChange={(e) => setLang(e.target.value)}>
+            {LANGS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
+          </select>
+        </section>
       </div>
-      <div className="flex gap-2">
-        <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(2)}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={niches.length === 0} onClick={() => { onChange({ ...value, niches, lang }); go(4); }}>
+      <div className="flex gap-2 @3xl:justify-end">
+        <button type="button" className="au-back rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => go(2)}>Atrás</button>
+        <button type="button" className="vz-auth-primary !w-auto px-6 @3xl:min-w-48" disabled={niches.length === 0} onClick={() => { onChange({ ...value, niches, lang }); go(4); }}>
           Continuar
         </button>
       </div>
@@ -64,16 +69,18 @@ export function StepSounds({ go, value, onChange }: Pick<StepProps, "go"> & { va
 export function StepArtists({ pending, error, run, go, value, onSaved }: StepProps & { value: NicheValue; onSaved: (v: NicheValue) => void }) {
   const [artists, setArtists] = useState<string[]>(knownArtists(value.artists));
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 @3xl:space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Tus artistas</h1>
-        <p className="mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Elige al menos uno.</p>
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Tus artistas</h1>
+        <p className="au-muted mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Elige al menos uno.</p>
       </div>
-      <Bubbles legend="¿Qué artistas sueles usar?" options={FAVORITE_ARTISTS} value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
+      <section className="au-card">
+        <Bubbles legend="¿Qué artistas sueles usar?" options={FAVORITE_ARTISTS} value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
+      </section>
       <StepError error={error} />
-      <div className="flex gap-2">
-        <button type="button" className="rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => { onSaved({ ...value, artists }); go(3); }}>Atrás</button>
-        <button type="button" className="vz-auth-primary !w-auto px-6" disabled={pending || artists.length === 0} onClick={() => run(() => saveNiche({ niches: value.niches, content_language: value.lang, favorite_artists: artists }), () => { onSaved({ ...value, artists }); go(5); })}>
+      <div className="flex gap-2 @3xl:justify-end">
+        <button type="button" className="au-back rounded-lg px-4 py-2 text-sm font-semibold text-white/70 hover:text-white" onClick={() => { onSaved({ ...value, artists }); go(3); }}>Atrás</button>
+        <button type="button" className="vz-auth-primary !w-auto px-6 @3xl:min-w-48" disabled={pending || artists.length === 0} onClick={() => run(() => saveNiche({ niches: value.niches, content_language: value.lang, favorite_artists: artists }), () => { onSaved({ ...value, artists }); go(5); })}>
           Continuar
         </button>
       </div>

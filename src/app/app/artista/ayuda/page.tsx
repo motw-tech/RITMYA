@@ -13,7 +13,7 @@ export default async function ArtistHelpPage() {
   const categories = [...new Set(help.faq.map((f) => f.category))];
   return (
     <>
-      <Banner icon="help" title="Centro de" highlight="ayuda" subtitle={fill(help.intro)} />
+      <Banner icon="help" title="Ayuda" subtitle={fill(help.intro)} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           {categories.map((cat) => (

@@ -6,8 +6,7 @@ import { formatLabel, pricingFormat, rangeText } from "@/lib/campaign-formats";
 import { tierRangeCents } from "@/lib/cpm-tiers";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
-import { Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
-import { BudgetProgress } from "@/components/app/campaign/BudgetProgress";
+import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
@@ -272,8 +271,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   // App (especificación de RITMYA): en Solicitudes, Pendientes de publicar y Aprobaciones, una tarjeta por creador o vídeo.
-  const appList = inApp ? "space-y-3" : "divide-y divide-border";
-  const appItem = inApp ? "rounded-[18px] border border-border bg-surface p-4" : "py-4";
+  // En la web (sistema Papel), igual: tarjetas sobre el fondo, sin la tarjeta que antes envolvía las pestañas.
+  const appList = "space-y-3";
+  const appItem = "rounded-[18px] border border-border bg-surface p-4";
   const counts: Record<Tab, number> = { propuestas: pendingProps.length, creadores: accepted.length, videos: pendingCount + pubReview, dinero: 0 };
   // Cobrado por creador en una pasada (antes: creadores × cargos × vídeos en cada render).
   const chargedByCreator = new Map<string, number>();
@@ -292,6 +292,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     return `${base}?${u.toString()}`;
   };
   const pages = Math.max(1, Math.ceil((videoTotal ?? 0) / PAGE));
+  // Aprobaciones en apartados (diseño, págs. 10 y P.14): los mismos vídeos de la página (y del filtro, en la web),
+  // separados en «Por revisar» (borradores y publicaciones que revisar), «Aprobados» y el resto.
+  const toReview = (v: (typeof vids)[number]) => v.status === "submitted" || (v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
+  const videoSections = [
+    { key: "revisar", title: "Por revisar", items: vids.filter(toReview) },
+    { key: "aprobados", title: "Aprobados", items: vids.filter((v) => v.status === "approved" && !toReview(v)) },
+    { key: "otros", title: "Cambios pedidos, rechazados y anulados", items: vids.filter((v) => v.status !== "approved" && !toReview(v)) },
+  ].filter((sec) => sec.items.length > 0);
   const decide = <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />;
   // App (fase 4, «Nueva campaña para aprobar»): si Ritmya la ha preparado y espera al artista, la decisión va arriba, bajo
   // la cabecera, y no al final de la página.
@@ -348,9 +356,45 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     );
   };
 
+  // Avisos del estado de la campaña (los mismos en la web y en la app): en la app, en una tarjeta bajo la cabecera; en la
+  // web, arriba de la columna derecha.
+  const notices = (
+    <>
+      {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
+      {c.status === "pending_review" ? (
+        c.review_note ? (
+          <Notice tone="warn" title="Ritmya te pide cambios antes de publicarla">{c.review_note} <Link href={`${base}/editar`} className="text-brand underline">Editar la campaña</Link></Notice>
+        ) : (
+          <Notice tone="info" title="En revisión por Ritmya">La revisamos antes de publicarla y te avisamos. Los creadores aún no la ven; puedes seguir editándola.</Notice>
+        )
+      ) : c.status === "pending_approval" ? (
+        approveOnTop ? null : <Notice tone="warn" title="Esta campaña espera tu aprobación">Revisa el brief, la bolsa y las fechas y apruébala en el bloque <a href="#decision" className="text-brand underline">«Tu decisión»</a>. Hasta entonces los creadores no la ven.</Notice>
+      ) : c.status === "paused" ? (
+        <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Ritmya"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
+      ) : exhausted && c.status !== "cancelled" && c.status !== "finished" ? (
+        <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
+      ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
+        <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>{inApp ? "Usa las pestañas de abajo." : "Usa las pestañas."}</Notice>
+      ) : (
+        <p className="text-xs text-muted">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
+      )}
+      {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
+        <p className="text-xs text-muted">
+          Servicios de Ritmya: {SERVICE_KEYS.filter((k) => services[k]).map((k) => SERVICE_INFO[k].label).join(", ") || "ninguno"}
+          {/* La cuota es el precio que viste al contratarla: tal cual, sin pasar a bruto. */}
+          {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${["draft", "pending_review", "pending_approval"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
+        </p>
+      )}
+      {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Ritmya">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
+      {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Ritmya no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
+    </>
+  );
+  // Botones de la web (Editar o Proponer cambios, Informe, CSV, Ampliar bolsa), a la derecha de la cabecera.
+  const ghostSm = "vz-app-btn-ghost !min-h-11 !px-4 !text-sm";
+
   return (
     <>
-      {!inApp && <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>}
+      {!inApp && <div className="vz-head"><Link href="/app/artista/campanas" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold"><Icon name="chevron" size={18} className="rotate-90" /> Mis campañas</Link></div>}
 
       {/* El layout avisa de la pausa de la organización activa; si la campaña es de otra pausada, el aviso va aquí. */}
       {orgPaused && activeOrg?.org.id !== bundle.org.id && (
@@ -386,8 +430,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <div className="mt-4">
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {money(bar.left)}</p>
-                    <p className="text-xs opacity-75">de {money(bar.total)}</p>
+                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {formatMoney(bar.left)}</p>
+                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}</p>
                   </div>
                   <p className="shrink-0 whitespace-nowrap text-xs opacity-75">Completada al {bar.pct} %</p>
                 </div>
@@ -412,78 +456,75 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           )}
         </div>
       )}
-      <div className={inApp ? "vz-app-card overflow-hidden [&:has(>div:empty)]:hidden" : "grid grid-cols-1 gap-0 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]"}>
-        {!inApp && <CampaignCover image={c.cover_url} video={c.cover_video_url} className="aspect-[16/10]" rounded="rounded-none" sizes="(min-width: 1024px) 300px, 100vw" />}
-        <div className={inApp ? "flex flex-col gap-4 p-4" : "flex flex-col gap-4 p-6"}>
-          {!inApp && <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
-            <CampaignFormatBadges c={c} />
-            <CampaignServiceBadges c={c} />
-            <span className="text-[11px] text-muted">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</span>
-            <span className="ml-auto flex flex-wrap gap-2">
-              {editMode && !s.viewingAs && <Link href={`${base}/editar`} className="btn-secondary min-h-11 text-xs"><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
-              {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
-              <Link href={`${base}/informe`} className={`${c.status === "finished" ? "btn-primary" : "btn-ghost"} min-h-11 text-xs`}><Icon name="stats" size={14} /> Informe de la campaña</Link>
-              <a href={`${base}/export`} className="btn-ghost min-h-11 text-xs" download><Icon name="invoice" size={14} /> CSV</a>
-            </span>
-          </div>
-          <div>
-            {activeOrg?.org.id !== bundle.org.id && <p className="mb-1 text-xs font-semibold text-muted">Campaña de {bundle.org.name}</p>}
-            <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">{c.name}</h1>
-            <p className="mt-1 text-sm text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>
-          </div>
-          {/* Reunión del 09/11/2026: primero el rendimiento (views, vídeos, creadores); el dinero, después. */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Tile icon="stats" label="Views" value={formatNumber(totalViews)} hint={`${publishedCount} vídeo${publishedCount === 1 ? "" : "s"} publicado${publishedCount === 1 ? "" : "s"}`} tone="brand" />
-            <Tile icon="referrals" label="Creadores dentro" value={accepted.length} hint={c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"} />
-          </div>
-          {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
-          <BudgetProgress bar={bar} />
-          <details className="rounded-xl border border-border px-4 py-3 text-sm">
-            <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-foreground/80">
-              <li>{ritmyaPicks ? "Ritmya elige a los creadores entre los que proponen su precio." : "Los creadores proponen su precio por vídeo: lo aceptas, haces una contraoferta o lo rechazas."}</li>
-              <li>{`Cada creador aceptado publica un vídeo en TikTok con tu sound${c.delivery_days ? ` en ${c.delivery_days} día${c.delivery_days === 1 ? "" : "s"}` : ""} y pega el enlace.`}</li>
-              <li>{ritmyaReviews ? "Ritmya comprueba cada vídeo; si está bien, su precio se descuenta del presupuesto." : "Compruebas cada vídeo («Publicación correcta» o «No cumple»): al darlo por bueno, su precio se descuenta del presupuesto."}</li>
-              <li>Al terminar la campaña, los 3 vídeos con mejor rendimiento reciben un premio; lo que no se reparte vuelve a tu saldo.</li>
-            </ol>
-          </details>
-          </>}
-          {!inApp && !extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
-          {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
-          {c.status === "pending_review" ? (
-            c.review_note ? (
-              <Notice tone="warn" title="Ritmya te pide cambios antes de publicarla">{c.review_note} <Link href={`${base}/editar`} className="text-brand underline">Editar la campaña</Link></Notice>
-            ) : (
-              <Notice tone="info" title="En revisión por Ritmya">La revisamos antes de publicarla y te avisamos. Los creadores aún no la ven; puedes seguir editándola.</Notice>
-            )
-          ) : c.status === "pending_approval" ? (
-            approveOnTop ? null : <Notice tone="warn" title="Esta campaña espera tu aprobación">Revisa el brief, la bolsa y las fechas y apruébala en el bloque <a href="#decision" className="text-brand underline">«Tu decisión»</a>. Hasta entonces los creadores no la ven.</Notice>
-          ) : c.status === "paused" ? (
-            <Notice tone="warn" title={c.paused_by === "org" ? "Campaña pausada por tu equipo" : "Campaña pausada por Ritmya"}>No entran creadores, no se suben vídeos ni se aprueban hasta reanudarla.</Notice>
-          ) : exhausted && c.status !== "cancelled" && c.status !== "finished" ? (
-            <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
-          ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
-            <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>Usa las pestañas de abajo.</Notice>
-          ) : (
-            <p className="text-xs text-muted">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
-          )}
-          {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
-            <p className="text-xs text-muted">
-              Servicios de Ritmya: {SERVICE_KEYS.filter((k) => services[k]).map((k) => SERVICE_INFO[k].label).join(", ") || "ninguno"}
-              {/* La cuota es el precio que viste al contratarla: tal cual, sin pasar a bruto. */}
-              {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${["draft", "pending_review", "pending_approval"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
-            </p>
-          )}
-          {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Ritmya">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
-          {changeReq && changeReq.status === "rejected" && changeReq.decided_at && withinDays(changeReq.decided_at, 14) && <Notice tone="warn" title="Ritmya no ha aplicado tus últimos cambios">{changeReq.admin_note ?? "Escríbenos si necesitas más detalles."}</Notice>}
-        </div>
-      </div>
 
-      {/* Gestión */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <Panel className="p-0! sm:p-0!">
+      {/* Cabecera de la web (diseño «web artista», págs. 8–11): portada pequeña, nombre, artista – canción, estado y fechas;
+          a la derecha, las acciones. Debajo, las cifras: views, creadores dentro y lo que queda de la bolsa. */}
+      {!inApp && (
+        <div className="mb-6 space-y-4">
+          <header className="flex flex-col gap-4 md:flex-row md:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-4">
+              <CampaignCover image={c.cover_url} video={c.cover_video_url} className="h-20 w-20 shrink-0 md:h-24 md:w-24" rounded="rounded-2xl" sizes="96px" />
+              <div className="min-w-0 flex-1">
+                {activeOrg?.org.id !== bundle.org.id && <p className="mb-0.5 text-xs font-semibold text-muted">Campaña de {bundle.org.name}</p>}
+                <h1 className="text-2xl font-extrabold leading-tight tracking-tight break-words md:text-[28px]">{c.name}</h1>
+                {(c.artist_name || c.song_title) && <p className="mt-0.5 text-sm text-muted">{[c.artist_name, c.song_title].filter(Boolean).join(" – ")}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
+                  <CampaignFormatBadges c={c} />
+                  <CampaignServiceBadges c={c} />
+                </div>
+                <p className="mt-1.5 text-xs text-muted">{[c.start_date ? `del ${formatDateEs(c.start_date)}${c.end_date ? ` al ${formatDateEs(c.end_date)}` : ""}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : "", `plazo para entregar el vídeo ${deliveryLabel(c.delivery_days)}`].filter(Boolean).join(" · ")}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-start gap-2 md:max-w-[28rem] md:justify-end">
+              {editMode && !s.viewingAs && <Link href={`${base}/editar`} className={ghostSm}><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
+              {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
+              <Link href={`${base}/informe`} className={c.status === "finished" ? "vz-app-btn vz-app-btn-sm !text-sm" : ghostSm}><Icon name="stats" size={14} /> Informe de la campaña</Link>
+              <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>
+              {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
+            </div>
+          </header>
+          {/* Reunión del 09/11/2026: primero el rendimiento (views, creadores); el dinero, después, en azul noche. */}
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+            <div className="vz-app-card px-5 py-4">
+              <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted"><Icon name="stats" size={13} /> Views</p>
+              <p className="mt-1 text-[28px] font-extrabold leading-tight tabular-nums">{formatNumber(totalViews)}</p>
+              <p className="text-xs text-muted">{publishedCount} vídeo{publishedCount === 1 ? "" : "s"} publicado{publishedCount === 1 ? "" : "s"}</p>
+            </div>
+            <div className="vz-app-card px-5 py-4">
+              <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted"><Icon name="referrals" size={13} /> Creadores dentro</p>
+              <p className="mt-1 text-[28px] font-extrabold leading-tight tabular-nums">{accepted.length}</p>
+              <p className="text-xs text-muted">{c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"}</p>
+            </div>
+            {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
+            <section className="vz-app-dark px-5 py-4 sm:col-span-2 md:col-span-1" aria-label="Presupuesto de la campaña">
+              {bar ? (
+                <>
+                  <p className="text-[13px] opacity-80">Presupuesto</p>
+                  <p className="mt-1 whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums">Quedan {formatMoney(bar.left)}</p>
+                  <p className="text-xs opacity-75">de {formatMoney(bar.total)} · Completada al {bar.pct} %</p>
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-navy-2" role="img" aria-label={`Completada al ${bar.pct} %, quedan ${formatMoney(bar.left)} de ${formatMoney(bar.total)}${bar.prizes > 0 ? `, de los que ${formatMoney(bar.prizes)} son la bolsa de premios` : ""}.`}>
+                    <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, bar.pct)}%` }} />
+                  </div>
+                  {bar.prizes > 0 && <p className="mt-1.5 text-[11px] opacity-75">Incluye {formatMoney(bar.prizes)} de la bolsa de premios.</p>}
+                </>
+              ) : (
+                <>
+                  <p className="text-[13px] opacity-80">Presupuesto</p>
+                  <p className="mt-1 text-[28px] font-extrabold leading-tight">Sin tope</p>
+                </>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Gestión. En la web, dos columnas: las pestañas y, a la derecha (~320 px), avisos, bolsa de premios, tu decisión,
+          resultados y brief. En la app (y en la web estrecha), una sola columna con el orden de siempre: avisos, pestañas,
+          bolsa de premios, resultados, brief y decisión (order-*). */}
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,320px)] md:items-start md:gap-6">
+        <div className="contents md:block md:min-w-0">
+        <section className={inApp ? "order-2 rounded-[var(--radius-card)] border border-border bg-surface shadow-[0_1px_2px_rgba(16,17,20,0.04)]" : "order-2 min-w-0 md:order-none"}>
           <ClientTabs initial={inApp && tab === "dinero" ? "propuestas" : tab}>
           {inApp ? (
             // App (especificación): Solicitudes · Pendientes de publicar · Aprobaciones; el ranking, con un botón aparte.
@@ -503,16 +544,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             )}
             </>
           ) : (
-          <nav aria-label="Secciones de la campaña" className="flex gap-1 overflow-x-auto border-b border-border px-2 pt-2">
+          // Web: pestañas subrayadas (la activa, con la raya naranja), con el contador de pendientes.
+          <nav aria-label="Secciones de la campaña" className="flex gap-6 overflow-x-auto border-b border-border">
             {TABS.map((tb) => (
-              <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-semibold transition" activeClassName="bg-foreground/[0.05] text-foreground" idleClassName="text-muted hover:text-foreground">
-                <Icon name={tb.icon} size={14} /> {tb.label}
-                {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[10px] ${tb.key === "creadores" ? "bg-foreground/[0.07] text-foreground/80" : "bg-brand text-on-brand"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
+              <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="-mb-px flex min-h-11 shrink-0 items-center gap-1.5 border-b-[3px] py-2.5 text-[15px] font-semibold transition" activeClassName="border-brand text-foreground" idleClassName="border-transparent text-muted hover:text-foreground">
+                {tb.label}
+                {(counts[tb.key] > 0 || (tb.key === "creadores" && c.max_creators != null)) && <span className={`rounded-full px-1.5 text-[11px] ${tb.key === "creadores" ? "bg-foreground/[0.07] text-foreground/80" : "bg-brand text-on-brand"}`}>{counts[tb.key]}{tb.key === "creadores" && c.max_creators != null ? `/${c.max_creators}` : ""}<span className="sr-only"> {tb.countLabel}{tb.key === "creadores" && c.max_creators != null ? " de un máximo de " + c.max_creators : ""}</span></span>}
               </TabLink>
             ))}
           </nav>
           )}
-          <div className="p-5">
+          <div className={inApp ? "p-5" : "pt-5"}>
             <TabPanel k="propuestas">
               <>
                 <p className="mb-4 text-xs text-muted">{`Cada creador propone su precio por vídeo dentro de su rango (según sus views y el formato).${ritmyaPicks ? "" : " Acepta, haz contraoferta o rechaza."}`} El precio que acordéis vale para todos sus vídeos en esta campaña y es lo que descuenta de la bolsa cada vídeo aprobado.</p>
@@ -586,7 +628,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         <div className="flex flex-wrap items-center gap-3">
                           <Avatar uid={a.creator_id} />
                           <div className="min-w-0 flex-1">
-                            <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"}</p>
+                            <p className="font-semibold">{cr(a.creator_id)?.display_name ?? "Creador"} {late && <span className="vz-app-tag vz-app-tag-review ml-1 !px-2 !py-0.5 !text-[11px]">Fuera de plazo</span>}</p>
                             {creatorLine(a.creator_id)}
                             {a.decided_at && <p className="text-xs text-muted">{a.decided_by === a.creator_id ? "Aceptó la contraoferta" : `Aceptado${byWho(a) ? ` ${byWho(a)}` : ""}`} el {formatDateTimeEs(a.decided_at)}</p>}
                           </div>
@@ -600,10 +642,20 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           const delivered = mine.some(countsForDeadline);
                           // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
                           if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
+                          if (delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)} · ya ha subido vídeo</p>;
+                          // Cuenta atrás (diseño, Pendientes de publicar): «Quedan N h» o «Venció hace N días» con la barra del
+                          // plazo consumido; la fecha y hora, debajo. Solo se enseña: el plazo es el mismo deadline_at de siempre.
+                          const cd = deliveryCountdown(a.deadline_at, a.decided_at, c.delivery_days);
                           return (
-                            <p className={`mt-2 text-xs ${late ? "font-semibold text-danger" : "text-muted"}`}>
-                              {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}{delivered ? " · ya ha subido vídeo" : ""}
-                            </p>
+                            <div className="mt-3">
+                              <p className={`flex items-center gap-1 text-xs font-semibold ${late ? "text-danger" : cd.past ? "text-muted" : "text-foreground"}`}>
+                                <Icon name="clock" size={12} /> {late ? `Fuera de plazo · ${cd.text.charAt(0).toLowerCase()}${cd.text.slice(1)}` : cd.text}
+                              </p>
+                              <div className="vz-app-track mt-1.5" aria-hidden="true"><span className={late ? "!bg-danger" : "!bg-navy"} style={{ width: `${Math.max(3, Math.round(cd.used * 100))}%` }} /></div>
+                              <p className={`mt-1 text-xs ${late ? "text-danger" : "text-muted"}`}>
+                                {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}
+                              </p>
+                            </div>
                           );
                         })()}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -635,8 +687,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   )}
                 </div>}
                 {vids.length ? (
+                  <div className="space-y-6">
+                  {videoSections.map((sec) => (
+                  <section key={sec.key} aria-labelledby={`videos-${sec.key}`}>
+                  <h3 id={`videos-${sec.key}`} className="mb-2 flex items-baseline gap-2 text-base font-extrabold tracking-tight">{sec.title} <span className="text-xs font-semibold text-muted">{sec.items.length}</span></h3>
                   <ul className={appList}>
-                    {vids.map((v) => {
+                    {sec.items.map((v) => {
                       const vs = VIDEO_STATUS[v.status];
                       const app = all.find((a) => a.id === v.application_id);
                       // Mismo importe que cobrará la aprobación (propuesta aceptada) o el congelado al aprobar (#42).
@@ -701,6 +757,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       );
                     })}
                   </ul>
+                  </section>
+                  ))}
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{inApp && !creatorFilter ? "Todavía no hay vídeos. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
                 )}
@@ -718,7 +777,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <>
                 <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
                 {accepted.length || charged.size || bonusOf.size ? (
-                  <div className="overflow-x-auto">
+                  <div className="vz-app-card overflow-x-auto px-4 py-2">
                     <table className="w-full min-w-[32rem] text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
                       <caption className="sr-only">Dinero por creador</caption>
                       <thead className="text-left text-xs font-medium text-muted">
@@ -767,21 +826,40 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             </TabPanel>
           </div>
           </ClientTabs>
-        </Panel>
+        </section>
+        </div>
 
-        <div className="space-y-6">
+        <div className="contents md:block md:min-w-0 md:space-y-5">
+          {/* Avisos del estado (en la app y en la web estrecha, encima de las pestañas). Se oculta si no hay ninguno. */}
+          <div className="vz-app-card order-1 overflow-hidden md:order-none [&:has(>div:empty)]:hidden">
+            <div className={inApp ? "flex flex-col gap-4 p-4" : "flex flex-col gap-3 p-4"}>{notices}</div>
+          </div>
           {prizes && (
-            <Panel>
+            // Bolsa de premios y su ranking provisional (diseño, pág. 11 y P.15): la pastilla «Ranking de la bolsa de
+            // premios» de la app lleva aquí (#premios).
+            <section className="vz-app-card order-3 overflow-hidden md:order-none" aria-labelledby="premios-title">
               <span id="premios" className="block scroll-mt-20" aria-hidden="true" />
-              <SectionTitle icon="money">Bolsa de premios</SectionTitle>
-              {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
+              <div className="flex items-center gap-2 bg-navy px-5 py-3.5 text-cream">
+                <Icon name="trophy" size={16} />
+                <h2 id="premios-title" className="text-[15px] font-extrabold tracking-tight">{inApp ? "Ranking de la bolsa de premios" : "Bolsa de premios"}</h2>
+              </div>
+              <div className="p-5">
+                {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
+              </div>
+            </section>
+          )}
+          {!approveOnTop && (
+            <Panel className="order-6 md:order-none">
+              <span id="decision" className="block scroll-mt-20" aria-hidden="true" />
+              <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>
+              {decide}
             </Panel>
           )}
-          <Panel>
+          <Panel className="order-4 md:order-none">
             <SectionTitle icon="stats">Resultados</SectionTitle>
             <CampaignPerformance videos={approvedFull} servicePct={pct} showCpm={false} measureDays={flow.bonus_day} names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))} />
           </Panel>
-          <Panel>
+          <Panel className="order-5 md:order-none">
             <SectionTitle icon="videos">Brief para los creadores</SectionTitle>
             <p className="whitespace-pre-wrap text-sm text-foreground/80">{c.brief || "Sin brief todavía."}</p>
             {(c.sound_url || c.material_url) && (
@@ -805,12 +883,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               </div>
             ))}
           </Panel>
-          {!approveOnTop && (
-            <Panel>
-              <span id="decision" className="block scroll-mt-20" aria-hidden="true" />
-              <SectionTitle icon="check">Tu decisión sobre la campaña</SectionTitle>
-              {decide}
-            </Panel>
+          {!inApp && (
+            <details className="vz-app-card order-7 px-5 py-4 text-sm md:order-none">
+              <summary className="cursor-pointer font-semibold">¿Cómo funciona esta campaña?</summary>
+              <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-foreground/80">
+                <li>{ritmyaPicks ? "Ritmya elige a los creadores entre los que proponen su precio." : "Los creadores proponen su precio por vídeo: lo aceptas, haces una contraoferta o lo rechazas."}</li>
+                <li>{`Cada creador aceptado publica un vídeo en TikTok con tu sound${c.delivery_days ? ` en ${c.delivery_days} día${c.delivery_days === 1 ? "" : "s"}` : ""} y pega el enlace.`}</li>
+                <li>{ritmyaReviews ? "Ritmya comprueba cada vídeo; si está bien, su precio se descuenta del presupuesto." : "Compruebas cada vídeo («Publicación correcta» o «No cumple»): al darlo por bueno, su precio se descuenta del presupuesto."}</li>
+                <li>Al terminar la campaña, los 3 vídeos con mejor rendimiento reciben un premio; lo que no se reparte vuelve a tu saldo.</li>
+              </ol>
+            </details>
           )}
         </div>
       </div>
@@ -822,4 +904,25 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 function reviewHoursText(createdAt: string): string {
   const h = Math.ceil((new Date(createdAt).getTime() + 48 * 3_600_000 - Date.now()) / 3_600_000);
   return h > 0 ? `Te quedan ${h} h para aprobar o rechazar` : "Plazo de revisión de 48 h vencido";
+}
+
+/**
+ * Plazo para entregar el vídeo de un creador aceptado, solo para enseñarlo: «Quedan 30 h» (o «Quedan 3 días»),
+ * «Venció hace 5 días» y la parte del plazo ya consumida (0–1). El plazo empieza al aceptarlo (`decided_at`) o, si no
+ * consta, `delivery_days` antes del vencimiento; si no se sabe, la barra va vacía hasta que vence.
+ */
+function deliveryCountdown(deadlineAt: string, decidedAt: string | null, deliveryDays: number | null): { text: string; past: boolean; used: number } {
+  const end = new Date(deadlineAt).getTime();
+  const now = Date.now();
+  const decided = decidedAt ? new Date(decidedAt).getTime() : NaN;
+  const start = Number.isFinite(decided) && decided < end ? decided : deliveryDays ? end - deliveryDays * 86_400_000 : NaN;
+  const left = end - now;
+  if (left > 0) {
+    const used = Number.isFinite(start) && end > start ? Math.min(1, Math.max(0, (now - start) / (end - start))) : 0;
+    const h = Math.ceil(left / 3_600_000);
+    return { text: h > 48 ? `Quedan ${Math.floor(h / 24)} días` : `Quedan ${h} h`, past: false, used };
+  }
+  const h = Math.floor(-left / 3_600_000);
+  const d = Math.floor(h / 24);
+  return { text: d >= 1 ? `Venció hace ${d} día${d === 1 ? "" : "s"}` : h >= 1 ? `Venció hace ${h} h` : "Acaba de vencer", past: true, used: 1 };
 }

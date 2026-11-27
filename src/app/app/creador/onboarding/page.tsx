@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getMyCreator, getMyCreatorFresh } from "@/lib/creators";
-import { getCommissions, getCreatorMinimum, getPanelContent, getPricingParams } from "@/lib/config";
+import { getCommissions, getCreatorMinimum, getPanelContent, getPricingParams, getTheme } from "@/lib/config";
 import { scrapingEnabled } from "@/lib/scraping/apify";
 import { Wizard } from "./Wizard";
 import { isAppRequest } from "@/lib/in-app";
@@ -15,7 +15,7 @@ export const maxDuration = 90;
 export default async function OnboardingPage() {
   // Como requireRole("creator"), pero sin mandar a /app/terminos a quien acepta los términos en el paso 1.
   const { session: s, termsPending } = await requireOnboardingCreator();
-  const [params, minimum, commissions, panel] = await Promise.all([getPricingParams(), getCreatorMinimum(), getCommissions(), getPanelContent()]);
+  const [params, minimum, commissions, panel, theme, inApp] = await Promise.all([getPricingParams(), getCreatorMinimum(), getCommissions(), getPanelContent(), getTheme(), isAppRequest()]);
   // «¿Crees que deberías cobrar más? Habla con nosotros»: WhatsApp de soporte o, si no hay, el email.
   const contactHref = panel.support_whatsapp
     ? `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Hola, creo que debería cobrar más por vídeo en Ritmya.")}`
@@ -34,7 +34,8 @@ export default async function OnboardingPage() {
   // El asistente es solo para perfiles sin enviar: el resto edita desde su panel (#110).
   if (creator.review_status !== "incomplete") redirect("/app/creador");
   return (
-    <div className="w-full max-w-2xl">
+    // En la web el asistente ocupa todo el ancho (barra superior con los pasos y contenido de hasta ~980 px).
+    <div className={inApp ? "w-full max-w-2xl" : "flex w-full flex-1 flex-col"}>
       <Wizard
         initialStep={Math.min(creator.onboarding_step, 4)}
         termsPending={termsPending}
@@ -58,7 +59,8 @@ export default async function OnboardingPage() {
         feePct={Number(commissions.creator_fee_pct) || 0}
         contactHref={contactHref}
         introVideoUrl={panel.onboarding_video_url || null}
-        inApp={await isAppRequest()}
+        inApp={inApp}
+        logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       />
     </div>
   );

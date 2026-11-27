@@ -9,12 +9,12 @@ export function FormMessage({ id, error, info }: { id?: string; error?: string; 
   return (
     <>
       {error && (
-        <p id={id} role="alert" className="rounded-lg bg-[#ff5a36]/15 px-3 py-2 text-sm text-[#ff9a86]">
+        <p id={id} role="alert" className="au-msg-err rounded-lg bg-[#ff5a36]/15 px-3 py-2 text-sm text-[#ff9a86]">
           {error}
         </p>
       )}
       {info && (
-        <p role="status" className="rounded-lg bg-[#9be37a]/10 px-3 py-2 text-sm text-[#b5ee9b]">
+        <p role="status" className="au-msg-info rounded-lg bg-[#9be37a]/10 px-3 py-2 text-sm text-[#b5ee9b]">
           {info}
         </p>
       )}
@@ -34,6 +34,7 @@ export function PasswordField({
   invalid,
   autoFocus,
   inputRef,
+  placeholder,
 }: {
   id: string;
   name: string;
@@ -45,11 +46,12 @@ export function PasswordField({
   invalid?: boolean;
   autoFocus?: boolean;
   inputRef?: React.Ref<HTMLInputElement>;
+  placeholder?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
     <div>
-      <label className="mb-1.5 block text-sm font-semibold" htmlFor={id}>
+      <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={id}>
         {label}
       </label>
       <div className="relative">
@@ -67,10 +69,11 @@ export function PasswordField({
           aria-describedby={describedBy}
           autoFocus={autoFocus}
           maxLength={200}
+          placeholder={placeholder}
         />
         <button
           type="button"
-          className="absolute inset-y-0 right-1.5 my-auto h-9 rounded-md px-2 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white"
+          className="au-pw-toggle absolute inset-y-0 right-1.5 my-auto h-9 rounded-md px-2 text-xs font-semibold text-white/70 hover:bg-white/10 hover:text-white"
           aria-pressed={show}
           aria-controls={id}
           onClick={() => setShow((v) => !v)}
@@ -90,13 +93,13 @@ export function PasswordRulesList({ id, value }: { id: string; value: string }) 
       {PASSWORD_RULES.map((r) => {
         const ok = r.test(value);
         return (
-          <li key={r.key} className={ok ? "text-[#9be37a]" : "text-white/65"}>
+          <li key={r.key} className={ok ? "au-ok text-[#9be37a]" : "au-muted text-white/65"}>
             <span aria-hidden>{ok ? "✓" : "○"}</span> {r.label}
             <span className="sr-only">{ok ? " (cumplido)" : " (pendiente)"}</span>
           </li>
         );
       })}
-      {tooLong && <li className="col-span-2 text-[#ff9a86]">Máximo 72 caracteres</li>}
+      {tooLong && <li className="au-err col-span-2 text-[#ff9a86]">Máximo 72 caracteres</li>}
     </ul>
   );
 }

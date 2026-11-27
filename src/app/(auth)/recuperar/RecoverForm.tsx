@@ -10,14 +10,14 @@ export function RecoverForm({ notice }: { notice?: string }) {
   const [email, setEmail] = useState("");
   return (
     <div className={CARD}>
-      <div className="text-center">
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Recuperar contraseña</h1>
-        <p className="mt-1 text-sm text-white/70">Te enviamos un enlace para crear una nueva.</p>
+      <div className="au-head text-center">
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Recuperar contraseña</h1>
+        <p className="mt-1 text-sm au-muted text-white/70">Te enviamos un enlace para crear una nueva.</p>
       </div>
-      {notice && <p role="status" className="mt-4 rounded-lg bg-white/10 px-3 py-2 text-sm text-white/80">{notice}</p>}
+      {notice && <p role="status" className="mt-4 au-note rounded-lg bg-white/10 px-3 py-2 text-sm text-white/80">{notice}</p>}
       <form action={action} className="mt-6 space-y-4">
         <div>
-          <label className="mb-1.5 block text-sm font-semibold" htmlFor="email">Correo electrónico</label>
+          <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor="email">Correo electrónico</label>
           <input
             className="vz-auth-input"
             id="email"
@@ -39,9 +39,9 @@ export function RecoverForm({ notice }: { notice?: string }) {
           {pending ? "Enviando…" : "Enviarme el enlace"}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm text-white/70">
+      <p className="mt-6 text-center text-sm au-muted text-white/70">
         ¿Te has acordado?{" "}
-        <Link href="/entrar" className="font-semibold text-brand hover:underline">
+        <Link href="/entrar" className="au-link font-semibold text-brand hover:underline">
           Entrar
         </Link>
       </p>

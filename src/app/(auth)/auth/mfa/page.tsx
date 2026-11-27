@@ -31,9 +31,9 @@ export default async function MfaPage({ searchParams }: { searchParams: Promise<
   const mode = !verified || enrollAnother ? "enroll" : "challenge";
   return (
     <div className={CARD}>
-      <div className="text-center">
-        <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight">Verificación en dos pasos</h1>
-        <p className="mt-1 text-sm text-white/70">
+      <div className="au-head text-center">
+        <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Verificación en dos pasos</h1>
+        <p className="mt-1 text-sm au-muted text-white/70">
           {enrollAnother
             ? "Añade otro dispositivo (un móvil nuevo o uno de reserva). El que ya tienes sigue funcionando hasta que lo quites en Mi cuenta."
             : verified
@@ -49,7 +49,7 @@ export default async function MfaPage({ searchParams }: { searchParams: Promise<
         adding={enrollAnother}
       />
       <form action={signOut} className="mt-6 text-center">
-        <button className="text-xs text-white/70 hover:text-white hover:underline">Cerrar sesión</button>
+        <button className="text-xs au-muted text-white/70 hover:text-white hover:underline">Cerrar sesión</button>
       </form>
     </div>
   );

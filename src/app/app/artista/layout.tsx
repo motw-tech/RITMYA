@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { CreatorShell, type PanelNavGroup } from "@/components/app/creator/CreatorShell";
+import { PaperShell, type PaperNavGroup } from "@/components/app/creator/PaperShell";
 import { AppShell } from "@/components/app/creator/AppShell";
 import { isAppRequest } from "@/lib/in-app";
-import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
 import { Suspense } from "react";
 import { ReadOnlyNotice } from "@/components/app/ReadOnlyNotice";
@@ -11,7 +10,7 @@ import { Notice } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
 import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
-import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
+import { MEMBER_ROLE_LABEL } from "@/lib/org-types";
 import { activeProvider } from "@/lib/payments";
 import { orgEventPendingCount } from "@/lib/event-flow";
 import { EVENTS_ENABLED } from "@/lib/events";
@@ -29,31 +28,6 @@ export default async function ArtistLayout({ children }: { children: React.React
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
-  const groups: PanelNavGroup[] = [
-    { items: [{ href: "/app/artista", label: "Inicio", icon: "home", exact: true }] },
-    {
-      title: "Campañas",
-      items: [
-        // Total pendiente de decidir en el menú (#152).
-        { href: "/app/artista/campanas", label: "Mis campañas", icon: "campaigns", badge: counts.todo ? String(counts.todo) : undefined },
-        // Macroinfluencers (16/11/2026): creadores grandes con precio fijo, justo debajo de sus campañas.
-        { href: "/app/artista/macroinfluencers", label: "Macroinfluencers", icon: "sparkles" },
-        // Eventos y conciertos: solicitudes por responder en el menú.
-        ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const, badge: eventsTodo ? String(eventsTodo) : undefined }] : []),
-        { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "money" },
-        { href: "/app/artista/referidos", label: "Invita y gana", icon: "referrals" },
-      ],
-    },
-    {
-      title: "Organización",
-      items: [
-        { href: "/app/artista/avisos", label: "Avisos", icon: "bell", badge: counts.unread ? String(counts.unread) : undefined },
-        { href: "/app/artista/organizacion", label: "Datos y equipo", icon: "referrals" },
-        { href: "/app/artista/ayuda", label: "Ayuda", icon: "help" },
-        { href: "/app/artista/cuenta", label: "Mi cuenta", icon: "user" },
-      ],
-    },
-  ];
   const notices = (
     <>
       {needsPassword && (
@@ -104,36 +78,52 @@ export default async function ArtistLayout({ children }: { children: React.React
     );
   }
 
-  const sideLinks = panel.support_whatsapp ? [{ kicker: "Soporte", label: "WhatsApp con Ritmya", href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}` }] : [];
+  // Web (rediseño del 26/11/2026, «web artista.pdf»): «+ Crear campaña», Mis campañas y Saldo y facturas; «Tu sello» con
+  // Cuenta, Equipo, Invita y gana y Ayuda. Avisos es la campana de arriba; Macroinfluencers se abre desde Crear campaña;
+  // Eventos, si están activados, sigue en el menú. Inicio lleva a Mis campañas.
+  const nav: PaperNavGroup[] = [
+    {
+      items: [
+        { href: "/app/artista/campanas", label: "Mis campañas", icon: "list", badge: counts.todo ? String(counts.todo) : undefined },
+        { href: "/app/artista/dinero", label: "Saldo y facturas", icon: "wallet" },
+        ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const, badge: eventsTodo ? String(eventsTodo) : undefined }] : []),
+      ],
+    },
+    {
+      title: "Tu sello",
+      items: [
+        { href: "/app/artista/cuenta", label: "Cuenta", icon: "user" },
+        { href: "/app/artista/organizacion", label: "Equipo", icon: "referrals" },
+        { href: "/app/artista/referidos", label: "Invita y gana", icon: "gift" },
+        { href: "/app/artista/ayuda", label: "Ayuda", icon: "help" },
+        ...(panel.support_whatsapp ? [{ href: `https://wa.me/${panel.support_whatsapp.replace(/\D/g, "")}`, label: "WhatsApp con Ritmya", icon: "whatsapp" as const, external: true }] : []),
+      ],
+    },
+  ];
+  const person = s.profile.full_name || s.email.split("@")[0];
   return (
-    <CreatorShell
-      termsHref="/legal#terminos-artistas"
-      groups={groups}
-      user={{ name: s.profile.full_name || s.email.split("@")[0], email: s.email, avatar: null, status: bundle ? `${orgTypeLabel(bundle.org.type)} · ${bundle.org.name}` : "Sin organización" }}
+    <PaperShell
+      groups={nav}
+      user={bundle ? { name: bundle.org.name, sub: `${person} · ${MEMBER_ROLE_LABEL[bundle.membership.role]}` } : { name: person, sub: "Sin organización" }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-      sideLinks={sideLinks}
-      signOutAction={signOut}
-      viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, exitAction: stopViewAs } : undefined}
-      kicker="Panel de artista"
-      roleLabel={bundle ? MEMBER_ROLE_LABEL[bundle.membership.role] : "Equipo"}
-      helpHref="/app/artista/ayuda"
-      accountHref="/app/artista/cuenta"
-      homeHref="/app/artista"
+      homeHref="/app/artista/campanas"
+      primaryAction={{ href: "/app/artista/campanas/nueva", label: "Crear campaña", icon: "plus" }}
+      viewingAs={s.viewingAs ? { exitAction: stopViewAs } : undefined}
       sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
       headerExtra={
-        <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground/80 transition hover:bg-foreground/[0.07] hover:text-foreground" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
+        <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface text-foreground transition hover:border-foreground/25" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>
           <Icon name="bell" size={18} />
-          {counts.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">{counts.unread > 9 ? "9+" : counts.unread}</span>}
+          {counts.unread > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-4 text-on-brand">{counts.unread > 9 ? "9+" : counts.unread}</span>}
         </Link>
       }
     >
-      {notices}
+      {(needsPassword || invites.length > 0 || (bundle && (bundle.org.review_status !== "approved" || bundle.org.status !== "active"))) && <div className="vz-shell-notices space-y-3">{notices}</div>}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>
           <ReadOnlyNotice />
         </Suspense>
       )}
-    </CreatorShell>
+    </PaperShell>
   );
 }

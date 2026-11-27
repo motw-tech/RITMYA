@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/app/creator/ui";
 import "server-only";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -89,7 +90,7 @@ export async function AppNotices({ userId, items, review, top }: { userId: strin
 
   return (
     <>
-      <h1 className="vz-app-h1 mb-5">Avisos</h1>
+      <PageTitle title="Avisos" subtitle="Lo que pasa con tus propuestas, tus vídeos, tus campañas y tu perfil." />
       {top}
 
       <div className="mb-3 flex items-center justify-between">

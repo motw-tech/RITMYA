@@ -8,5 +8,5 @@ export interface StepProps {
 
 /** Mensaje de error de un paso, anunciado por los lectores de pantalla (#127). */
 export function StepError({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="text-sm text-[#ff8a73]">{error}</p> : null;
+  return error ? <p role="alert" className="au-err text-sm text-[#ff8a73]">{error}</p> : null;
 }

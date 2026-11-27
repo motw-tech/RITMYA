@@ -3,15 +3,25 @@ import { Logo, type LogoImage } from "@/components/Logo";
 import type { HeroVideoItem } from "@/lib/config";
 import { isAppRequest } from "@/lib/in-app";
 import { FloatingCards } from "./FloatingCards";
+import { PaperAuthShell } from "./PaperAuthShell";
 
 /**
  * Fondo oscuro con tarjetas flotantes de la pantalla de acceso (y del onboarding).
  * `motion={false}`: sin vídeos, solo portadas (el onboarding no reproduce nada de fondo).
  * Dentro de la app de iOS no hay «Volver a la web» y el logo lleva al panel (/app; sin sesión, a /entrar), no a la web
  * pública. Los enlaces legales se quedan.
+ * `paper`: en la web (fuera de la app), la pantalla partida clara del diseño web del creador (PaperAuthShell); la usa el
+ * acceso (layout de (auth)). Sin `paper` (términos pendientes) y siempre en la app, el fondo oscuro de siempre.
  */
-export async function AuthShell({ children, videos, logo, ageNote, motion = true }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean }) {
+export async function AuthShell({ children, videos, logo, ageNote, motion = true, paper }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean; paper?: { headline?: string; highlight?: string } }) {
   const inApp = await isAppRequest();
+  if (paper && !inApp) {
+    return (
+      <PaperAuthShell logo={logo} ageNote={ageNote} headline={paper.headline} highlight={paper.highlight}>
+        {children}
+      </PaperAuthShell>
+    );
+  }
   return (
     <div className="vz-auth relative flex min-h-dvh flex-col overflow-hidden">
       <div className="vz-auth-dots absolute inset-0" aria-hidden />

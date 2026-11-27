@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { Banner, Notice, Panel } from "@/components/app/creator/ui";
-import { Icon } from "@/components/app/icons";
+import { Banner, Notice, PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { orgFreeBalance } from "@/lib/campaign-flow";
@@ -20,25 +19,27 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
   const inApp = await isAppRequest();
-  // App: primero se elige el tipo (el botón central del menú abre aquí); «Influencers de mediano alcance» abre el formulario.
-  if (inApp && (await searchParams).tipo !== "mediano") {
+  // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
+  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. En la web Macroinfluencers ya funciona y lleva a
+  // su página; en la app sigue como «Pronto».
+  if ((await searchParams).tipo !== "mediano") {
+    const types = TYPES.map((t) => (t.key === "macro" && !inApp ? { ...t, soon: false, href: "/app/artista/macroinfluencers" } : { ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
     return (
       <>
-        <h1 className="vz-app-h1 mb-2">Crear campaña</h1>
-        <p className="mb-5 text-[15px] text-muted">¿Qué tipo de campaña quieres lanzar?</p>
-        <ul className="space-y-3">
-          {TYPES.map((t) => (
+        <PageTitle title="Crear campaña" subtitle="¿Qué tipo de campaña quieres lanzar?" subtitleInApp />
+        <ul className="space-y-3 md:grid md:max-w-4xl md:grid-cols-2 md:gap-4 md:space-y-0">
+          {types.map((t) => (
             <li key={t.key}>
               {t.soon ? (
-                <div className="vz-app-card px-4 py-4 opacity-55" aria-disabled="true">
+                <div className="vz-app-card h-full px-4 py-4 opacity-55 md:px-5 md:py-5" aria-disabled="true">
                   <div className="flex items-start justify-between gap-3"><p className="text-[17px] font-extrabold">{t.title}</p><span className="vz-app-tag shrink-0">Pronto</span></div>
                   <p className="mt-1 text-sm text-muted">{t.text}</p>
                 </div>
               ) : (
-                <Link href={`/app/artista/campanas/nueva?tipo=${t.key}`} className="vz-app-card block border-2 !border-foreground px-4 py-4">
-                  <div className="flex items-start justify-between gap-3"><p className="text-[17px] font-extrabold">{t.title}</p>{t.tag && <span className="vz-app-tag vz-app-tag-navy shrink-0">{t.tag}</span>}</div>
+                <Link href={t.href} className={`vz-app-card flex h-full flex-col px-4 py-4 md:px-5 md:py-5 ${t.tag ? "border-2 !border-foreground" : ""}`}>
+                  <div className="flex items-start justify-between gap-3"><p className="text-[17px] font-extrabold">{t.title}</p>{t.tag && <span className="vz-app-tag shrink-0 !border-transparent !bg-brand !text-on-brand">{t.tag}</span>}</div>
                   <p className="mt-1 text-sm text-muted">{t.text}</p>
-                  <span className="vz-app-btn vz-app-btn-sm mt-3 w-full">Empezar</span>
+                  <span className="vz-app-btn vz-app-btn-sm mt-3 w-full md:mt-auto md:translate-y-0">Empezar</span>
                 </Link>
               )}
             </li>
@@ -63,26 +64,16 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   // Cuenta sin aceptar (en revisión o rechazada): tampoco (createCampaignOrg lo rechaza).
   const notApproved = bundle.org.review_status !== "approved";
   const paused = bundle.org.status !== "active" || notApproved;
-  const form = <OrgCampaignForm mode="new" app={inApp} orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} />;
-  // App: asistente de 3 pasos (La canción · Qué tienen que hacer · Presupuesto y fechas), sin panel ni cabecera.
-  if (inApp) {
-    return (
-      <>
-        <h1 className="vz-app-h1 mb-4">Influencers de mediano alcance</h1>
-        {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
-        {form}
-      </>
-    );
-  }
+  // Asistente de 3 pasos (La canción · Qué tienen que hacer · Presupuesto y fechas), en la app y, desde el 26/11/2026,
+  // también en la web: mismos campos y la misma acción que el formulario de antes.
   return (
     <>
-      <Link href="/app/artista/campanas" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todas las campañas</Link>
-      <Banner icon="campaigns" title="Nueva" highlight="campaña" subtitle={`Para ${bundle.org.name}. Cuéntanos el lanzamiento, el brief y el presupuesto; Ritmya la revisa y la publica para los creadores.`} />
-      {paused && <div className="mb-6"><Notice tone="warn" title={`${bundle.org.name} está en pausa`}>Mientras esté en pausa no se pueden proponer campañas nuevas. Puedes preparar el lanzamiento y enviarla cuando Ritmya reactive la organización.</Notice></div>}
-      {notApproved && <div className="mb-6"><Notice tone="info" title="Estamos revisando tu cuenta">Puedes preparar la campaña, pero no enviarla hasta que aceptemos la cuenta. Te avisamos por email.</Notice></div>}
-      <Panel>
-        {form}
-      </Panel>
+      <PageTitle title="Influencers de mediano alcance" subtitle={`Para ${bundle.org.name}. Ritmya la revisa y la publica para los creadores.`} />
+      {/* Web de escritorio: pasos | formulario | resumen (CampaignForm), alineado a la izquierda. */}
+      <div className="md:max-w-[1060px]">
+        {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
+        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} />
+      </div>
     </>
   );
 }

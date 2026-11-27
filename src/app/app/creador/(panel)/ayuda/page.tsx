@@ -1,4 +1,4 @@
-import { Banner } from "@/components/app/creator/ui";
+import { PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getCommissions, getPanelContent } from "@/lib/config";
 import { fillPanelText, PAYOUT_WHEN, payWhenText } from "@/lib/panel-content";
@@ -20,7 +20,7 @@ export default async function CreatorHelp() {
   const rules = panel.help_rules.map(fill);
   return (
     <>
-      <Banner icon="help" title="Centro de" highlight="ayuda" subtitle="Cobros, campañas, verificación y normas. Si no lo encuentras, escríbenos: somos personas, no un bot." />
+      <PageTitle title="Ayuda" subtitle="Si no lo encuentras, escríbenos: somos personas, no un bot." subtitleInApp />
       <HelpCenter faq={faq} guides={guides} rules={rules} supportEmail={panel.support_email} whatsapp={panel.support_whatsapp} />
     </>
   );

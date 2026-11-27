@@ -35,7 +35,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
           <h2 className="vz-app-h2 mb-3">Acceso</h2>
         </>
       ) : (
-        <Banner icon="user" title="Mi" highlight="cuenta" subtitle={access.email} />
+        <Banner icon="user" title="Cuenta" subtitle={access.email} />
       )}
       {s.viewingAs ? (
         // En modo vista no se cambia la contraseña ni el email de nadie, y «salir» solo sale del modo vista (#241).
