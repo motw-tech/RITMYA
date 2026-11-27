@@ -13,6 +13,7 @@ import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs } from "@/lib/dates";
+import { isAppRequest } from "@/lib/in-app";
 import { AppPayoutRules, AppPayoutWhere, AppWallet } from "./AppWallet";
 
 export const metadata = { title: "Mi cartera" };
@@ -20,7 +21,7 @@ export const metadata = { title: "Mi cartera" };
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
-  const [bundle, { earnings, payouts, summary }, access, flow] = await Promise.all([getMyCreator(s.userId), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow()]);
+  const [bundle, { earnings, payouts, summary }, access, flow, inApp] = await Promise.all([getMyCreator(s.userId), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow(), isAppRequest()]);
   // Reglas del cobro (sin comisión a los N días, anticipado, IBAN, Revolut…): las mismas que la hoja de saldo de la app.
   const state = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts);
   const { panel, com, waitDays, feePct, fiscal, hasFiscal, bankFeeCents, noInvoice, openPayout } = state;
@@ -60,7 +61,7 @@ export default async function CreatorMoney() {
     <PageTitle title="Mi cartera" />
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,320px)] md:items-start md:gap-5">
       <div className="contents md:block md:space-y-5">
-        <AppWallet summary={summary} state={state} openPayoutBlock={openBlock ? <div className="vz-app-card p-4 text-foreground">{openBlock}</div> : null} />
+        <AppWallet summary={summary} state={state} bonusDay={flow.bonus_day} openPayoutBlock={openBlock ? <div className="vz-app-card p-4 text-foreground">{openBlock}</div> : null} />
         {/* Movimientos y Facturas y cobros: filas plegables con la lista completa dentro (especificación, Mi cartera). */}
         <ul className="vz-app-list order-3 md:order-none" aria-label="Movimientos y cobros">
           <li>
@@ -73,7 +74,7 @@ export default async function CreatorMoney() {
               <div className="border-t border-border px-4 pb-2 pt-1 md:px-5">
                 {earnings.length ? (
                   <ul className="divide-y divide-border text-sm">
-                    {earnings.slice(0, 30).map((e) => (
+                    {(inApp ? earnings.slice(0, 30) : earnings).map((e) => (
                       <li key={e.id} className="flex items-center gap-3 py-2.5">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
@@ -84,7 +85,10 @@ export default async function CreatorMoney() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-muted">Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos.</p>
+                  <div className="py-2">
+                    <p className="text-sm text-muted">Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos.</p>
+                    <Link href="/app/creador/campanas" className="vz-app-btn-ghost vz-app-btn-sm mt-3">Ver campañas</Link>
+                  </div>
                 )}
               </div>
             </details>
@@ -102,7 +106,7 @@ export default async function CreatorMoney() {
                     {payouts.map((p) => (
                       <li key={p.id} className="flex items-center gap-3 py-2.5">
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold tabular-nums">{formatMoney(payoutBreakdown(p).net_cents)}</p>
+                          <p className="font-semibold tabular-nums">{formatMoney(payoutBreakdown(p).net_cents)}{p.fee_cents ? <span className="ml-1 text-xs font-normal text-muted">({payoutBreakdown(p).text})</span> : null}</p>
                           <p className="text-xs text-muted">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
                         </div>
                         <span className={`vz-app-tag ${p.status === "paid" ? "vz-app-tag-ok" : p.status === "rejected" ? "vz-app-tag-danger" : "vz-app-tag-review"}`}>{payoutStatusText(p)}</span>

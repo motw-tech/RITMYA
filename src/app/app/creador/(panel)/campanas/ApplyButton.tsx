@@ -50,7 +50,7 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web" }: Props & { /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app" }) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false }: Props & { /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
   const isApp = variant === "app";
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
@@ -69,7 +69,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const fBand = formats && format ? (formats.bands[platform]?.[format] ?? null) : null;
   const range = fBand ? { ...fBand, confirmed: true } : (ranges[platform] ?? { minCents: 1000, maxCents: 5000, startCents: 2500, confirmed: false });
   // En la app se parte del centro del rango al euro, el mismo precio que enseña la tarjeta del listado (recommendedCents).
-  const startOf = (r: { minCents: number; maxCents: number; startCents: number }) => (isApp ? Math.min(r.maxCents, Math.max(r.minCents, Math.round((r.minCents + r.maxCents) / 200) * 100)) : r.startCents);
+  const startOf = (r: { minCents: number; maxCents: number; startCents: number }) => (isApp && !startAtSuggested ? Math.min(r.maxCents, Math.max(r.minCents, Math.round((r.minCents + r.maxCents) / 200) * 100)) : r.startCents);
   // Deslizable entre el mínimo y el máximo de su tramo de views (19/11/2026), sin pasar del máximo por vídeo ni de lo
   // que queda libre; el servidor lo vuelve a comprobar.
   const minEur = range.minCents / 100;
@@ -147,7 +147,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       <div className="vz-app-card space-y-3 px-5 py-5 text-center">
         <p className="vz-app-kicker">Contraoferta</p>
         <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.counter_cents)}</p>
-        {fee > 0 && <p className="text-[15px] text-muted">Recibes {formatMoney(net(app.counter_cents))}</p>}
+        <p className="text-[15px] text-muted">Tú pediste {formatMoney(app.proposed_cents)}{fee > 0 ? ` · recibes ${formatMoney(net(app.counter_cents))}` : ""}</p>
         {app.counter_note && <p className="text-sm text-foreground/80">«{app.counter_note}»</p>}
         <button type="button" className="vz-app-btn w-full" disabled={pending || !canApply} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
           {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
@@ -162,7 +162,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       <div className="vz-app-card space-y-3 px-5 py-5 text-center">
         <p className="vz-app-kicker vz-app-kicker-muted">Esperando al artista</p>
         <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.proposed_cents)}</p>
-        <p className="text-[15px] text-muted">Propuesta enviada{app.format ? ` · ${formatLabel(app.format)}` : ""}{fee > 0 ? ` · recibes ${formatMoney(net(app.proposed_cents))}` : ""}</p>
+        <p className="text-[15px] text-muted">Propuesta enviada · {platformLabel(app.platform)}{app.format ? ` · ${formatLabel(app.format)}` : ""}{fee > 0 ? ` · recibes ${formatMoney(net(app.proposed_cents))}` : ""}</p>
         {canApply && <button type="button" className="vz-app-btn-ghost w-full" onClick={() => openWith(app.proposed_cents)}>Cambiar precio</button>}
         <FormMessage msg={msg} className="text-sm" />
       </div>

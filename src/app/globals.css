@@ -517,7 +517,7 @@ html:has(body .vz-panel), html:has(body .vz-panel) body { background: #f7f7f8; c
 html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) body { background: #fbf8f3; color-scheme: light; }
 :is(.vz-app, .vz-paper) h1.vz-app-h1 { font-size: 1.875rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
 :is(.vz-app, .vz-paper) .vz-app-h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
-:is(.vz-app, .vz-paper) .vz-app-logo img, .vz-app .vz-app-logo svg { max-height: 30px; width: auto; }
+:is(.vz-app, .vz-paper) .vz-app-logo img, :is(.vz-app, .vz-paper) .vz-app-logo svg { max-height: 30px; width: auto; }
 :is(.vz-app, .vz-paper) .vz-app-round { display: inline-flex; height: 44px; width: 44px; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--foreground); }
 :is(.vz-app, .vz-paper) .vz-app-plus { position: relative; display: inline-flex; height: 44px; width: 44px; align-items: center; justify-content: center; border-radius: 999px; background: var(--navy); color: var(--cream); }
 :is(.vz-app, .vz-paper) .vz-app-card { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); }
@@ -525,7 +525,7 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 :is(.vz-app, .vz-paper) .vz-app-list > li + li { border-top: 1px solid var(--border); }
 :is(.vz-app, .vz-paper) .vz-app-row { display: flex; min-height: 54px; align-items: center; gap: .75rem; padding: .75rem 1rem; font-weight: 600; color: var(--foreground); }
 :is(.vz-app, .vz-paper) .vz-app-chip { display: inline-flex; height: 44px; flex-shrink: 0; align-items: center; gap: .4rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); padding: 0 1rem; font-size: 14px; font-weight: 600; color: var(--foreground); white-space: nowrap; }
-:is(.vz-app, .vz-paper) .vz-app-chip[data-on="true"], .vz-app .vz-app-chip[aria-current="page"] { border-color: var(--navy); background: var(--navy); color: var(--cream); }
+:is(.vz-app, .vz-paper) .vz-app-chip[data-on="true"], :is(.vz-app, .vz-paper) .vz-app-chip[aria-current="page"] { border-color: var(--navy); background: var(--navy); color: var(--cream); }
 :is(.vz-app, .vz-paper) .vz-app-chip:disabled { opacity: .45; }
 :is(.vz-app, .vz-paper) .vz-app-tag { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); padding: .35rem .8rem; font-size: 13px; font-weight: 600; color: var(--foreground); white-space: nowrap; }
 /* Etiquetas de estado: amarillo solo «En revisión» (y el rango óptimo del artista); azul, la bolsa de premios. */
@@ -536,7 +536,7 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 /* Botón principal: naranja, 52 px de alto, radio 14 px. Secundario: blanco con borde. */
 :is(.vz-app, .vz-paper) .vz-app-btn { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 14px; background: var(--brand); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: var(--on-brand); transition: filter .15s, opacity .15s; }
 :is(.vz-app, .vz-paper) .vz-app-btn:hover { filter: brightness(1.04); }
-:is(.vz-app, .vz-paper) .vz-app-btn:disabled, .vz-app .vz-app-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+:is(.vz-app, .vz-paper) .vz-app-btn:disabled, :is(.vz-app, .vz-paper) .vz-app-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 :is(.vz-app, .vz-paper) .vz-app-btn-sm { min-height: 44px; border-radius: 14px; font-size: 15px; padding: 0 1.1rem; }
 :is(.vz-app, .vz-paper) .vz-app-btn-ghost { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: var(--foreground); }
 :is(.vz-app, .vz-paper) .vz-app-kicker { font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--brand-ink); }
@@ -589,6 +589,7 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 @media (min-width: 768px) { .vz-paper .vz-main { --vz-px: 2.25rem; } }
 /* Avisos de la cuenta que pone el layout (antes del título de la página). */
 .vz-paper .vz-shell-notices { padding-top: 1.25rem; }
+@media (min-width: 768px) { .vz-paper .vz-shell-notices { padding-top: 5.25rem; } }
 /* Cabecera de la página: el título (Banner o el h1 de la app) a todo el ancho con su raya; a la derecha, en escritorio,
    queda sitio para la pastilla de la cartera. */
 .vz-paper .vz-main .vz-head,

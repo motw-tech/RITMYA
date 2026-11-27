@@ -8,7 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
 import { formatEur, formatMoney } from "@/lib/pricing";
-import { campaignFormats, FORMAT_INFO, isFormat } from "@/lib/campaign-formats";
+import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat } from "@/lib/campaign-formats";
 import { targetProblem, targetText } from "@/lib/campaign-target";
 import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
@@ -21,7 +21,8 @@ import { VideoSubmit } from "../../videos/VideoSubmit";
 import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { formatDateTimeEs } from "@/lib/dates";
+import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { isAppRequest } from "@/lib/in-app";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { AppCover, daysLeftText } from "../AppCampaigns";
@@ -49,7 +50,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id])]);
+  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id]), isAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
@@ -80,7 +81,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ) : v.availability === "cerrada" && !app && !paused ? (
     <p className="vz-app-card px-5 py-5 text-center text-[15px] text-muted">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
-    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} />
+    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} />
   );
   // Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas).
   const leave = app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) ? <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} /> : null;
@@ -102,10 +103,14 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const requirements = (
     <Requirements
       brief={c.brief ? <LinkifiedText text={c.brief} /> : null}
-      exampleUrl={c.material_url}
+      emptyBrief="El artista aún no ha publicado el brief."
+      materialUrl={c.material_url}
       byFormat={byFormat}
       items={[
         ...(forWho ? [`Pueden participar: ${forWho}`] : []),
+        ...(v.platforms.length ? [`Redes: ${v.platforms.map((p) => platformLabel(p.value)).join(", ")}`] : []),
+        `${v.creatorsIn} ${v.creatorsIn === 1 ? "creador" : "creadores"} dentro${c.max_creators ? ` · máx. ${c.max_creators}` : ""}`,
+        ...(c.end_date && c.status !== "cancelled" ? [`${ended ? "Terminó" : "Termina"} el ${formatDateEs(c.end_date)}`] : []),
         `${deliveryLabel(c.delivery_days)} para publicar desde que te aceptan`,
         "Vídeo de mínimo 15 segundos, con tu cara",
         "Sound oficial de la campaña, sin cortar ni acelerar",
@@ -158,6 +163,12 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <Notice tone="warn" title={`Para participar conecta tu cuenta de ${v.platforms.map((p) => platformLabel(p.value)).join(" o ")}`} action={<Link href="/app/creador/cuentas-vinculadas" className="btn-secondary text-xs">Conectar cuenta</Link>}>Leemos tus cifras para calcular lo que puedes cobrar.</Notice>
             )}
             {proposal}
+            {/* Web (como antes del rediseño): antes de proponer, lo que puede pedir con cada formato según su tramo de views. */}
+            {!inApp && v.formats && !v.isIn && !cancelled && (
+              <p className="vz-web-only text-[13px] text-muted">
+                {formatRangesText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
+              </p>
+            )}
             {firstPrize > 0 && (
               <a href="#bolsa" className="vz-app-dark flex items-center gap-3 px-4 py-3.5 text-[15px] font-semibold">
                 <Icon name="trophy" size={22} className="shrink-0" />

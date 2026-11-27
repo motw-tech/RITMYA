@@ -1,5 +1,5 @@
-import { PageTitle } from "@/components/app/creator/ui";
 import "server-only";
+import { PageTitle } from "@/components/app/creator/ui";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { creatorTodo, type CreatorTodoItem } from "@/lib/creator/todo";
@@ -8,9 +8,9 @@ import { formatMoney } from "@/lib/pricing";
 import { formatDateTimeEs } from "@/lib/dates";
 import { reportError } from "@/lib/db";
 import type { Database } from "@/lib/database.generated";
+import { CounterActions } from "./CounterActions";
 
 type Notification = Database["public"]["Tables"]["creator_notifications"]["Row"];
-import { CounterActions } from "./CounterActions";
 
 /** Punto de color de cada pendiente (diseño del 19/11/2026). */
 const DOT = { amber: "bg-[#d98a1c]", brand: "bg-brand", navy: "bg-foreground", ok: "bg-ok", danger: "bg-danger", gray: "bg-foreground/30" } as const;
@@ -50,7 +50,7 @@ function noticeDot(n: Notification): Dot {
  * publicar, cambios, eventos) más lo que espera de otros (propuestas enviadas y vídeos en revisión)— y «Recientes»,
  * los avisos de creator_notifications (lo mismo que le llega por email).
  */
-export async function AppNotices({ userId, items, review, top }: { userId: string; items: Notification[]; review: { status: string | null; note: string | null; rejectedFinal: boolean }; /** Avisos de cuenta bajo el título (penalizaciones, datos que faltan). */ top?: React.ReactNode }) {
+export async function AppNotices({ userId, items, review, top, readOnly = false }: { userId: string; items: Notification[]; review: { status: string | null; note: string | null; rejectedFinal: boolean }; /** Avisos de cuenta bajo el título (penalizaciones, datos que faltan). */ top?: React.ReactNode; /** Viendo como el creador (admin): sin botones de aceptar o rechazar. */ readOnly?: boolean }) {
   const admin = createAdminClient();
   const [todo, { data: requested, error: e1 }, { data: inReview, error: e2 }] = await Promise.all([
     creatorTodo(userId),
@@ -106,7 +106,7 @@ export async function AppNotices({ userId, items, review, top }: { userId: strin
                 <p className="mt-1.5 font-bold">{p.title}</p>
                 <p className="mt-0.5 text-[15px] text-muted">{p.text}</p>
               </Link>
-              {p.counter && <CounterActions campaignId={p.counter.campaignId} cents={p.counter.cents} />}
+              {p.counter && !readOnly && <CounterActions campaignId={p.counter.campaignId} cents={p.counter.cents} />}
             </li>
           ))}
         </ul>

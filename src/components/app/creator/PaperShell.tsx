@@ -73,7 +73,7 @@ export function PaperShell({
   /** Junto a la cartera (p. ej. la campana de Avisos). */
   headerExtra?: React.ReactNode;
   /** Admin viendo el panel de otro usuario: barra superior y botón para salir. */
-  viewingAs?: { exitAction: () => Promise<void> };
+  viewingAs?: { exitAction: () => Promise<void>; /** Persona que se está viendo (en el artista, el menú enseña la organización). */ name?: string };
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -180,7 +180,7 @@ export function PaperShell({
     <div className="vz-panel vz-paper min-h-screen bg-background text-foreground md:grid md:grid-cols-[232px_minmax(0,1fr)]">
       {viewingAs && (
         <div className="relative z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-on-brand md:sticky md:top-0 md:col-span-2">
-          <Icon name="user" size={14} className="shrink-0" /> <span>Modo vista de <strong>{user.name}</strong>: solo lectura, los formularios y botones están bloqueados.</span>
+          <Icon name="user" size={14} className="shrink-0" /> <span>Modo vista de <strong>{viewingAs.name ?? user.name}</strong>: solo lectura, los formularios y botones están bloqueados.</span>
           <form action={viewingAs.exitAction}>
             <button className="rounded-full bg-white/25 px-3 py-1 hover:bg-white/35">Volver al admin</button>
           </form>
@@ -224,7 +224,7 @@ export function PaperShell({
 
       <div className="relative flex min-w-0 flex-col">
         {/* Cartera (y avisos) arriba a la derecha, a la altura del título de cada página. */}
-        <div className={`absolute right-9 z-20 hidden items-center gap-2 md:flex ${viewingAs ? "top-[1.4rem]" : "top-[1.4rem]"}`}>
+        <div className="absolute right-9 top-[1.4rem] z-20 hidden items-center gap-2 md:flex">
           {headerExtra}
           {pill}
         </div>

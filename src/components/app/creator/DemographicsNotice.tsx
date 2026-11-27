@@ -29,7 +29,8 @@ const dismiss = () => {
   window.dispatchEvent(new Event("vz-demographics"));
 };
 
-export function DemographicsNotice() {
+/** `href`: a dónde lleva «Completar». En la web, Mi cuenta (#datos, el formulario de perfil); en la app, la pantalla de perfil. */
+export function DemographicsNotice({ href = "/app/creador/cuenta#datos" }: { href?: string } = {}) {
   const dismissed = useSyncExternalStore(subscribe, read, () => false);
   if (dismissed) return null;
   return (
@@ -39,7 +40,7 @@ export function DemographicsNotice() {
         title="Completa tu ciudad, edad y género"
         action={
           <div className="flex items-center gap-2">
-            <Link href="/app/creador/cuenta#datos" className="btn-primary text-xs">Completar</Link>
+            <Link href={href} className="btn-primary text-xs">Completar</Link>
             <button type="button" className="vz-text-btn text-xs text-dim hover:text-foreground" onClick={dismiss}>Ahora no</button>
           </div>
         }

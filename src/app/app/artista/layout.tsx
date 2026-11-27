@@ -32,7 +32,7 @@ export default async function ArtistLayout({ children }: { children: React.React
     <>
       {needsPassword && (
         <Notice tone="info" title="Crea tu contraseña">
-          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/artista/cuenta" className="underline">Mi cuenta</Link>.
+          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/artista/cuenta" className="underline">Cuenta</Link>.
         </Notice>
       )}
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
@@ -106,9 +106,10 @@ export default async function ArtistLayout({ children }: { children: React.React
       groups={nav}
       user={bundle ? { name: bundle.org.name, sub: `${person} · ${MEMBER_ROLE_LABEL[bundle.membership.role]}` } : { name: person, sub: "Sin organización" }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-      homeHref="/app/artista/campanas"
+      // Sin organización, el inicio es la página que explica cómo vincular la cuenta.
+      homeHref={bundle ? "/app/artista/campanas" : "/app/artista"}
       primaryAction={{ href: "/app/artista/campanas/nueva", label: "Crear campaña", icon: "plus" }}
-      viewingAs={s.viewingAs ? { exitAction: stopViewAs } : undefined}
+      viewingAs={s.viewingAs ? { exitAction: stopViewAs, name: person } : undefined}
       sidebarExtra={bundle && bundle.orgs.length > 1 ? <OrgSwitcher orgs={bundle.orgs} current={bundle.org.id} readOnly={!!s.viewingAs} /> : undefined}
       headerExtra={
         <Link href="/app/artista/avisos" className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface text-foreground transition hover:border-foreground/25" aria-label={counts.unread ? `Avisos: ${counts.unread} sin leer` : "Avisos"}>

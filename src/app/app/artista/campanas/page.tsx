@@ -7,7 +7,7 @@ import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { campaignBar, toOrgGross } from "@/lib/economics";
-import { upcomingPrizeReserveCents } from "@/lib/campaign-rules";
+import { canExtendBudget, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { formatDateEs } from "@/lib/dates";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
@@ -81,12 +81,14 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 text-[17px] font-extrabold leading-tight">{c.name}</p>
+            <p className="line-clamp-2 text-[17px] font-extrabold leading-tight"><Link href={`/app/artista/campanas/${c.id}`} className="hover:text-brand-ink hover:underline">{c.name}</Link></p>
             <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
               {[c.artist_name, formats.length ? formats.map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
               {formats.map((f) => <FormatIcon key={f} format={f} size={13} />)}
             </p>
-            <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{!past && st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
+            {/* Recuento de la campaña, como en la lista anterior (contadores de org_campaign_counts). */}
+            <p className="mt-0.5 text-[13px] text-muted"><strong className="tabular-nums text-foreground">{k.accepted}</strong> creadores · <strong className="tabular-nums text-foreground">{k.approved}</strong> aprobados · <strong className="tabular-nums text-foreground">{k.requested}</strong> propuestas</p>
+            <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
           </div>
         </div>
         {/* Fase 4 (especificación de RITMYA): campaña que Ritmya ha preparado y espera la aprobación del artista. */}
@@ -97,13 +99,20 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
             <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>{bar.pct} % gastado</span><span>Quedan {formatMoney(bar.left)} de {formatMoney(bar.total)}</span></div>
           </div>
         )}
+        {/* Sin bolsa no hay barra: el único límite es el saldo; se enseña lo gastado, como en la lista anterior. */}
+        {!bar && c.budget_cents == null && <p className="mt-3 text-[13px] text-muted">Sin bolsa definida{b?.spent_cents ? ` · gastado ${money(b.spent_cents)}` : ""}</p>}
         <div className="mt-3 grid grid-cols-2 gap-2">
           {past ? (
-            <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm col-span-2">Ver informe</Link>
+            <>
+              {/* Una campaña cerrada puede tener aún algo pendiente (vídeos o publicaciones por revisar). */}
+              {x && <Link href={reviewHref(x)} className="vz-app-btn vz-app-btn-sm">Revisar</Link>}
+              <Link href={`/app/artista/campanas/${c.id}/informe`} className={`vz-app-btn-ghost vz-app-btn-sm ${x ? "" : "col-span-2"}`}>Ver informe</Link>
+            </>
           ) : (
             <>
               <Link href={x?.approval ? `/app/artista/campanas/${c.id}` : x ? reviewHref(x) : `/app/artista/campanas/${c.id}`} className="vz-app-btn vz-app-btn-sm">{x?.approval ? "Revisar y aprobar" : "Revisar"}</Link>
-              {isOwner && c.budget_cents != null ? <Link href={inApp ? `/app/artista/campanas/${c.id}?ampliar=1` : `/app/artista/campanas/${c.id}#ampliar-bolsa`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
+              {/* «Ampliar» solo cuando la ficha enseña «Ampliar bolsa» (misma regla: canExtendBudget y responsable). */}
+              {isOwner && !canExtendBudget(c.status, c.budget_cents) ? <Link href={inApp ? `/app/artista/campanas/${c.id}?ampliar=1` : `/app/artista/campanas/${c.id}#ampliar-bolsa`} className="vz-app-btn-ghost vz-app-btn-sm"><Icon name="banknote" size={18} /> Ampliar</Link> : <Link href={`/app/artista/campanas/${c.id}/informe`} className="vz-app-btn-ghost vz-app-btn-sm">Informe</Link>}
             </>
           )}
         </div>

@@ -64,7 +64,7 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
 
       {kind === "creator" && (
         <div className="mt-5">
-          <SocialButtons auth={auth} next="/app" refCode={refCode} legalNote dividerLabel={inApp ? "o" : "o con tu email"} />
+          <SocialButtons auth={auth} next="/app" refCode={refCode ?? (typedRef || undefined)} legalNote dividerLabel={inApp ? "o" : "o con tu email"} />
         </div>
       )}
 

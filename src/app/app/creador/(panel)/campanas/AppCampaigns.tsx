@@ -30,6 +30,37 @@ export interface AppPendingItem {
   hours: number | null;
 }
 
+/** Campaña pausada, terminada o en la que esta vez no entró (solo en la web). */
+export interface AppPastCard {
+  id: string;
+  name: string;
+  artist: string | null;
+  cover: string | null;
+  video: string | null;
+  /** Estado de su propuesta («Esta vez no», «Aceptado»…), si tiene. */
+  status: string | null;
+  /** Estado de la campaña («Pausada», «Terminada», «Cancelada»…), si no está en marcha. */
+  state: string | null;
+  /** «Cobras X € por vídeo» si tiene precio cerrado. */
+  price: string | null;
+}
+
+/** Tarjeta compacta de una campaña anterior: miniatura, nombre, artista, estado y precio cerrado. */
+function PastCard({ c }: { c: AppPastCard }) {
+  const sub = [c.artist, c.status && c.state ? c.state : null, c.price].filter(Boolean).join(" · ");
+  const tag = c.status ?? c.state;
+  return (
+    <Link href={`/app/creador/campanas/${c.id}`} className="vz-app-card flex items-center gap-3 p-3 transition hover:border-foreground/25">
+      <AppCover image={c.cover} video={c.video} className="aspect-square w-14 shrink-0 !rounded-xl" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-bold">{c.name}</span>
+        {sub && <span className="block truncate text-[13px] text-muted">{sub}</span>}
+      </span>
+      {tag && <span className="vz-app-tag shrink-0">{tag}</span>}
+    </Link>
+  );
+}
+
 /** Orden de los filtros de la especificación: Todas, Baile, Lip sync, Fotos. */
 const FILTERS: Format[] = ["dance_trend", "lipsync", "photo_trend"];
 
@@ -97,7 +128,7 @@ function Card({ c }: { c: AppCampaignCard }) {
  * tarjeta por campaña con «Hasta X € extra» y «Participar». Sin precio en la tarjeta, sin las campañas en las que no
  * entró ni las cerradas: lo suyo está en Mis campañas.
  */
-export function AppCampaigns({ filter, open, pending, notice, emptyText }: { filter: Format | null; open: AppCampaignCard[]; pending: AppPendingItem[]; notice?: React.ReactNode; emptyText: string }) {
+export function AppCampaigns({ filter, open, pending, notice, emptyText, past = [] }: { filter: Format | null; open: AppCampaignCard[]; pending: AppPendingItem[]; notice?: React.ReactNode; emptyText: string; past?: AppPastCard[] }) {
   return (
     <>
       <PageTitle title="Campañas" subtitle="Canciones que buscan creadores como tú." />
@@ -147,6 +178,12 @@ export function AppCampaigns({ filter, open, pending, notice, emptyText }: { fil
           </div>
         )}
       </section>
+      {past.length > 0 && (
+        <section className="vz-web-only mt-8" aria-labelledby="anteriores">
+          <h2 id="anteriores" className="vz-app-h2 mb-3">Pausadas, terminadas o en las que esta vez no has entrado</h2>
+          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3.5 md:space-y-0 xl:grid-cols-3">{past.map((c) => <PastCard key={c.id} c={c} />)}</div>
+        </section>
+      )}
     </>
   );
 }

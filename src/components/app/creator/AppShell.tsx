@@ -53,7 +53,7 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
 /**
  * Panel dentro de la app de iOS (especificación «RITMYA · app móvil», 20/11/2026), para el creador y el artista.
  * Cabecera con el logo (o volver en las páginas interiores); en el creador, además, la pastilla de la cartera (→ Mi
- * cartera) y «+» (hoja «Más»). El artista no tiene nada arriba. En la web se sigue usando CreatorShell.
+ * cartera) y «+» (hoja «Más»). El artista no tiene nada arriba. En la web se usa PaperShell.
  */
 export function AppShell({
   role,

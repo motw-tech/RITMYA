@@ -28,7 +28,7 @@ const ORDER: Format[] = ["dance_trend", "lipsync", "photo_trend"];
  * Con `web` (tarjeta «TikTok y precios» de Cuenta en la web): sin la fila de foto y nombre (va en la tarjeta Perfil),
  * con el título y «Actualizar» arriba, tres cajas (seguidores, views medias y avisos) y los rangos en tres columnas.
  */
-export function AppAccountHeader({ name, avatar, account, status, titleTag: Title = "h1", web = false, strikes }: { web?: boolean; /** Avisos de los últimos 90 días (caja «Avisos y penalizaciones» de la web). */ strikes?: number; /** En la web la página ya tiene su h1 («Cuenta»). */ titleTag?: "h1" | "h2"; name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
+export function AppAccountHeader({ name, avatar, account, status, web = false, strikes }: { web?: boolean; /** Avisos de los últimos 90 días (caja «Avisos y penalizaciones» de la web). */ strikes?: number; name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "R";
   const ranges = account?.link_status === "linked" ? tierRangesFor(account.median_views_30d) : null;
   const talk = <a href="mailto:hola@ritmya.com?subject=Lo%20que%20cobro%20por%20v%C3%ADdeo" className="-mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink">¿No estás de acuerdo? Habla con nosotros</a>;
@@ -93,7 +93,7 @@ export function AppAccountHeader({ name, avatar, account, status, titleTag: Titl
           <span className="vz-app-dark flex h-16 w-16 shrink-0 items-center justify-center !rounded-full text-xl font-extrabold" aria-hidden="true">{initials}</span>
         )}
         <div className="min-w-0 flex-1">
-          <Title className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</Title>
+          <h1 className="truncate text-[26px] font-extrabold leading-tight tracking-tight">{name}</h1>
           {account ? <p className="truncate text-[15px] text-muted">@{account.handle} · {platformLabel(account.platform)}</p> : <p className="text-[15px] text-muted">Sin cuenta conectada</p>}
         </div>
         {status && <span className={`vz-app-tag vz-app-tag-${status.tone} shrink-0 self-start`}>{status.label}</span>}

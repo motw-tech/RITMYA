@@ -293,12 +293,15 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   };
   const pages = Math.max(1, Math.ceil((videoTotal ?? 0) / PAGE));
   // Aprobaciones en apartados (diseño, págs. 10 y P.14): los mismos vídeos de la página (y del filtro, en la web),
-  // separados en «Por revisar» (borradores y publicaciones que revisar), «Aprobados» y el resto.
+  // separados en «Por revisar» (borradores y publicaciones que revisar), «Cambios pedidos» (aún se pueden aprobar o
+  // rechazar: van justo después, no al final), «Aprobados» y el resto.
   const toReview = (v: (typeof vids)[number]) => v.status === "submitted" || (v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
+  const closedVids = vids.filter((v) => v.status !== "approved" && v.status !== "changes_requested" && !toReview(v));
   const videoSections = [
     { key: "revisar", title: "Por revisar", items: vids.filter(toReview) },
+    { key: "cambios", title: "Cambios pedidos", items: vids.filter((v) => v.status === "changes_requested") },
     { key: "aprobados", title: "Aprobados", items: vids.filter((v) => v.status === "approved" && !toReview(v)) },
-    { key: "otros", title: "Cambios pedidos, rechazados y anulados", items: vids.filter((v) => v.status !== "approved" && !toReview(v)) },
+    { key: "otros", title: closedVids.some((v) => v.status === "replaced") ? "Rechazados, anulados y sustituidos" : "Rechazados y anulados", items: closedVids },
   ].filter((sec) => sec.items.length > 0);
   const decide = <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />;
   // App (fase 4, «Nueva campaña para aprobar»): si Ritmya la ha preparado y espera al artista, la decisión va arriba, bajo
@@ -653,7 +656,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               </p>
                               <div className="vz-app-track mt-1.5" aria-hidden="true"><span className={late ? "!bg-danger" : "!bg-navy"} style={{ width: `${Math.max(3, Math.round(cd.used * 100))}%` }} /></div>
                               <p className={`mt-1 text-xs ${late ? "text-danger" : "text-muted"}`}>
-                                {late ? <><span aria-hidden="true">⚠ </span>Fuera de plazo: </> : "Plazo para entregar el vídeo: "}{formatDateTimeEs(a.deadline_at)}
+                                {/* «Fuera de plazo» ya va en la etiqueta y en la cuenta atrás: aquí, solo la fecha. */}
+                                Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}
                               </p>
                             </div>
                           );
