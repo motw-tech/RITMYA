@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/app/icons";
 import { Notice, PageTitle } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
@@ -59,43 +60,62 @@ export default async function CreatorMoney() {
     <PageTitle title="Mi cartera" />
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,320px)] md:items-start md:gap-5">
       <div className="contents md:block md:space-y-5">
-        <AppWallet summary={summary} state={state} openPayoutBlock={openBlock ? <div className="vz-app-card p-4">{openBlock}</div> : null} />
-        <section className="vz-app-card order-3 px-4 py-4 md:order-none md:px-5" aria-labelledby="mov-titulo">
-          <h2 id="mov-titulo" className="mb-2 text-lg font-extrabold">Movimientos</h2>
-          {earnings.length ? (
-            <ul className="divide-y divide-border text-sm">
-              {earnings.slice(0, 30).map((e) => (
-                <li key={e.id} className="flex items-center gap-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
-                    <p className="text-xs text-muted">{formatDateEs(e.created_at)} · {earningStatusText(e)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
-                  </div>
-                  <span className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos.</p>
-          )}
-        </section>
-        <section className="vz-app-card order-4 px-4 py-4 md:order-none md:px-5" aria-labelledby="cobros-titulo">
-          <h2 id="cobros-titulo" className="mb-2 text-lg font-extrabold">Facturas y cobros</h2>
-          {payouts.length ? (
-            <ul className="divide-y divide-border text-sm">
-              {payouts.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold tabular-nums">{formatMoney(payoutBreakdown(p).net_cents)}</p>
-                    <p className="text-xs text-muted">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
-                  </div>
-                  <span className={`vz-app-tag ${p.status === "paid" ? "vz-app-tag-ok" : p.status === "rejected" ? "vz-app-tag-danger" : "vz-app-tag-review"}`}>{payoutStatusText(p)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Aún no has cobrado nada.</p>
-          )}
-        </section>
+        <AppWallet summary={summary} state={state} openPayoutBlock={openBlock ? <div className="vz-app-card p-4 text-foreground">{openBlock}</div> : null} />
+        {/* Movimientos y Facturas y cobros: filas plegables con la lista completa dentro (especificación, Mi cartera). */}
+        <ul className="vz-app-list order-3 md:order-none" aria-label="Movimientos y cobros">
+          <li>
+            <details className="group">
+              <summary className="vz-app-row">
+                <span className="flex-1">Movimientos</span>
+                <span className="text-sm font-medium text-muted">{earnings.length ? earnings.length : "Aún no hay"}</span>
+                <Icon name="chevron" size={16} className="vz-acc-icon shrink-0 text-muted transition" />
+              </summary>
+              <div className="border-t border-border px-4 pb-2 pt-1 md:px-5">
+                {earnings.length ? (
+                  <ul className="divide-y divide-border text-sm">
+                    {earnings.slice(0, 30).map((e) => (
+                      <li key={e.id} className="flex items-center gap-3 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
+                          <p className="text-xs text-muted">{formatDateEs(e.created_at)} · {earningStatusText(e)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
+                        </div>
+                        <span className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted">Aquí aparecerá cada vídeo aprobado, cada premio y lo que generen tus referidos.</p>
+                )}
+              </div>
+            </details>
+          </li>
+          <li>
+            <details className="group">
+              <summary className="vz-app-row">
+                <span className="flex-1">Facturas y cobros</span>
+                <span className="text-sm font-medium text-muted">{payouts.length ? payouts.length : "Aún no hay"}</span>
+                <Icon name="chevron" size={16} className="vz-acc-icon shrink-0 text-muted transition" />
+              </summary>
+              <div className="border-t border-border px-4 pb-2 pt-1 md:px-5">
+                {payouts.length ? (
+                  <ul className="divide-y divide-border text-sm">
+                    {payouts.map((p) => (
+                      <li key={p.id} className="flex items-center gap-3 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold tabular-nums">{formatMoney(payoutBreakdown(p).net_cents)}</p>
+                          <p className="text-xs text-muted">Pedido el {formatDateEs(p.requested_at)}{p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}{p.admin_note ? ` · ${p.admin_note}` : ""}</p>
+                        </div>
+                        <span className={`vz-app-tag ${p.status === "paid" ? "vz-app-tag-ok" : p.status === "rejected" ? "vz-app-tag-danger" : "vz-app-tag-review"}`}>{payoutStatusText(p)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted">Aún no has cobrado nada.</p>
+                )}
+              </div>
+            </details>
+          </li>
+        </ul>
         <section className="vz-app-card order-2 px-4 py-4 md:order-none md:px-5" aria-labelledby="datos-titulo">
           <span id="datos" className="block scroll-mt-24" aria-hidden="true" />
           <h2 id="datos-titulo" className="mb-3 text-lg font-extrabold">Datos de cobro</h2>

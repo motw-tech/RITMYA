@@ -37,47 +37,47 @@ export function LinkCard({ platform, account, disabled }: { platform: PlatformIn
     });
 
   return (
-    <div className={`rounded-xl border p-5 ${connected ? "border-ok/40 bg-ok/5" : "border-border bg-surface"}`}>
+    <div className="vz-app-card px-4 py-5 md:px-5">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/[0.07] text-foreground" style={{ color: platform.color.toLowerCase() === "#ffffff" ? undefined : platform.color }}>
-          <Icon name={platform.icon} size={20} />
+        <span className="vz-app-dark flex h-14 w-14 shrink-0 items-center justify-center !rounded-full" style={{ color: platform.color.toLowerCase() === "#ffffff" || platform.color.toLowerCase() === "#000000" ? undefined : platform.color }}>
+          <Icon name={platform.icon} size={24} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">{platform.label}</p>
-          <p className="truncate text-xs text-subtle">{connected ? `@${account.handle}` : "Sin conectar"}</p>
+          <p className="truncate text-[17px] font-extrabold leading-tight tracking-tight">{connected ? `@${account.handle}` : platform.label}</p>
+          <p className="truncate text-[13px] text-muted">{connected ? platform.label : "Sin conectar"}</p>
         </div>
-        {connected && <span className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2.5 py-1 text-xs font-semibold text-ok"><Icon name="check" size={12} /> Conectada</span>}
+        {connected ? <span className="vz-app-tag vz-app-tag-ok shrink-0"><Icon name="check" size={12} /> Conectada</span> : <span className="vz-app-tag shrink-0">Sin conectar</span>}
       </div>
 
       {connected && (
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <div><dt className="text-xs text-subtle">Seguidores</dt><dd className="font-semibold">{formatNumber(account.followers)}</dd></div>
-          <div><dt className="text-xs text-subtle">Views medias (30 días)</dt><dd className="font-semibold">{formatNumber(account.median_views_30d)}</dd></div>
-          {account.measured_at && <div className="col-span-2 text-xs text-subtle">Cifras del {formatDateEs(account.measured_at)}</div>}
-        </dl>
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Seguidores</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.followers)}</dd></div>
+            <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Views medias (30 días)</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.median_views_30d)}</dd></div>
+          </dl>
+          {account.measured_at && <p className="mt-2 text-xs text-muted">Cifras del {formatDateEs(account.measured_at)}</p>}
+        </>
       )}
 
       {editing ? (
         <form className="mt-4 space-y-2" onSubmit={(e) => { e.preventDefault(); if (handle.trim()) run(handle); }}>
-          <label htmlFor={`${id}-handle`} className="text-xs text-subtle">Tu usuario de {platform.label}</label>
-          <div className="flex flex-wrap gap-2">
-            <input id={`${id}-handle`} className="input min-w-0 flex-1" placeholder={platform.placeholder} value={handle} onChange={(e) => setHandle(e.target.value)} autoComplete="off" disabled={disabled || pending} />
-            <button type="submit" className="btn-primary text-sm" disabled={disabled || pending || !handle.trim()}>{pending ? "Leyendo perfil…" : "Conectar"}</button>
-          </div>
-          {pending && <p className="text-xs text-subtle">Puede tardar hasta un minuto.</p>}
-          {connected && !pending && <button type="button" className="text-xs text-subtle underline" onClick={() => setEditing(false)}>Cancelar</button>}
+          <label htmlFor={`${id}-handle`} className="label">Tu usuario de {platform.label}</label>
+          <input id={`${id}-handle`} className="input" placeholder={platform.placeholder} value={handle} onChange={(e) => setHandle(e.target.value)} autoComplete="off" disabled={disabled || pending} />
+          <button type="submit" className="vz-app-btn w-full" disabled={disabled || pending || !handle.trim()}>{pending ? "Leyendo perfil…" : "Conectar"}</button>
+          {pending && <p className="text-center text-xs text-muted">Puede tardar hasta un minuto.</p>}
+          {connected && !pending && <button type="button" className="vz-app-btn-ghost w-full" onClick={() => setEditing(false)}>Cancelar</button>}
         </form>
       ) : (
         connected && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary text-xs" disabled={disabled || pending} onClick={() => run(account.handle)}>
-              <Icon name="refresh" size={14} /> {pending ? "Leyendo perfil…" : "Actualizar cifras"}
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <button type="button" className="vz-app-btn-ghost w-full" disabled={disabled || pending} onClick={() => run(account.handle)}>
+              <Icon name="refresh" size={18} className={pending ? "animate-spin" : ""} /> {pending ? "Leyendo perfil…" : "Actualizar cifras"}
             </button>
-            <button type="button" className="btn-ghost text-xs" disabled={disabled || pending} onClick={() => { setMsg(null); setEditing(true); }}>Cambiar usuario</button>
+            <button type="button" className="vz-app-btn-ghost w-full" disabled={disabled || pending} onClick={() => { setMsg(null); setEditing(true); }}>Cambiar usuario</button>
           </div>
         )
       )}
-      <FormMessage msg={msg} className="mt-3" />
+      <FormMessage msg={msg} className="mt-3 text-center text-sm" />
     </div>
   );
 }

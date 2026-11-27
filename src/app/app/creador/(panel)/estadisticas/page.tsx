@@ -1,5 +1,5 @@
-import { Icon } from "@/components/app/icons";
-import { Banner, EmptyState, Notice, Panel, SectionTitle, Tile } from "@/components/app/creator/ui";
+import type { ReactNode } from "react";
+import { Notice, PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
@@ -11,7 +11,7 @@ import { DeleteUploadButton, StatsUploader } from "./StatsUploader";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { isRejectedFinal, REJECTED_TEXT, SUSPENDED_TEXT } from "@/lib/creator/server";
 
-const statusLabel = { pending: ["En revisión", "bg-warn/15 text-warn"], reviewed: ["Revisado", "bg-ok/15 text-ok"], rejected: ["No válido", "bg-danger/15 text-danger"] } as const;
+const statusLabel = { pending: ["En revisión", "vz-app-tag-review"], reviewed: ["Revisado", "vz-app-tag-ok"], rejected: ["No válido", "vz-app-tag-danger"] } as const;
 
 type Audience = { views_30d?: number; female_pct?: number; male_pct?: number; ages?: Record<string, number>; countries?: Record<string, number> } | null;
 
@@ -41,112 +41,127 @@ export default async function CreatorStats() {
   const rejectedFinal = isRejectedFinal(bundle?.creator);
   const blocked = bundle?.creator.review_status === "suspended" || rejectedFinal;
 
+  // Estadísticas con el sistema Papel (web y app, diseño del 26/11/2026). Web: cifras en fila y dos columnas (subida y
+  // grabaciones a la izquierda; audiencia y ganado por canción a la derecha). App: una columna en el orden del diseño.
+  const uploadBlock = blocked ? (rejectedFinal ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">{REJECTED_TEXT}</Notice> : <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>) : pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />;
+
   return (
     <>
-      <Banner icon="stats" title="Estadísticas" subtitle="Lo que has ganado y tu audiencia." />
+      <PageTitle title="Estadísticas" subtitle="Lo que has ganado y tu audiencia." />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon="stats" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
-        <Tile icon="money" label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo`} tone="brand" />
-        <Tile icon="sparkles" label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios (y bonus de campañas anteriores)" tone="ok" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+        <StatCard className="order-last col-span-2 md:order-none md:col-span-1" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
+        <StatCard label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} vídeos abonados a tu saldo`} />
+        <StatCard label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios y bonus" />
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Panel>
-          <SectionTitle icon="upload">Sube tus estadísticas de los últimos 30 días</SectionTitle>
-          <p className="mb-4 text-sm text-subtle">{panel.stats_instructions}</p>
-          <ol className="mb-5 grid gap-2 text-xs text-subtle sm:grid-cols-3">
-            {["Perfil → Herramientas del creador → Análisis", "Periodo: últimos 30 días", "Graba Visión general y Espectadores (sexo, edad, países)"].map((t, i) => (
-              <li key={t} className="flex items-start gap-2 rounded-lg border border-border px-3 py-2">
-                <span className="vz-step-num shrink-0" style={{ width: 22, height: 22, fontSize: 11 }}>{i + 1}</span>
-                <span>{t}</span>
-              </li>
-            ))}
-          </ol>
-          {blocked ? (rejectedFinal ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">{REJECTED_TEXT}</Notice> : <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>) : pendingCount >= 3 ? <Notice tone="info" title="Ya tienes 3 grabaciones pendientes">Espera a que las revisemos (o borra alguna) antes de subir otra.</Notice> : <StatsUploader userId={s.userId} />}
-        </Panel>
-
-        <Panel>
-          <SectionTitle icon="referrals" aside={audienceDate ? `Datos del ${formatDateEs(audienceDate)}` : undefined}>Tu audiencia</SectionTitle>
-          {audience ? (
-            <div className="space-y-4 text-sm">
-              {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que tu precio refleje tu audiencia actual.</Notice>}
-              {audience.views_30d != null && <p className="text-foreground/80">Views en 30 días: <strong className="text-foreground">{formatNumber(audience.views_30d)}</strong></p>}
-              {(audience.female_pct != null || audience.male_pct != null) && (
-                <div>
-                  <p className="mb-1 text-xs font-medium text-dim">Sexo</p>
-                  <div className="flex h-3 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
-                    <span className="bg-brand" style={{ width: `${audience.female_pct ?? 0}%` }} />
-                    <span className="bg-foreground/10" style={{ width: `${audience.male_pct ?? 0}%` }} />
-                  </div>
-                  <p className="mt-1 text-xs text-subtle">Mujeres {audience.female_pct ?? 0} % · Hombres {audience.male_pct ?? 0} %</p>
-                </div>
-              )}
-              {audience.ages && <Bars title="Edad" data={audience.ages} color="bg-brand" />}
-              {audience.countries && <Bars title="Países" data={audience.countries} color="bg-ok" sorted />}
-            </div>
-          ) : (
-            <EmptyState icon="stats" title="Aún no tenemos tu audiencia" text="Cuando revisemos tu grabación, aquí verás sexo, edad y países de quien te ve, y ajustaremos tu precio si hace falta." />
-          )}
-        </Panel>
-      </div>
-
-      <Panel className="mt-6">
-        <SectionTitle icon="money" aside={rows.length ? `${rows.length} filas` : undefined}>Ganancias por sound y campaña</SectionTitle>
-        {rows.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[32rem] text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
-              <thead className="text-left text-xs font-medium text-dim">
-                <tr><th scope="col" className="py-2">Sound</th><th scope="col">Campaña</th><th scope="col" className="text-right">Vídeos</th><th scope="col" className="text-right">Precio fijo</th><th scope="col" className="text-right">Bonus</th><th scope="col" className="text-right">Total</th></tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((r) => (
-                  <tr key={r.sound + "|" + r.campaign}>
-                    <td className="py-2 font-medium">{r.sound}</td>
-                    <td className="text-subtle">{r.campaign}</td>
-                    <td className="text-right">{r.videos}</td>
-                    <td className="text-right">{formatMoney(r.fixed_cents)}</td>
-                    <td className="text-right text-ok">{r.bonus_cents ? `+${formatMoney(r.bonus_cents)}` : "—"}</td>
-                    <td className="text-right font-semibold">{formatMoney(r.fixed_cents + r.bonus_cents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState icon="campaigns" title="Todavía no has cobrado por ningún sound" text="Cuando te aprueben vídeos en una campaña, aquí verás cuánto has ganado con cada canción: precio fijo + bonus." />
-        )}
-      </Panel>
-
-      <Panel className="mt-6">
-        <SectionTitle icon="videos">Grabaciones enviadas</SectionTitle>
-        {uploads?.length ? (
-          <ul className="divide-y divide-border">
-            {uploads.map((u) => {
-              const [label, cls] = statusLabel[u.status];
-              return (
-                <li key={u.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-                  <Icon name="videos" size={18} className="text-dim" />
-                  <div className="min-w-0 flex-1">
-                    {/* El periodo lo indica el equipo al revisar; hasta entonces no se inventa (#116). */}
-                    <p className="font-medium">{u.period_start && u.period_end ? `Estadísticas del ${formatDateEs(u.period_start)} al ${formatDateEs(u.period_end)}` : u.status === "pending" ? "Grabación pendiente de revisar" : u.reviewed_at ? `Grabación revisada el ${formatDateEs(u.reviewed_at)}` : "Grabación"}</p>
-                    <p className="text-xs text-subtle">Enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · ${u.note}` : ""}{u.admin_note ? ` · Nota: ${u.admin_note}` : ""}</p>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{label}</span>
-                  {u.status === "pending" && <DeleteUploadButton id={u.id} />}
+      <div className="mt-5 flex flex-col gap-5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,310px)] md:items-start">
+        <div className="contents md:block md:space-y-5">
+          <section className="vz-app-card order-1 p-4 md:order-none md:p-6" aria-labelledby="subir-titulo">
+            <h2 id="subir-titulo" className="text-lg font-extrabold tracking-tight">Sube tus estadísticas</h2>
+            <p className="mt-1 text-sm text-muted">Si tu audiencia es de {audienceLabel ?? "tu país"}, tu precio sube y te llegan más campañas.</p>
+            <ol className="mt-4 grid gap-3 md:grid-cols-3">
+              {["Perfil → Herramientas del creador → Análisis", "Periodo: últimos 30 días", "Graba Visión general y Espectadores"].map((t, i) => (
+                <li key={t} className="flex items-start gap-2.5 text-sm font-bold">
+                  <span aria-hidden="true" className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-brand text-[13px] font-extrabold text-on-brand">{i + 1}</span>
+                  <span className="pt-0.5"><span className="sr-only">Paso {i + 1}: </span>{t}</span>
                 </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-sm text-subtle">Ninguna todavía.</p>
-        )}
-      </Panel>
+              ))}
+            </ol>
+            <p className="mt-4 text-[13px] text-muted">{panel.stats_instructions}</p>
+            <div className="mt-4">{uploadBlock}</div>
+          </section>
 
-      <div className="mt-6">
-        <Notice tone="info" title="¿Por qué lo pedimos?">Los artistas pagan por audiencia real. Si vemos que la mayoría de tus views son de {audienceLabel ?? "tu país"}, con la edad y el sexo que buscan, tu precio sube y recibes más campañas.</Notice>
+          <section className="vz-app-card order-4 p-4 md:order-none md:p-5" aria-labelledby="grabaciones-titulo">
+            <h2 id="grabaciones-titulo" className="mb-1 text-lg font-extrabold tracking-tight">Grabaciones enviadas</h2>
+            {uploads?.length ? (
+              <ul className="divide-y divide-border">
+                {uploads.map((u) => {
+                  const [label, cls] = statusLabel[u.status];
+                  return (
+                    <li key={u.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+                      <div className="min-w-0 flex-1">
+                        {/* El periodo lo indica el equipo al revisar; hasta entonces no se inventa (#116). */}
+                        <p className="font-semibold">{u.period_start && u.period_end ? `Estadísticas del ${formatDateEs(u.period_start)} al ${formatDateEs(u.period_end)}` : u.status === "pending" ? "Grabación pendiente de revisar" : u.reviewed_at ? `Grabación revisada el ${formatDateEs(u.reviewed_at)}` : "Grabación"}</p>
+                        <p className="text-xs text-muted">Enviado el {formatDateTimeEs(u.created_at)}{u.note ? ` · ${u.note}` : ""}{u.admin_note ? ` · Nota: ${u.admin_note}` : ""}</p>
+                      </div>
+                      <span className={`vz-app-tag ${cls}`}>{label}</span>
+                      {u.status === "pending" && <DeleteUploadButton id={u.id} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Ninguna todavía.</p>
+            )}
+          </section>
+        </div>
+
+        <div className="contents md:block md:space-y-5">
+          <section className="vz-app-card order-2 p-4 md:order-none md:p-5" aria-labelledby="audiencia-titulo">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h2 id="audiencia-titulo" className="text-lg font-extrabold tracking-tight">Tu audiencia</h2>
+              {audienceDate && <span className="text-xs text-muted">Datos del {formatDateEs(audienceDate)}</span>}
+            </div>
+            {audience ? (
+              <div className="mt-3 space-y-4 text-sm">
+                {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que tu precio refleje tu audiencia actual.</Notice>}
+                {audience.views_30d != null && <p className="text-foreground/80">Views en 30 días: <strong className="text-foreground">{formatNumber(audience.views_30d)}</strong></p>}
+                {(audience.female_pct != null || audience.male_pct != null) && (
+                  <div>
+                    <p className="mb-1 text-xs font-semibold text-muted">Sexo</p>
+                    <div className="flex h-3 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
+                      <span className="bg-brand" style={{ width: `${audience.female_pct ?? 0}%` }} />
+                      <span className="bg-foreground/10" style={{ width: `${audience.male_pct ?? 0}%` }} />
+                    </div>
+                    <p className="mt-1 text-xs text-muted">Mujeres {audience.female_pct ?? 0} % · Hombres {audience.male_pct ?? 0} %</p>
+                  </div>
+                )}
+                {audience.ages && <Bars title="Edad" data={audience.ages} color="bg-brand" />}
+                {audience.countries && <Bars title="Países" data={audience.countries} color="bg-ok" sorted />}
+              </div>
+            ) : (
+              <p className="mt-1 text-sm text-muted">Cuando revisemos tu grabación verás sexo, edad y países.</p>
+            )}
+          </section>
+
+          <section className="vz-app-card order-3 p-4 md:order-none md:p-5" aria-labelledby="cancion-titulo">
+            <h2 id="cancion-titulo" className="text-lg font-extrabold tracking-tight">Ganado por canción</h2>
+            {rows.length ? (
+              // Columna estrecha: canción y total; debajo, campaña, vídeos, precio fijo y bonus (el desglose de antes).
+              <ul className="mt-2 divide-y divide-border">
+                {rows.map((r) => (
+                  <li key={r.sound + "|" + r.campaign} className="flex items-start gap-3 py-2.5 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{r.sound}</p>
+                      <p className="text-xs text-muted">{r.campaign} · {r.videos} {r.videos === 1 ? "vídeo" : "vídeos"} · fijo {formatMoney(r.fixed_cents)}{r.bonus_cents ? <> · <span className="text-ok">bonus +{formatMoney(r.bonus_cents)}</span></> : null}</p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap font-bold tabular-nums">{formatMoney(r.fixed_cents + r.bonus_cents)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-muted">Cuando te aprueben vídeos, aquí verás cuánto has ganado con cada una.</p>
+            )}
+          </section>
+        </div>
+
+        <div className="order-5 md:col-span-2">
+          <Notice tone="info" title="¿Por qué lo pedimos?">Los artistas pagan por audiencia real. Si vemos que la mayoría de tus views son de {audienceLabel ?? "tu país"}, con la edad y el sexo que buscan, tu precio sube y recibes más campañas.</Notice>
+        </div>
       </div>
     </>
+  );
+}
+
+/** Cifra del diseño: etiqueta 13 px, número grande y, debajo y en pequeño, de dónde sale. */
+function StatCard({ label, value, hint, className = "" }: { label: string; value: ReactNode; hint?: string; className?: string }) {
+  return (
+    <div className={`vz-app-card p-4 md:px-5 ${className}`}>
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs text-muted">{hint}</p>}
+    </div>
   );
 }
 
@@ -155,10 +170,10 @@ function Bars({ title, data, color, sorted = false }: { title: string; data: Rec
   const rows = sorted ? Object.entries(data).sort((a, b) => b[1] - a[1]) : Object.entries(data);
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-dim">{title}</p>
+      <p className="mb-1 text-xs font-semibold text-muted">{title}</p>
       <ul className="space-y-1">
         {rows.map(([k, v]) => (
-          <li key={k} className="flex items-center gap-2 text-xs"><span className="w-12 text-subtle">{k}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden><span className={`block h-full ${color}`} style={{ width: `${v}%` }} /></span><span className="w-10 text-right">{v} %</span></li>
+          <li key={k} className="flex items-center gap-2 text-xs"><span className="w-12 text-muted">{k}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden><span className={`block h-full ${color}`} style={{ width: `${v}%` }} /></span><span className="w-10 text-right">{v} %</span></li>
         ))}
       </ul>
     </div>

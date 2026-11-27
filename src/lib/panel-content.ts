@@ -67,7 +67,7 @@ export const DEFAULT_PANEL: PanelContent = {
     "El vídeo debe seguir publicado: para la bolsa de premios cuentan sus views al terminar la campaña.",
   ],
   help_faq: [
-    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "El precio de cada vídeo, menos la comisión de Ritmya, pasa a tu saldo disponible {pay_when}. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
+    { category: "Cobros", q: "¿Cuándo cobro por mis vídeos?", a: "Lo que cobras por cada vídeo pasa a tu saldo disponible {pay_when}. Puedes pedir el cobro cuando tu saldo disponible llegue al mínimo." },
     { category: "Campañas", q: "¿Cuánto tiempo tengo para publicar mi vídeo?", a: "Cuando entras en una campaña tienes un plazo para entregar tu vídeo (publicarlo en tu TikTok y pegar el enlace); lo ves en la ficha de la campaña. Siempre antes de que la campaña termine: después ya no se admiten vídeos." },
     { category: "Cobros", q: "¿Hay alguna comisión?", a: "Ninguna si esperas {payout_wait} días: cobras entero el precio que acordaste por cada vídeo. Si quieres cobrar antes, se descuenta un {fee_pct} % de gestión solo de lo que aún no ha cumplido esos días, y lo ves antes de confirmar el cobro." },
     { category: "Cobros", q: "¿Necesito hacer factura?", a: "Solo si eres autónomo o sociedad. Si eres particular no: te pagamos por transferencia a tu IBAN con tus datos de cobro. Si eres autónomo o sociedad, necesitamos una factura por el importe que recibes (si cobras por adelantado, ya con la gestión descontada), a nombre de la empresa titular de Ritmya. Cuando pides un cobro, en Mi dinero te enseñamos los datos que debe llevar (a nombre de quién, NIF, importe exacto y concepto) y una plantilla rellenada para guardarla en PDF y subirla." },

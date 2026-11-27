@@ -11,9 +11,11 @@ export { FiscalForm } from "./FiscalForm";
 
 /**
  * Pedir el cobro: sin comisión (lo que ya tiene 30 días) o anticipado (`early`, con la comisión de cobro anticipado).
- * Con `confirmText` (Mi cartera de la app), el primer toque enseña cuánto recibirá y se confirma con un segundo toque.
+ * Con `confirmText` (Mi cartera), el primer toque enseña cuánto recibirá y se confirma con un segundo toque. Con `lines`,
+ * las condiciones van dentro del botón, bajo el nombre (los botones de la tarjeta azul de Mi cartera).
  */
-export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false, className, hint, confirmText }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean; /** Estilo propio del botón (la hoja de saldo de la app). */ className?: string; /** Texto bajo el botón cuando no hay motivo de bloqueo (p. ej. «Desde 50 €»). */ hint?: string; /** «Recibirás 462,50 €»: paso de confirmación antes de pedirlo. */ confirmText?: string }) {
+export function RequestPayoutButton({ disabled, reason, early = false, label = "Pedir cobro", secondary = false, className, hint, confirmText, lines, dark = false }: { disabled: boolean; reason?: string; early?: boolean; label?: string; secondary?: boolean; /** Estilo propio del botón (la hoja de saldo de la app). */ className?: string; /** Texto bajo el botón cuando no hay motivo de bloqueo (p. ej. «Desde 50 €»). */ hint?: string; /** «Recibirás 462,50 €»: paso de confirmación antes de pedirlo. */ confirmText?: string; /** Líneas bajo el nombre, dentro del botón («Cobra todo ya · 7,5 % de comisión», «Desde 100 €»). */ lines?: string[]; /** Sobre la tarjeta azul: los textos de alrededor, en crema. */ dark?: boolean }) {
+  const small = dark ? "text-xs text-cream/75" : "text-xs text-dim";
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -30,7 +32,7 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
       <div className="flex flex-col items-stretch gap-2 text-center" role="group" aria-label={label}>
         <p className="text-[15px] font-bold" aria-live="polite">{confirmText}</p>
         <button type="button" className={className ?? "btn-primary"} disabled={pending} onClick={send}>{pending ? "Solicitando…" : "Confirmar"}</button>
-        <button type="button" className="min-h-11 text-sm font-semibold text-muted" disabled={pending} onClick={() => setConfirming(false)}>Cancelar</button>
+        <button type="button" className={`min-h-11 text-sm font-semibold ${dark ? "text-cream/75" : "text-muted"}`} disabled={pending} onClick={() => setConfirming(false)}>Cancelar</button>
       </div>
     );
   return (
@@ -42,9 +44,16 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
         aria-describedby={reason ? (early ? "payout-reason-early" : "payout-reason") : undefined}
         onClick={() => (confirmText ? (setMsg(null), setConfirming(true)) : send())}
       >
-        {!className && <Icon name="money" size={16} />} {pending ? "Solicitando…" : label}
+        {lines ? (
+          <>
+            <span className="block text-[15px] font-extrabold">{pending ? "Solicitando…" : label}</span>
+            {lines.map((l) => <span key={l} className="block text-xs font-medium">{l}</span>)}
+          </>
+        ) : (
+          <>{!className && <Icon name="money" size={16} />} {pending ? "Solicitando…" : label}</>
+        )}
       </button>
-      {msg ? <FormMessage msg={msg} className="text-xs" /> : reason ? <p id={early ? "payout-reason-early" : "payout-reason"} className="text-xs text-dim">{reason}</p> : hint ? <p className="text-xs text-dim">{hint}</p> : null}
+      {msg ? <FormMessage msg={msg} className="text-xs" tone={dark ? "auth" : "panel"} /> : reason ? <p id={early ? "payout-reason-early" : "payout-reason"} className={small}>{reason}</p> : hint ? <p className={small}>{hint}</p> : null}
     </div>
   );
 }

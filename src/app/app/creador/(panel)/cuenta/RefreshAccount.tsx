@@ -5,15 +5,15 @@ import { Icon } from "@/components/app/icons";
 import { connectAccount } from "../cuentas-vinculadas/actions";
 
 /** «Actualizar» en Cuenta (app, 19/11/2026): vuelve a medir la cuenta con Chartex/Apify (mismo límite diario que Cuentas vinculadas). */
-export function RefreshAccount({ platform, handle }: { platform: string; handle: string }) {
+export function RefreshAccount({ platform, handle, compact = false }: { platform: string; handle: string; /** Botón pequeño a la derecha de un título (Cuenta en la web). */ compact?: boolean }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   return (
-    <div>
+    <div className={compact ? "flex flex-col items-end" : undefined}>
       <button
         type="button"
-        className="vz-app-btn-ghost w-full"
+        className={compact ? "vz-app-btn-ghost vz-app-btn-sm !min-h-10 !px-4 !text-[14px]" : "vz-app-btn-ghost w-full"}
         disabled={pending}
         onClick={() =>
           start(async () => {
@@ -25,7 +25,7 @@ export function RefreshAccount({ platform, handle }: { platform: string; handle:
       >
         <Icon name="refresh" size={18} className={pending ? "animate-spin" : ""} /> {pending ? "Actualizando…" : "Actualizar"}
       </button>
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-center text-sm ${msg.ok ? "text-muted" : "text-danger"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 ${compact ? "max-w-64 text-right text-xs" : "text-center text-sm"} ${msg.ok ? "text-muted" : "text-danger"}`}>{msg.text}</p>}
     </div>
   );
 }
