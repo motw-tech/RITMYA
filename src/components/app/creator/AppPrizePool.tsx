@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { formatEur, formatNumber } from "@/lib/pricing";
 import { placeLabel } from "@/lib/prizes";
@@ -60,6 +61,7 @@ export function AppPrizePool({ info, meId }: { info: CampaignPrizeInfo; meId: st
       )}
       <p className="mt-4 text-[15px] font-bold">{myPrizeText(info, meId)}</p>
       <p className="mt-1 text-sm opacity-80">Cuenta frente a la media de cada creador, no las views totales.</p>
+      <Link href="/app/creador/premios" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">¿Cómo funciona el ranking?</Link>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { AuthShell } from "@/app/(auth)/AuthShell";
+import { LegalFooter } from "@/app/(auth)/LegalFooter";
 import { getAuthContent, getAuthVideos, getHeroVideos, getTheme } from "@/lib/config";
 import { getSession } from "@/lib/auth";
 import { stopViewAs } from "@/lib/view-as";
@@ -34,10 +35,11 @@ export default async function OnboardingLayout({ children }: { children: React.R
         {viewBanner}
         <div className="flex flex-1 flex-col">{children}</div>
         {!session?.viewingAs && (
-          <form action={signOut} className="pb-8 text-center">
+          <form action={signOut} className="pb-4 text-center">
             <button className="min-h-11 px-3 text-xs font-semibold text-[#5b6478] hover:text-[#14213d] hover:underline">Cerrar sesión</button>
           </form>
         )}
+        <LegalFooter ageNote={auth.age_note} />
         {readOnly}
       </div>
     );

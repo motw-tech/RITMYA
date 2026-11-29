@@ -12,6 +12,7 @@ import { getMyCreator } from "@/lib/creators";
 import { recentStrikes } from "@/lib/creator/rules";
 import { missingDemographics } from "@/lib/creator/demographics";
 import { isRejectedFinal } from "@/lib/creator/server";
+import { isAppRequest } from "@/lib/in-app";
 
 export const metadata = { title: "Avisos" };
 
@@ -27,7 +28,7 @@ export default async function CreatorNotifications() {
   // Web y app (diseño del 19/11/2026; web desde el 26/11/2026): Pendientes y Recientes. Como no hay
   // Inicio, aquí van también los avisos de cuenta (penalizaciones, datos que faltan).
   const supabase = await createClient();
-  const [bundle, { data: strikes }] = await Promise.all([getMyCreator(s.userId), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false })]);
+  const [bundle, { data: strikes }, inApp] = await Promise.all([getMyCreator(s.userId), supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }), isAppRequest()]);
   const recent = recentStrikes(strikes ?? []);
   const creator = bundle?.creator;
   return (
@@ -36,17 +37,18 @@ export default async function CreatorNotifications() {
       <AppNotices
         userId={s.userId}
         items={items ?? []}
+        readOnly={!!s.viewingAs}
         review={{ status: creator?.review_status ?? null, note: creator?.review_note ?? null, rejectedFinal: isRejectedFinal(creator) }}
         top={
           <>
             {recent.length > 0 && (
               <div className="mb-5">
-                <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
+                <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href={inApp ? "/app/creador/cuenta/perfil#avisos" : "/app/creador/cuenta#avisos"} className="btn-secondary text-xs">Ver avisos</Link>}>
                   Último: {recent[0].reason}
                 </Notice>
               </div>
             )}
-            {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice /></div>}
+            {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice href={inApp ? "/app/creador/cuenta/perfil#datos" : undefined} /></div>}
           </>
         }
       />

@@ -41,15 +41,15 @@ export function FormatButtons({ locked = false }: { /** Con propuesta hecha, el 
 
 /**
  * «Requisitos de la campaña» (tarjeta crema, checks azules): empieza por el formato elegido. Las instrucciones y el
- * vídeo de ejemplo de ese formato (campaigns.format_briefs) van antes del brief general; sin vídeo del formato, el
- * material de la campaña.
+ * vídeo de ejemplo de ese formato (campaigns.format_briefs) van antes del brief general; el material de la campaña
+ * (campaigns.material_url) va aparte, siempre que lo haya.
  */
-export function Requirements({ brief, exampleUrl, items, byFormat = {} }: { brief: React.ReactNode; exampleUrl: string | null; items: React.ReactNode[]; byFormat?: FormatBriefs }) {
+export function Requirements({ brief, emptyBrief, materialUrl, items, byFormat = {} }: { brief: React.ReactNode; /** Texto sin brief general ni del formato. */ emptyBrief?: string; materialUrl: string | null; items: React.ReactNode[]; byFormat?: FormatBriefs }) {
   const ctx = useAppFormat();
   const f = ctx?.format ?? null;
   const label = f ? FORMAT_INFO[f].label : null;
   const own = f ? byFormat[f] : undefined;
-  const example = own?.video_url || exampleUrl;
+  const example = own?.video_url || null;
   return (
     <section className="rounded-[18px] bg-cream px-5 py-5" aria-labelledby="requisitos">
       <h2 id="requisitos" className="flex items-center gap-2 text-lg font-extrabold">
@@ -57,10 +57,20 @@ export function Requirements({ brief, exampleUrl, items, byFormat = {} }: { brie
       </h2>
       {own?.brief && <div className="mt-3 whitespace-pre-wrap text-[15px] font-medium [overflow-wrap:anywhere]">{own.brief}</div>}
       {brief && <div className="mt-3 whitespace-pre-wrap text-[15px] text-foreground/85">{brief}</div>}
-      {example && (
-        <a href={example} target="_blank" rel="noreferrer noopener" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
-          <Icon name="play" size={16} /> Ver vídeo de ejemplo{label ? ` de ${label.toLowerCase()}` : ""}
-        </a>
+      {!brief && !own?.brief && emptyBrief && <p className="mt-3 text-[15px] text-muted">{emptyBrief}</p>}
+      {(example || materialUrl) && (
+        <div className="mt-3 flex flex-wrap gap-x-5">
+          {example && (
+            <a href={example} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
+              <Icon name="play" size={16} /> Ver vídeo de ejemplo{label ? ` de ${label.toLowerCase()}` : ""}
+            </a>
+          )}
+          {materialUrl && (
+            <a href={materialUrl} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
+              Material de la campaña ↗
+            </a>
+          )}
+        </div>
       )}
       <ul className="mt-3 space-y-2.5 text-[15px]">
         {items.map((it, i) => (

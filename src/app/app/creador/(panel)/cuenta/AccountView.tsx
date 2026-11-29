@@ -89,8 +89,10 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
             {/* Perfil: cabecera (foto, nombre, cuenta y estado) y los dos formularios, cada uno con su «Guardar» (acciones distintas). */}
             <section id="perfil" className={card} aria-labelledby="perfil-titulo">
               <h2 id="perfil-titulo" className="sr-only">Perfil</h2>
+              {/* #datos: el aviso «Completa tu ciudad, edad y género» (DemographicsNotice) lleva aquí. */}
+              <span id="datos" className="block scroll-mt-6" aria-hidden="true" />
               <BasicsForm userId={s.userId} identity={identity} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "" }} disabled={creator.review_status === "suspended" || rejectedFinal} />
-              <div id="contenido" className="mt-6 scroll-mt-6 border-t border-border pt-5">
+              <div id="perfil-creador" className="mt-6 scroll-mt-6 border-t border-border pt-5">
                 <ProfileForm
                   initial={{ niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
                   params={params}

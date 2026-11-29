@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
+import { formatDateEs } from "@/lib/dates";
 import type { MoneySummary } from "@/lib/money";
 import type { getPayoutState } from "@/lib/creator/payout-state";
 import type { Payout } from "@/lib/database.types";
@@ -15,9 +16,19 @@ const eurShort = (n: number) => `${String(n).replace(".", ",")} €`;
  * recibe). Con un cobro en curso, su bloque sustituye a los botones. Las reglas son las de getPayoutState, las mismas
  * que la web.
  */
-export function AppWallet({ summary, state, openPayoutBlock }: { summary: MoneySummary; state: State; /** Cobro en curso (estado y factura), si lo hay. */ openPayoutBlock?: React.ReactNode }) {
+export function AppWallet({ summary, state, bonusDay, openPayoutBlock }: { summary: MoneySummary; state: State; /** Día del bonus (Parámetros de campaña), para el desglose de lo pendiente. */ bonusDay: number; /** Cobro en curso (estado y factura), si lo hay. */ openPayoutBlock?: React.ReactNode }) {
   const feeText = String(state.feePct).replace(".", ",");
   const btn = "vz-app-btn w-full !min-h-[76px] flex-col !gap-0.5 px-2 py-2.5 text-center leading-tight";
+  const nextDate = state.nextMaturesAt ? formatDateEs(state.nextMaturesAt.slice(0, 10)) : null;
+  // Lo pendiente y su desglose, como en la web anterior al rediseño.
+  const pendingHint = [
+    summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${bonusDay} días` : "",
+    summary.awaiting_publication_cents ? `${formatMoney(summary.awaiting_publication_cents)} al verificar tu publicación` : "",
+    summary.in_review_cents ? `${formatMoney(summary.in_review_cents)} en vídeos en revisión` : "",
+    summary.bonus_possible_cents ? `hasta ${formatMoney(summary.bonus_possible_cents)} de bonus por vídeo en juego` : "",
+    summary.reserved_cents ? `+ ${formatMoney(summary.reserved_cents)} reservado en tu cobro` : "",
+  ].filter(Boolean).join(" · ") || "Pendiente de verificar y retenido";
+  const detailRow = "flex justify-between gap-3 py-2";
   return (
     <section className="vz-app-dark px-5 py-5 md:px-6 md:py-6" aria-labelledby="total-cartera">
       <div className="flex items-center justify-between gap-3">
@@ -30,6 +41,30 @@ export function AppWallet({ summary, state, openPayoutBlock }: { summary: MoneyS
         <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.young)}</dd></div>
         <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">Ya cobrado en anteriores retiros</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(summary.paid_cents)}</dd></div>
       </dl>
+      {state.young > 0 && nextDate && (
+        <p className="mt-2 text-xs opacity-75 md:mt-3">{formatMoney(state.young)} aún no tienen {state.waitDays} días: los primeros, el {nextDate}.</p>
+      )}
+
+      <details className="group mt-3 rounded-[14px] border border-cream/15 md:mt-4">
+        <summary className="flex min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-3 px-4 text-sm font-semibold">
+          <span>Más detalle</span>
+          <Icon name="chevron" size={16} className="vz-acc-icon shrink-0 opacity-75 transition" />
+        </summary>
+        <dl className="divide-y divide-cream/15 border-t border-cream/15 px-4 text-sm">
+          <div className={detailRow}>
+            <dt><span className="block opacity-85">Lo que has generado</span><span className="block text-xs opacity-65">Desde que empezaste</span></dt>
+            <dd className="shrink-0 font-bold tabular-nums">{formatMoney(summary.generated_cents)}</dd>
+          </div>
+          <div className={detailRow}>
+            <dt className="min-w-0"><span className="block opacity-85">Pendiente</span><span className="block text-xs opacity-65">{pendingHint}</span></dt>
+            <dd className="shrink-0 font-bold tabular-nums">{formatMoney(summary.pending_cents + summary.awaiting_publication_cents)}</dd>
+          </div>
+          <div className={detailRow}>
+            <dt><span className="block opacity-85">Ya pagado (neto)</span><span className="block text-xs opacity-65">{summary.requested_cents ? `${formatMoney(summary.requested_cents)} netos en proceso` : "Transferido a tu cuenta"}</span></dt>
+            <dd className="shrink-0 font-bold tabular-nums">{formatMoney(summary.paid_cents)}</dd>
+          </div>
+        </dl>
+      </details>
 
       {state.openPayout ? (
         <div className="mt-4 text-foreground">{openPayoutBlock}</div>
@@ -125,6 +160,11 @@ export function AppPayoutRules({ state }: { state: State }) {
           <li key={i} className="flex gap-3"><span className="mt-[0.5em] h-2 w-2 shrink-0 rounded-[2px] bg-brand" aria-hidden="true" /><span>{r}</span></li>
         ))}
       </ul>
+      {!state.noInvoice && (
+        <p className="mt-4 text-sm text-muted">
+          ¿Dudas con la factura? En <Link href="/app/creador/ayuda" className="font-semibold text-brand-ink underline-offset-4 hover:underline">Ayuda</Link> te explicamos qué debe llevar.
+        </p>
+      )}
     </section>
   );
 }

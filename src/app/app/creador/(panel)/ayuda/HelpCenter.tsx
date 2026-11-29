@@ -45,7 +45,7 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
             {list.length ? (
               <div className="vz-app-card divide-y divide-border">
                 {list.map((f, i) => (
-                  <details key={f.q} className="group px-4 md:px-5" open={i === 0}>
+                  <details key={`${f.category}-${f.q}`}className="group px-4 md:px-5" open={i === 0}>
                     <summary className="flex items-center justify-between gap-4 py-4 text-[15px] font-bold">
                       <span>{f.q}</span>
                       <span aria-hidden="true" className="shrink-0 text-xl font-semibold leading-none text-muted"><span className="group-open:hidden">+</span><span className="hidden group-open:inline">−</span></span>

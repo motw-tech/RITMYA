@@ -1,15 +1,18 @@
+import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Notice } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
-import { campaignBar, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
-import { isLiveApplication, type Availability } from "@/lib/creator/rules";
+import { applicationStatusOf, campaignBar, creatorFacingBudget, prizeReservedCents, toCreatorView } from "@/lib/economics";
+import { formatMoney } from "@/lib/pricing";
+import { isAppRequest } from "@/lib/in-app";
+import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
 import { availabilityOf, orgServicePcts } from "@/lib/creator/campaign";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign } from "@/lib/database.types";
 import { campaignFormats, FORMAT_INFO, isFormat, pricingFormat } from "@/lib/campaign-formats";
-import { AppCampaigns, type AppCampaignCard, type AppPendingItem } from "./AppCampaigns";
+import { AppCampaigns, type AppCampaignCard, type AppPastCard, type AppPendingItem } from "./AppCampaigns";
 import { creatorTodo } from "@/lib/creator/todo";
 import { prizeAmounts } from "@/lib/prizes";
 import { targetProblem } from "@/lib/campaign-target";
@@ -28,10 +31,12 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const typeFilter = isFormat(tipo) ? tipo : null;
   const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
   const review = bundle?.creator.review_status;
-  const [{ data: campaigns }, { data: apps }] = await Promise.all([
+  const [{ data: campaigns }, { data: apps }, { data: videos }, inApp] = await Promise.all([
     // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
     createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
+    supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
+    isAppRequest(),
   ]);
   // Bloqueos (App Store 1.2): las campañas de organizaciones bloqueadas (por él o que le bloquearon) no salen, salvo
   // en las que ya tiene propuesta.
@@ -50,6 +55,18 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
   const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));
   const open = list.filter((c) => !mine.includes(c) && a(c) === "abierta" && !["accepted", "rejected", "removed"].includes(appOf(c.id)?.status ?? ""));
+  // Solo en la web (como antes del rediseño): las propuestas vivas de campañas en pausa o con la fecha de fin pasada, las
+  // rechazadas («Esta vez no») y en las que entró. La app no las enseña (lo suyo está en Mis campañas).
+  const past = inApp ? [] : list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.status === "rejected" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));
+  const pastCard = (c: Campaign): AppPastCard => {
+    const app = appOf(c.id);
+    // Rechazado: el creador lo ve como «Esta vez no», igual que en la ficha (ApplyButton).
+    const base = app ? applicationStatusOf(app, c.status) : null;
+    const status = base && app?.status === "rejected" && base.label === "Rechazado" ? "Esta vez no" : base?.label ?? null;
+    const state = !running(c) ? ({ paused: "Pausada", finished: "Terminada", cancelled: "Cancelada" } as Record<string, string>)[c.status] ?? null : a(c) !== "abierta" && !app ? AVAILABILITY_LABEL[a(c)].label : null;
+    const price = app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? `Tu precio ${formatMoney(app.agreed_cents)} · recibirás ${formatMoney(app.net_cents)}` : `Cobras ${formatMoney(app.agreed_cents)} por vídeo`) : null;
+    return { id: c.id, name: c.name, artist: c.artist_name, cover: c.cover_url, video: c.cover_video_url, status, state, price };
+  };
 
   // Web y app (especificación de RITMYA, fase 2; web desde el 26/11/2026): «Pendientes» (poco tiempo para publicar o vídeo rechazado) y las
   // abiertas en las que aún no ha propuesto, con «Hasta X € extra» y «Participar». Lo suyo está en Mis campañas.
@@ -69,10 +86,15 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   );
   const notice = review === "suspended" ? <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>
     : isRejectedFinal(bundle?.creator) ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">Puedes ver las campañas, pero no participar en ellas. Si crees que es un error, escríbenos desde Ayuda.</Notice>
+    : review === "rejected" ? (
+      <Notice tone="danger" title="Necesitamos cambios en tu perfil" action={<Link href={inApp ? "/app/creador/cuenta/perfil" : "/app/creador/cuenta"} className="vz-app-btn vz-app-btn-sm shrink-0 !min-h-9 px-4 text-sm">Revisar perfil</Link>}>
+        {bundle?.creator.review_note || "Revisa tu perfil y vuelve a enviarlo."} Mientras tanto puedes ver las campañas, pero no participar.
+      </Notice>
+    )
     : review !== "approved" ? <Notice tone="warn" title="Tu perfil aún no está aprobado">Puedes ver las campañas; para participar tenemos que aprobar tu perfil (menos de 24 h).</Notice>
     : undefined;
   const emptyText = typeFilter && all.length ? `No hay campañas de ${FORMAT_INFO[typeFilter].label.toLowerCase()} abiertas ahora mismo.` : "No hay campañas abiertas ahora mismo. Las nuevas aparecen aquí en cuanto se abren.";
-  return <AppCampaigns filter={typeFilter} open={open.map(appCard)} pending={pending} notice={notice} emptyText={emptyText} />;
+  return <AppCampaigns filter={typeFilter} open={open.map(appCard)} pending={pending} notice={notice} emptyText={emptyText} past={past.map(pastCard)} />;
 }
 
 /** Días que le quedan a una campaña que termina el día `end` (0 = último día). */

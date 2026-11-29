@@ -116,7 +116,7 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep, budgetRequired = true }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep; /** Asistente: presupuesto obligatorio (app). En la web se puede dejar vacío (sin tope), como antes. */ budgetRequired?: boolean }) {
   // App de iOS (especificación de RITMYA, crear campaña en 3 pasos): todos los campos siguen en el formulario (se envían
   // juntos) y solo se ve el bloque del paso actual. En la web los bloques son `contents` y no cambian nada.
   const stepCls = (n: AppStep) => (appStep == null || appStep === n ? "contents" : "hidden");
@@ -327,7 +327,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
           <>
-            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null} />
+            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null && budgetRequired} />
             {appStep != null && (
               <div className="mt-3" data-no-swipe>
                 <input type="range" className="w-full accent-brand" min={250} max={10000} step={50} value={Math.min(10000, Math.max(250, Number(budgetEur) || 250))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />

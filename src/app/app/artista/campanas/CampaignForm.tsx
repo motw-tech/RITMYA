@@ -26,7 +26,7 @@ const APP_STEPS: { n: AppStep; title: string }[] = [
  * organización dentro; la acción los pasa a neto antes de guardarlos. La conversión se hace en el servidor
  * (artistCampaignView, auditoría 14/11/2026): aquí no llegan el % de servicio, el CPM ni los premios.
  */
-export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices, app = false }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; servicePrices?: ServicePrices; app?: boolean }) {
+export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices, app = false, budgetRequired = true }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; servicePrices?: ServicePrices; app?: boolean; /** Asistente: presupuesto obligatorio. En la web se puede dejar vacío (sin tope). */ budgetRequired?: boolean }) {
   const { readOnly } = usePanel();
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
@@ -64,7 +64,8 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
   if (app) {
     const cur = APP_STEPS[step - 1];
     // App y móvil: una columna con la barra de progreso arriba. Web de escritorio (md:): columna de pasos a la
-    // izquierda, el formulario en el centro y el resumen a la derecha (xl:; entre md y xl va debajo de los pasos).
+    // izquierda y el formulario en el centro. El resumen solo desde lg: (`hidden lg:block`): entre lg y xl, debajo de los
+    // pasos; desde xl, a la derecha. En la app, el móvil y entre md y lg no se ve.
     return (
       <form ref={formRef} noValidate onSubmit={(e) => { if (step < 3 || !stepValid()) { e.preventDefault(); if (step < 3) next(); return; } keepOnSubmit(action)(e); }} className="md:grid md:grid-cols-[190px_minmax(0,1fr)] md:items-start md:gap-x-8 md:gap-y-4 lg:grid-rows-[auto_1fr] xl:grid-cols-[210px_minmax(0,1fr)_270px] xl:grid-rows-none" aria-describedby="campaign-form-help">
         <nav className="hidden md:sticky md:top-6 md:col-start-1 md:row-start-1 md:block" aria-label="Pasos">
@@ -108,6 +109,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           {!canBudget && <input type="hidden" name="budget_eur" value="" />}
           <CampaignFields
             appStep={step}
+            budgetRequired={budgetRequired}
             budget={!canBudget ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija el responsable. Pídeselo si la campaña la necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }}
             artist
             cpm={{ editable: false }}

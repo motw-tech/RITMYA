@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { DEFAULT_AUTH } from "@/lib/auth-providers";
+import { LegalFooter } from "./LegalFooter";
 import "./auth-theme.css";
 
 /** Alturas de las barras del ecualizador decorativo (17, como en el diseño), en % del alto. */
@@ -15,8 +16,9 @@ const EQ = [34, 58, 42, 76, 52, 90, 64, 46, 82, 60, 38, 70, 94, 56, 44, 66, 30];
  */
 export function PaperAuthShell({ children, logo, ageNote, headline, highlight }: { children: React.ReactNode; logo?: LogoImage; ageNote?: string; headline?: string; highlight?: string }) {
   const custom = (headline && headline !== DEFAULT_AUTH.headline) || (highlight && highlight !== DEFAULT_AUTH.highlight);
-  const lead = custom ? headline : "Ahora tú decides";
-  const accent = custom ? highlight : "cuánto ganas por tus TikToks.";
+  // Por línea: si el admin deja una vacía, sale la del diseño (nunca una primera línea en blanco).
+  const lead = (custom && headline) || "Ahora tú decides";
+  const accent = (custom && highlight) || "cuánto ganas por tus TikToks.";
   return (
     <div className="vz-auth-paper flex min-h-dvh">
       <aside className="relative hidden w-[54%] shrink-0 flex-col justify-between overflow-hidden bg-[#0e0c0b] px-14 py-12 text-[#f4efe7] lg:flex">
@@ -51,19 +53,7 @@ export function PaperAuthShell({ children, logo, ageNote, headline, highlight }:
 
         <main className="flex flex-1 justify-center px-4 pb-10 pt-4 sm:pt-8 lg:pt-[72px]">{children}</main>
 
-        <footer className="px-4 pb-10 text-center text-xs text-[#5b6478] sm:pb-8">
-          {ageNote && (
-            <p className="mb-2">
-              {ageNote.split(/(mayores de 18 años)/i).map((part, i) => (part.toLowerCase() === "mayores de 18 años" ? <strong key={i} className="text-[#14213d]">{part}</strong> : <span key={i}>{part}</span>))}
-            </p>
-          )}
-          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1" aria-label="Legal">
-            <Link href="/legal" className="hover:text-[#14213d]">Aviso legal</Link>
-            <Link href="/legal#terminos" className="hover:text-[#14213d]">Términos y condiciones</Link>
-            <Link href="/legal#privacidad" className="hover:text-[#14213d]">Política de privacidad</Link>
-            <Link href="/legal#cookies" className="hover:text-[#14213d]">Política de cookies</Link>
-          </nav>
-        </footer>
+        <LegalFooter ageNote={ageNote} />
       </div>
     </div>
   );

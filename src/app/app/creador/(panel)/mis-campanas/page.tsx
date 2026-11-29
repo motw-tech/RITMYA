@@ -20,6 +20,7 @@ import { Icon } from "@/components/app/icons";
 import { CounterActions } from "../avisos/CounterActions";
 import { LeaveButton } from "../campanas/[id]/LeaveButton";
 import { BoostCodeForm } from "./BoostCodeForm";
+import { isAppRequest } from "@/lib/in-app";
 
 export const metadata = { title: "Mis campañas" };
 
@@ -52,7 +53,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const s = await requireRole("creator");
   const admin = createAdminClient();
   const supabase = await createClient();
-  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }] = await Promise.all([
+  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }, inApp] = await Promise.all([
     searchParams,
     creatorTodo(s.userId),
     getMyCreator(s.userId),
@@ -66,6 +67,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
       .is("replaced_by", null)
       .order("created_at", { ascending: false })
       .limit(40),
+    isAppRequest(),
   ]);
   if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
   // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
@@ -264,19 +266,25 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   ) : (
     <Empty>Aquí verás tus vídeos enviados: primero los que están en revisión y después los cobrados.</Empty>
   );
+  // Todos sus vídeos (también los sustituidos, anulados o de hace tiempo) están en Vídeos.
+  const allVideos = (
+    <p className="mt-4 text-center">
+      <Link href="/app/creador/videos" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-ink">Ver todos mis vídeos <Icon name="chevron" size={14} className="-rotate-90" /></Link>
+    </p>
+  );
 
   return (
     <>
       <PageTitle title="Mis campañas" subtitle="Tus solicitudes, ofertas y vídeos." />
       {recent.length > 0 && (
         <div className="mb-5">
-          <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href="/app/creador/cuenta#avisos" className="btn-secondary text-xs">Ver avisos</Link>}>
+          <Notice tone={recent.length >= 3 ? "danger" : "warn"} title={`Tienes ${recent.length} aviso${recent.length > 1 ? "s" : ""} en los últimos 90 días (con 3 revisamos tu cuenta)`} action={<Link href={inApp ? "/app/creador/cuenta/perfil#avisos" : "/app/creador/cuenta#avisos"} className="btn-secondary text-xs">Ver avisos</Link>}>
             Último: {recent[0].reason}
           </Notice>
         </div>
       )}
-      {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice /></div>}
-      <SegmentedTabs label="Apartados de Mis campañas" segments={segments} initial={initial} panels={[solicitudes, ofertas, pendientes, terminadas]} />
+      {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice href={inApp ? "/app/creador/cuenta/perfil#datos" : undefined} /></div>}
+      <SegmentedTabs label="Apartados de Mis campañas" segments={segments} initial={initial} panels={[solicitudes, ofertas, <>{pendientes}{allVideos}</>, <>{terminadas}{allVideos}</>]} />
     </>
   );
 }

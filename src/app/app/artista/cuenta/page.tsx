@@ -104,6 +104,17 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
           </details>
         </div>
       )}
+      {/* En la web los textos legales no tienen otro enlace (en la app están en el menú de Cuenta). */}
+      {!inApp && (
+        <Panel className="mt-6">
+          <SectionTitle icon="invoice">Legal</SectionTitle>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <li><Link href="/legal#terminos-artistas" className="text-brand underline">Términos para artistas</Link></li>
+            <li><Link href="/legal#privacidad" className="text-brand underline">Política de privacidad</Link></li>
+            <li><Link href="/legal" className="text-brand underline">Aviso legal</Link></li>
+          </ul>
+        </Panel>
+      )}
     </>
   );
 }

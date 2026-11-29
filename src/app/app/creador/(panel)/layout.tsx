@@ -61,7 +61,7 @@ async function walletFor(userId: string): Promise<number | null> {
 
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
-  const [bundle, theme, panel, todo, inApp, access, unread] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId), isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null), unreadCreatorNotices(s.userId)]);
+  const [bundle, theme, panel, todo, inApp, access, unread, wallet] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId), isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null), unreadCreatorNotices(s.userId), walletFor(s.userId)]);
   // Alta desde el admin con enlace de acceso: sin contraseña no puede entrar con email. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
@@ -70,7 +70,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
     <>
       {needsPassword && (
         <Notice tone="info" title="Crea tu contraseña">
-          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/creador/cuenta" className="underline">Mi cuenta</Link>.
+          Has entrado con un enlace de acceso. Para poder entrar también con tu email y una contraseña, créala en <Link href="/app/creador/cuenta" className="underline">Cuenta</Link>.
         </Notice>
       )}
     </>
@@ -79,7 +79,6 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   // App de iOS (especificación del 20/11/2026): cartera y «+» arriba; abajo Mis campañas, Campañas y Cuenta. Sin
   // pestaña de Avisos: lo pendiente está en Mis campañas (punto naranja) y llega por push.
   if (inApp) {
-    const wallet = await walletFor(s.userId);
     const menu: AppMenuItem[] = [
       { href: "/app/creador/estadisticas", label: "Estadísticas" },
       { href: "/app/creador/referidos", label: "Invita y gana" },
@@ -113,12 +112,13 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   const navGroups = groups(todo, community);
   if (panel.extra_url && panel.extra_label) navGroups[navGroups.length - 1].items.push({ href: panel.extra_url, label: panel.extra_label, icon: "external", external: true });
   const handle = primaryAccount(bundle.accounts)?.handle;
-  const wallet = await walletFor(s.userId);
+  // Estado de la revisión del perfil («Aprobado», «En revisión»…), también junto al @usuario.
+  const reviewText = statusText[creator.review_status === "rejected" && creator.rejected_final ? "rejected_final" : creator.review_status] ?? null;
 
   return (
     <PaperShell
       groups={navGroups}
-      user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], sub: handle ? `@${handle.replace(/^@/, "")}` : (statusText[creator.review_status === "rejected" && creator.rejected_final ? "rejected_final" : creator.review_status] ?? null), avatar: creator.avatar_url }}
+      user={{ name: creator.display_name || s.profile.full_name || s.email.split("@")[0], sub: handle ? [`@${handle.replace(/^@/, "")}`, reviewText].filter(Boolean).join(" · ") : reviewText, avatar: creator.avatar_url }}
       logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       homeHref="/app/creador/campanas"
       wallet={{ text: wallet === null ? "—" : formatMoney(wallet), href: "/app/creador/dinero", label: "Mi cartera" }}
