@@ -72,52 +72,31 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
     return fail(`No tienes saldo libre suficiente: te faltan ${formatMoney(toOrgGross(total - Math.max(free, 0), pct))}. Añade saldo en «Saldo y facturas» y vuelve a enviarla.`);
   }
 
-  const now = new Date().toISOString();
-  const { data: c, error: ce } = await admin
-    .from("campaigns")
-    .insert({
-      org_id: org.id,
-      name: d.name,
-      kind: "macro",
-      macro_creator_id: cr.user_id,
-      status: "approved",
-      budget_cents: total,
-      max_videos_per_creator: d.videos,
-      max_creators: 1,
-      platforms: [d.platform],
-      brief: d.brief,
-      song_title: d.song_title || null,
-      sound_url: d.sound_url || null,
-      end_date: d.end_date || null,
-      selection_mode: "artist",
-      review_mode: "artist",
-      platform_pct: 0,
-      creator_pct: 0,
-      created_by: g.s.userId,
-      submitted_by: g.s.userId,
-      submitted_at: now,
-    })
-    .select("id, name, end_date")
-    .single();
-  if (ce || !c) return fail(ce ? dbErrorMessage(ce) : "No se ha podido crear la propuesta.");
+  // Campaña macro y su propuesta en una sola transacción con la organización bloqueada (20261202100000): un doble envío
+  // no crea dos propuestas al mismo creador y dos propuestas a la vez no pasan las dos con saldo para una.
   const note = `Propuesta directa: ${d.videos} vídeo${d.videos === 1 ? "" : "s"} a tu precio fijo.`;
-  const { error: ae } = await admin.from("campaign_applications").insert({
-    campaign_id: c.id,
-    creator_id: cr.user_id,
-    status: "countered",
-    proposed_cents: unit,
-    counter_cents: unit,
-    counter_note: note,
-    markup_pct: 0,
-    ...(cr.macro_fee_pct != null ? { creator_fee_pct: Number(cr.macro_fee_pct) } : {}),
-    platform: d.platform,
-    decided_by: g.s.userId,
-    decided_at: now,
+  const { data: newId, error: pe } = await admin.rpc("propose_macro_campaign", {
+    p_org: org.id,
+    p_creator: cr.user_id,
+    p_actor: g.s.userId,
+    p_name: d.name,
+    p_brief: d.brief,
+    p_platform: d.platform,
+    p_videos: d.videos,
+    p_song_title: d.song_title || undefined,
+    p_sound_url: d.sound_url || undefined,
+    p_end_date: d.end_date || undefined,
+    p_note: note,
   });
-  if (ae) {
-    await admin.from("campaigns").delete().eq("id", c.id);
-    return fail(dbErrorMessage(ae));
+  if (pe || !newId) {
+    if (pe?.hint === "insufficient_balance") {
+      const nowFree = await orgFreeBalance(org.id).catch(() => free);
+      return fail(`No tienes saldo libre suficiente: te faltan ${formatMoney(toOrgGross(total - Math.max(Math.min(nowFree, total), 0), pct))}. Añade saldo en «Saldo y facturas» y vuelve a enviarla.`);
+    }
+    return fail(pe ? dbErrorMessage(pe) : "No se ha podido crear la propuesta.");
   }
+  const { data: c } = await admin.from("campaigns").select("id, name, end_date").eq("id", newId).single();
+  if (!c) return fail("No se ha podido crear la propuesta.");
   await logActivity(g.s.userId, "macro.proposed", "campaign", c.id, { creator: cr.user_id, videos: d.videos, unit_cents: unit, total_cents: total });
 
   // Aviso al creador (lo que cobra él: su precio fijo, menos su comisión).
