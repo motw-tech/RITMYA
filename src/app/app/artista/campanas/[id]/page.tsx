@@ -311,7 +311,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     { key: "aprobados", title: "Aprobados", items: vids.filter((v) => v.status === "approved" && !toReview(v)) },
     { key: "otros", title: closedVids.some((v) => v.status === "replaced") ? "Rechazados, anulados y sustituidos" : "Rechazados y anulados", items: closedVids },
   ].filter((sec) => sec.items.length > 0);
-  const decide = <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />;
+  const decide = <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} hasServices={c.service_fee_cents > 0} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />;
   // App (fase 4, «Nueva campaña para aprobar»): si Ritmya la ha preparado y espera al artista, la decisión va arriba, bajo
   // la cabecera, y no al final de la página.
   const approveOnTop = inApp && c.status === "pending_approval";
@@ -393,7 +393,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <p className="text-xs text-muted">
           Servicios de Ritmya: {SERVICE_KEYS.filter((k) => services[k]).map((k) => SERVICE_INFO[k].label).join(", ") || "ninguno"}
           {/* La cuota es el precio que viste al contratarla: tal cual, sin pasar a bruto. */}
-          {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${["draft", "pending_review", "pending_approval"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
+          {c.service_fee_cents > 0 ? ` · ${formatMoney(c.service_fee_cents)} ${c.status === "pending_approval" ? "que se cobran a tu saldo al aprobarla" : ["draft", "pending_review"].includes(c.status) ? "que se cobran a tu saldo cuando Ritmya la publique" : "cobrados a tu saldo al publicarla"}` : ""}.
         </p>
       )}
       {changeReq?.status === "pending" && <Notice tone="info" title="Cambios pendientes de aprobar por Ritmya">Has pedido cambiar: {Object.keys(changeReq.changes as object).map((k) => FIELD_LABEL[k as ChangeField] ?? k).join(", ")}. Mientras, los creadores ven la versión actual.</Notice>}
@@ -815,7 +815,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{price$(app?.agreed_cents ?? null)}</td>
                               <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
-                              <td className="text-right font-semibold text-ok">{formatMoney((g(chargedByCreator.get(uid) ?? 0) ?? 0) + bonus)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(bonus)} de premios o bonus</span> : null}</td>
+                              <td className="text-right font-semibold text-ok">{formatMoney(g((chargedByCreator.get(uid) ?? 0) + bonus) ?? 0)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(g(bonus) ?? 0)} de premios o bonus</span> : null}</td>
                               <td className="text-right text-muted">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
                           );
@@ -831,8 +831,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       <tfoot className="border-t border-foreground/20 text-sm font-semibold">
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
-                          {/* Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); premios y bonus, euros reales. */}
-                          <td className="text-right text-ok">{formatMoney((g([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges) ?? 0) + [...bonusOf.values()].reduce((x, n) => x + n, 0))}</td>
+                          {/* Lo cargado al saldo, como en Saldo y facturas (÷ 0,80), también los premios y bonus (orgTxShownCents). */}
+                          <td className="text-right text-ok">{formatMoney(g([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges + [...bonusOf.values()].reduce((x, n) => x + n, 0)) ?? 0)}</td>
                           <td className="text-right text-muted">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % de la bolsa` : "—"}</td>
                         </tr>
                       </tfoot>

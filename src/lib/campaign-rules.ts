@@ -175,11 +175,12 @@ export function changeRequestError(
 
 /**
  * Bolsa usada: lo gastado más lo comprometido (vídeos aprobados aún sin pagar con pay_on = publication, bonus
- * reservados de campañas anteriores y la reserva de la bolsa de premios). Es lo que cuenta para «Bolsa agotada» y los
- * avisos del 80/100 % (la misma cuenta que campaign_committed en SQL).
+ * reservados de campañas anteriores, la reserva de la bolsa de premios y el precio apartado al aceptar a cada creador
+ * que aún no ha enviado vídeo). Es lo que cuenta para «Bolsa agotada» y los avisos del 80/100 % (la misma cuenta que
+ * campaign_committed en SQL, que suma campaign_agreed_reserved desde la 20261112120000).
  */
-export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number; bonus_reserved_cents?: number; prize_reserved_cents?: number }): number {
-  return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0);
+export function budgetUsedCents(b: { spent_cents: number; unpaid_cents?: number; bonus_reserved_cents?: number; prize_reserved_cents?: number; agreed_reserved_cents?: number }): number {
+  return b.spent_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0) + (b.agreed_reserved_cents ?? 0);
 }
 
 /**

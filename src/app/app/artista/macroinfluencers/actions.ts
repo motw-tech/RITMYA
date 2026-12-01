@@ -138,14 +138,26 @@ export async function withdrawMacroProposal(input: { campaign_id: string }): Pro
   if (!g.ok) return fail(g.error);
   const admin = createAdminClient();
   const [{ data: c }, { data: app }] = await Promise.all([
-    admin.from("campaigns").select("id, kind, status").eq("id", id.data).maybeSingle(),
-    admin.from("campaign_applications").select("status").eq("campaign_id", id.data).maybeSingle(),
+    admin.from("campaigns").select("id, kind, status, name").eq("id", id.data).maybeSingle(),
+    admin.from("campaign_applications").select("status, counter_note, creator_id").eq("campaign_id", id.data).maybeSingle(),
   ]);
   if (!c || c.kind !== "macro") return fail("Propuesta no encontrada.");
-  if (app?.status !== "countered") return fail("El creador ya ha respondido: si necesitas cancelarla, escríbenos desde Ayuda.");
+  const answered = "El creador ya ha respondido: si necesitas cancelarla, escríbenos desde Ayuda.";
+  if (app?.status !== "countered") return fail(answered);
+  // Primero se retira la propuesta, solo si sigue sin respuesta: así, si el creador la acepta a la vez, o gana él
+  // (y no se cancela una campaña ya aceptada) o accept_counter la encuentra retirada.
+  const { data: taken, error: we } = await admin.from("campaign_applications").update({ status: "withdrawn", counter_note: "Propuesta retirada por la organización." }).eq("campaign_id", c.id).eq("status", "countered").select("id");
+  if (we) return fail(dbErrorMessage(we));
+  if (!taken?.length) return fail(answered);
   const r = await closeCampaign({ id: g.s.userId, name: g.s.profile.full_name || g.s.email, email: g.s.email }, "org", c.id, "La organización ha retirado la propuesta.");
-  if (!r.ok) return fail(r.error ?? "No se ha podido retirar.");
-  await admin.from("campaign_applications").update({ status: "withdrawn", counter_note: "Propuesta retirada por la organización." }).eq("campaign_id", c.id).eq("status", "countered");
+  if (!r.ok) {
+    // Sin cerrar la campaña, la propuesta vuelve a estar pendiente (si no, quedaría retirada con la bolsa reservada).
+    await admin.from("campaign_applications").update({ status: "countered", counter_note: app.counter_note }).eq("id", taken[0].id).eq("status", "withdrawn");
+    return fail(r.error ?? "No se ha podido retirar.");
+  }
+  // close_campaign solo avisa a quien tiene la propuesta abierta, y esta ya está retirada: se le avisa aquí.
+  const to = await userContact(app.creator_id).catch(() => null);
+  if (to?.email) await sendEmail(simpleMail(to.email, `Propuesta retirada · ${c.name}`, `La organización ha retirado su propuesta para «${c.name}». No tienes que hacer nada.`, { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` }, "macro.withdrawn"), { creator_id: app.creator_id }).catch((e) => reportError("withdrawMacroProposal: aviso al creador", e));
   refresh(c.id);
   return { ok: true, info: "Propuesta retirada: el saldo vuelve a estar libre." };
 }

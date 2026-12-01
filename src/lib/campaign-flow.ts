@@ -319,7 +319,10 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     // 'publication' aprobar no gasta, pero sí ocupa la bolsa, y es lo que decide si se pueden aprobar más vídeos.
     const usedBefore = r.spent_before_cents + (r.committed_before_cents ?? 0);
     const usedAfter = r.spent_cents + (r.committed_cents ?? 0);
-    const left = r.budget_cents != null ? r.budget_cents - usedAfter : null;
+    // Lo que queda, como la barra de la campaña (campaign_budget.free_cents): descuenta también los otros vídeos en
+    // revisión, que campaign_committed no cuenta. Si no se puede leer, la cuenta sin ellos.
+    const budgetCents = r.budget_cents;
+    const left = budgetCents != null ? await campaignBudget(v.campaign_id).then((b) => b.free_cents ?? budgetCents - usedAfter).catch(() => budgetCents - usedAfter) : null;
     // La organización ve los importes en bruto (con su % de servicio dentro): sus avisos y, si aprueba ella, el mensaje.
     const orgFmt = c ? await orgMoney(c.org_id) : formatMoney;
     // El precio del vídeo, como precio (+ % de servicio); el saldo y lo que queda en la bolsa, como presupuesto.

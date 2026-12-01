@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/pricing";
 import { artistReferralLink } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
+import { chunk, fetchAll } from "@/lib/paginate";
 import { formatDateEs } from "@/lib/dates";
 import { ShareLink } from "@/app/app/creador/(panel)/referidos/ShareLink";
 
@@ -30,7 +31,8 @@ export default async function ArtistReferrals() {
   // Con la clave de servicio: la RLS no deja ver otras organizaciones; aquí solo nombre, alta y lo que generó cada una.
   const [invited, credits] = await Promise.all([
     must(await admin.from("organizations").select("id, name, referred_at, created_at").eq("referred_by_org", org.id).order("referred_at", { ascending: false }), "cuentas invitadas") ?? [],
-    must(await admin.from("org_transactions").select("id, amount_cents, reason, created_at, referral_source, reversal_of").eq("org_id", org.id).eq("kind", "adjustment").not("referral_source", "is", null).order("created_at", { ascending: false }).limit(200), "abonos de referidos") ?? [],
+    // Todos los abonos (no solo los últimos): suman «Abonado a tu saldo» y lo de cada cuenta invitada.
+    fetchAll((from, to) => admin.from("org_transactions").select("id, amount_cents, reason, created_at, referral_source, reversal_of").eq("org_id", org.id).eq("kind", "adjustment").not("referral_source", "is", null).order("created_at", { ascending: false }).order("id").range(from, to)),
   ]);
   const tiers = [
     { pct: c.referral_artist_pct_1, from: 0, to: c.referral_artist_months_1 },
@@ -46,7 +48,7 @@ export default async function ArtistReferrals() {
   const total = credits.reduce((a, t) => a + shown(t.amount_cents), 0);
   const byOrg = new Map<string, number>();
   if (credits.length) {
-    const deposits = must(await admin.from("org_transactions").select("id, org_id").in("id", [...new Set(credits.map((t) => t.referral_source as string))]), "ingresos de invitadas") ?? [];
+    const deposits = (await Promise.all(chunk(credits.map((t) => t.referral_source)).map(async (ids) => must(await admin.from("org_transactions").select("id, org_id").in("id", ids), "ingresos de invitadas") ?? []))).flat();
     const orgOf = new Map(deposits.map((d) => [d.id, d.org_id]));
     for (const t of credits) {
       const o = orgOf.get(t.referral_source as string);
