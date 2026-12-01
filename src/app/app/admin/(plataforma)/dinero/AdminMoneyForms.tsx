@@ -141,7 +141,9 @@ export function PayoutActions({ id, status, netLabel, creatorName, batch = null,
       )}
       {!paypal && status === "requested" && <button name="status" value="invoice_received" className="btn-secondary text-xs" disabled={pending}>Factura recibida por email</button>}
       <ConfirmButton label="Rechazar" name="status" value="rejected" danger className="btn-secondary text-xs" popover pending={pending} confirmLabel="Sí, rechazar" effect={<>Rechaza el cobro de {netLabel} de {creatorName}: su saldo vuelve a estar disponible y recibe la nota como motivo (obligatoria).</>} />
-      {state.confirm && status === "requested" && (
+      {/* También con la factura recibida por email (sin archivo): el servidor pide confirmar el pago sin factura y, sin este
+          bloque, «Marcar pagado» no enseñaba nada (pruebas del 01/12/2026). */}
+      {state.confirm && (status === "requested" || status === "invoice_received") && (
         <span className="flex w-full flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">{state.confirm}</span>
           <input type="hidden" name="without_invoice" value="1" />

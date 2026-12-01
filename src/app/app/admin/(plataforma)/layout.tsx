@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { getAdminCounts, inboxTotal } from "@/lib/admin-data";
 import { eventsInReviewCount } from "@/lib/event-flow";
 import { AdminTabs, type AdminTab } from "@/components/app/AdminTabs";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Ajustes (reunión del 07/11/2026): lo que antes eran siete entradas del menú, ahora pestañas de un solo apartado. */
 const SETTINGS: AdminTab[] = [
@@ -20,7 +21,12 @@ const SETTINGS: AdminTab[] = [
 export default async function PlatformAdminLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("admin");
   // Una sola consulta con todos los contadores (la misma que usa la bandeja). Si falla: «!» en lugar de 0 (#171, #263).
-  const [c, eventsInReview] = await Promise.all([getAdminCounts(), eventsInReviewCount()]);
+  // Cuentas de artista por aceptar: salen en la bandeja (bajo Campañas) y cuentan en «Pendiente», como allí.
+  const [c, eventsInReview, pendingOrgs] = await Promise.all([
+    getAdminCounts(),
+    eventsInReviewCount(),
+    createAdminClient().from("organizations").select("id", { count: "exact", head: true }).eq("review_status", "pending").eq("status", "active").then((r) => (r.error ? 0 : r.count ?? 0)),
+  ]);
   const n = (v: number | undefined) => (c ? v ?? 0 : ("error" as const));
   return (
     <Shell
@@ -31,9 +37,9 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
         { label: "Web", href: "/app/admin/web", active: false },
       ]}
       nav={[
-        { href: "/app/admin", label: "Bandeja", exact: true, icon: "inbox", match: ["/app/admin/mensajes"], badge: c ? inboxTotal(c, eventsInReview) : "error" },
+        { href: "/app/admin", label: "Bandeja", exact: true, icon: "inbox", match: ["/app/admin/mensajes"], badge: c ? inboxTotal(c, eventsInReview) + pendingOrgs : "error" },
         { href: "/app/admin/creadores", label: "Creadores", icon: "user", match: ["/app/admin/estadisticas", "/app/admin/captacion"], badge: n(c ? c.pending_creators + c.links + c.stats_pending : undefined) },
-        { href: "/app/admin/artistas", label: "Artistas", icon: "mic", match: ["/app/admin/propuestas"] },
+        { href: "/app/admin/artistas", label: "Artistas", icon: "mic", match: ["/app/admin/propuestas"], badge: pendingOrgs },
         { href: "/app/admin/campanas", label: "Campañas", icon: "campaigns", badge: n(c ? c.applications + c.videos_submitted + c.campaigns_pending + c.campaigns_review + c.change_requests + (c.budget_requests ?? 0) + c.publications_review + c.overdue + (c.bonus_unmeasured ?? 0) : undefined) },
         { href: "/app/admin/dinero", label: "Dinero", icon: "money", match: ["/app/admin/contabilidad"], badge: n(c ? c.payouts_open + c.approvals + (c.payment_incidents ?? 0) : undefined) },
         { href: "/app/admin/tareas", label: "Tareas", icon: "check" },
@@ -43,7 +49,7 @@ export default async function PlatformAdminLayout({ children }: { children: Reac
         <AdminTabs
           sets={[
             [
-              { href: "/app/admin", label: "Pendiente", badge: c ? inboxTotal(c, eventsInReview) : "error" },
+              { href: "/app/admin", label: "Pendiente", badge: c ? inboxTotal(c, eventsInReview) + pendingOrgs : "error" },
               { href: "/app/admin/mensajes", label: "Mensajes", badge: n(c?.messages) },
             ],
             [

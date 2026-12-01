@@ -19,6 +19,7 @@ import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
+import { countsForMax } from "@/lib/creator/rules";
 import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -240,6 +241,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Terminada o cancelada, lo no usado ya volvió al saldo libre: la tarjeta enseña lo gastado, no «Quedan».
   const closed = c.status === "finished" || c.status === "cancelled";
   const spentGross = toOrgGross(budget.spent_cents, pct);
+  // Cerrada, sigue reservado lo que aún se puede pagar: vídeos aprobados por publicar (y sus bonus) y los premios hasta
+  // el reparto. «Lo demás volvió a tu saldo» no lo era todo (pruebas del 01/12/2026).
+  const stillReserved = closed ? toOrgGross(budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0), pct) : 0;
+  const closedNote = stillReserved > 0 ? `${formatMoney(stillReserved)} siguen reservados para vídeos aprobados por publicar y premios por repartir; lo demás volvió a tu saldo` : "lo que no se usó volvió a tu saldo";
   const spentPct = bar && bar.total > 0 ? Math.min(100, Math.round((spentGross / bar.total) * 100)) : 0;
   // Rendimiento de la campaña: views de los vídeos aprobados (la última medida) y cuántos están publicados.
   const totalViews = approvedFull.reduce((n, v) => n + (Number(v.views) || 0), 0);
@@ -291,6 +296,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   }
   const overdueOf = (a: (typeof all)[number]) => !orgPaused && isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
   const overdue = accepted.filter(overdueOf);
+  // «N creadores dentro grabando»: solo quien aún puede subir vídeos (no ha llegado al máximo) o tiene uno aprobado por
+  // publicar. Quien ya lo entregó todo no está grabando (pruebas del 01/12/2026).
+  const recording = accepted.filter((a) => {
+    const mine = lite.filter((v) => v.application_id === a.id);
+    const room = maxVideos == null || mine.filter((v) => countsForMax(v.status)).length < maxVideos;
+    return room || mine.some((v) => v.status === "approved" && ["pending", "failed"].includes(v.publication_status ?? ""));
+  });
   const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
   const base = `/app/artista/campanas/${c.id}`;
   const videosHref = (q: Record<string, string | null | undefined>) => {
@@ -387,7 +399,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
         <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>{inApp ? "Usa las pestañas de abajo." : "Usa las pestañas."}</Notice>
       ) : c.status === "finished" || c.status === "cancelled" ? null : (
-        <p className="text-xs text-muted">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
+        <p className="text-xs text-muted">Nada pendiente ahora mismo. {recording.length ? `${recording.length} creador${recording.length > 1 ? "es" : ""} dentro grabando.` : accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro, con todo entregado.` :"Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
       )}
       {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
         <p className="text-xs text-muted">
@@ -427,7 +439,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <div className="min-w-0">
               <h1 className="text-2xl font-extrabold leading-tight tracking-tight break-words">{c.name}</h1>
               <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-                {[c.artist_name, campaignFormats(c).length ? campaignFormats(c).map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
+                {[c.artist_name, campaignFormats(c).length ? campaignFormats(c).map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.status === "finished" && c.finished_at ? `terminó el ${formatDateEs(c.finished_at)}` : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
                 {campaignFormats(c).map((f) => <FormatIcon key={f} format={f} size={14} />)}
               </p>
               <span className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
@@ -442,7 +454,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">{closed ? `Gastado ${formatMoney(spentGross)}` : `Quedan ${formatMoney(bar.left)}`}</p>
-                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}{closed ? " · lo demás volvió a tu saldo" : ""}</p>
+                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}{closed ? ` · ${closedNote}` : ""}</p>
                   </div>
                   <p className="shrink-0 whitespace-nowrap text-xs opacity-75">{closed ? `${spentPct} % usado` : `Completada al ${bar.pct} %`}</p>
                 </div>
@@ -517,7 +529,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-navy-2" role="img" aria-label={`Gastado ${formatMoney(spentGross)} de ${formatMoney(bar.total)}.`}>
                     <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, spentPct)}%` }} />
                   </div>
-                  <p className="mt-1.5 text-[11px] opacity-75">La campaña está cerrada: lo que no se usó volvió a tu saldo.</p>
+                  <p className="mt-1.5 text-[11px] opacity-75">La campaña está cerrada: {closedNote}.</p>
                 </>
               ) : bar ? (
                 <>

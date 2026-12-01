@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, fromOrgPrice, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { prizePoolCents } from "@/lib/prizes";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
@@ -145,6 +145,15 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   // El admin ve y escribe los precios como el artista (13/11/2026): con su % de servicio dentro.
   const fmt = by === "org" || by === "admin" ? orgFmt : formatMoney;
   const view = (cents: number | null) => (by === "org" || by === "admin" ? toOrgPrice(cents, pct) : cents);
+  // Suelo de la contraoferta (1 € para el creador) dicho en lo que escribe quien decide: la organización y el admin, en
+  // bruto y en euros enteros (con un 20 % es 2 €, no «1 €», que es justo lo que acaban de escribir).
+  const counterFloorError = () => {
+    for (let e = 1; e <= 100; e++) {
+      const net = by === "org" || by === "admin" ? fromOrgPrice(e * 100, pct) : e * 100;
+      if (creatorShareCents(net, app.markup_pct) >= MIN_PRICE_CENTS) return `La contraoferta tiene que ser de al menos ${formatMoney(e * 100)} por vídeo.`;
+    }
+    return "La contraoferta es demasiado baja.";
+  };
   let expected = expectedCents ?? null;
   if (by === "org" && expected != null) {
     if (view(app.proposed_cents) !== expected) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -191,7 +200,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     // con un máximo por vídeo por debajo de ese mínimo, no se podía contraofertar nada. La base de datos lo vuelve a
     // comprobar con campaign_applications_counter_floor.
     if (creatorShareCents(d.counter_cents, app.markup_pct) < MIN_PRICE_CENTS) {
-      return { ok: false, error: "La contraoferta tiene que ser de al menos 1 € por vídeo." };
+      return { ok: false, error: counterFloorError() };
     }
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
     let q = admin
@@ -202,7 +211,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     q = app.proposed_cents == null ? q.is("proposed_cents", null) : q.eq("proposed_cents", app.proposed_cents);
     const { data: rows, error } = await q.select("id");
     // El suelo de la base de datos lleva el mínimo en neto: a quien decide, sin cifras.
-    if (error?.hint === "below_creator_min") return { ok: false, error: "La contraoferta tiene que ser de al menos 1 € por vídeo." };
+    if (error?.hint === "below_creator_min") return { ok: false, error: counterFloorError() };
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
