@@ -12,7 +12,7 @@ alter table public.organizations alter column service_pct set default 20;
 
 select plan(14);
 -- Tests del modelo anterior a la bolsa en el saldo (20261116120000): sin apuntar la bolsa automáticamente.
-alter table public.campaigns disable trigger campaigns_fund_budget;
+alter table public.campaigns disable trigger campaigns_pool_fund;
 alter table public.org_transactions disable trigger org_tx_refund_budgets;
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
