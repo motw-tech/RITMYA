@@ -195,7 +195,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
       {toPublish.map((t) => {
         const rejected = t.kind === "changes" || t.kind === "failed";
-        const hours = hoursLeft(rejected ? deadlineOf(t.campaignId) : t.deadline);
+        // Vídeo rechazado: el plazo de la propuesta. Enlace no comprobado: el del vídeo aprobado (publish_deadline_at).
+        const hours = hoursLeft(t.kind === "changes" ? deadlineOf(t.campaignId) : t.deadline);
         const net = netOf(t.campaignId);
         const reason = t.kind === "changes" ? reasonOf(t.id) : null;
         return (

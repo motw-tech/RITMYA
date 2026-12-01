@@ -19,7 +19,7 @@ const eurShort = (n: number) => `${String(n).replace(".", ",")} €`;
 export function AppWallet({ summary, state, bonusDay, openPayoutBlock }: { summary: MoneySummary; state: State; /** Día del bonus (Parámetros de campaña), para el desglose de lo pendiente. */ bonusDay: number; /** Cobro en curso (estado y factura), si lo hay. */ openPayoutBlock?: React.ReactNode }) {
   const feeText = String(state.feePct).replace(".", ",");
   const btn = "vz-app-btn w-full !min-h-[76px] flex-col !gap-0.5 px-2 py-2.5 text-center leading-tight";
-  const nextDate = state.nextMaturesAt ? formatDateEs(state.nextMaturesAt.slice(0, 10)) : null;
+  const nextDate = state.nextMaturesAt ? formatDateEs(state.nextMaturesAt) /* timestamptz en UTC: la fecha, en Madrid */ : null;
   // Lo pendiente y su desglose, como en la web anterior al rediseño.
   const pendingHint = [
     summary.pending_bonus_cents ? `${formatMoney(summary.pending_bonus_cents)} de bonus a ${bonusDay} días` : "",
@@ -148,7 +148,7 @@ export function AppPayoutRules({ state }: { state: State }) {
   const feeText = String(state.feePct).replace(".", ",");
   const rules = [
     <>Para cobrar sin comisión necesitas un mínimo de <strong>{eurShort(state.panel.payout_min_eur)}</strong>, y solo cuenta el dinero de campañas de hace más de {state.waitDays} días.</>,
-    <>Cobro anticipado: desde <strong>{state.earlyMinText}</strong>, cobras todo ya con un <strong>{feeText} %</strong> de comisión.</>,
+    <>Cobro anticipado: desde <strong>{state.earlyMinText}</strong>, cobras todo ya, con un <strong>{feeText} %</strong> de comisión sobre lo que aún no tiene {state.waitDays} días.</>,
     <>A una cuenta de Revolut, gratis. A otro banco, <strong>{formatMoney(state.bankFeeCents)}</strong> por cobro. PayPal, muy pronto.</>,
     <>Te pagamos en un máximo de 15 días{state.noInvoice ? "" : " desde tu factura"}.</>,
   ];

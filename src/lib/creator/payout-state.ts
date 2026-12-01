@@ -4,6 +4,7 @@ import { getCommissions, getPanelContent } from "@/lib/config";
 import { isRevolutIban } from "@/lib/creator/fiscal";
 import { invoiceFree, type FiscalInput } from "@/lib/creator/validation";
 import { formatMoney } from "@/lib/pricing";
+import { reportError } from "@/lib/db";
 import type { Payout } from "@/lib/database.types";
 
 /**
@@ -16,7 +17,12 @@ import type { Payout } from "@/lib/database.types";
  */
 export async function getPayoutState<P extends Pick<Payout, "status">>(userId: string, fiscalRaw: unknown, payouts: P[]) {
   const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);
-  const { data: q } = await createAdminClient().rpc("creator_payout_quote", { p_creator: userId, p_wait_days: com.payout_wait_days });
+  const { data: q, error: qErr } = await createAdminClient().rpc("creator_payout_quote", { p_creator: userId, p_wait_days: com.payout_wait_days });
+  // Sin el desglose no se enseña «0 €» con los botones desactivados: falla la página, como getMyEarnings.
+  if (qErr) {
+    reportError("creator_payout_quote", qErr, { userId });
+    throw new Error("No se ha podido calcular lo que puedes cobrar.");
+  }
   const waitDays = com.payout_wait_days;
   const feePct = com.early_payout_pct;
   const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; next_matures_at?: string | null };
