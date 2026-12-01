@@ -108,6 +108,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           <input type="hidden" name="org_id" value={orgId} />
           {!canBudget && <input type="hidden" name="budget_eur" value="" />}
           <CampaignFields
+            orgId={orgId}
             appStep={step}
             budgetRequired={budgetRequired}
             budget={!canBudget ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija el responsable. Pídeselo si la campaña la necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }}
@@ -143,6 +144,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
         {/* Un miembro no toca la bolsa: se envía la actual para que no cambie. */}
         {!canBudget && mode !== "request" && <input type="hidden" name="budget_eur" value={campaign?.budget_cents != null ? String(campaign.budget_cents / 100) : ""} />}
         <CampaignFields
+          orgId={orgId}
           v={campaign}
           budget={
             mode === "request"

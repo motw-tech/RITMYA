@@ -473,6 +473,10 @@ export async function inviteTeammate(input: { org_id: string; name: string; emai
   const { org_id: orgId, email, name, role } = p.data;
   // Permiso de aprobar vídeos (S3-4): solo tiene sentido para un miembro; el responsable siempre puede.
   const canReviewVideos = role === "member" && p.data.can_review_videos;
+  // Solo una organización aprobada invita (auditoría 01/12/2026): orgGuard solo para las rechazadas, y una sin revisar
+  // podría crear cuentas e invitar a cualquiera antes de que Ritmya la apruebe.
+  const { data: reviewed } = await admin.from("organizations").select("review_status").eq("id", orgId).maybeSingle();
+  if (reviewed?.review_status !== "approved") return fail("Podrás invitar a tu equipo cuando Ritmya apruebe tu cuenta.");
   const { data: existing } = await admin.from("organization_members").select("id, user_id, status").eq("org_id", orgId).eq("email", email).maybeSingle();
   if (existing?.status === "active") return fail("Esa persona ya forma parte del equipo.");
   const since = new Date(Date.now() - 24 * 3600_000).toISOString();

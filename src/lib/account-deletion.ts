@@ -18,8 +18,9 @@ import { revokeAppleTokens } from "@/lib/apple-auth";
  * fiscales (IBAN) para poder pagarle (el admin le crea el cobro desde su ficha). Los vídeos aprobados sin pagar se
  * liberan: con la baja ya no se pagan ni se cargan a la organización (release_creator_commitments y pay_video).
  * Al anonimizar se quitan también sus identidades OAuth, para que pueda volver a registrarse con Google o Discord.
- * Si entró con Apple, se revocan sus tokens en Apple antes de borrar o anonimizar (App Store 5.1.1(v)); un fallo de
- * Apple queda en el registro de errores y no para la baja.
+ * Si entró con Apple, se revocan sus tokens en Apple (App Store 5.1.1(v)); un fallo de Apple queda en el registro de
+ * errores y no para la baja. Lo que no tiene vuelta atrás (Apple y los archivos de Storage) va al final, cuando la base
+ * de datos y Auth ya han quedado bien (auditoría 01/12/2026); un fallo de Auth se devuelve en el resultado.
  */
 export async function removeCreatorAccount(
   userId: string,
@@ -68,18 +69,26 @@ export async function removeCreatorAccount(
     admin.from("campaign_videos").select("file_path").eq("creator_id", userId).in("status", ["approved", "cancelled"]).not("file_path", "is", null),
   ]);
   const keep = new Set<string>([...(keepPayouts ?? []).map((p) => p.invoice_path ?? ""), ...(keepVideos ?? []).map((v) => v.file_path ?? "")]);
-  await removeFiles("privado", [`${userId}/stats`, `${userId}/videos`, `${userId}/facturas`], keep);
-  await removeFiles("media", [`avatars/${userId}`], new Set());
-  const apple = await revokeAppleTokens(userId);
+  // Orden (auditoría 01/12/2026): primero la base de datos y Auth y, solo cuando han ido bien, lo que no tiene vuelta
+  // atrás (revocar Apple y borrar sus archivos de Storage). Si algo falla a medias, la cuenta no se queda sin archivos y
+  // la baja se puede repetir. El email y los nombres se leen antes de cambiarlos, para limpiarlos de los registros.
   const { data: who } = await admin.from("creators").select("display_name").eq("user_id", userId).maybeSingle();
-  await scrubPersonalData(userId, [who?.display_name]);
+  const personal = await personalData(userId, [who?.display_name]);
+  const removeAllFiles = async () => {
+    await removeFiles("privado", [`${userId}/stats`, `${userId}/videos`, `${userId}/facturas`], keep);
+    await removeFiles("media", [`avatars/${userId}`], new Set());
+  };
 
   if (!hasHistory) {
+    await scrubPersonalData(userId, personal);
+    // Apple va justo antes de borrar el usuario: sus tokens (apple_tokens) se borran en cascada con él.
+    const apple = await revokeAppleTokens(userId);
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) {
-    reportError("baja de cuenta", error, { userId });
-    return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
-  }
+      reportError("baja de cuenta", error, { userId });
+      return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
+    }
+    await removeAllFiles();
     await logActivity(actorId === userId ? null : actorId, "creator.delete", "creator", userId, { reason, apple });
     return { ok: true, mode: "deleted" };
   }
@@ -94,30 +103,64 @@ export async function removeCreatorAccount(
 
   // Anonimizar: fuera los datos personales que no hacen falta para la contabilidad.
   const now = new Date().toISOString();
-  // Antes de anonimizar: en qué campañas estaba dentro y con qué nombre, para avisar a cada organización.
-  const [{ data: leftApps }, { data: me }] = await Promise.all([
-    admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "accepted"),
-    admin.from("creators").select("display_name").eq("user_id", userId).maybeSingle(),
-  ]);
+  // Antes de anonimizar: en qué campañas estaba dentro, para avisar a cada organización.
+  const { data: leftApps } = await admin.from("campaign_applications").select("campaign_id").eq("creator_id", userId).eq("status", "accepted");
   checked("baja: retirar propuestas", await admin.from("campaign_applications").update({ status: "withdrawn", counter_note: "Cuenta dada de baja", decided_at: now }).eq("creator_id", userId).in("status", ["requested", "countered", "accepted"]));
-  await notifyOrgsOfLeave(userId, me?.display_name ?? "Un creador", (leftApps ?? []).map((a) => a.campaign_id));
+  await notifyOrgsOfLeave(userId, who?.display_name ?? "Un creador", (leftApps ?? []).map((a) => a.campaign_id));
   checked("baja: rechazar vídeos pendientes", await admin.from("campaign_videos").update({ status: "rejected", org_comment: "El creador dio de baja su cuenta" }).eq("creator_id", userId).in("status", ["submitted", "changes_requested"]));
   checked("baja: cuentas sociales", await admin.from("creator_accounts").delete().eq("creator_id", userId));
   checked("baja: estadísticas", await admin.from("stats_uploads").delete().eq("creator_id", userId));
   checked("baja: notas internas", await admin.from("creator_private").delete().eq("user_id", userId));
+  // Sus iPhone dejan de recibir avisos (auditoría 01/12/2026): la fila de Auth se conserva, así que no se borran solos.
+  checked("baja: dispositivos push", await admin.from("push_devices").delete().eq("user_id", userId));
   const { error: e1 } = await admin
     .from("creators")
-    .update({ display_name: "Creador dado de baja", avatar_url: null, niches: [], review_status: "suspended", review_note: "Cuenta dada de baja", fiscal: payouts > 0 || balanceCents > 0 ? undefined : null })
+    .update({
+      display_name: "Creador dado de baja",
+      avatar_url: null,
+      niches: [],
+      // Perfil personal (auditoría 01/12/2026): fuera fecha de nacimiento, ciudad, género, portfolio y artistas.
+      birth_date: null,
+      city: null,
+      gender: null,
+      portfolio_urls: [],
+      favorite_artists: [],
+      review_status: "suspended",
+      review_note: "Cuenta dada de baja",
+      fiscal: payouts > 0 || balanceCents > 0 ? undefined : null,
+    })
     .eq("user_id", userId);
   if (e1) {
     reportError("baja de cuenta", e1, { userId });
     return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
   }
+  await scrubPersonalData(userId, personal);
   const { error: e2 } = await admin.from("profiles").update({ full_name: "Usuario dado de baja", status: "suspended", suspended_reason: "Cuenta dada de baja" }).eq("id", userId);
   if (e2) {
     reportError("baja de cuenta", e2, { userId });
     return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
   }
+  const auth = await anonymizeAuth(userId, "baja");
+  // Sin la cuenta de Auth anonimizada y bloqueada no se sigue (auditoría 01/12/2026): se devuelve el error y la baja se
+  // puede repetir; Apple y los archivos quedan para entonces.
+  if (auth === "auth") return { ok: false, error: AUTH_ERROR };
+  const apple = await revokeAppleTokens(userId);
+  await removeAllFiles();
+  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null, apple, auth });
+  if (auth === "oauth") return { ok: false, mode: "anonymized", error: OAUTH_ERROR };
+  return { ok: true, mode: "anonymized" };
+}
+
+const AUTH_ERROR = "Hemos anonimizado los datos, pero no se ha podido bloquear la cuenta. Inténtalo de nuevo en unos minutos o escríbenos.";
+const OAUTH_ERROR = "La cuenta se ha anonimizado y bloqueado, pero no se han podido quitar sus accesos de Google o Discord. Inténtalo de nuevo en unos minutos o escríbenos.";
+
+/**
+ * Anonimiza y bloquea la cuenta en Auth y quita sus identidades OAuth. Devuelve el resultado en lugar de dejarlo solo en
+ * el registro (auditoría 01/12/2026): "auth" = no se ha podido bloquear; "oauth" = bloqueada, pero con sus accesos de
+ * Google/Discord.
+ */
+async function anonymizeAuth(userId: string, label: string): Promise<"ok" | "auth" | "oauth"> {
+  const admin = createAdminClient();
   const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
     email: `baja-${userId}@usuarios.viralizamos.invalid`,
     email_confirm: true,
@@ -125,27 +168,37 @@ export async function removeCreatorAccount(
     // La marca de baja va en app_metadata: user_metadata la puede cambiar el propio usuario (creator_deleted la lee).
     app_metadata: { deleted: true },
   });
-  if (e3) reportError("baja: auth", e3, { userId });
-  else {
-    // Sin sus accesos de Google/Discord (D1-3): si vuelve con ellos se le crea una cuenta nueva en lugar de chocar con
-    // la anonimizada (baneada). Solo funciona sobre la cuenta ya anonimizada (email baja-…), por eso va después.
-    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
-    if (e4) reportError("baja: identidades OAuth", e4, { userId });
+  if (e3) {
+    reportError(`${label}: auth`, e3, { userId });
+    return "auth";
   }
-  await logActivity(actorId === userId ? null : actorId, "creator.anonymized", "creator", userId, { reason, earnings, payouts, videos, balance_cents: balanceCents, unpaid_videos_cents: money.awaitingCents, bonus_voided: voided ?? null, apple });
-  return { ok: true, mode: "anonymized" };
+  // Sin sus accesos de Google/Discord (D1-3): si vuelve con ellos se le crea una cuenta nueva en lugar de chocar con
+  // la anonimizada (baneada). Solo funciona sobre la cuenta ya anonimizada (email baja-…), por eso va después.
+  const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
+  if (e4) {
+    reportError(`${label}: identidades OAuth`, e4, { userId });
+    return "oauth";
+  }
+  return "ok";
+}
+
+type Personal = { email: string; names: string[] };
+
+/** Email y nombres de la persona, leídos antes de anonimizarla, para quitarlos después de los registros. */
+async function personalData(userId: string, extraNames: (string | null | undefined)[] = []): Promise<Personal> {
+  const admin = createAdminClient();
+  const { data: u } = await admin.auth.admin.getUserById(userId);
+  const { data: p } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  const names = [p?.full_name, ...extraNames].filter((n): n is string => !!n && n.trim().length >= 3);
+  return { email: u?.user?.email ?? "", names };
 }
 
 /**
  * Quita el email y el nombre de la persona de email_log y activity_log (decisión del 07/11/2026: se quedan los
  * identificadores; lo económico se conserva por ley). Un fallo no para la baja.
  */
-async function scrubPersonalData(userId: string, extraNames: (string | null | undefined)[] = []) {
-  const admin = createAdminClient();
-  const { data: u } = await admin.auth.admin.getUserById(userId);
-  const { data: p } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
-  const names = [p?.full_name, ...extraNames].filter((n): n is string => !!n && n.trim().length >= 3);
-  const { error } = await admin.rpc("scrub_personal_data", { p_user: userId, p_email: u?.user?.email ?? "", p_names: names });
+async function scrubPersonalData(userId: string, personal: Personal) {
+  const { error } = await createAdminClient().rpc("scrub_personal_data", { p_user: userId, p_email: personal.email, p_names: personal.names });
   if (error) reportError("baja: limpiar datos personales", error, { userId });
 }
 
@@ -204,8 +257,8 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
       checked("baja artista: nueva propietaria", await admin.from("organization_members").update({ role: "owner" }).eq("id", others[0].id));
     }
   }
-  const apple = await revokeAppleTokens(userId);
-  await scrubPersonalData(userId, (mine ?? []).map((m) => m.full_name));
+  // Apple va después de la base de datos y de Auth (auditoría 01/12/2026): si algo falla antes, la baja se puede repetir.
+  await scrubPersonalData(userId, await personalData(userId, (mine ?? []).map((m) => m.full_name)));
   // Fuera los datos personales de sus membresías (la fila se queda para el historial de la organización).
   checked(
     "baja artista: membresías",
@@ -216,18 +269,13 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
     reportError("baja de cuenta", e2, { userId });
     return { ok: false, error: "No se ha podido completar la baja. Inténtalo de nuevo en unos minutos o escríbenos." };
   }
-  const { error: e3 } = await admin.auth.admin.updateUserById(userId, {
-    email: `baja-${userId}@usuarios.viralizamos.invalid`,
-    email_confirm: true,
-    ban_duration: "876000h",
-    app_metadata: { deleted: true },
-  });
-  if (e3) reportError("baja artista: auth", e3, { userId });
-  else {
-    const { error: e4 } = await admin.rpc("drop_oauth_identities", { p_user: userId });
-    if (e4) reportError("baja artista: identidades OAuth", e4, { userId });
-  }
-  await logActivity(actorId === userId ? null : actorId, "artist.delete", "profile", userId, { reason, paused_orgs: pausedOrgs, apple });
+  // Sus iPhone dejan de recibir avisos (auditoría 01/12/2026): la fila de Auth se conserva, así que no se borran solos.
+  checked("baja artista: dispositivos push", await admin.from("push_devices").delete().eq("user_id", userId));
+  const auth = await anonymizeAuth(userId, "baja artista");
+  // Sin la cuenta de Auth bloqueada no se revoca Apple (se puede repetir la baja), pero el aviso de la organización
+  // pausada sale igual: al repetirla ya no estaría en ninguna organización activa.
+  const apple = auth === "auth" ? "skipped" : await revokeAppleTokens(userId);
+  await logActivity(actorId === userId ? null : actorId, "artist.delete", "profile", userId, { reason, paused_orgs: pausedOrgs, apple, auth });
   if (pausedOrgs.length) {
     const { data: orgs } = await admin.from("organizations").select("id, name").in("id", pausedOrgs);
     const { mailAdmins } = await import("@/lib/campaign-flow");
@@ -241,5 +289,7 @@ export async function removeArtistAccount(userId: string, actorId: string, reaso
       );
     }
   }
+  if (auth === "auth") return { ok: false, error: AUTH_ERROR, pausedOrgs };
+  if (auth === "oauth") return { ok: false, error: OAUTH_ERROR, pausedOrgs };
   return { ok: true, pausedOrgs };
 }

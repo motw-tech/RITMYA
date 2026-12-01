@@ -116,7 +116,7 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
-export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep, budgetRequired = true }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep; /** Asistente: presupuesto obligatorio (app). En la web se puede dejar vacío (sin tope), como antes. */ budgetRequired?: boolean }) {
+export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep, budgetRequired = true, orgId }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep; /** Asistente: presupuesto obligatorio (app). En la web se puede dejar vacío (sin tope), como antes. */ budgetRequired?: boolean; /** Organización de la campaña (panel del artista), para autorizar la subida de la portada. */ orgId?: string }) {
   // App de iOS (especificación de RITMYA, crear campaña en 3 pasos): todos los campos siguen en el formulario (se envían
   // juntos) y solo se ve el bloque del paso actual. En la web los bloques son `contents` y no cambian nada.
   const stepCls = (n: AppStep) => (appStep == null || appStep === n ? "contents" : "hidden");
@@ -176,7 +176,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="sound_url" />
       </div>
       <div>
-        <CoverUpload defaultValue={v?.cover_url} />
+        <CoverUpload defaultValue={v?.cover_url} orgId={orgId} />
         <Err errors={errors} name="cover_url" />
       </div>
       {/* Sin vídeo de portada ni material (reunión del 09/11/2026): se conservan los que ya tuviera la campaña. */}

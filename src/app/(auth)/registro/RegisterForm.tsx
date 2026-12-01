@@ -38,11 +38,12 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
   const [consent, setConsent] = useState(false);
   const pwBad = password.length > 0 && !passwordOk(password);
   const canSwitch = !creatorRef && !artistOnly;
-  // «¿Te ha invitado alguien?»: en la app, arriba del todo (como hasta ahora); en la web, tras la contraseña (diseño).
+  // «¿Te ha invitado alguien?»: en la app, arriba del formulario (como hasta ahora); en la web, encima de Apple y Google
+  // (auditoría 01/12/2026: debajo se perdía al registrarse con ellos). Fuera del <form>, va unida a él con `form`.
   const inviteBox = !refCode && (
     <div className="au-invite rounded-[14px] border border-brand/40 bg-brand/10 p-4">
       <label className="au-label block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien?</label>
-      <input className="vz-auth-input mt-2" id="signup-ref" name="ref" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
+      <input className="vz-auth-input mt-2" id="signup-ref" name="ref" form="signup-form" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
     </div>
   );
 
@@ -62,6 +63,8 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
         </div>
       )}
 
+      {!inApp && inviteBox && <div className="mt-5">{inviteBox}</div>}
+
       {kind === "creator" && (
         <div className="mt-5">
           <SocialButtons auth={auth} next="/app" refCode={refCode ?? (typedRef || undefined)} legalNote dividerLabel={inApp ? "o" : "o con tu email"} />
@@ -69,6 +72,7 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
       )}
 
       <form
+        id="signup-form"
         className="mt-5 space-y-4"
         onSubmit={(e) => {
           // Envío manual: con <form action> React vacía el formulario al terminar, también si hay error.
@@ -99,7 +103,6 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
           <PasswordField id="signup-password" name="password" label="Contraseña" value={password} onChange={setPassword} autoComplete="new-password" invalid={pwBad} describedBy="password-rules" placeholder={inApp ? undefined : "Mínimo 8 caracteres"} />
           <PasswordRulesList id="password-rules" value={password} />
         </div>
-        {!inApp && inviteBox}
         <label className="au-muted flex items-start gap-2 text-xs text-white/75">
           <input type="checkbox" name="consent" required className="mt-0.5 shrink-0 accent-[var(--brand)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>

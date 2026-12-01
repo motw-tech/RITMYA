@@ -278,13 +278,14 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
   if (!before) return { error: "Creador no encontrado." };
 
-  // Email (auth): cambiarlo da acceso a la cuenta (con «¿Olvidaste tu contraseña?»), así que exige el permiso
-  // «Enlaces de acceso» y se avisa a la dirección antigua y a la nueva (#302). Queda registrado con el anterior y el nuevo (#158).
+  // Email (auth): cambiarlo da acceso a la cuenta (con «¿Olvidaste tu contraseña?»), así que exige su permiso propio
+  // «Cambiar el email de una cuenta» (separado de «Enlaces de acceso», auditoría 01/12/2026) y se avisa a la dirección
+  // antigua y a la nueva (#302). Queda registrado con el anterior y el nuevo (#158).
   const { data: u } = await admin.auth.admin.getUserById(d.id);
   const oldEmail = u?.user?.email ?? null;
   let emailChanged = false;
   if (u?.user && oldEmail?.toLowerCase() !== d.email) {
-    const denied = permissionError(s.profile, "access.links");
+    const denied = permissionError(s.profile, "account.email");
     if (denied) {
       await audit(s.userId, "creator.email_change_denied", "creator", d.id, { email: d.email });
       return { error: denied, fieldErrors: { email: "Sin permiso para cambiar el email de la cuenta." } };
