@@ -4350,6 +4350,22 @@ export type Database = {
         Args: { p_org: string }
         Returns: Record<string, unknown>
       }
+      propose_macro_campaign: {
+        Args: {
+          p_actor: string
+          p_brief: string
+          p_creator: string
+          p_end_date?: string
+          p_name: string
+          p_note?: string
+          p_org: string
+          p_platform: Database["public"]["Enums"]["platform"]
+          p_song_title?: string
+          p_sound_url?: string
+          p_videos: number
+        }
+        Returns: string
+      }
       publish_deadline_videos: {
         Args: { p_from: string; p_to: string }
         Returns: {
