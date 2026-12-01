@@ -60,4 +60,10 @@ describe("fetchPosts por red", () => {
     expect(fetchTikTokPosts).toHaveBeenCalledTimes(1);
     expect(runActor).not.toHaveBeenCalled();
   });
+  it("pasa a Chartex el tiempo que deja la tarea programada (auditoría 01/12/2026)", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    fetchTikTokPosts.mockClear();
+    await fetchPosts("tiktok", [link("1")], { maxSecs: 42 });
+    expect(fetchTikTokPosts).toHaveBeenCalledWith([link("1")], { maxSecs: 42 });
+  });
 });

@@ -138,7 +138,7 @@ const errorMatches = (e: { urls: string[] }, link: ParsedVideoLink) =>
  * { found: false, error }: ni verificado ni «no encontrado».
  */
 export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
-  if (platform === "tiktok") return links.length ? fetchTikTokPosts(links) : new Map();
+  if (platform === "tiktok") return links.length ? fetchTikTokPosts(links, opts) : new Map();
   return fetchApifyPosts(platform, links, opts);
 }
 
