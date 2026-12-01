@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { campaignBandFormats, rangeText } from "@/lib/campaign-formats";
+import { toOrgPrice, toOrgRange } from "@/lib/economics";
+import { DEFAULT_PRICING, proposalRangeFor } from "@/lib/pricing";
+
+/**
+ * El artista ve el mismo rango que el creador, en bruto con su % de servicio (pruebas en el navegador, 01/12/2026:
+ * en una campaña antigua sin CPM el creador veía 5–16 € y el artista «de 2 a 24 €», los tramos por formato).
+ */
+describe("rango de una propuesta: creador y artista", () => {
+  it("campaignBandFormats: sin ningún CPM no hay bandas por formato (rango de siempre)", () => {
+    expect(campaignBandFormats({ cpm_by_format: null, cpm_eur: null, formats: ["dance_trend", "lipsync"] })).toEqual([]);
+    expect(campaignBandFormats({ cpm_by_format: null, cpm_eur: 2, formats: ["lipsync"] })).toEqual(["lipsync"]);
+    expect(campaignBandFormats({ cpm_by_format: null, cpm_eur: 2, formats: ["dance_trend", "lipsync"] })).toEqual(["dance_trend"]);
+    expect(campaignBandFormats({ cpm_by_format: { dance_trend: 3, lipsync: 0 }, cpm_eur: null, formats: ["dance_trend", "lipsync"] })).toEqual(["dance_trend"]);
+  });
+
+  it("campaña antigua sin CPM: el artista ve el rango del creador en bruto", () => {
+    const campaign = { suggested_min_cents: null, suggested_max_cents: null };
+    const accounts = [{ platform: "tiktok", median_views_30d: 20_000, verified: true, link_status: "linked" }];
+    const creator = proposalRangeFor(accounts, "ES", "tiktok", campaign, null, DEFAULT_PRICING);
+    expect(creator.confirmed).toBe(true);
+    // Sin % de servicio, exactamente el mismo rango.
+    const same = toOrgRange(creator, 0);
+    expect([same.minCents, same.maxCents]).toEqual([creator.minCents, creator.maxCents]);
+    // Con un 20 %: cada extremo con su %, al euro hacia dentro.
+    const gross = toOrgRange(creator, 20);
+    expect(gross.minCents).toBe(Math.ceil(toOrgPrice(creator.minCents, 20) / 100) * 100);
+    expect(gross.maxCents).toBe(Math.floor(toOrgPrice(creator.maxCents, 20) / 100) * 100);
+  });
+
+  it("toOrgRange: 5–16 € netos con un 20 % se ven como de 6 a 19 €", () => {
+    const r = toOrgRange({ minCents: 500, maxCents: 1600 }, 20);
+    expect(r).toEqual({ minCents: 600, maxCents: 1900, recommendedCents: 1300 });
+    expect(rangeText(r.minCents, r.maxCents)).toMatch(/^de 6 a 19\s?€$/);
+  });
+
+  it("toOrgRange: el mínimo nunca pasa del máximo", () => {
+    const r = toOrgRange({ minCents: 1010, maxCents: 1010 }, 5);
+    expect(r.minCents).toBeLessThanOrEqual(r.maxCents);
+  });
+});

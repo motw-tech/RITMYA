@@ -15,13 +15,14 @@ function useRun() {
   const { flash } = usePanel();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
-  const run = (fn: () => Promise<Result>, okText?: string, after?: () => void) =>
+  const run = (fn: () => Promise<Result>, okText?: string, after?: (text: string) => void) =>
     start(async () => {
       const r = await fn();
       if (r.ok) {
         setMsg(null);
-        flash({ ok: true, text: r.info ?? okText ?? "Hecho." });
-        after?.();
+        const text = r.info ?? okText ?? "Hecho.";
+        flash({ ok: true, text });
+        after?.(text);
       } else setMsg({ ok: false, text: r.error ?? "Error" });
     });
   return { pending, msg, setMsg, run };
@@ -228,16 +229,25 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
   const [mode, setMode] = useState<"idle" | "remove" | "warn">("idle");
   const [category, setCategory] = useState<WarningCategory>(overdue ? "plazo" : "brief");
   const [reason, setReason] = useState("");
-  const { pending, msg, run } = useRun();
+  const { pending, msg, setMsg, run } = useRun();
   const id = useId();
   if (readOnly) return null;
-  const submit = () => run(() => (mode === "remove" ? removeCreatorOrg({ application_id: applicationId, reason }) : warnCreatorOrg({ application_id: applicationId, category, reason })), undefined, () => setMode("idle"));
+  // El aviso flotante se va a los 7 s y el formulario se cierra: la confirmación del aviso se queda también junto al
+  // botón (en las pruebas en el navegador pasaba desapercibida). La baja saca al creador de la lista: le basta el flotante.
+  const submit = () => {
+    const warn = mode === "warn";
+    run(() => (warn ? warnCreatorOrg({ application_id: applicationId, category, reason }) : removeCreatorOrg({ application_id: applicationId, reason })), undefined, (text) => {
+      setMode("idle");
+      setReason("");
+      if (warn) setMsg({ ok: true, text });
+    });
+  };
   return (
     <div className="text-xs">
       {mode === "idle" ? (
         <div className="flex flex-wrap gap-1.5">
           {overdue && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => run(() => extendDeadlineOrg({ application_id: applicationId }))}><Icon name="clock" size={12} /> Darle {DEADLINE_EXTRA_HOURS} horas más</button>}
-          <button type="button" className="btn-ghost min-h-11 text-xs text-warn" onClick={() => setMode("warn")}><span aria-hidden="true">⚠</span> Dar un aviso</button>
+          <button type="button" className="btn-ghost min-h-11 text-xs text-warn" onClick={() => { setMsg(null); setMode("warn"); }}><span aria-hidden="true">⚠</span> Dar un aviso</button>
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("remove")}>Dar de baja</button>
         </div>
       ) : (

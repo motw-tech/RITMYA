@@ -18,7 +18,7 @@ import { getMoneySummary } from "@/lib/money";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 
-/** Título propio en cada página del panel: «Mi dinero · Ritmya» (#128). */
+/** Título propio en cada página del panel: «Mi cartera · Ritmya» (#128). */
 export const metadata = { title: { default: "Panel de creador · Ritmya", template: "%s · Ritmya" } };
 
 /**

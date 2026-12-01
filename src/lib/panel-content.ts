@@ -101,7 +101,7 @@ export const DEFAULT_PANEL: PanelContent = {
 
 /**
  * Valor de {payout_days} en el panel del creador (#235): el cobro se pide cuando se quiera (lo que cuenta es el plazo
- * de pago desde la factura), así que el campo «Cuándo se piden cobros» del admin ya no se usa. Mi dinero y Ayuda usan
+ * de pago desde la factura), así que el campo «Cuándo se piden cobros» del admin ya no se usa. Mi cartera y Ayuda usan
  * este mismo valor para que los textos con el marcador no se contradigan.
  */
 export const PAYOUT_WHEN = "cuando quieras";
