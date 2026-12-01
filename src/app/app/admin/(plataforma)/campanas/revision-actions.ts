@@ -70,7 +70,10 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   const feeCents = c.service_fee_cents > 0 ? c.service_fee_cents : 0;
   // La organización la aprobó al enviarla: queda registrada como decisión suya. El aviso del panel («… está aprobada»)
   // lo crea el trigger campaigns_on_status; aquí solo el correo.
-  if (c.submitted_by) await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
+  if (c.submitted_by) {
+    const { error: decidedError } = await admin.from("campaigns").update({ org_decided_by: c.submitted_by, org_decided_at: new Date().toISOString() }).eq("id", c.id);
+    if (decidedError) reportError("approveCampaignReview: decisión de la organización", decidedError, { campaign: c.id });
+  }
   // Notificación a todos los creadores aprobados (21/11/2026).
   after(() => announceCampaign(c.id));
   await audit(s.userId, "campaign.review_approved", "campaign", c.id, feeCents || cpmPatch ? { ...(feeCents ? { service_fee_cents: feeCents } : {}), ...(cpmPatch ?? {}) } : undefined);
@@ -152,7 +155,12 @@ export async function decideChangeRequest(input: { id: string; approve: boolean;
     const { error: upError } = await admin.from("campaigns").update(patch as TablesUpdate<"campaigns">).eq("id", c.id);
     if (upError) {
       // No se ha aplicado: la petición vuelve a quedar pendiente.
-      await admin.from("campaign_change_requests").update({ status: "pending", decided_by: null, decided_at: null, admin_note: null }).eq("id", r.id).eq("decided_by", s.userId);
+      const { error: backError } = await admin.from("campaign_change_requests").update({ status: "pending", decided_by: null, decided_at: null, admin_note: null }).eq("id", r.id).eq("decided_by", s.userId);
+      if (backError) {
+        // Queda «aprobada» sin aplicarse y fuera de la bandeja: que se sepa para corregirla a mano.
+        reportError("decideChangeRequest: devolver a pendiente", backError, { request: r.id, campaign: c.id });
+        return { ok: false, error: `No se ha aplicado (${dbErrorMessage(upError)}) y la petición no ha podido volver a pendiente: queda marcada como aprobada sin aplicar. Avisa para corregirla.` };
+      }
       return { ok: false, error: dbErrorMessage(upError) };
     }
     // Fin adelantado: los plazos abiertos de los creadores no pasan del nuevo fin (como al aceptarlos, accept_application).

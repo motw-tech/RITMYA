@@ -266,7 +266,8 @@ export async function addSuppressions(_prev: ActionState, formData: FormData): P
   const emails = [...new Set(raw.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254))];
   if (!emails.length) return { error: "No hay ningún email válido." };
   const admin = createAdminClient();
-  const { error } = await admin.from("outreach_suppressions").upsert(emails.map((email) => ({ email, reason: "manual" as const })));
+  // Sin pisar el motivo de los que ya estaban: una baja («unsubscribed») que pasara a «manual» se podría volver a la cola.
+  const { error } = await admin.from("outreach_suppressions").upsert(emails.map((email) => ({ email, reason: "manual" as const })), { onConflict: "email", ignoreDuplicates: true });
   if (error) return { error: dbErrorMessage(error) };
   await admin.from("outreach_leads").update({ status: "excluded", note: "Excluido a mano" }).in("email", emails).in("status", ["new", "sent", "followed_up"]);
   await audit(s.userId, "outreach.suppress", "config", "outreach", { count: emails.length });

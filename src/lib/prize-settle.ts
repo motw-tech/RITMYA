@@ -62,7 +62,11 @@ export async function settlePrizes(opts: { deadline?: number } = {}) {
         const { error: pe } = await admin.from("scheduled_notices").upsert({ key: pendingKey(c.id), pending: true, details: toJson(r) }, { onConflict: "key", ignoreDuplicates: true });
         if (pe) reportError("premios: apuntar avisos pendientes", pe, { campaign: c.id });
         if (await notifySettled(c.id, r)) await clearPending(c.id);
-      } else if (r.result === "no_balance" && r.first) await sendOnce(`prizes-no-balance:${c.id}`, () => notifyNoBalance(c.id, r));
+      } else if (r.result === "no_balance") {
+        // En cada pasada, no solo la primera (`first`): si el aviso falla, sendOnce libera la reserva y solo se reintenta
+        // si se vuelve a pedir. Una vez hecho, sendOnce no lo repite.
+        await sendOnce(`prizes-no-balance:${c.id}`, () => notifyNoBalance(c.id, r));
+      }
     } catch (e) {
       // El reparto ya está hecho: un aviso que falla no deshace nada (sendOnce lo reintenta en la siguiente pasada).
       errors++;

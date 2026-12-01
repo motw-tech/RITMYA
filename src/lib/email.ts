@@ -173,12 +173,26 @@ export async function retryLoggedEmail(id: number): Promise<MailResult> {
   const admin = createAdminClient();
   const { data: row, error } = await admin.from("email_log").select("*").eq("id", id).maybeSingle();
   if (error || !row) return { ok: false, error: "No encontrado" };
+  // Los de captación no se reenvían desde aquí: el reintento saldría sin su remitente ni la cabecera de baja, sin mirar
+  // la lista de exclusión y además del que ya hace la propia captación (send/sendStep), que sí respeta las bajas.
+  if (row.template === OUTREACH_TEMPLATE) return { ok: false, error: "Los correos de captación los reintenta la propia captación (respetando las bajas): no se reenvían desde aquí." };
   if (row.status !== "failed" || !row.payload) return { ok: false, error: "Ese correo no está pendiente de reintento." };
+  // Se reclama el reintento antes de enviar (con el número de intentos que se ha leído): dos clics o dos admins a la vez
+  // no mandan el mismo correo dos veces.
+  const { data: claimed, error: claimError } = await admin
+    .from("email_log")
+    .update({ attempts: row.attempts + 1, last_attempt_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "failed")
+    .eq("attempts", row.attempts)
+    .select("id");
+  if (claimError) return { ok: false, error: "No se ha podido reintentar. Vuelve a probar." };
+  if (!claimed?.length) return { ok: false, error: "Otra persona acaba de reintentar este correo." };
   const p = row.payload as { subject: string; html: string; text: string; replyTo?: string | null };
   const r = await deliver({ to: row.to_emails, subject: p.subject, html: p.html, text: p.text, replyTo: p.replyTo ?? undefined, template: row.template ?? undefined });
   const { error: upError } = await admin
     .from("email_log")
-    .update({ status: r.ok ? "sent" : "failed", error: r.error?.slice(0, 500) ?? null, attempts: row.attempts + 1, last_attempt_at: new Date().toISOString(), provider_id: r.id ?? row.provider_id, payload: r.ok ? null : row.payload })
+    .update({ status: r.ok ? "sent" : "failed", error: r.error?.slice(0, 500) ?? null, provider_id: r.id ?? row.provider_id, payload: r.ok ? null : row.payload })
     .eq("id", id);
   if (upError) reportError("email_log retry", upError, { id });
   return { ok: r.ok, skipped: r.skipped, error: r.error };
@@ -399,6 +413,9 @@ export function contactReplyMail(to: string, name: string, body: string, origina
   return build("contact.reply", to, "Re: tu mensaje a Ritmya", title, ps, undefined, replyTo);
 }
 
+/** Plantilla de los correos de captación (outreachMail): no se reintentan desde la bandeja (retryLoggedEmail). */
+export const OUTREACH_TEMPLATE = "captacion";
+
 export const adminEmails = () => (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim()).filter(Boolean);
 
 /**
@@ -453,7 +470,7 @@ export function outreachMail(opts: { to: string; subject: string; title: string;
     html: layout({ title: opts.title, paragraphs: ps, cta: opts.cta, footer }),
     text,
     replyTo: opts.replyTo,
-    template: "captacion",
+    template: OUTREACH_TEMPLATE,
     from: opts.from,
     headers: { "List-Unsubscribe": `<${opts.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { madridYmd } from "@/lib/dates";
 import {
   casesSchema,
   closingSchema,
@@ -96,7 +97,8 @@ export function normalize(key: SectionKey, value: unknown, mode: "draft" | "publ
     // Fecha visible («Última actualización») y versión exacta: dos publicaciones el mismo día son versiones distintas
     // y vuelven a pedir la aceptación de los términos (terms-version.ts).
     const now = new Date().toISOString();
-    v = { ...(v as object), updated_at: now.slice(0, 10), version: now };
+    // La fecha visible, en hora de Madrid (en UTC, entre las 00:00 y la 01:00/02:00 salía el día anterior).
+    v = { ...(v as object), updated_at: madridYmd(now), version: now };
   }
   return v;
 }

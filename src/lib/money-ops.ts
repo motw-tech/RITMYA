@@ -113,7 +113,7 @@ export async function decideApproval(approver: { userId: string; profile: Profil
   const p = row.payload as Record<string, unknown>;
   const r =
     row.kind === "payout_paid"
-      ? await execPayoutStatus(approver.userId, { id: String(p.id), status: "paid", note: (p.note as string) || undefined, without_invoice: !!p.without_invoice })
+      ? await execPayoutStatus(approver.userId, { id: String(p.id), status: "paid", note: (p.note as string) || undefined, without_invoice: !!p.without_invoice, reference: (p.reference as string) || undefined })
       : row.kind === "payout_batch_confirm"
         ? await execConfirmPayoutBatch(approver.userId, String(p.batch_id))
         : row.kind === "payout_adyen"
@@ -139,7 +139,10 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                             : row.kind === "admin_revoke"
                               ? await execRevokeAdmin(approver.userId, String(p.id), row.requested_by)
                               : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
-  await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
+  const { error: resultError } = await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
+  // Si no se guarda, una operación fallida se queda como «aprobada» (ya reclamada arriba) y no se puede volver a pedir:
+  // queda al menos el rastro para corregirla a mano.
+  if (resultError) reportError("aprobación de dinero: guardar el resultado", resultError, { id, failed: !!r.error });
   await audit(approver.userId, r.error ? "money.approval_failed" : "money.approval_approved", "money_approval", id, { kind: row.kind, requested_by: row.requested_by, amount_cents: row.amount_cents, error: r.error ?? null });
   return r.error ? { error: `Aprobada, pero la operación ha fallado: ${r.error}` } : { ok: true, info: `Aprobada y ejecutada. ${r.info ?? ""}`.trim() };
 }
