@@ -28,8 +28,10 @@ where u.email like '%@viralizamos.test'
 
 -- Perfiles (los crea handle_new_user; aquí solo se ajustan).
 update public.profiles set role = 'admin' where id = 'a0000000-0000-4000-8000-000000000001';
--- Términos ya aceptados (versión de src/lib/terms.ts): así se entra directo a los paneles en local.
-update public.profiles set terms_accepted_at = now(), terms_version = '2026-11-04'
+-- Términos ya aceptados: así se entra directo a los paneles en local. La versión vigente es la `version` de lo publicado
+-- en public.legal (la migración del titular la estampa con la hora del `db reset`); sin ella, LEGAL_DEFAULTS_UPDATED_AT.
+update public.profiles set terms_accepted_at = now(),
+  terms_version = coalesce((select value->>'version' from public.config where key = 'public.legal'), '2026-11-14')
 where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000003');
 update public.creators set review_status = 'approved', onboarding_step = 5, price_cents = 6000, suggested_price_cents = 6000, suggested_computed_cents = 6000,
   niches = '{humor,baile}', fiscal = '{"kind":"autonomo","fiscal_name":"Creadora de prueba","tax_id":"00000000T","address":"Calle Falsa 123","city":"Madrid","postal_code":"28001","country":"ES","iban":"ES9121000418450200051332"}'
