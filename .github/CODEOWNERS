@@ -1,0 +1,5 @@
+# Los cambios en estos archivos requieren la aprobación del propietario indicado
+# (solo se aplica si la protección de rama exige la revisión de code owners).
+/AUTHORSHIP.md      @ImFever
+/LICENSE            @ImFever
+/.github/CODEOWNERS @ImFever
