@@ -23,7 +23,7 @@ export default async function CreatorReferrals() {
   const code = bundle?.creator.referral_code ?? "";
   // Los referidos se leen con la clave de servicio: la RLS no deja ver fichas ajenas, y aquí solo mostramos nombre y estado.
   const admin = createAdminClient();
-  const { data: rows, error } = await admin.from("creators").select("user_id, display_name, review_status, review_note, referred_at").eq("referred_by", s.userId).order("referred_at", { ascending: false });
+  const { data: rows, error } = await admin.from("creators").select("user_id, display_name, review_status, review_note, referred_at, created_at").eq("referred_by", s.userId).order("referred_at", { ascending: false });
   // Si falla la lectura, lanza (error.tsx) en vez de decir «todavía no has invitado a nadie».
   if (error) {
     reportError("referidos: invitados", error, { userId: s.userId });
@@ -34,7 +34,10 @@ export default async function CreatorReferrals() {
   const referred = (rows ?? []).map((r) => ({ ...r, gone: r.review_status === "suspended" && r.review_note === "Cuenta dada de baja" }));
   const active = referred.filter((r) => !r.gone);
   // Puesto de cada invitado por fecha de alta (el mismo orden que usa la comisión): 1–5 al primer %, 6+ al segundo.
-  const rank = new Map([...referred].sort((a, b) => (a.referred_at ?? "").localeCompare(b.referred_at ?? "")).map((r, i) => [r.user_id, i + 1]));
+  // Como la función de la comisión: (coalesce(referred_at, created_at), user_id). Las fechas, a milisegundos (el texto
+  // de PostgREST puede llevar distintos decimales).
+  const since = (r: { referred_at: string | null; created_at: string }) => new Date(r.referred_at ?? r.created_at).getTime();
+  const rank = new Map([...referred].sort((a, b) => since(a) - since(b) || (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : 0)).map((r, i) => [r.user_id, i + 1]));
   const refTotal = totalByKind(groups, "referral");
   const bySource = referralBySource(groups);
 

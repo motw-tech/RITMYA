@@ -68,7 +68,7 @@ export default async function CreatorMoney() {
             <details className="group">
               <summary className="vz-app-row">
                 <span className="flex-1">Movimientos</span>
-                <span className="text-sm font-medium text-muted">{earnings.length ? earnings.length : "Aún no hay"}</span>
+                <span className="text-sm font-medium text-muted">{earnings.length ? (earnings.length >= 500 ? "Los 500 últimos" /* getMyEarnings lee 500 */ : earnings.length) : "Aún no hay"}</span>
                 <Icon name="chevron" size={16} className="vz-acc-icon shrink-0 text-muted transition" />
               </summary>
               <div className="border-t border-border px-4 pb-2 pt-1 md:px-5">
