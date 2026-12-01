@@ -14,6 +14,8 @@ export interface MacroView {
   niches: string[];
   /** Precio por vídeo como lo paga la organización (con su servicio dentro). */
   priceCents: number;
+  /** Lo que baja el saldo libre por vídeo (como el saldo: neto ÷ (1 − %), docs/precios-y-comisiones.md §3). */
+  reserveCents: number;
   accounts: { platform: ProductPlatform; handle: string; followers: number | null; median: number | null }[];
 }
 
@@ -27,6 +29,7 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
   const [pending, start] = useTransition();
   const id = (k: string) => `mc-${k}-${macro.id}`;
   const total = macro.priceCents * Math.max(1, videos || 1);
+  const reserved = macro.reserveCents * Math.max(1, videos || 1);
 
   const submit = (form: HTMLFormElement) => {
     const f = new FormData(form);
@@ -134,7 +137,7 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
               className="btn-primary"
               pending={pending}
               confirmLabel="Sí, enviar"
-              effect={`Se reservan ${formatMoney(total)} de tu saldo mientras ${macro.name} responde. Si la rechaza o la retiras, vuelven a estar libres.`}
+              effect={`Se reservan ${formatMoney(reserved)} de tu saldo mientras ${macro.name} responde. Si la rechaza o la retiras, vuelven a estar libres.`}
               onConfirm={() => {
                 const form = document.getElementById(id("name"))?.closest("form");
                 if (form && form.reportValidity()) submit(form);

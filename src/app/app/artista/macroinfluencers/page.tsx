@@ -5,7 +5,7 @@ import { getMyOrg } from "@/lib/orgs";
 import { memberCan } from "@/lib/campaign-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
-import { toOrgPrice } from "@/lib/economics";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { formatDateEs } from "@/lib/dates";
 import { isProductPlatform, platformLabel } from "@/lib/platforms";
@@ -66,6 +66,7 @@ export default async function ArtistMacros() {
       avatar: c.avatar_url,
       niches: c.niches ?? [],
       priceCents: toOrgPrice(c.macro_price_cents!, pct),
+      reserveCents: toOrgGross(c.macro_price_cents!, pct),
       accounts: (c.creator_accounts ?? []).flatMap((a) => (a.link_status === "linked" && isProductPlatform(a.platform) ? [{ platform: a.platform, handle: a.handle, followers: a.followers, median: a.median_views_30d }] : [])),
     }));
 

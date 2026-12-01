@@ -7,7 +7,7 @@ import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ACTIVE_ORG_COOKIE, assertMember, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
+import { ACTIVE_ORG_COOKIE, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
@@ -92,11 +92,10 @@ function campaignMoneyToNet<T extends CampaignMoney>(row: T, pct: number, curren
 export async function setActiveOrg(orgId: string): Promise<Result> {
   const s = await requireRole("artist");
   if (!uuid.safeParse(orgId).success) return fail("Organización no válida.");
-  try {
-    await assertMember(s.userId, orgId, { allowPaused: true });
-  } catch (e) {
-    return fail(e instanceof Error ? e.message : "Sin permiso.");
-  }
+  // Cambiar de organización no actúa sobre ella: basta con ser miembro activo. assertMember rechaza las cuentas que
+  // Ritmya no ha aceptado, y esas se pueden ver aunque no actuar (como las pausadas).
+  const { data: m } = await createAdminClient().from("organization_members").select("org_id").eq("user_id", s.userId).eq("org_id", orgId).eq("status", "active").maybeSingle();
+  if (!m) return fail("No perteneces a esta organización.");
   (await cookies()).set(ACTIVE_ORG_COOKIE, orgId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/app/artista", maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/app/artista", "layout");
   return { ok: true };
@@ -111,7 +110,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   const g = await orgGuard({ campaignId: p.data.campaign_id });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
-  const { data: c } = await admin.from("campaigns").select("id, org_id, name, status, org_note, budget_cents").eq("id", p.data.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, org_id, name, status, org_note, budget_cents, service_fee_cents").eq("id", p.data.campaign_id).maybeSingle();
   if (!c) return fail("Campaña no encontrada.");
   const note = p.data.note?.trim() ?? "";
   const noteChanged = p.data.note !== undefined && note !== (c.org_note ?? "");
@@ -126,7 +125,12 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     if (orgRow && orgRow.review_status !== "approved") return fail("Vuestra cuenta está pendiente de revisión: podréis aprobar campañas en cuanto Ritmya la acepte. Si corre prisa, escríbenos y la publicamos nosotros.");
     // Aprobar una campaña con bolsa reserva saldo de la organización: como «Ampliar bolsa», solo el responsable.
     if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.");
+    // Los servicios contratados se cobran al saldo al aprobarla (campaigns_charge_service_fee): también solo el responsable,
+    // como al contratarlos (SERVICES_OWNER_ONLY).
+    if ((c.service_fee_cents ?? 0) > 0 && !memberCan(g.member.role, "money")) return fail("Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya: la aprueba el responsable de la organización.");
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");
+    // Sin saldo para los servicios: el mensaje de la base de datos es para el admin (saldo en neto, «sube su crédito»).
+    if (error?.hint === "insufficient_balance") return fail(`No hay saldo suficiente para los servicios de Ritmya de esta campaña (${formatMoney(c.service_fee_cents ?? 0)}). Añade saldo en «Saldo y facturas» y vuelve a aprobarla.`);
     if (error) return fail(dbErrorMessage(error));
     if (!rows?.length) return fail("La campaña acaba de cambiar. Recarga la página.");
     await log(g.s.userId, "campaign.org_approve", c.id, { note: noteChanged ? note : undefined });

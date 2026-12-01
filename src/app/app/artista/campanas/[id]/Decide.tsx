@@ -33,7 +33,7 @@ function useAction() {
  * «Tu decisión sobre la campaña»: aprobar la que prepara Ritmya (#46), comentarios que llegan a
  * Ritmya (#150), pausar/reanudar (#145) y cancelar con motivo e impacto (#47).
  */
-export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget = false, pendingVideos, impact }: { campaignId: string; status: CampaignStatus; pausedBy: string | null; note: string; isOwner: boolean; hasBudget?: boolean; pendingVideos: number; impact: { proposals: number; creators: number } }) {
+export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget = false, hasServices = false, pendingVideos, impact }: { campaignId: string; status: CampaignStatus; pausedBy: string | null; note: string; isOwner: boolean; hasBudget?: boolean; hasServices?: boolean; pendingVideos: number; impact: { proposals: number; creators: number } }) {
   const { readOnly } = usePanel();
   const [text, setText] = useState(note);
   const [arm, setArm] = useState<"cancel" | "finish" | null>(null);
@@ -60,8 +60,8 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
         <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Ritmya.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status === "pending_approval" && hasBudget && !isOwner && <p className="text-xs text-muted">Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.</p>}
-        {status === "pending_approval" && (hasBudget ? isOwner : true) && (
+        {status === "pending_approval" && (hasBudget || hasServices) && !isOwner && <p className="text-xs text-muted">{hasBudget ? "Esta campaña tiene bolsa y aprobarla reserva saldo" : "Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya"}: la aprueba el responsable de la organización.</p>}
+        {status === "pending_approval" && (hasBudget || hasServices ? isOwner : true) && (
           <button type="button" className="btn-primary min-h-11" disabled={pending} aria-busy={pending} onClick={() => run(() => decideCampaign({ campaign_id: campaignId, decision: "approve", note: text }))}>
             <Icon name="check" size={16} /> {pending ? "Aprobando…" : "Aprobar campaña"}
           </button>
