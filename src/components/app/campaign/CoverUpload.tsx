@@ -11,7 +11,7 @@ import { CoverCropper } from "./CoverCropper";
  * Antes de subirla (10/11/2026) se elige qué parte se ve con la forma real de la portada (CoverCropper); los GIF se suben
  * tal cual para no perder la animación.
  */
-export function CoverUpload({ defaultValue }: { defaultValue: string | null | undefined }) {
+export function CoverUpload({ defaultValue, orgId }: { defaultValue: string | null | undefined; /** Organización de la campaña (panel del artista): el servidor exige su permiso de campañas. */ orgId?: string }) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,11 +33,11 @@ export function CoverUpload({ defaultValue }: { defaultValue: string | null | un
     if (file.size > CAMPAIGN_COVER_MAX_MB * 1024 * 1024) return setError(`La imagen puede pesar como máximo ${CAMPAIGN_COVER_MAX_MB} MB.`);
     setBusy(true);
     try {
-      const prep = await prepareCampaignCover({ name: file.name, size: file.size, type: file.type });
+      const prep = await prepareCampaignCover({ name: file.name, size: file.size, type: file.type, orgId });
       if (!prep.ok) return setError(prep.error);
       const { error: upError } = await createClient().storage.from("media").uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type, cacheControl: "31536000" });
       if (upError) return setError(`No se pudo subir: ${upError.message}`);
-      const check = await confirmCampaignCover(prep.path);
+      const check = await confirmCampaignCover(prep.path, orgId);
       if (!check.ok) return setError(check.error ?? "El archivo no es válido.");
       setUrl(prep.publicUrl);
     } catch {

@@ -83,7 +83,7 @@ interface ProfileInput {
 
 /**
  * `readOnly`: admin sin «Gestionar campañas, creadores y vinculaciones» (ve los datos, no los guarda).
- * `canEditEmail`: cambiar el email exige además «Enlaces de acceso» (da acceso a la cuenta).
+ * `canEditEmail`: cambiar el email exige además «Cambiar el email de una cuenta» (da acceso a la cuenta).
  */
 export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmail = true }: { creatorId: string; v: ProfileInput; readOnly?: boolean; canEditEmail?: boolean }) {
   const [state, action, pending] = useActionState(updateCreatorProfile, {} as ActionState);
@@ -102,7 +102,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <label className="label" htmlFor="cp-email">Email</label>
         {/* Sin el permiso el campo va en solo lectura (no deshabilitado): así se envía el email actual y no cuenta como cambio. */}
         <input {...f("email")} type="email" className="input" defaultValue={v.email} required readOnly={!canEditEmail} />
-        {!canEditEmail && !readOnly && <p className="help">Solo puedes consultar el email: cambiarlo exige el permiso «Enlaces de acceso».</p>}
+        {!canEditEmail && !readOnly && <p className="help">Solo puedes consultar el email: cambiarlo exige el permiso «Cambiar el email de una cuenta».</p>}
         <FieldError state={state} name="email" />
       </div>
       <div>

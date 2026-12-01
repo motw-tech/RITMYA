@@ -47,6 +47,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const canDelete = hasPermission(s.profile, "creator.delete");
   const canLinks = hasPermission(s.profile, "access.links");
   const canPay = hasPermission(s.profile, "money.pay");
+  // Cambiar el email tiene permiso propio (auditoría 01/12/2026): da acceso a la cuenta.
+  const canEmail = hasPermission(s.profile, "account.email");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
@@ -149,7 +151,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             <CreatorProfileForm
               creatorId={id}
               readOnly={!canManage || deleted}
-              canEditEmail={canLinks}
+              canEditEmail={canEmail}
               v={{
                 display_name: creator.display_name ?? profile.full_name ?? "",
                 email,
