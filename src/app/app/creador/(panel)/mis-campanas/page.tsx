@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { isFormat } from "@/lib/campaign-formats";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
@@ -285,7 +286,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
         </div>
       )}
       {creator && missingDemographics(creator) && !s.viewingAs && <div className="mb-5"><DemographicsNotice href={inApp ? "/app/creador/cuenta/perfil#datos" : undefined} /></div>}
-      <SegmentedTabs label="Apartados de Mis campañas" segments={segments} initial={initial} panels={[solicitudes, ofertas, <>{pendientes}{allVideos}</>, <>{terminadas}{allVideos}</>]} />
+      <SegmentedTabs label="Apartados de Mis campañas" segments={segments} initial={initial} panels={[<Fragment key="solicitudes">{solicitudes}</Fragment>, <Fragment key="ofertas">{ofertas}</Fragment>, <Fragment key="pendientes">{pendientes}{allVideos}</Fragment>, <Fragment key="terminadas">{terminadas}{allVideos}</Fragment>]} />
     </>
   );
 }

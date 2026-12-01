@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { PageTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
@@ -136,8 +137,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         initial={f === "closed" ? "pasadas" : "marcha"}
         segments={[{ id: "marcha", label: "En marcha", dot: pendingIds.size > 0 }, { id: "pasadas", label: "Pasadas" }]}
         panels={[
-          running.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{running.map((c) => card(c, false))}</ul> : empty(inApp ? "Aún no tienes campañas en marcha. Crea una con el botón del centro." : "Aún no tienes campañas en marcha. Crea una con «Crear campaña»."),
-          past.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{past.map((c) => card(c, true))}</ul> : empty("Aquí verás las campañas terminadas, con su informe."),
+          <Fragment key="marcha">{running.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{running.map((c) => card(c, false))}</ul> : empty(inApp ? "Aún no tienes campañas en marcha. Crea una con el botón del centro." : "Aún no tienes campañas en marcha. Crea una con «Crear campaña».")}</Fragment>,
+          <Fragment key="pasadas">{past.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{past.map((c) => card(c, true))}</ul> : empty("Aquí verás las campañas terminadas, con su informe.")}</Fragment>,
         ]}
       />
     </>
