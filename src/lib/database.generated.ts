@@ -4136,6 +4136,7 @@ export type Database = {
         }
         Returns: Json
       }
+      fiscal_identity_match: { Args: { a: Json; b: Json }; Returns: string }
       find_user_by_email: {
         Args: { p_email: string }
         Returns: {
@@ -4440,6 +4441,10 @@ export type Database = {
         Args: { p_actor: string; p_note: string; p_payout: string }
         Returns: Json
       }
+      remove_creator_from_campaign: {
+        Args: { p_actor: string; p_application: string; p_reason: string }
+        Returns: Json
+      }
       request_payout: {
         Args: { p_creator: string; p_fee_pct: number; p_min_cents: number }
         Returns: Json
@@ -4574,6 +4579,10 @@ export type Database = {
       void_creator_bonuses: {
         Args: { p_actor: string; p_creator: string }
         Returns: Json
+      }
+      void_self_referral_commissions: {
+        Args: { p_actor?: string; p_creator: string }
+        Returns: number
       }
       withdraw_application: {
         Args: { p_campaign: string; p_creator: string; p_reason: string }
