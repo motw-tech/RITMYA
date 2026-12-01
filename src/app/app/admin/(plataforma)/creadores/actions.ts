@@ -19,6 +19,7 @@ import type { ActionState } from "@/lib/action-state";
 import { formatMoney } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { priceEurSchema } from "@/lib/creator/validation";
+import { maskIban } from "@/lib/creator/fiscal";
 
 const LABELS: Record<string, string> = {
   display_name: "Nombre",
@@ -503,7 +504,9 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   if (!parsed.success) return { error: "Identificador no válido." };
   const { getCommissions, getPanelContent } = await import("@/lib/config");
   const admin = createAdminClient();
-  const [com, panel, { data: prof }] = await Promise.all([getCommissions(), getPanelContent(), admin.from("profiles").select("status").eq("id", parsed.data.id).maybeSingle()]);
+  const [com, panel, { data: prof, error: profError }] = await Promise.all([getCommissions(), getPanelContent(), admin.from("profiles").select("status").eq("id", parsed.data.id).maybeSingle()]);
+  // Sin leer el perfil no se sabe si está activo: no se crea el cobro por la vía de los dados de baja (sin plazo ni comisión).
+  if (profError) return { error: dbErrorMessage(profError) };
   // Creador activo (auditoría 15/11/2026): con sus mismas reglas que si lo pidiera él (plazo de cobro, % de gestión si es
   // anticipado y mínimo del panel). Dados de baja o suspendidos (no pueden pedirlo): todo su disponible, sin comisión.
   // La baja de cuenta deja el perfil suspendido: «activo» es no suspendido.
@@ -529,7 +532,7 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
 
 /**
  * Datos de cobro de un creador desde el admin (decisiones del 07/11/2026: el admin lo puede todo y se ve). Exige
- * «Pagar cobros». Un cobro ya pedido conserva el destino con el que se pidió (payouts.destination). Se avisa al creador.
+ * «Pagar cobros». Un cobro abierto pasa al IBAN nuevo (salvo si ya está en una remesa o en Adyen). Se avisa al creador.
  */
 export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string }> {
   const s = await requireRole("admin");
@@ -543,10 +546,32 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
     return { ok: false, error: i?.message ?? "Datos no válidos.", field: i?.path?.[0] ? String(i.path[0]) : undefined };
   }
   const kind = fiscalKindOf(p.data);
+  const admin = createAdminClient();
+  const { data: row, error: readError } = await admin.from("creators").select("fiscal").eq("user_id", creatorId).maybeSingle();
+  if (readError) return { ok: false, error: dbErrorMessage(readError) };
+  if (!row) return { ok: false, error: "Creador no encontrado." };
+  const before = (row.fiscal ?? null) as { iban?: string; paypal_email?: string } | null;
+  const destBefore = before ? before.iban || before.paypal_email || "" : "";
+  const ibanChanged = !!destBefore && destBefore !== p.data.iban;
+  // Las remesas y Adyen pagan al IBAN de la ficha, y la lista de Cobros enseña payouts.destination. El admin sí puede
+  // cambiarlo con un cobro en curso (es la vía de Ayuda cuando el creador no puede), pero entonces el cobro abierto pasa
+  // también al IBAN nuevo, para que lo que se ve sea lo que se paga. No si ya está saliendo (remesa o Adyen).
+  let openIds: string[] = [];
+  if (ibanChanged) {
+    const { data: open, error: e1 } = await admin.from("payouts").select("id, method, batch_id, transfer_provider_ref, transfer_claimed_at").eq("creator_id", creatorId).in("status", ["requested", "invoice_received"]);
+    if (e1) return { ok: false, error: dbErrorMessage(e1) };
+    const bank = (open ?? []).filter((x) => x.method !== "paypal");
+    if (bank.some((x) => x.batch_id || x.transfer_provider_ref || x.transfer_claimed_at)) return { ok: false, error: "Su cobro en curso ya está en una remesa o en una transferencia de Adyen al IBAN anterior: anula la remesa (o espera a que se resuelva) antes de cambiar el IBAN.", field: "iban" };
+    openIds = bank.map((x) => x.id);
+  }
   const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: p.data.iban, paypal_email: undefined };
-  const { error } = await createAdminClient().from("creators").update({ fiscal: JSON.parse(JSON.stringify(fiscal)) }).eq("user_id", creatorId);
+  const { error } = await admin.from("creators").update({ fiscal: JSON.parse(JSON.stringify(fiscal)) }).eq("user_id", creatorId);
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  await audit(s.userId, "creator.fiscal_by_admin", "creator", creatorId, { kind });
+  if (openIds.length) {
+    const { error: dErr } = await admin.from("payouts").update({ destination: p.data.iban }).in("id", openIds).in("status", ["requested", "invoice_received"]).is("batch_id", null);
+    if (dErr) reportError("datos de cobro por el admin: destino del cobro abierto", dErr, { creatorId });
+  }
+  await audit(s.userId, "creator.fiscal_by_admin", "creator", creatorId, { kind, ...(ibanChanged ? { from: destBefore.includes("@") ? "PayPal" : maskIban(destBefore), to: maskIban(p.data.iban), open_payouts_moved: openIds.length } : {}) });
   const { email, name } = await userContact(creatorId);
   if (email) await sendEmail(simpleMail(email, "Ritmya ha actualizado tus datos de cobro", `Hola ${name}, desde Ritmya hemos actualizado tus datos de cobro en tu nombre. Si no lo esperabas, respóndenos a este correo.`, undefined, "creator.fiscal_by_admin"), { creator_id: creatorId });
   revalidatePath(`/app/admin/creadores/${creatorId}`);

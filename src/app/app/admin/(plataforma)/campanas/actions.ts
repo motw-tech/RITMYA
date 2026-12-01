@@ -493,6 +493,12 @@ export async function deleteCampaign(id: string, force = false): Promise<ActionS
   if (e1) return { error: dbErrorMessage(e1) };
   const p = pend.p;
   if (!p || !c) return { error: "Campaña no encontrada." };
+  // Una campaña abierta se cancela antes de borrarla (avisos a creadores y vídeos en revisión cerrados): cancelar y
+  // decidir vídeos es de «Gestionar campañas», como en setCampaignStatus.
+  if (p.open) {
+    const manage = permissionError(s.profile, "platform.manage");
+    if (manage) return { error: manage };
+  }
   const what = describeCampaignPending(p);
   // Con dinero y ya cerrada no hay nada más que hacer.
   if (p.hasMoney && !p.open) return { error: `No se puede borrar: tiene ${what}, que hay que conservar por ley. Ya está ${p.status === "cancelled" ? "cancelada" : "terminada"} y se queda así, con su historial.` };
@@ -640,8 +646,13 @@ async function findCreator(who: string): Promise<{ id: string; name: string } | 
     const { data } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.id).maybeSingle();
     return data ? { id: data.user_id, name: data.display_name ?? q } : null;
   }
-  const { data: acc } = await admin.from("creator_accounts").select("creator_id").ilike("handle", q).limit(1).maybeSingle();
-  if (!acc) return null;
+  // El @ exacto (sin distinguir mayúsculas): «_» y «%» son comodines en ILIKE y «ana_b» encontraría a «ana.b». Si el
+  // mismo @ es de dos creadores (en redes distintas), no se adivina cuál.
+  const { data: accs, error } = await admin.from("creator_accounts").select("creator_id").ilike("handle", q.replace(/[\\%_]/g, (m) => `\\${m}`)).limit(20);
+  if (error) throw new Error(dbErrorMessage(error));
+  const ids = [...new Set((accs ?? []).map((a) => a.creator_id))];
+  if (ids.length !== 1) return null;
+  const acc = { creator_id: ids[0] };
   const { data: c } = await admin.from("creators").select("user_id, display_name").eq("user_id", acc.creator_id).maybeSingle();
   return c ? { id: c.user_id, name: c.display_name ?? q } : null;
 }
@@ -654,7 +665,7 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const p = z.object({ campaign_id: uuid(), who: z.string().trim().min(2).max(120), price_eur: requiredNumber(z.number().min(1).max(100000)), note: z.string().trim().max(300).optional(), format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()), platform: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().max(20).optional()) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { who: "Creador", price_eur: "Precio", format: "Formato", platform: "Red" });
   const creator = await findCreator(p.data.who);
-  if (!creator) return { error: "No encontramos a ese creador: escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
+  if (!creator) return { error: "No encontramos a ese creador (o ese @ es de varios): escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
   const admin = createAdminClient();
   const [{ data: camp }, { data: prevApp }] = await Promise.all([
     admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),

@@ -99,8 +99,10 @@ export async function saveProposal(input: ProposalInput, id?: string): Promise<A
   };
 
   if (id) {
-    const { error } = await admin.from("proposals").update(row).eq("id", id);
+    // Con la condición en la escritura: si el cliente la acepta mientras se guarda, no se cambia lo que ha firmado.
+    const { data: saved, error } = await admin.from("proposals").update(row).eq("id", id).neq("status", "accepted").select("id");
     if (error) return { error: dbErrorMessage(error) };
+    if (!saved?.length) return { error: "El cliente acaba de aceptar esta propuesta (o ya no existe): no se ha cambiado. Si hace falta otra, crea una nueva." };
     await audit(s.userId, "proposal.update", "proposal", id, { before: before ?? undefined, after: row });
     revalidatePath("/app/admin/propuestas");
     return { ok: true, id };
@@ -168,9 +170,12 @@ export async function setProposalStatus(id: string, status: "draft" | "sent" | "
   }
   const now = new Date().toISOString();
   const patch = status === "accepted" ? { status, accepted_at: now } : status === "sent" ? { status, sent_at: now, accepted_at: null } : { status, accepted_at: null };
-  const { data, error } = await admin.from("proposals").update(patch).eq("id", id).select("id").maybeSingle();
+  let q = admin.from("proposals").update(patch).eq("id", id);
+  // Lo aceptado no vuelve atrás aunque el cliente acepte justo ahora.
+  if (status !== "accepted") q = q.neq("status", "accepted");
+  const { data, error } = await q.select("id").maybeSingle();
   if (error) return { error: dbErrorMessage(error) };
-  if (!data) return { error: "Esta propuesta ya no existe." };
+  if (!data) return { error: status !== "accepted" ? "Esta propuesta ya no existe o el cliente acaba de aceptarla." : "Esta propuesta ya no existe." };
   await audit(s.userId, "proposal.status", "proposal", id, { status });
   revalidatePath("/app/admin/propuestas", "layout");
   return { ok: true };

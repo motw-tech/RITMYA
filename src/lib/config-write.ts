@@ -4,6 +4,7 @@ import { CONFIG_TAG } from "@/lib/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
+import { madridYmd } from "@/lib/dates";
 import type { Json } from "@/lib/database.types";
 
 /**
@@ -75,7 +76,7 @@ async function bumpLegalVersion(actorId: string, sourceKey: string, fields: stri
     if (error) break;
     const stamp = new Date().toISOString();
     const base = row?.value && typeof row.value === "object" && !Array.isArray(row.value) ? (row.value as Record<string, Json>) : {};
-    const value = { ...base, updated_at: stamp.slice(0, 10), version: stamp } as Json;
+    const value = { ...base, updated_at: madridYmd(stamp), version: stamp } as Json;
     const write = row
       ? await admin.from("config").update({ value, updated_at: stamp }).eq("key", "public.legal").eq("updated_at", row.updated_at).select("key")
       : await admin.from("config").insert({ key: "public.legal", value, description: "Legal", updated_at: stamp }).select("key");

@@ -271,7 +271,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <details className="mt-3 rounded-lg border border-border p-3 [&[open]>summary]:mb-3">
                 <summary className="cursor-pointer text-xs font-medium">{fiscal?.tax_id ? "Cambiar en su nombre" : "Rellenar en su nombre"}</summary>
                 <FiscalForm initial={fiscal as never} hasPassword={false} openPayout={false} adminSave={saveCreatorFiscalAdmin.bind(null, id)} />
-                <p className="help mt-2">Le avisamos por email de que Ritmya ha cambiado sus datos. Un cobro ya pedido se paga al destino con el que se pidió.</p>
+                <p className="help mt-2">Le avisamos por email de que Ritmya ha cambiado sus datos. Si cambias el IBAN con un cobro sin pagar, ese cobro pasa al IBAN nuevo (no si ya está en una remesa o en Adyen).</p>
               </details>
             )}
           </Card>

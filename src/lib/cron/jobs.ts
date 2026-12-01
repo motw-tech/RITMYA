@@ -270,11 +270,23 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
    */
   bonus: async () => {
     const deadline = Date.now() + 240_000;
-    return runParts([
-      ["bolsa de premios", async () => ({ ...(await settlePrizes({ deadline })) })],
+    // Los errores de las dos partes suman en `errors` (el campo que mira cron_runs): un reparto de premios que falla en
+    // una campaña no puede dejar la tarea como «Correcta» y sin aviso al equipo.
+    let errors = 0;
+    const out = await runParts([
+      ["bolsa de premios", async () => {
+        const prizes = await settlePrizes({ deadline });
+        errors += prizes.prize_errors;
+        return { ...prizes };
+      }],
       // Lo que queda de la hora límite común (maxDuration = 300 s).
-      ["bonus por vídeo", async () => ({ ...(await evaluateBonuses({ budgetMs: Math.max(30_000, deadline - Date.now()) })), ...(await pendingBonusSummary()) })],
+      ["bonus por vídeo", async () => {
+        const bonus = await evaluateBonuses({ budgetMs: Math.max(30_000, deadline - Date.now()) });
+        errors += bonus.errors;
+        return { ...bonus, ...(await pendingBonusSummary()) };
+      }],
     ]);
+    return { ...out, errors };
   },
   /**
    * Diario: avisos de plazos y, además (#F2, #F3), termina las campañas con la fecha de fin pasada y caduca los vídeos
