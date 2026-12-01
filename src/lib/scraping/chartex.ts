@@ -155,13 +155,34 @@ export async function fetchTikTokBioChartex(handle: string): Promise<string | nu
 /** Páginas como mucho por cuenta y lectura (100 vídeos por página). */
 const MAX_PAGES = 3;
 
-/** Lee los vídeos de una cuenta que cubren los enlaces (por la fecha del id) y los empareja. */
-async function postsOfAccount(handle: string, links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+/** Enlace que no se ha podido leer entero (paginación sin agotar o sin tiempo): error puntual, nunca «no encontrado». */
+const inconclusive = (message: string): PostStats => ({ found: false, error: message });
+const deferredMsg = (handle: string) => `Lectura aplazada: no dio tiempo a leer la cuenta @${handle} en esta pasada; se vuelve a leer en la siguiente.`;
+
+/**
+ * Lee los vídeos de una cuenta que cubren los enlaces (por la fecha del id) y los empareja. `deadline` (ms) es el
+ * plazo de la tarea programada: se comprueba antes de cada página.
+ *
+ * Solo se puede decir que un vídeo no está si se ha leído la lista entera (auditoría 01/12/2026): si se llega a
+ * MAX_PAGES con más páginas pendientes, o se acaba el tiempo, los enlaces que falten vuelven como error (inconclusos)
+ * y no como «no encontrado», que con dos lecturas daría el vídeo por retirado y anularía el pago y el bonus.
+ */
+async function postsOfAccount(handle: string, links: ParsedVideoLink[], deadline = Infinity): Promise<Map<string, PostStats>> {
   const window = dateWindow(links);
   const query: Record<string, string | number> = { sort_by: "tiktok_video_create_date", order: "desc", limit: 100 };
   if (window) Object.assign(query, { min_create_date: window.min, max_create_date: window.max });
   const items: unknown[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
+  // null = lista leída entera (o todos los enlaces encontrados); si no, motivo por el que los que falten son inconclusos.
+  let incomplete: string | null = null;
+  for (let page = 1; ; page++) {
+    if (page > MAX_PAGES) {
+      incomplete = `Chartex tiene más de ${MAX_PAGES * 100} vídeos de @${handle} en esas fechas y no se han leído todos: no se puede saber si falta.`;
+      break;
+    }
+    if (Date.now() >= deadline) {
+      incomplete = deferredMsg(handle);
+      break;
+    }
     const r = await call("GET", `${userPath(handle)}/video-statistics/`, { query: { ...query, page } });
     if (r.status === 404) {
       // Cuenta que Chartex no tiene: se da de alta y se reintenta (no es «no encontrado»: eso quitaría pagos).
@@ -173,6 +194,10 @@ async function postsOfAccount(handle: string, links: ParsedVideoLink[]): Promise
     if (links.every((l) => l.externalId && ids.has(l.externalId)) || !chartexHasNext(r.json)) break;
   }
   const { posts, missingRecent } = matchChartexPosts(links, items, handle);
+  if (incomplete) {
+    for (const [url, p] of posts) if (!p.found && !p.error) posts.set(url, inconclusive(incomplete));
+    return posts;
+  }
   if (missingRecent) await refreshTikTokAccount(handle);
   // Algún vídeo antiguo que no aparece: se asegura el seguimiento diario (cuentas que Chartex tenía sin seguir).
   else if ([...posts.values()].some((p) => !p.found && !p.error)) await trackTikTokAccount(handle).catch(() => undefined);
@@ -182,8 +207,11 @@ async function postsOfAccount(handle: string, links: ParsedVideoLink[]): Promise
 /**
  * Lee varios vídeos de TikTok con Chartex, agrupados por cuenta. Devuelve enlace → datos. Credenciales que fallan
  * (401/403) lanzan, como un fallo de Apify; un fallo con una cuenta concreta deja sus enlaces como error puntual.
+ * `maxSecs`: tiempo que deja la tarea programada; se comprueba antes de cada cuenta y de cada página, y lo que no da
+ * tiempo a leer vuelve como error «aplazado» (no como «no encontrado»).
  */
-export async function fetchTikTokPosts(links: ParsedVideoLink[]): Promise<Map<string, PostStats>> {
+export async function fetchTikTokPosts(links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
+  const deadline = opts.maxSecs != null ? Date.now() + Math.max(0, opts.maxSecs) * 1000 : Infinity;
   const out = new Map<string, PostStats>();
   const byHandle = new Map<string, ParsedVideoLink[]>();
   for (const link of links) {
@@ -195,8 +223,12 @@ export async function fetchTikTokPosts(links: ParsedVideoLink[]): Promise<Map<st
   const worker = async () => {
     while (next < groups.length) {
       const [handle, list] = groups[next++];
+      if (Date.now() >= deadline) {
+        for (const l of list) out.set(l.url, inconclusive(deferredMsg(handle)));
+        continue;
+      }
       try {
-        for (const [url, post] of await postsOfAccount(handle, list)) out.set(url, post);
+        for (const [url, post] of await postsOfAccount(handle, list, deadline)) out.set(url, post);
       } catch (e) {
         if (e instanceof ChartexError && (e.status === 401 || e.status === 403)) throw e;
         if (e instanceof ScrapeError) throw e;

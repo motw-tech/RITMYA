@@ -262,6 +262,55 @@ describe("fetchTikTokPosts (llamadas a Chartex)", () => {
     const r = await fetchTikTokPosts([link("7678009073421405471")]);
     expect(r.get(link("7678009073421405471").url)?.error).toContain("424");
   });
+
+  // Auditoría 01/12/2026: con la paginación sin agotar no se puede decir que un vídeo no está.
+  const OLD = "7177832058478234880";
+  const page = (n: number, next: boolean) => ({ data: { items: [{ tiktok_video_id: `71778320584782349${String(n).padStart(2, "0")}`, tiktok_video_views: 10 }], next: next ? `https://api.chartex.com/x?page=${n + 1}` : null } });
+  const pageOf = (u: URL | string) => Number(new URL(String(u)).searchParams.get("page"));
+
+  it("si el vídeo está en la página 4 (más allá de MAX_PAGES) queda inconcluso, no «no encontrado»", async () => {
+    const fetchMock = vi.fn(async (u: URL | string) => (String(u).includes("/video-statistics/") ? reply(200, page(pageOf(u), true)) : reply(200, {})));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link(OLD)]);
+    const p = r.get(link(OLD).url);
+    expect(p?.found).toBe(false);
+    expect(p?.error).toContain("no se han leído todos");
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("/video-statistics/"))).toHaveLength(3);
+  });
+
+  it("con la lista leída entera, un vídeo antiguo que no está sí es «no encontrado»", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (u: URL | string) => (String(u).includes("/video-statistics/") ? reply(200, page(pageOf(u), pageOf(u) < 2)) : reply(200, {}))));
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link(OLD)]);
+    expect(r.get(link(OLD).url)).toEqual({ found: false });
+  });
+
+  it("sin tiempo (maxSecs) no se llama a Chartex y los enlaces vuelven como «aplazado»", async () => {
+    const fetchMock = vi.fn(async () => reply(200, VIDEOS));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchTikTokPosts } = await load();
+    const r = await fetchTikTokPosts([link(OLD)], { maxSecs: 0 });
+    expect(r.get(link(OLD).url)?.error).toContain("aplazada");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("si el tiempo se acaba entre páginas, lo que falta vuelve como «aplazado»", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const fetchMock = vi.fn(async (u: URL | string) => {
+        vi.setSystemTime(Date.now() + 60_000);
+        return reply(200, page(pageOf(u), true));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const { fetchTikTokPosts } = await load();
+      const r = await fetchTikTokPosts([link(OLD)], { maxSecs: 30 });
+      expect(r.get(link(OLD).url)?.error).toContain("aplazada");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("parseSongDaily (informe de campaña, 16/11/2026)", () => {

@@ -15,6 +15,7 @@ import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from
 import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
 import { outreachJob } from "@/lib/outreach";
+import { purgeOldContactMessages } from "@/lib/cron/contact-purge";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -310,7 +311,8 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   },
   /**
    * Diario: limpieza de archivos abandonados del bucket privado (#312), cierre de los eventos ya celebrados y reintento
-   * de las revocaciones de Sign in with Apple que fallaron al borrar una cuenta (App Store 5.1.1(v)).
+   * de las revocaciones de Sign in with Apple que fallaron al borrar una cuenta (App Store 5.1.1(v)) y purga de los
+   * mensajes de contacto con más de 12 meses.
    */
   limpieza: async () => {
     // Cada parte por separado (runParts): si falla la limpieza de archivos, los eventos y Apple se hacen igual.
@@ -332,6 +334,7 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
         errors += apple.errors;
         return { apple_revocations: apple };
       }],
+      ["mensajes de contacto", async () => ({ ...(await purgeOldContactMessages()) })],
     ]);
     return { ...out, errors };
   },
