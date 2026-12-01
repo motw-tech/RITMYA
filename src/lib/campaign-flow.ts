@@ -783,15 +783,12 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
 /** Da de baja a un creador que está dentro (org o admin) con motivo; sus vídeos pendientes se rechazan (#45). */
 export async function removeCreatorFromCampaign(actorId: string, by: "org" | "admin", appId: string, reason: string): Promise<Res> {
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status").eq("id", appId).maybeSingle();
-  if (!app) return { ok: false, error: "No encontrado." };
-  if (app.status !== "accepted") return { ok: false, error: app.status === "removed" ? "Ya está dado de baja." : "Solo se puede dar de baja a creadores que están dentro." };
+  // Propuesta y vídeos pendientes en una sola transacción con bloqueo (auditoría 01/12/2026): antes eran dos updates y,
+  // si fallaba el de los vídeos, la acción decía que había ido bien. Comprueba también que sigue dentro.
+  const { data: done, error } = await admin.rpc("remove_creator_from_campaign", { p_application: appId, p_actor: actorId, p_reason: reason });
+  if (error) return { ok: false, error: dbErrorMessage(error, "No se ha podido dar de baja. Inténtalo de nuevo.") };
+  const app = done as { campaign_id: string; creator_id: string };
   const { data: c } = await admin.from("campaigns").select("id, name, org_id").eq("id", app.campaign_id).maybeSingle();
-  const { data: rows, error } = await admin.from("campaign_applications").update({ status: "removed", counter_note: reason, decided_by: actorId, decided_at: new Date().toISOString() }).eq("id", appId).eq("status", "accepted").select("id");
-  if (error) return { ok: false, error: dbErrorMessage(error) };
-  if (!rows?.length) return { ok: false, error: "Su situación acaba de cambiar. Recarga la página." };
-  const { error: vErr } = await admin.from("campaign_videos").update({ status: "rejected", org_comment: `Baja de la campaña: ${reason}`, decided_by: actorId, decided_at: new Date().toISOString() }).eq("application_id", appId).in("status", ["submitted", "changes_requested"]);
-  if (vErr) reportError("baja: rechazar vídeos pendientes", vErr, { appId });
   await logActivity(actorId, `application.removed_by_${by}`, "campaign", app.campaign_id, { application: appId, reason });
   if (c) {
     mailCreator(app.creator_id, () => ({ subject: `Baja en la campaña ${c.name}`, text: `Te han dado de baja de «${c.name}». Motivo: ${reason}. Los vídeos ya aprobados se mantienen.`, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `application:${appId}`);
