@@ -19,7 +19,7 @@ export async function saveCreatorMinimum(input: unknown, version: string | null)
   const r = await saveConfig("creator_minimum", p.value, s.userId, {
     expectedUpdatedAt: version,
     description: "Mínimo para entrar como creador (TikTok): seguidores y mediana de views de los últimos 30 días",
-    revalidate: [["/", "page"], ["/creadores", "page"], ["/app/creador", "layout"], ["/app/admin/creadores", "layout"], ["/app/admin/parametros", "page"]],
+    revalidate: [["/", "page"], ["/creadores", "page"], ["/legal", "page"], ["/app/creador", "layout"], ["/app/admin/creadores", "layout"], ["/app/admin/parametros", "page"]],
   });
   return r.ok ? { ok: true, version: r.updatedAt, info: "Los creadores ya aprobados no cambian: el mínimo se comprueba al enviar el perfil y al aprobarlo." } : { error: r.error };
 }

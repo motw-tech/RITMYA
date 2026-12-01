@@ -76,8 +76,13 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     if (error.code === "user_already_exists" || error.code === "email_exists") redirect(`/auth/confirmar?email=${encodeURIComponent(d.email)}`);
     return { error: authErrorEs(error), values };
   }
-  // Cuenta nueva de verdad (una ya registrada vuelve sin identidades): constancia del consentimiento y referido.
-  if (data.user && (data.user.identities?.length ?? 0) > 0) {
+  // Cuenta nueva de verdad (una ya registrada vuelve sin identidades): constancia del consentimiento y referido. Una
+  // registrada sin confirmar vuelve con su usuario real: si su perfil ya tiene los términos aceptados, es un segundo envío
+  // del formulario (o de otra persona con ese email) y no se repite nada (ni otra organización ni otro referido).
+  const fresh = data.user && (data.user.identities?.length ?? 0) > 0
+    ? !(await createAdminClient().from("profiles").select("terms_accepted_at").eq("id", data.user.id).maybeSingle()).data?.terms_accepted_at
+    : false;
+  if (data.user && fresh) {
     const admin = createAdminClient();
     const version = await getTermsVersion();
     await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", data.user.id);

@@ -4,7 +4,7 @@ import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { CookieBanner } from "@/components/site/CookieBanner";
 import { RevealObserver } from "@/components/site/Reveal";
-import { getCases, getFaq, getNav, getShowcase, getSteps, getStories, getTheme } from "@/lib/config";
+import { canPreviewDrafts, getCases, getFaq, getNav, getShowcase, getSteps, getStories, getTheme } from "@/lib/config";
 import { filterNav, missingCorePages, unavailableTargets } from "@/lib/site-nav";
 import { jsonLd } from "@/lib/seo";
 import { absoluteUrl, siteUrl } from "@/lib/site-url";
@@ -17,6 +17,9 @@ export const revalidate = 3600;
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [theme, nav, showcase, steps, stories, faq, cases, draft] = await Promise.all([getTheme(), getNav(), getShowcase(), getSteps(), getStories(), getFaq(), getCases(), draftMode()]);
+  // El aviso solo si de verdad se ven borradores (admin con sesión): con la cookie de vista previa pero la sesión caducada
+  // la página es la publicada y el aviso confundía.
+  const showDraftBanner = draft.isEnabled && (await canPreviewDrafts());
   const logo = { src: theme.logo_url, height: theme.logo_height, name: theme.site_name };
   // Enlaces a secciones ocultas o vacías fuera del menú: nunca hay anclas rotas.
   const menu = filterNav(nav, unavailableTargets({ showcase, steps, stories, faq, cases }));
@@ -41,7 +44,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         Saltar al contenido
       </a>
       <CookieBanner />
-      {draft.isEnabled && (
+      {showDraftBanner && (
         <div className="bg-foreground px-4 py-2 text-center text-xs text-white" role="status">
           Vista previa con borradores sin publicar.{" "}
           <Link href="/api/vista-previa?salir=1" prefetch={false} className="font-semibold underline">

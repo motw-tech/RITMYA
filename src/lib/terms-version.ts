@@ -1,5 +1,6 @@
 import type { LegalContent } from "@/lib/site-content";
 import { effectiveLegalDate, LEGAL_DEFAULTS_UPDATED_AT } from "@/lib/legal-defaults";
+import { madridYmd } from "@/lib/dates";
 
 /**
  * Versión de los términos y la privacidad que se guarda al aceptarlos (perfil, activity_log y formulario de contacto).
@@ -14,5 +15,7 @@ export function legalVersion(legal: Pick<LegalContent, "updated_at" | "sections"
   const date = effectiveLegalDate(legal, defaultsDate);
   if (date !== legal.updated_at) return date;
   const v = legal.version?.trim();
-  return v && v.startsWith(`${legal.updated_at}T`) ? v : legal.updated_at;
+  // La fecha visible es la de Madrid y `version` va en UTC: entre las 00:00 y la 01:00/02:00 de Madrid el día UTC es el
+  // anterior y la versión exacta se perdía (dos publicaciones esa noche contaban como la misma).
+  return v && (v.startsWith(`${legal.updated_at}T`) || (!Number.isNaN(Date.parse(v)) && madridYmd(v) === legal.updated_at)) ? v : legal.updated_at;
 }

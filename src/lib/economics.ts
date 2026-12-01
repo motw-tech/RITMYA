@@ -235,13 +235,18 @@ export function toOrgPrice(netCents: number | null | undefined, servicePct: numb
   return Math.round((netCents * (100 + pct)) / 100);
 }
 /**
- * Rango del creador (neto) como lo ve el artista (+ su % de servicio), al euro hacia dentro: el mínimo hacia arriba
- * (para que el que se ve siempre se pueda ofrecer) y el máximo hacia abajo. El recomendado, el centro del rango.
+ * Rango del creador (neto) como lo ve el artista: cada extremo + su % de servicio, sin redondear (1–20 € netos con un
+ * 20 % son «de 1,20 a 24 €»; antes, al euro hacia dentro, «de 2 a 24 €» y no parecía el mismo rango: pruebas del
+ * 01/12/2026). El recomendado, el centro del rango al euro (la contraoferta se escribe en euros enteros).
  */
 export function toOrgRange(net: { minCents: number; maxCents: number }, servicePct: number | null | undefined): { minCents: number; maxCents: number; recommendedCents: number } {
-  const minCents = Math.ceil(toOrgPrice(net.minCents, servicePct) / 100) * 100;
-  const maxCents = Math.max(minCents, Math.floor(toOrgPrice(net.maxCents, servicePct) / 100) * 100);
-  return { minCents, maxCents, recommendedCents: Math.round((minCents + maxCents) / 200) * 100 };
+  const minCents = toOrgPrice(net.minCents, servicePct);
+  const maxCents = Math.max(minCents, toOrgPrice(net.maxCents, servicePct));
+  return { minCents, maxCents, recommendedCents: Math.min(Math.floor(maxCents / 100) * 100, Math.max(Math.ceil(minCents / 100) * 100, Math.round((minCents + maxCents) / 200) * 100)) };
+}
+/** Contraoferta mínima del artista en euros enteros: el suelo del creador (1 €) con su % de servicio, hacia arriba. */
+export function minOrgCounterEur(servicePct: number | null | undefined, floorNetCents = 100): number {
+  return Math.max(1, Math.ceil(toOrgPrice(floorNetCents, servicePct) / 100));
 }
 export function fromOrgPrice(grossCents: number, servicePct: number | null | undefined): number {
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);

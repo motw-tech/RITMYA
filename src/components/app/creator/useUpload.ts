@@ -39,6 +39,8 @@ function writeStore(key: string, v: { url: string; path: string } | null) {
 /** Envía un trozo con XMLHttpRequest para tener el progreso de los bytes. Devuelve el nuevo offset. */
 function patchChunk(url: string, headers: Record<string, string>, offset: number, blob: Blob, onBytes: (n: number) => void, signal: AbortSignal): Promise<number> {
   return new Promise((resolve, reject) => {
+    // Cancelada durante la espera de un reintento: el evento «abort» ya pasó y no volvería a saltar.
+    if (signal.aborted) return reject(new DOMException("Cancelado", "AbortError"));
     const xhr = new XMLHttpRequest();
     xhr.open("PATCH", url);
     for (const [k, v] of Object.entries({ ...headers, "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" })) xhr.setRequestHeader(k, v);
@@ -114,6 +116,7 @@ async function tusUpload(bucket: string, prefix: string, file: File, onProgress:
   let retries = 0;
   let refreshed = false;
   while (offset < file.size) {
+    signal.throwIfAborted();
     const blob = file.slice(offset, offset + CHUNK);
     try {
       offset = await patchChunk(saved.url, headers, offset, blob, (n) => onProgress(Math.min(99, Math.round(((offset + n) / file.size) * 100))), signal);
@@ -135,6 +138,7 @@ async function tusUpload(bucket: string, prefix: string, file: File, onProgress:
       // Corte de red o error temporal: espera y pregunta al servidor cuánto tiene antes de seguir.
       retries++;
       await new Promise((r) => setTimeout(r, [1000, 3000, 5000, 10000, 20000][retries - 1]));
+      signal.throwIfAborted();
       const h = await fetch(saved.url, { method: "HEAD", headers, signal }).catch(() => null);
       if (h?.ok) offset = Number(h.headers.get("Upload-Offset") ?? offset);
     }
@@ -223,6 +227,12 @@ export function useUpload(bucket: "privado" | "media") {
         path = storagePath(prefix, file.name);
         const { error: e } = await supabase.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false });
         if (e) throw new UploadError(Number((e as { statusCode?: string }).statusCode ?? 0), e.message);
+        // La subida directa (hasta 6 MB) no se puede interrumpir: si se canceló mientras, se borra y cuenta como cancelada
+        // (antes «Cancelar» no hacía nada y quien llamaba seguía, p. ej. adjuntando la factura).
+        if (ctrl.signal.aborted) {
+          await supabase.storage.from(bucket).remove([path]).catch(() => {});
+          throw new DOMException("Cancelado", "AbortError");
+        }
       }
       setPercent(100);
       setState("done");

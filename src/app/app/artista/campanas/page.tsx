@@ -69,6 +69,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct);
     const closed = c.status === "finished" || c.status === "cancelled";
     const spentGross = toOrgGross(b?.spent_cents ?? 0, pct);
+    // Como en la ficha: cerrada, sigue reservado lo que aún se puede pagar (vídeos aprobados por publicar, bonus y premios).
+    const stillReserved = closed && b ? toOrgGross(b.pending_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0), pct) : 0;
     const spentPct = bar && bar.total > 0 ? Math.min(100, Math.round((spentGross / bar.total) * 100)) : 0;
     const x = toReview.find((t) => t.c.id === c.id);
     const formats = campaignFormats(c);
@@ -87,7 +89,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-[17px] font-extrabold leading-tight"><Link href={`/app/artista/campanas/${c.id}`} className="hover:text-brand-ink hover:underline">{c.name}</Link></p>
             <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
-              {[c.artist_name, formats.length ? formats.map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
+              {[c.artist_name, formats.length ? formats.map((f) => FORMAT_INFO[f].label).join(" o ") : null, c.status === "finished" && c.finished_at ? `terminó el ${formatDateEs(c.finished_at)}` : closed ? null : c.end_date ? `hasta el ${formatDateEs(c.end_date)}` : null].filter(Boolean).join(" · ")}
               {formats.map((f) => <FormatIcon key={f} format={f} size={13} />)}
             </p>
             {/* Recuento de la campaña, como en la lista anterior (contadores de org_campaign_counts). */}
@@ -101,7 +103,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           // Terminada o cancelada: lo no usado ya volvió al saldo libre, así que no se enseña «Quedan».
           <div className="mt-3">
             <div className="vz-app-track" role="img" aria-label={`${spentPct} % gastado`}><span style={{ width: `${Math.max(2, spentPct)}%` }} /></div>
-            <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>Lo demás volvió a tu saldo</span><span>Gastado {formatMoney(spentGross)} de {formatMoney(bar.total)}</span></div>
+            <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>{stillReserved > 0 ? `${formatMoney(stillReserved)} aún reservados` : "Lo demás volvió a tu saldo"}</span><span>Gastado {formatMoney(spentGross)} de {formatMoney(bar.total)}</span></div>
           </div>
         )}
         {bar && !closed && (
