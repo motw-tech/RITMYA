@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
 import { proposalRangeFor } from "@/lib/pricing";
-import { campaignFormats, parseCpmByFormat, pricingFormat, type Format } from "@/lib/campaign-formats";
+import { campaignBandFormats, type Format } from "@/lib/campaign-formats";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
@@ -131,7 +131,7 @@ export async function creatorCampaignView<T = undefined>(
   const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
   // Sin CPM de campaña (19/11/2026): las de CPM único usan el rango por formato, con el de pricingFormat (el de la
   // campaña si es uno solo; si no, baile). Las anteriores sin ningún CPM, su rango de siempre (ranges).
-  const formatList: Format[] = c.cpm_by_format != null ? campaignFormats(c).filter((f) => parseCpmByFormat(c.cpm_by_format)?.[f] != null) : c.cpm_eur != null ? [pricingFormat(null, c)] : [];
+  const formatList: Format[] = campaignBandFormats(c);
   const formatP = formatList.length ? formatBands(userId, c.id, platforms.map((p) => p.value), formatList) : null;
   formatP?.catch(() => {});
   const avail = availabilityFrom([c], await availRows);

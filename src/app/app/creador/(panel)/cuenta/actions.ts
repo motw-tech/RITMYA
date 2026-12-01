@@ -111,7 +111,7 @@ export async function deleteMyAccount(input: { confirm: string; password?: strin
       confirmBalanceCents
         ? `Tu saldo sin cobrar o tus vídeos aprobados sin pagar han cambiado (ahora suman ${formatMoney(r.balanceCents)}). Recarga la página y vuelve a confirmarlo.`
         : r.unpaidCents
-          ? `Tienes ${formatMoney(r.unpaidCents)} sin cobrar${r.awaitingCents ? ` y ${formatMoney(r.awaitingCents)} en vídeos aprobados sin pagar` : ""}. Pide el cobro en Mi dinero o marca que borras la cuenta igualmente.`
+          ? `Tienes ${formatMoney(r.unpaidCents)} sin cobrar${r.awaitingCents ? ` y ${formatMoney(r.awaitingCents)} en vídeos aprobados sin pagar` : ""}. Pide el cobro en Mi cartera o marca que borras la cuenta igualmente.`
           : `Tienes ${formatMoney(r.awaitingCents ?? r.balanceCents)} en vídeos aprobados sin pagar: con la baja no se pagan. Espera a cobrarlos o marca que borras la cuenta igualmente.`,
     );
   }

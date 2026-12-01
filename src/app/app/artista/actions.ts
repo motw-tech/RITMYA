@@ -330,7 +330,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
   const net = campaignMoneyToNet(campaignContentRow(p.data), pct, c);
   if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
-  const next = net.row;
+  // El máximo de vídeos por creador no está en el formulario del artista (las campañas nuevas nacen con 1): al editar
+  // se conserva el de la campaña. Antes se forzaba a 1 y una campaña antigua con 3 lo «cambiaba» sin que nadie lo tocara.
+  const next = { ...net.row, max_videos_per_creator: c.max_videos_per_creator };
   const note = typeof raw.change_note === "string" ? raw.change_note.trim().slice(0, 1000) : "";
   const who = { name: g.s.profile.full_name ?? g.s.email, email: g.s.email };
   const now = new Date().toISOString();

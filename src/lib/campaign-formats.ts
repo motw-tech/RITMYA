@@ -50,6 +50,19 @@ export function pricingFormat(appFormat: string | null | undefined, campaign: { 
   return list.length === 1 ? list[0] : "dance_trend";
 }
 
+/**
+ * Formatos con banda por tramos de views (19/11/2026) en los que el creador ve su rango: los de CPM por formato; con un
+ * CPM único, el de pricingFormat. Vacío en las campañas anteriores sin ningún CPM: ahí el rango es el de siempre
+ * (proposalRangeFor). El creador y el artista usan la misma regla para ver el mismo rango.
+ */
+export function campaignBandFormats(c: { cpm_by_format?: unknown; cpm_eur?: number | null; formats?: readonly string[] | null; content_type?: string | null }): Format[] {
+  if (c.cpm_by_format != null) {
+    const cpms = parseCpmByFormat(c.cpm_by_format);
+    return campaignFormats(c).filter((f) => cpms?.[f] != null);
+  }
+  return c.cpm_eur != null ? [pricingFormat(null, c)] : [];
+}
+
 /** Tipo antiguo (`content_type`) que corresponde a unos formatos: el formato si es uno solo; si no, «otro». */
 export function contentTypeForFormats(formats: readonly Format[], fallback = "other"): string {
   if (formats.length === 1) return formats[0];

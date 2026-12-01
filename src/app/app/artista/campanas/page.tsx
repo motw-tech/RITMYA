@@ -67,6 +67,9 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
     const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) + (b.agreed_reserved_cents ?? 0) : 0;
     const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct);
+    const closed = c.status === "finished" || c.status === "cancelled";
+    const spentGross = toOrgGross(b?.spent_cents ?? 0, pct);
+    const spentPct = bar && bar.total > 0 ? Math.min(100, Math.round((spentGross / bar.total) * 100)) : 0;
     const x = toReview.find((t) => t.c.id === c.id);
     const formats = campaignFormats(c);
     const st = CAMPAIGN_STATUS[c.status];
@@ -94,7 +97,14 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         </div>
         {/* Fase 4 (especificación de RITMYA): campaña que Ritmya ha preparado y espera la aprobación del artista. */}
         {x?.approval && <p className="mt-3 rounded-2xl bg-cream px-3 py-2 text-[13px] font-semibold">Nueva campaña para aprobar: Ritmya la ha preparado para ti. Los creadores no la ven hasta que la apruebes.</p>}
-        {bar && (
+        {bar && closed && (
+          // Terminada o cancelada: lo no usado ya volvió al saldo libre, así que no se enseña «Quedan».
+          <div className="mt-3">
+            <div className="vz-app-track" role="img" aria-label={`${spentPct} % gastado`}><span style={{ width: `${Math.max(2, spentPct)}%` }} /></div>
+            <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>Lo demás volvió a tu saldo</span><span>Gastado {formatMoney(spentGross)} de {formatMoney(bar.total)}</span></div>
+          </div>
+        )}
+        {bar && !closed && (
           <div className="mt-3">
             <div className="vz-app-track" role="img" aria-label={`${bar.pct} % gastado`}><span style={{ width: `${Math.max(2, bar.pct)}%` }} /></div>
             <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>{bar.pct} % gastado</span><span>Quedan {formatMoney(bar.left)} de {formatMoney(bar.total)}</span></div>

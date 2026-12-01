@@ -234,6 +234,15 @@ export function toOrgPrice(netCents: number | null | undefined, servicePct: numb
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
   return Math.round((netCents * (100 + pct)) / 100);
 }
+/**
+ * Rango del creador (neto) como lo ve el artista (+ su % de servicio), al euro hacia dentro: el mínimo hacia arriba
+ * (para que el que se ve siempre se pueda ofrecer) y el máximo hacia abajo. El recomendado, el centro del rango.
+ */
+export function toOrgRange(net: { minCents: number; maxCents: number }, servicePct: number | null | undefined): { minCents: number; maxCents: number; recommendedCents: number } {
+  const minCents = Math.ceil(toOrgPrice(net.minCents, servicePct) / 100) * 100;
+  const maxCents = Math.max(minCents, Math.floor(toOrgPrice(net.maxCents, servicePct) / 100) * 100);
+  return { minCents, maxCents, recommendedCents: Math.round((minCents + maxCents) / 200) * 100 };
+}
 export function fromOrgPrice(grossCents: number, servicePct: number | null | undefined): number {
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
   return Math.round((grossCents * 100) / (100 + pct));

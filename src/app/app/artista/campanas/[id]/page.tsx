@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
-import { formatLabel, pricingFormat, rangeText } from "@/lib/campaign-formats";
+import { campaignBandFormats, formatLabel, pricingFormat, rangeText } from "@/lib/campaign-formats";
 import { tierRangeCents } from "@/lib/cpm-tiers";
 import { campaignServices, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { notFound } from "next/navigation";
@@ -17,17 +17,17 @@ import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, toOrgGross, toOrgPrice, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
 import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
-import { getCommissions } from "@/lib/config";
+import { getCommissions, getPricingParams } from "@/lib/config";
 import { todayMadrid } from "@/lib/creator/rules";
 import { FIELD_LABEL, parseFormatBriefs, tagsText, type ChangeField } from "@/lib/campaign-form";
 import { targetText } from "@/lib/campaign-target";
-import { AUDIENCE_COUNTRIES, cpmMedianFor, formatMoney, formatNumber } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, formatMoney, formatNumber, proposalRangeFor } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs, withinDays } from "@/lib/dates";
 import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
@@ -162,13 +162,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // creador, Ritmya. Incluye a quien ya no está en el equipo (status «removed»): lo decidió la organización igual.
   const deciderIds = [...new Set(all.map((a) => a.decided_by).filter((x): x is string => !!x && !all.some((a) => a.creator_id === x)))];
   // Por lotes de 200 ids (#auditoría I8).
-  const [creators, accounts, earningRows, memberRows, deciderProfiles] = await Promise.all([
-    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date").in("user_id", x)),
+  const [creators, accounts, earningRows, memberRows, deciderProfiles, pricingParams] = await Promise.all([
+    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date, suggested_override_cents").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
     inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary, link_status").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
     inChunks(deciderIds, (x) => admin.from("organization_members").select("user_id").eq("org_id", bundle.org.id).in("user_id", x)),
     inChunks(deciderIds, (x) => admin.from("profiles").select("id, full_name").in("id", x)),
+    getPricingParams(),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
   const teamDeciders = new Map(memberRows.filter((m): m is typeof m & { user_id: string } => !!m.user_id).map((m) => [m.user_id, deciderProfiles.find((p) => p.id === m.user_id)?.full_name ?? null] as const));
@@ -196,28 +197,31 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // propuesta (o, sin formato, el de la campaña o baile: pricingFormat), sin pasar del máximo por vídeo de la campaña
   // (como campaign_format_band_cents). Es la barra de la contraoferta; por abajo es orientativo: se puede ofrecer desde
   // 1 € (22/11/2026, campaign_applications_counter_floor).
+  // Las campañas anteriores sin ningún CPM no tienen bandas por formato: el creador ve su rango de siempre
+  // (proposalRangeFor) y el artista ve ese mismo, en bruto (campaignBandFormats, la misma regla que la ficha del creador).
+  const legacyRange = c.kind !== "macro" && campaignBandFormats(c).length === 0;
   const medianOf = (uid: string, platform: string) => cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform);
   const bandOf = (uid: string, platform: string, format: string | null) => {
+    if (legacyRange) {
+      const x = cr(uid);
+      return proposalRangeFor(accounts.filter((acc) => acc.creator_id === uid), x?.audience_country, platform, c, null, pricingParams, x?.suggested_override_cents ?? null);
+    }
     const b = c.kind === "macro" ? null : tierRangeCents(medianOf(uid, platform), pricingFormat(format, c));
     if (!b || c.suggested_max_cents == null) return b;
     const maxCents = Math.min(b.maxCents, c.suggested_max_cents);
     return { minCents: Math.min(b.minCents, maxCents), maxCents };
   };
-  // En el precio que ve el artista (+ su % de servicio), al euro hacia dentro: el mínimo hacia arriba (para que el que se
-  // ve siempre se pueda ofrecer) y el máximo hacia abajo. El recomendado, el centro de su rango.
+  // En el precio que ve el artista (+ su % de servicio), al euro hacia dentro (toOrgRange).
   const grossRange = (uid: string, platform: string, format: string | null) => {
     const b = bandOf(uid, platform, format);
-    if (!b) return null;
-    const minCents = Math.ceil(toOrgPrice(b.minCents, pct) / 100) * 100;
-    const maxCents = Math.max(minCents, Math.floor(toOrgPrice(b.maxCents, pct) / 100) * 100);
-    return { minCents, maxCents, recommendedCents: Math.round((minCents + maxCents) / 200) * 100 };
+    return b ? toOrgRange(b, pct) : null;
   };
-  // «Su rango en baile: de 6 a 43 €».
+  // «Su rango en baile: de 6 a 43 €» (sin formato en las campañas anteriores sin CPM: «Su rango: de 6 a 19 €»).
   const range$ = (uid: string, platform: string, format: string | null) => {
     const r = grossRange(uid, platform, format);
     return r ? rangeText(r.minCents, r.maxCents) : null;
   };
-  const rangeLabel = (format: string | null) => formatLabel(pricingFormat(format, c)).toLowerCase();
+  const rangeLabel = (format: string | null) => (legacyRange ? null : formatLabel(pricingFormat(format, c)).toLowerCase());
   const main = (uid: string) => primaryAccount(accounts.filter((acc) => acc.creator_id === uid) as unknown as CreatorAccount[]);
   const st = CAMPAIGN_STATUS[c.status];
   const pendingProps = all.filter((a) => a.status === "requested");
@@ -233,6 +237,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // La barra («quedan») manda: el aviso al aprobar un vídeo enseña la misma cifra (docs/precios-y-comisiones.md).
   const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.agreed_reserved_cents ?? 0), pct);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
+  // Terminada o cancelada, lo no usado ya volvió al saldo libre: la tarjeta enseña lo gastado, no «Quedan».
+  const closed = c.status === "finished" || c.status === "cancelled";
+  const spentGross = toOrgGross(budget.spent_cents, pct);
+  const spentPct = bar && bar.total > 0 ? Math.min(100, Math.round((spentGross / bar.total) * 100)) : 0;
   // Rendimiento de la campaña: views de los vídeos aprobados (la última medida) y cuántos están publicados.
   const totalViews = approvedFull.reduce((n, v) => n + (Number(v.views) || 0), 0);
   const publishedCount = approvedFull.filter((v) => v.publication_status === "verified").length;
@@ -433,13 +441,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <div className="mt-4">
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">Quedan {formatMoney(bar.left)}</p>
-                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}</p>
+                    <p className="whitespace-nowrap text-xl font-extrabold tabular-nums">{closed ? `Gastado ${formatMoney(spentGross)}` : `Quedan ${formatMoney(bar.left)}`}</p>
+                    <p className="text-xs opacity-75">de {formatMoney(bar.total)}{closed ? " · lo demás volvió a tu saldo" : ""}</p>
                   </div>
-                  <p className="shrink-0 whitespace-nowrap text-xs opacity-75">Completada al {bar.pct} %</p>
+                  <p className="shrink-0 whitespace-nowrap text-xs opacity-75">{closed ? `${spentPct} % usado` : `Completada al ${bar.pct} %`}</p>
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-navy-2" aria-hidden="true">
-                  <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, bar.pct)}%` }} />
+                  <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, closed ? spentPct : bar.pct)}%` }} />
                 </div>
               </div>
             )}
@@ -501,7 +509,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             </div>
             {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
             <section className="vz-app-dark px-5 py-4 sm:col-span-2 md:col-span-1" aria-label="Presupuesto de la campaña">
-              {bar ? (
+              {bar && closed ? (
+                <>
+                  <p className="text-[13px] opacity-80">Presupuesto</p>
+                  <p className="mt-1 whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums">Gastado {formatMoney(spentGross)}</p>
+                  <p className="text-xs opacity-75">de {formatMoney(bar.total)} · {spentPct} % usado</p>
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-navy-2" role="img" aria-label={`Gastado ${formatMoney(spentGross)} de ${formatMoney(bar.total)}.`}>
+                    <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, spentPct)}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-[11px] opacity-75">La campaña está cerrada: lo que no se usó volvió a tu saldo.</p>
+                </>
+              ) : bar ? (
                 <>
                   <p className="text-[13px] opacity-80">Presupuesto</p>
                   <p className="mt-1 whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums">Quedan {formatMoney(bar.left)}</p>
@@ -592,7 +610,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                               <p className="text-[11px] text-muted">{isCounter ? `${deciderOf(a.decided_by, { creatorId: a.creator_id, me: s.userId, members: teamDeciders })?.kind === "me" ? "Tu contraoferta" : "Contraoferta"}${a.format ? ` · ${formatLabel(a.format)}` : ""}` : a.format ? `${formatLabel(a.format)} · propone` : "Pide"}</p>
                               <p className="text-2xl font-semibold">{price$(perVideo)}</p>
                               <p className="text-[11px] text-muted">por vídeo{isCounter ? ` · pidió ${price$(a.proposed_cents)}` : ""}</p>
-                              {range$(a.creator_id, a.platform, a.format) && <p className="text-[11px] text-muted">Su rango en {rangeLabel(a.format)}: {range$(a.creator_id, a.platform, a.format)}</p>}
+                              {range$(a.creator_id, a.platform, a.format) && <p className="text-[11px] text-muted">Su rango{rangeLabel(a.format) ? ` en ${rangeLabel(a.format)}` : ""}: {range$(a.creator_id, a.platform, a.format)}</p>}
                             </div>
                           </div>
                           <p className="mt-2 rounded-lg bg-foreground/[0.04] px-3 py-2 text-xs text-foreground/80">

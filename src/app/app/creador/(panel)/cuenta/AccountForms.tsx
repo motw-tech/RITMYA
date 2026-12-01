@@ -64,7 +64,7 @@ export function DangerZone({ hasPassword, balance, confirmCents = balance?.cents
           {balance && (
             <div className="mt-3 space-y-2 rounded-lg bg-background p-3 text-xs">
               <p>
-                Tienes <strong>{balance.label}</strong> sin cobrar ({balance.available} disponibles y {balance.pending} pendientes). Lo mejor es pedir el cobro en <a href="/app/creador/dinero" className="underline">Mi dinero</a> antes de borrar la cuenta; si no llegas al mínimo o parte está pendiente, puedes esperar o escribirnos.
+                Tienes <strong>{balance.label}</strong> sin cobrar ({balance.available} disponibles y {balance.pending} pendientes). Lo mejor es pedir el cobro en <a href="/app/creador/dinero" className="underline">Mi cartera</a> antes de borrar la cuenta; si no llegas al mínimo o parte está pendiente, puedes esperar o escribirnos.
               </p>
               <p>
                 Si la borras igualmente, ese saldo no se pierde: conservamos tus datos de cobro (IBAN) y el registro de lo que te debemos, pero ya no podrás entrar a pedirlo. Para cobrarlo tendrás que escribirnos a hola@ritmya.com.

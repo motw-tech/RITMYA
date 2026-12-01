@@ -455,8 +455,8 @@ export async function evaluateBonuses(opts: { budgetMs?: number; pageSize?: numb
       const { data: c } = await admin.from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle();
       const sent = await sendEmail(
         notice === "granted"
-          ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los ${bonusDay} días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` })
-          : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los ${bonusDay} días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+          ? simpleMail(email, `Bonus disponible · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ha superado su objetivo y sigue publicado a los ${bonusDay} días: tienes ${formatMoney(v.bonus_reserved_cents)} de bonus disponibles en Mi cartera.`, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` })
+          : simpleMail(email, `¡Objetivo superado! · ${c?.name ?? "campaña"}`, `Tu vídeo en «${c?.name ?? "la campaña"}» ya tiene ${formatNumber(v.views)} views (objetivo ${formatNumber(v.bonus_target_views)}). Tienes un bonus de ${formatMoney(v.bonus_reserved_cents)} pendiente: se libera a los ${bonusDay} días de publicarlo si el vídeo sigue publicado.`, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` }),
       );
       return mailDone(sent);
     });
@@ -574,7 +574,7 @@ export async function payPendingPublications(opts: { limit?: number; deadline?: 
       // Lo que le ha llegado (11/11/2026): el movimiento de su saldo, ya sin la comisión de Ritmya.
       const { data: earned } = await admin.from("campaign_videos").select("earnings:earning_id(amount_cents)").eq("id", v.id).maybeSingle();
       const got = (earned?.earnings as { amount_cents?: number } | null)?.amount_cents ?? res.price_cents ?? 0;
-      if (email) await sendEmail(simpleMail(email, `Pago recibido · ${c?.name ?? "campaña"}`, `Ya tienes en tu saldo el pago de tu vídeo publicado en «${c?.name ?? "la campaña"}» (${formatMoney(got)}).`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }));
+      if (email) await sendEmail(simpleMail(email, `Pago recibido · ${c?.name ?? "campaña"}`, `Ya tienes en tu saldo el pago de tu vídeo publicado en «${c?.name ?? "la campaña"}» (${formatMoney(got)}).`, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` }));
     } catch (e2) {
       reportError("payPendingPublications: avisos", e2, { video: v.id });
     }

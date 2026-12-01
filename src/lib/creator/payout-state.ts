@@ -8,7 +8,7 @@ import type { Payout } from "@/lib/database.types";
 
 /**
  * Estado del cobro del creador: cuánto puede cobrar ya sin comisión, el anticipado, la comisión de transferencia y si
- * puede pedirlo. Lo usan Mi dinero y la hoja de saldo de la app (19/11/2026), con las mismas reglas:
+ * puede pedirlo. Lo usan Mi cartera y la hoja de saldo de la app (19/11/2026), con las mismas reglas:
  * - Cobro a {payout_wait_days} días sin comisión o anticipado con comisión (reunión del 06/11/2026), anticipado solo
  *   desde early_payout_min_eur (17/11/2026).
  * - Todos cobran a su IBAN (17/11/2026; PayPal, próximamente): sin IBAN no se puede pedir. A Revolut gratis; a otro
