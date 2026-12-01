@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import type { CreatorAccount } from "@/lib/database.types";
-import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorPricing, formatEur, formatNumber, type PricingParams } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorPricing, formatEur, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { creatorGetsCents, tierRangesFor } from "@/lib/cpm-tiers";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { Icon } from "@/components/app/icons";
@@ -142,7 +142,7 @@ export function StepPrice({
                   </div>
                   <div className="text-right">
                     <p className="au-muted text-sm text-white/60">Cobras</p>
-                    <p className="font-display text-3xl font-extrabold text-brand">{formatEur(creatorGetsCents(askEur * 100, feePct))}</p>
+                    <p className="font-display text-3xl font-extrabold text-brand">{formatMoney(creatorGetsCents(askEur * 100, feePct))}</p>
                   </div>
                 </div>
                 <p className="au-muted mt-6 text-sm text-white/70">Desliza para elegir tu precio</p>

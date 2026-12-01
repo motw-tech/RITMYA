@@ -187,8 +187,8 @@ export async function execPayoutStatus(actorId: string, d: PayoutInput): Promise
             ? simpleMail(email, `Pago enviado por PayPal: ${net}`, `Hola ${name}, te hemos enviado ${net} por PayPal a ${pm?.destination ?? "tu cuenta"} (${b.text}).${d.reference ? ` Referencia: ${d.reference}.` : ""} Debería aparecer en tu cuenta de PayPal en unos minutos.`, undefined, "payout.paid")
             : simpleMail(email, `Pago enviado: ${net}`, `Hola ${name}, hemos hecho la transferencia de ${net} a tu cuenta (${b.text}). Suele llegar en 1–2 días laborables.`, undefined, "payout.paid")
           : d.status === "requested"
-            ? simpleMail(email, `Necesitamos otra factura para tu cobro de ${net}`, `Hola ${name}, no hemos podido aceptar la factura de tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Sube una nueva en Mi dinero y lo pagaremos en cuanto la revisemos.`, { label: "Ir a Mi dinero", href: `${siteUrl()}/app/creador/dinero` }, "payout.invoice_requested")
-            : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi dinero y vuelve a pedirlo.`, undefined, "payout.rejected");
+            ? simpleMail(email, `Necesitamos otra factura para tu cobro de ${net}`, `Hola ${name}, no hemos podido aceptar la factura de tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Sube una nueva en Mi cartera y lo pagaremos en cuanto la revisemos.`, { label: "Ir a Mi cartera", href: `${siteUrl()}/app/creador/dinero` }, "payout.invoice_requested")
+            : simpleMail(email, `Tu cobro de ${net} necesita cambios`, `Hola ${name}, no hemos podido procesar tu cobro de ${net}.${d.note ? ` Motivo: ${d.note}` : ""} Tu saldo vuelve a estar disponible: revisa tus datos o tu factura en Mi cartera y vuelve a pedirlo.`, undefined, "payout.rejected");
       info = mailInfo(await sendEmail(mail, { creator_id: r.creator_id, payout_id: d.id }), email);
     }
   }
@@ -233,7 +233,7 @@ export async function execReturnPayout(actorId: string, d: PayoutReturnInput): P
   if (email) {
     const net = formatMoney(r.net_cents);
     info = mailInfo(
-      await sendEmail(simpleMail(email, `Tu transferencia de ${net} no ha llegado`, `Hola ${name}, el banco nos ha devuelto la transferencia de ${net} de tu cobro. Motivo: ${d.reason}. No pierdes nada: el cobro vuelve a estar pendiente de pago. Revisa tu IBAN y tus datos fiscales en Mi dinero y te lo volvemos a pagar.`, undefined, "payout.returned"), { creator_id: r.creator_id, payout_id: d.id }),
+      await sendEmail(simpleMail(email, `Tu transferencia de ${net} no ha llegado`, `Hola ${name}, el banco nos ha devuelto la transferencia de ${net} de tu cobro. Motivo: ${d.reason}. No pierdes nada: el cobro vuelve a estar pendiente de pago. Revisa tu IBAN y tus datos fiscales en Mi cartera y te lo volvemos a pagar.`, undefined, "payout.returned"), { creator_id: r.creator_id, payout_id: d.id }),
       email,
     );
   }
@@ -369,7 +369,7 @@ export async function execAddEarning(actorId: string, d: EarningInput): Promise<
     if (email) {
       const what = formatMoney(d.cents);
       const why = d.description ? ` (${d.description})` : "";
-      const when = d.status === "available" ? "Ya está disponible para cobrar en Mi dinero." : "Está pendiente: te avisaremos cuando esté disponible para cobrar.";
+      const when = d.status === "available" ? "Ya está disponible para cobrar en Mi cartera." : "Está pendiente: te avisaremos cuando esté disponible para cobrar.";
       const m =
         d.kind === "bonus"
           ? simpleMail(email, `Bonus de ${what} en tu saldo`, `Hola ${name}, te hemos añadido un bonus de ${what}${why}. ${when}`, undefined, "earning.bonus")

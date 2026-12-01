@@ -121,7 +121,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<boole
       if (!email) return true;
       return mailDone(
         await sendEmail(
-          simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi dinero.`, { label: "Ver mi dinero", href: `${siteUrl()}/app/creador/dinero` }),
+          simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi cartera.`, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` }),
         ),
       );
     })) && all;

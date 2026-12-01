@@ -7,7 +7,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatEur, formatMoney } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat } from "@/lib/campaign-formats";
 import { targetProblem, targetText } from "@/lib/campaign-target";
 import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
@@ -54,7 +54,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
-  const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
+  // Sin la condición fija que el asistente del artista guarda en rules («Vídeo de mínimo 15 segundos»): ya va en la lista.
+  const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter((r) => r && r.replace(/\.$/, "").toLowerCase() !== "vídeo de mínimo 15 segundos");
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
   const endedLabel = c.status === "finished" ? "Terminada" : c.status === "cancelled" ? "Cancelada" : null;
@@ -172,7 +173,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {firstPrize > 0 && (
               <a href="#bolsa" className="vz-app-dark flex items-center gap-3 px-4 py-3.5 text-[15px] font-semibold">
                 <Icon name="trophy" size={22} className="shrink-0" />
-                <span>Hasta {formatEur(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>
+                <span>Hasta {formatMoney(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>
               </a>
             )}
             {leave && <div className="text-center">{leave}</div>}

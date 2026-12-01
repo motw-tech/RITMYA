@@ -149,7 +149,7 @@ export function AppPayoutRules({ state }: { state: State }) {
   const rules = [
     <>Para cobrar sin comisión necesitas un mínimo de <strong>{eurShort(state.panel.payout_min_eur)}</strong>, y solo cuenta el dinero de campañas de hace más de {state.waitDays} días.</>,
     <>Cobro anticipado: desde <strong>{state.earlyMinText}</strong>, cobras todo ya con un <strong>{feeText} %</strong> de comisión.</>,
-    <>A una cuenta de Revolut, gratis. A otro banco, <strong>{eurShort(state.com.bank_transfer_fee_eur)}</strong> por cobro. PayPal, muy pronto.</>,
+    <>A una cuenta de Revolut, gratis. A otro banco, <strong>{formatMoney(state.bankFeeCents)}</strong> por cobro. PayPal, muy pronto.</>,
     <>Te pagamos en un máximo de 15 días{state.noInvoice ? "" : " desde tu factura"}.</>,
   ];
   return (

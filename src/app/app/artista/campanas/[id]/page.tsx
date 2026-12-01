@@ -378,7 +378,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <Notice tone="danger" title="Bolsa agotada">No se pueden aprobar más vídeos. {isOwner ? <a href="#ampliar-bolsa" className="text-brand underline">Amplía la bolsa</a> : "Pide al responsable de tu organización que amplíe la bolsa"} o rechaza los vídeos pendientes.</Notice>
       ) : (!ritmyaPicks && pendingProps.length) || (!ritmyaReviews && (pendingCount || pubReview)) || overdue.length ? (
         <Notice tone="info" title={`Te toca: ${[!ritmyaPicks && pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} de precio` : "", !ritmyaReviews && pendingCount ? `${pendingCount} vídeo${pendingCount > 1 ? "s" : ""} por revisar` : "", !ritmyaReviews && pubReview ? `${pubReview} publicaci${pubReview > 1 ? "ones" : "ón"} por revisar` : "", overdue.length ? `${overdue.length} creador${overdue.length > 1 ? "es" : ""} fuera de plazo` : ""].filter(Boolean).join(", ")}`}>{inApp ? "Usa las pestañas de abajo." : "Usa las pestañas."}</Notice>
-      ) : (
+      ) : c.status === "finished" || c.status === "cancelled" ? null : (
         <p className="text-xs text-muted">Nada pendiente ahora mismo. {accepted.length ? `${accepted.length} creador${accepted.length > 1 ? "es" : ""} dentro grabando.` : "Cuando los creadores propongan su precio, aparecerán en Propuestas."}{countered.length ? ` ${countered.length} contraoferta${countered.length > 1 ? "s" : ""} esperando respuesta del creador.` : ""}</p>
       )}
       {(ritmyaPicks || services.trend || ritmyaReviews || c.service_fee_cents > 0) && (
@@ -565,7 +565,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 {(openNo ?? fullNo) && (pendingProps.length > 0 || countered.length > 0) && <p className="mb-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs text-foreground/80">{openNo ?? fullNo}</p>}
                 {pendingProps.length === 0 && countered.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">
-                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Ritmya la publique, los creadores empezarán a proponer." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
+                    {c.status === "pending_approval" ? "Aprueba la campaña para que los creadores empiecen a proponer." : c.status === "pending_review" ? "Cuando Ritmya la publique, los creadores empezarán a proponer." : c.status === "finished" || c.status === "cancelled" ? "No hay propuestas pendientes." : "No hay propuestas pendientes. Los creadores aprobados ven la campaña y te llegará un aviso con cada propuesta."}
                   </div>
                 ) : (
                   <>
@@ -671,7 +671,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   })}
                 </ul>
               ) : (
-                <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas.</div>
+                <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{c.status === "finished" || c.status === "cancelled" ? "No hay creadores dentro." : "Todavía no hay creadores dentro. Acepta propuestas en la pestaña Propuestas."}</div>
               )}</TabPanel>
 
             <TabPanel k="videos">

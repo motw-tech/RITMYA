@@ -3,7 +3,7 @@ import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { Icon } from "@/components/app/icons";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
-import { formatEur } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { PageTitle } from "@/components/app/creator/ui";
 
 export interface AppCampaignCard {
@@ -82,7 +82,7 @@ export const daysLeftText = (d: number) => (d <= 0 ? "Último día" : `Quedan ${
 export function ExtraTag({ cents, className = "" }: { cents: number; className?: string }) {
   return (
     <span className={`vz-app-tag vz-app-tag-navy inline-flex items-center gap-1 whitespace-nowrap ${className}`}>
-      <Icon name="trophy" size={13} /> Hasta {formatEur(cents)} extra
+      <Icon name="trophy" size={13} /> Hasta {formatMoney(cents)} extra
     </span>
   );
 }

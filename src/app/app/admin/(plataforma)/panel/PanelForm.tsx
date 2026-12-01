@@ -95,7 +95,7 @@ export function PanelForm({ initial, defaults, version: initialVersion }: { init
       </section>
 
       <section className="card">
-        <h2 className="mb-3 text-base font-semibold">Mi dinero y Estadísticas</h2>
+        <h2 className="mb-3 text-base font-semibold">Mi cartera y Estadísticas</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Mínimo para pedir cobro (€)" help="En euros enteros, al menos 1 €. Sale en los términos: si lo cambias, se publica una versión nueva y creadores y artistas tendrán que aceptarlos de nuevo."><input type="number" min="1" step="1" className="input" value={payoutMin} onChange={(e) => setPayoutMin(e.target.value)} aria-invalid={errors?.payout_min_eur ? true : undefined} /><RowError errors={errors} prefix="payout_min_eur" /></Field>
           <Field label="Cuándo se piden cobros" help="Ya no se usa: el creador pide el cobro cuando quiere, así que en su panel {payout_days} siempre dice «cuando quieras»."><input className="input" value={v.payout_days} onChange={(e) => set({ payout_days: e.target.value })} /></Field>

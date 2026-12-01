@@ -33,7 +33,7 @@ export default async function PrizesExplained() {
       <Panel className="mt-6">
         <SectionTitle icon="help">Un ejemplo</SectionTitle>
         <p className="text-sm text-foreground/80">Si normalmente haces 10.000 views y tu vídeo de la campaña llega a 30.000, has hecho 3 veces tu media. Si otro creador con 100.000 de media llega a 150.000, ha hecho 1,5 veces la suya: vas por delante de él.</p>
-        <p className="mt-3 text-sm text-foreground/80">El premio llega a tu saldo de Mi dinero al cerrar la campaña. Si dos vídeos empatan, va antes el que se publicó primero.</p>
+        <p className="mt-3 text-sm text-foreground/80">El premio llega a tu saldo de Mi cartera al cerrar la campaña. Si dos vídeos empatan, va antes el que se publicó primero.</p>
         <Link href="/app/creador/campanas" className="btn-primary mt-4 inline-flex text-sm">Ver campañas</Link>
       </Panel>
     </>

@@ -28,7 +28,7 @@ export default async function InvoiceTemplate({ params }: { params: Promise<{ id
   return (
     <main className="mx-auto max-w-3xl bg-white p-8 text-[14px] text-neutral-900 print:p-0">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <p className="text-sm text-neutral-600">Revisa los datos, completa el número y la fecha, y guárdala en PDF para subirla en Mi dinero.</p>
+        <p className="text-sm text-neutral-600">Revisa los datos, completa el número y la fecha, y guárdala en PDF para subirla en Mi cartera.</p>
         <PrintButton />
       </div>
       <h1 className="text-2xl font-bold">FACTURA</h1>

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { PageTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
@@ -87,7 +88,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
               {formats.map((f) => <FormatIcon key={f} format={f} size={13} />)}
             </p>
             {/* Recuento de la campaña, como en la lista anterior (contadores de org_campaign_counts). */}
-            <p className="mt-0.5 text-[13px] text-muted"><strong className="tabular-nums text-foreground">{k.accepted}</strong> creadores · <strong className="tabular-nums text-foreground">{k.approved}</strong> aprobados · <strong className="tabular-nums text-foreground">{k.requested}</strong> propuestas</p>
+            <p className="mt-0.5 text-[13px] text-muted"><strong className="tabular-nums text-foreground">{k.accepted}</strong> {k.accepted === 1 ? "creador" : "creadores"} · <strong className="tabular-nums text-foreground">{k.approved}</strong> {k.approved === 1 ? "aprobado" : "aprobados"} · <strong className="tabular-nums text-foreground">{k.requested}</strong> {k.requested === 1 ? "propuesta" : "propuestas"}</p>
             <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
           </div>
         </div>
@@ -136,8 +137,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         initial={f === "closed" ? "pasadas" : "marcha"}
         segments={[{ id: "marcha", label: "En marcha", dot: pendingIds.size > 0 }, { id: "pasadas", label: "Pasadas" }]}
         panels={[
-          running.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{running.map((c) => card(c, false))}</ul> : empty(inApp ? "Aún no tienes campañas en marcha. Crea una con el botón del centro." : "Aún no tienes campañas en marcha. Crea una con «Crear campaña»."),
-          past.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{past.map((c) => card(c, true))}</ul> : empty("Aquí verás las campañas terminadas, con su informe."),
+          <Fragment key="marcha">{running.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{running.map((c) => card(c, false))}</ul> : empty(inApp ? "Aún no tienes campañas en marcha. Crea una con el botón del centro." : "Aún no tienes campañas en marcha. Crea una con «Crear campaña».")}</Fragment>,
+          <Fragment key="pasadas">{past.length ? <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">{past.map((c) => card(c, true))}</ul> : empty("Aquí verás las campañas terminadas, con su informe.")}</Fragment>,
         ]}
       />
     </>
