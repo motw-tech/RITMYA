@@ -133,7 +133,11 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
     if (payout.method === "paypal") {
       if (!input.reference || input.reference.length < 4) return { error: "Escribe la referencia de la operación de PayPal.", fieldErrors: { reference: "Obligatoria para pagos por PayPal." } };
       input.without_invoice = true;
-    } else if (!payout.invoice_path && !input.without_invoice) return { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
+    } else if (!payout.invoice_path && !input.without_invoice) {
+      return payout.status === "invoice_received"
+        ? { error: "La factura no está subida.", confirm: "La factura llegó por email y no está subida aquí (puedes subirla en su nombre). ¿Pagarlo igualmente? Quedará registrado sin archivo." }
+        : { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
+    }
     const net = payout.net_cents ?? payout.amount_cents;
     const { name } = await userContact(payout.creator_id);
     const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${payout.method === "paypal" ? ` por PayPal (ref. ${input.reference})` : input.without_invoice ? " (sin factura)" : ""}`);

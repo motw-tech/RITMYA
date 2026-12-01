@@ -105,7 +105,7 @@ async function createPendingArtist(userId: string, mail: string, fullName: strin
     if (e1) throw e1;
     const { data: org, error: e2 } = await admin.from("organizations").insert({ name: orgName, review_status: "pending", created_by: userId }).select("id").single();
     if (e2) throw e2;
-    const { error: e3 } = await admin.from("organization_members").insert({ org_id: org.id, user_id: userId, email: mail, role: "owner", status: "active" });
+    const { error: e3 } = await admin.from("organization_members").insert({ org_id: org.id, user_id: userId, email: mail, full_name: fullName.trim() || null, role: "owner", status: "active" });
     if (e3) throw e3;
     await logActivity(userId, "org.signup", "organization", org.id, { name: orgName });
     const { mailAdmins } = await import("@/lib/campaign-flow");

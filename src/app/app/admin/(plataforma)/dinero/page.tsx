@@ -140,7 +140,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
-                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" || particular.has(p.creator_id) ? null : " · sin factura todavía"}
+                      {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" || particular.has(p.creator_id) ? null : p.status === "requested" ? " · sin factura todavía" : " · sin archivo de factura"}
                       {" · "}<Link href={`/app/admin/actividad?tipo=payout&objeto=${p.id}`} className="hover:underline">historial</Link>
                     </p>
                     {p.admin_note && <p className="mt-1 whitespace-pre-line text-xs text-muted">Notas: {p.admin_note}</p>}

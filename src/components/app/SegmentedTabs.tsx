@@ -26,6 +26,13 @@ const PARAM = "apartado";
 export function SegmentedTabs({ segments, panels, initial, label }: { segments: Segment[]; panels: React.ReactNode[]; initial?: string; label: string }) {
   const first = segments.findIndex((s) => s.id === initial);
   const [active, setActive] = useState(first >= 0 ? first : 0);
+  // Si el servidor manda otro apartado (un enlace a ?apartado=… desde la misma página, p. ej. un aviso), se respeta,
+  // como en ClientTabs: antes la URL cambiaba y seguía viéndose el apartado anterior.
+  const [prevInitial, setPrevInitial] = useState(initial);
+  if (initial !== prevInitial) {
+    setPrevInitial(initial);
+    if (first >= 0) setActive(first);
+  }
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const touch = useRef<{ x: number; y: number } | null>(null);

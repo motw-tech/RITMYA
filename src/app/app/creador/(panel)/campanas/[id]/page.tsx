@@ -111,7 +111,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         ...(forWho ? [`Pueden participar: ${forWho}`] : []),
         ...(v.platforms.length ? [`Redes: ${v.platforms.map((p) => platformLabel(p.value)).join(", ")}`] : []),
         `${v.creatorsIn} ${v.creatorsIn === 1 ? "creador" : "creadores"} dentro${c.max_creators ? ` · máx. ${c.max_creators}` : ""}`,
-        ...(c.end_date && c.status !== "cancelled" ? [`${ended ? "Terminó" : "Termina"} el ${formatDateEs(c.end_date)}`] : []),
+        // Terminada antes de su fecha de fin: el día en que se cerró, no un «Terminó el» en el futuro.
+        ...(c.end_date && c.status !== "cancelled" ? [`${ended ? "Terminó" : "Termina"} el ${formatDateEs(c.status === "finished" && c.finished_at && c.finished_at.slice(0, 10) < c.end_date ? c.finished_at : c.end_date)}`] : []),
         `${deliveryLabel(c.delivery_days)} para publicar desde que te aceptan`,
         "Vídeo de mínimo 15 segundos, con tu cara",
         "Sound oficial de la campaña, sin cortar ni acelerar",
@@ -170,7 +171,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
                 {formatRangesText(v.formats.list.map((f) => ({ format: f, minCents: v.formats!.bands[appPlatform]?.[f]?.minCents ?? null, maxCents: v.formats!.bands[appPlatform]?.[f]?.maxCents ?? null }))) || `Formatos: ${v.formats.list.map((f) => FORMAT_INFO[f].label).join(", ")}. Tu precio sale de tus views: vincula y mide tu cuenta para verlo.`}
               </p>
             )}
-            {firstPrize > 0 && (
+            {/* La invitación a competir por la bolsa, solo mientras se puede entrar o publicar: cerrada, la bolsa sigue abajo. */}
+            {firstPrize > 0 && !ended && (
               <a href="#bolsa" className="vz-app-dark flex items-center gap-3 px-4 py-3.5 text-[15px] font-semibold">
                 <Icon name="trophy" size={22} className="shrink-0" />
                 <span>Hasta {formatMoney(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>

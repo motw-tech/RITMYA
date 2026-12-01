@@ -164,11 +164,12 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
     creatorNames([...reports.filter((r) => r.target_type === "creator").map((r) => r.target_id), ...reports.map((r) => r.reporter_id ?? "")]),
   ]);
   const reportCampaignName = new Map((reportCampaigns.data ?? []).map((c) => [c.id, c.name]));
-  const total = inboxTotal(counts, eventsInReview) + reportsTotal;
+  // Las cuentas de artista por aceptar salen en la bandeja (bajo Campañas), así que cuentan en el total y en su filtro.
+  const total = inboxTotal(counts, eventsInReview) + reportsTotal + pendingOrgsTotal;
   const byKind: Record<Kind, number> = {
     dinero: counts.approvals + (counts.payment_incidents ?? 0) + counts.payouts_open + counts.invoices_overdue,
     creadores: counts.pending_creators + counts.links + counts.stats_pending,
-    campanas: eventsInReview + counts.campaigns_review + counts.change_requests + (counts.budget_requests ?? 0) + counts.videos_submitted + counts.publications_review + (counts.bonus_unmeasured ?? 0) + counts.overdue + counts.campaigns_pending + counts.applications,
+    campanas: pendingOrgsTotal + eventsInReview + counts.campaigns_review + counts.change_requests + (counts.budget_requests ?? 0) + counts.videos_submitted + counts.publications_review + (counts.bonus_unmeasured ?? 0) + counts.overdue + counts.campaigns_pending + counts.applications,
     denuncias: reportsTotal,
     mensajes: counts.messages,
     sistema: counts.emails_failed,
