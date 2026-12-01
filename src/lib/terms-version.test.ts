@@ -29,3 +29,16 @@ describe("aviso legal sin titular (salud del sistema)", async () => {
     expect(legalHolderCheck({ holder_name: "Ritmya SL", holder_nif: "B12345678" }).ok).toBe(true);
   });
 });
+
+describe("legalVersion de madrugada (hora de Madrid)", () => {
+  it("publicada a las 00:20 de Madrid (23:20 UTC del día anterior) conserva la versión exacta", () => {
+    const v = legalVersion({ updated_at: "2026-12-02", version: "2026-12-01T23:20:00.000Z", sections: all }, "2026-11-01");
+    expect(v).toBe("2026-12-01T23:20:00.000Z");
+    const w = legalVersion({ updated_at: "2026-12-02", version: "2026-12-01T23:50:00.000Z", sections: all }, "2026-11-01");
+    expect(w).not.toBe(v);
+  });
+
+  it("una versión de otro día sigue valiendo como la fecha", () => {
+    expect(legalVersion({ updated_at: "2026-12-02", version: "2026-11-20T10:00:00.000Z", sections: all }, "2026-11-01")).toBe("2026-12-02");
+  });
+});

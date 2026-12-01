@@ -4,7 +4,9 @@ import { CORE_PAGES } from "@/lib/site-content";
 /** Anclas de la home y páginas que solo existen si su sección tiene contenido (ver los componentes de cada sección). */
 export function unavailableTargets(c: { showcase: ShowcaseContent; steps: StepsContent; stories: StoriesContent; faq: FaqContent; cases: CaseItem[] }): Set<string> {
   const off = new Set<string>();
-  if (!c.showcase.enabled || c.showcase.cards.length === 0) off.add("creadores");
+  // El escaparate (#creadores) ya no se monta en la home (ver admin/web/presentacion): su ancla nunca existe. La página
+  // /creadores es otra cosa y no se toca.
+  off.add("creadores");
   if (!c.steps.enabled || c.steps.steps.length === 0) off.add("como-funciona");
   if (!c.stories.enabled || c.stories.cards.length === 0) off.add("historias");
   if (!c.faq.enabled || c.faq.items.length === 0) off.add("faq");

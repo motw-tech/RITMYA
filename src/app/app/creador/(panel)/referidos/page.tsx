@@ -29,10 +29,10 @@ export default async function CreatorReferrals() {
     reportError("referidos: invitados", error, { userId: s.userId });
     throw new Error("No se han podido leer tus invitados.");
   }
-  // Invitados que se dieron de baja (cuenta anonimizada, con la marca de removeCreatorAccount): siguen en la lista por
-  // lo que ya te generaron, pero no cuentan como invitados.
+  // Invitados que se dieron de baja (cuenta anonimizada, con la marca de removeCreatorAccount): siguen en la lista y en el
+  // contador, como en la comisión (create_referral_commission cuenta a todos los de referred_by para el tramo del 5 %); antes el
+  // contador los quitaba y decía «Invitados 0» con uno en la lista (pruebas del 01/12/2026).
   const referred = (rows ?? []).map((r) => ({ ...r, gone: r.review_status === "suspended" && r.review_note === "Cuenta dada de baja" }));
-  const active = referred.filter((r) => !r.gone);
   // Puesto de cada invitado por fecha de alta (el mismo orden que usa la comisión): 1–5 al primer %, 6+ al segundo.
   // Como la función de la comisión: (coalesce(referred_at, created_at), user_id). Las fechas, a milisegundos (el texto
   // de PostgREST puede llevar distintos decimales).
@@ -67,7 +67,7 @@ export default async function CreatorReferrals() {
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Invitados</p><p className="text-2xl font-extrabold tabular-nums">{active.length}</p></div>
+            <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Invitados</p><p className="text-2xl font-extrabold tabular-nums">{n}</p></div>
             <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Ganado</p><p className="text-2xl font-extrabold tabular-nums">{formatMoney(refTotal)}</p></div>
           </div>
           {referred.length > 0 && (
