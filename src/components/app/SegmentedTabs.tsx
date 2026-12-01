@@ -45,7 +45,9 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
     setActive(i);
     const url = new URL(window.location.href);
     url.searchParams.set(PARAM, segments[i].id);
-    window.history.replaceState(window.history.state, "", url);
+    // Con estado null, Next sincroniza su router con la URL nueva (con el suyo, __NA, no lo hace y la devuelve al
+    // apartado anterior tras una acción del servidor).
+    window.history.replaceState(null, "", url);
     if (focus) tabRefs.current[i]?.focus();
   };
 

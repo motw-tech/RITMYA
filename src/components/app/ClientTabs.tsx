@@ -22,7 +22,8 @@ export function ClientTabs({ initial, param = "t", children }: { initial: string
     setActive(key);
     const url = new URL(window.location.href);
     url.searchParams.set(param, key);
-    window.history.replaceState(window.history.state, "", url);
+    // Estado null: así Next sincroniza su router con la URL nueva y no la devuelve a la pestaña anterior tras una acción.
+    window.history.replaceState(null, "", url);
   };
   return <TabsContext.Provider value={{ active, select }}>{children}</TabsContext.Provider>;
 }

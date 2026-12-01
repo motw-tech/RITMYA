@@ -54,7 +54,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: 
             {audience !== "creator" && info.awardedCents != null ? ` Pagado: ${formatMoney(info.awardedCents)}.` : ""}
             {audience !== "creator" && info.releasedCents ? ` Liberado a la organización: ${formatMoney(info.releasedCents)}.` : ""}
           </p>
-          {myPrize && <p className="mt-1 text-sm font-semibold text-ok">Has quedado {placeLabel(myPrize.rank)}: {formatMoney(myPrize.amount_cents)} en Mi dinero.</p>}
+          {myPrize && <p className="mt-1 text-sm font-semibold text-ok">Has quedado {placeLabel(myPrize.rank)}: {formatMoney(myPrize.amount_cents)} en Mi cartera.</p>}
         </div>
       ) : (
         <p className={`text-xs ${muted}`}>

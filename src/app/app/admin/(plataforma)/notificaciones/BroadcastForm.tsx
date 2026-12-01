@@ -19,7 +19,7 @@ const OPTIONS: { value: Audience; label: string }[] = [
 const LINKS: { label: string; href: string }[] = [
   { label: "Campañas del creador", href: "/app/creador/campanas" },
   { label: "Mis vídeos (creador)", href: "/app/creador/videos" },
-  { label: "Mi dinero (creador)", href: "/app/creador/dinero" },
+  { label: "Mi cartera (creador)", href: "/app/creador/dinero" },
   { label: "Eventos del creador", href: "/app/creador/eventos" },
   { label: "Campañas del artista", href: "/app/artista/campanas" },
 ];

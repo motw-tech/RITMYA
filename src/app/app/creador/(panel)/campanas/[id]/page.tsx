@@ -7,7 +7,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyCreator } from "@/lib/creators";
 import { campaignBar, cancellationReason, creatorFacingBudget, deliveryLabel, prizeReservedCents } from "@/lib/economics";
-import { formatEur, formatMoney } from "@/lib/pricing";
+import { formatMoney } from "@/lib/pricing";
 import { campaignFormats, FORMAT_INFO, formatRangesText, isFormat } from "@/lib/campaign-formats";
 import { targetProblem, targetText } from "@/lib/campaign-target";
 import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
@@ -172,7 +172,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {firstPrize > 0 && (
               <a href="#bolsa" className="vz-app-dark flex items-center gap-3 px-4 py-3.5 text-[15px] font-semibold">
                 <Icon name="trophy" size={22} className="shrink-0" />
-                <span>Hasta {formatEur(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>
+                <span>Hasta {formatMoney(firstPrize)} extra si tu vídeo es de los que mejor funcionan (bolsa de premios)</span>
               </a>
             )}
             {leave && <div className="text-center">{leave}</div>}

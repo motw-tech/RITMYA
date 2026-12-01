@@ -1,3 +1,4 @@
+import { isFormat } from "@/lib/campaign-formats";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -113,7 +114,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
         <p className="truncate text-[17px] font-extrabold">{c?.name ?? "Campaña"}</p>
         <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-muted">
           {c?.artist_name}
-          {f && (
+          {isFormat(f) && (
             <>
               <span aria-hidden="true">·</span>
               <FormatIcon format={f} size={15} label />

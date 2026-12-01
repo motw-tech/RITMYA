@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
-import { formatEur, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { placeLabel } from "@/lib/prizes";
 import type { CampaignPrizeInfo } from "@/lib/prize-data";
 
 /** «Vas 2.º en la bolsa de premios · 15 € extra» o «Tu posición: aún no puntúas». */
 export function myPrizeText(info: CampaignPrizeInfo, meId: string): string {
   const won = info.winners.find((w) => w.creator_id === meId);
-  if (won) return `Quedaste ${placeLabel(won.rank)} en la bolsa de premios · ${formatEur(won.amount_cents)} extra`;
+  if (won) return `Quedaste ${placeLabel(won.rank)} en la bolsa de premios · ${formatMoney(won.amount_cents)} extra`;
   const mine = info.standings.find((s) => s.creator_id === meId);
-  if (mine && mine.rank <= info.amounts.length) return `Vas ${placeLabel(mine.rank)} en la bolsa de premios · ${formatEur(info.amounts[mine.rank - 1] ?? 0)} extra`;
+  if (mine && mine.rank <= info.amounts.length) return `Vas ${placeLabel(mine.rank)} en la bolsa de premios · ${formatMoney(info.amounts[mine.rank - 1] ?? 0)} extra`;
   if (mine) return `Vas ${placeLabel(mine.rank)} en la bolsa de premios`;
   return "Tu posición: aún no puntúas";
 }
@@ -40,7 +40,7 @@ export function AppPrizePool({ info, meId }: { info: CampaignPrizeInfo; meId: st
           {info.amounts.map((a, i) => (
             <li key={i} className="vz-app-dark-box px-2 py-3">
               <p className="text-xs font-semibold opacity-80">{placeLabel(i + 1)}</p>
-              <p className="text-xl font-extrabold tabular-nums">{formatEur(a)}</p>
+              <p className="text-xl font-extrabold tabular-nums">{formatMoney(a)}</p>
             </li>
           ))}
         </ul>
