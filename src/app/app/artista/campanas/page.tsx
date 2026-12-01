@@ -87,7 +87,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
               {formats.map((f) => <FormatIcon key={f} format={f} size={13} />)}
             </p>
             {/* Recuento de la campaña, como en la lista anterior (contadores de org_campaign_counts). */}
-            <p className="mt-0.5 text-[13px] text-muted"><strong className="tabular-nums text-foreground">{k.accepted}</strong> creadores · <strong className="tabular-nums text-foreground">{k.approved}</strong> aprobados · <strong className="tabular-nums text-foreground">{k.requested}</strong> propuestas</p>
+            <p className="mt-0.5 text-[13px] text-muted"><strong className="tabular-nums text-foreground">{k.accepted}</strong> {k.accepted === 1 ? "creador" : "creadores"} · <strong className="tabular-nums text-foreground">{k.approved}</strong> {k.approved === 1 ? "aprobado" : "aprobados"} · <strong className="tabular-nums text-foreground">{k.requested}</strong> {k.requested === 1 ? "propuesta" : "propuestas"}</p>
             <p className="mt-1 text-sm"><strong className="tabular-nums">{formatNumber(Number(k.views ?? 0))}</strong> views{st ? <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span> : null}</p>
           </div>
         </div>
