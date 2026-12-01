@@ -160,8 +160,9 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # URLs a las que Supabase Auth puede volver. La app siempre pide `/auth/callback?next=…` y la comparación incluye la
-# query, así que hacen falta comodines `**` (producción: ver README, «Configuración del proyecto de Supabase»).
-additional_redirect_urls = ["https://127.0.0.1:3000", "http://127.0.0.1:3000/auth/callback**", "http://localhost:3000/auth/callback**"]
+# query, así que hacen falta comodines `**` (producción: ver README, «Configuración del proyecto de Supabase»). El 3100 es el
+# del preview web-local de .claude/launch.json.
+additional_redirect_urls = ["https://127.0.0.1:3000", "http://127.0.0.1:3000/auth/callback**", "http://localhost:3000/auth/callback**", "http://localhost:3100/auth/callback**"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.

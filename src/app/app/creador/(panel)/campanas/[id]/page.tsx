@@ -54,7 +54,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
-  const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter(Boolean);
+  // Sin la condición fija que el asistente del artista guarda en rules («Vídeo de mínimo 15 segundos»): ya va en la lista.
+  const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter((r) => r && r.replace(/\.$/, "").toLowerCase() !== "vídeo de mínimo 15 segundos");
   const paused = v.paused;
   // Terminada o cancelada según su estado (como el listado); si no, la pausa o la disponibilidad.
   const endedLabel = c.status === "finished" ? "Terminada" : c.status === "cancelled" ? "Cancelada" : null;
