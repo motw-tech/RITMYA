@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo";
 import { ContactForm } from "./ContactForm";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return pageMetadata("contacto", { title: "Contacto", description: "Escríbenos: creadores, artistas, sellos y marcas.", path: "/contacto" });
+  return pageMetadata("contacto", { title: "Contacto", description: "Escríbenos: influencers, artistas, sellos y marcas.", path: "/contacto" });
 }
 
 export default async function ContactoPage() {
@@ -16,7 +16,7 @@ export default async function ContactoPage() {
       <Hero
         eyebrow={meta.eyebrow || "Contacto"}
         title={meta.title || "Hablemos."}
-        intro={meta.intro || (call ? "Para sellos y marcas con varias campañas, lo mejor es una llamada. Para todo lo demás, este formulario." : "Cuéntanos qué necesitas: creadores, artistas, sellos y marcas. Te respondemos por email.")}
+        intro={meta.intro || (call ? "Para sellos y marcas con varias campañas, lo mejor es una llamada. Para todo lo demás, este formulario." : "Cuéntanos qué necesitas: influencers, artistas, sellos y marcas. Te respondemos por email.")}
       />
       <Section>
         <div className="grid gap-6 lg:grid-cols-12">

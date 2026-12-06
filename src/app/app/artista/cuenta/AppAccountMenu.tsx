@@ -63,12 +63,8 @@ export function AppAccountMenu({ org, role, orgs, viewing }: { org: { id: string
         </span>
         <Icon name="chevron" size={16} className="-rotate-90" />
       </Link>
-      <Rows
-        rows={[
-          { href: "/app/artista/macroinfluencers", label: "Macroinfluencers", icon: "sparkles" },
-          ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const }] : []),
-        ]}
-      />
+      {/* Macroinfluencers está «Pronto» (auditoría de Joan, 05/12/2026: A8): fuera del menú hasta que se active, como en Crear. */}
+      {EVENTS_ENABLED && <Rows rows={[{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" }]} />}
       <Rows
         quiet
         rows={[

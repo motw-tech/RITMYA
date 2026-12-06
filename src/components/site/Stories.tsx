@@ -6,16 +6,16 @@ import { THEME_GRADIENTS } from "./theme-gradients";
 
 /** Tarjetas de muestra: solo en la vista previa del admin, nunca en la web pública. */
 const PLACEHOLDER: StoryCard[] = [
-  { kind: "result", title: "Tu artista", subtitle: "Single de verano", stats: [{ label: "Creadores", value: "—" }, { label: "Vídeos", value: "—" }, { label: "Views a 30 días", value: "—" }, { label: "CPM real", value: "—" }] },
-  { kind: "review", title: "Tu creadora", subtitle: "Creadora", quote: "Aquí irá la opinión real de una creadora que haya trabajado en tus campañas." },
-  { kind: "result", title: "Tu sello", subtitle: "Lanzamiento", stats: [{ label: "Creadores", value: "—" }, { label: "Vídeos", value: "—" }] },
+  { kind: "result", title: "Tu artista", subtitle: "Single de verano", stats: [{ label: "Influencers", value: "—" }, { label: "Vídeos", value: "—" }, { label: "Views a 30 días", value: "—" }, { label: "CPM real", value: "—" }] },
+  { kind: "review", title: "Tu influencer", subtitle: "Influencer", quote: "Aquí irá la opinión real de una influencer que haya trabajado en tus campañas." },
+  { kind: "result", title: "Tu sello", subtitle: "Lanzamiento", stats: [{ label: "Influencers", value: "—" }, { label: "Vídeos", value: "—" }] },
 ];
 
 function Card({ c, i, example }: { c: StoryCard; i: number; example: boolean }) {
   return (
     <article className="relative h-full w-full overflow-hidden rounded-3xl bg-foreground text-white ring-1 ring-black/5">
       {c.image ? (
-        <Image src={c.image} alt={c.image_alt ?? ""} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 320px, 260px" className="object-cover" draggable={false} />
+        <Image src={c.image} alt={c.image_alt || c.title} fill sizes="(min-width: 1024px) 360px, (min-width: 640px) 320px, 260px" className="object-cover" draggable={false} />
       ) : (
         <div className="absolute inset-0" style={{ background: THEME_GRADIENTS[i % THEME_GRADIENTS.length] }} />
       )}

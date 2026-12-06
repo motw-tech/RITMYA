@@ -41,7 +41,7 @@ export async function submitVideo(input: { campaign_id: string; file_path?: stri
   ]);
   if (!app || app.status !== "accepted") return failAndClean("Solo puedes subir vídeos a campañas en las que estás dentro.");
   const linked = (accounts ?? []).find((a) => a.platform === app.platform);
-  if (!linked) return failAndClean(`Primero vincula tu cuenta de ${platformLabel(app.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
+  if (!linked) return failAndClean(`Primero vincula tu cuenta de ${platformLabel(app.platform)} en Cuenta de TikTok: solo pagamos vídeos de cuentas demostradas como tuyas.`);
 
   if (path) {
     const bad = await verifyUpload("video", s.userId, path);

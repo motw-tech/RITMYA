@@ -185,6 +185,22 @@ export function endDateProblem(end: string | null | undefined, previous?: string
 }
 
 /** ¿Enlace de tiktok.com o de un subdominio suyo (www., m., vm., vt.)? Sin protocolo también vale («tiktok.com/music/…»). */
+/**
+ * El sound tiene que ser el sonido, no una publicación (A13 de la auditoría de Joan): un enlace de vídeo o de fotos de
+ * TikTok (tiktok.com/@usuario/video/… o /photo/…) no sirve para seguir la canción en el informe.
+ */
+export const SOUND_IS_POST = "Ese enlace es de una publicación, no del sonido: abre el sonido en TikTok y copia su enlace (tiktok.com/music/…).";
+export function isTikTokPostUrl(v: string | null | undefined): boolean {
+  const t = (v ?? "").trim();
+  if (!t) return false;
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    return /(^|\.)tiktok\.com$/i.test(u.hostname) && /\/(video|photo)\/\d+/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function isTikTokUrl(v: string | null | undefined): boolean {
   const t = (v ?? "").trim();
   if (!t) return false;
@@ -215,6 +231,7 @@ export function campaignRulesProblems(
   if (!same(d.sound_url, prev?.sound_url)) {
     if (!(d.sound_url ?? "").trim()) out.sound_url = "Pega el enlace del sonido en TikTok.";
     else if (!isTikTokUrl(d.sound_url)) out.sound_url = "El sound tiene que ser un enlace de TikTok (tiktok.com).";
+    else if (isTikTokPostUrl(d.sound_url)) out.sound_url = SOUND_IS_POST;
   }
   if (!same(d.budget_eur, prev?.budget_eur)) {
     if (d.budget_eur == null) {

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, ViewTransition } from "react";
+import { useEffect, useState, ViewTransition } from "react";
+import { isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
@@ -59,6 +60,8 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
  */
 const TAB_TRANSITION = ["vz-tab"];
 const BACK_TRANSITION = ["vz-back"];
+/** Pantalla interior: entra deslizándose desde la derecha (auditoría de Joan, 05/12/2026). */
+const FORWARD_TRANSITION = ["vz-forward"];
 
 /**
  * Panel dentro de la app de iOS (especificación «RITMYA · app móvil», 20/11/2026), para el creador y el artista.
@@ -96,13 +99,22 @@ export function AppShell({
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target !== "_blank" || a.hasAttribute("download")) return;
+      if (!a || a.hasAttribute("download")) return;
       let url: URL;
       try {
         url = new URL(a.href, window.location.href);
       } catch {
         return;
       }
+      // Pantalla interior (auditoría de Joan: «al tocar, la pantalla entra deslizándose»): la navegación la hace el
+      // router con el tipo «vz-forward» (Link ve el preventDefault y no navega otra vez). Lo demás sigue como estaba.
+      if (!a.target && !a.closest("[data-no-slide]") && isForwardNav(window.location.pathname, url, window.location.origin, nav.roots, nav.parentOf(window.location.pathname))) {
+        e.preventDefault();
+        haptic("tap");
+        router.push(url.pathname + url.search + url.hash, { transitionTypes: FORWARD_TRANSITION });
+        return;
+      }
+      if (a.target !== "_blank") return;
       if (url.protocol !== "https:" && url.protocol !== "http:") return;
       // Lo propio (Ritmya y los archivos de Supabase) la app lo abre dentro: se deja como está.
       if (url.origin === window.location.origin || /(^|\.)(ritmya\.com|supabase\.co)$/i.test(url.hostname)) return;
@@ -111,11 +123,17 @@ export function AppShell({
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, []);
+  }, [nav, router]);
+  // Volver con el historial (router.back) no lleva tipo de transición: mientras vuelve, la salida hacia la derecha es la
+  // animación por defecto, y se quita en cuanto cambia la ruta (las acciones del servidor no se animan).
+  const [backing, setBacking] = useState<string | null>(null);
+  if (backing && backing !== pathname) setBacking(null);
   const goBack = () => {
     haptic("tap");
-    if (window.history.length > 1) router.back();
-    else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
+    if (window.history.length > 1) {
+      setBacking(pathname);
+      router.back();
+    } else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
   };
   // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar.
   const onTab = () => haptic("tap");
@@ -190,7 +208,7 @@ export function AppShell({
         </div>
       </header>
 
-      <ViewTransition update={{ "vz-tab": "vz-page-fade", "vz-back": "vz-page-back", default: "none" }} default="none">
+      <ViewTransition update={{ "vz-tab": "vz-page-fade", "vz-back": "vz-page-back", "vz-forward": "vz-page-forward", default: backing ? "vz-page-back" : "none" }} default="none">
         <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
       </ViewTransition>
 

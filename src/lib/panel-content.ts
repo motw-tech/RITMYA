@@ -222,8 +222,8 @@ export function fillPanelText(text: string, vars: PanelTextVars): string {
   if (vars.pay_when != null) out = out.replaceAll("{pay_when}", vars.pay_when);
   if (vars.early_min != null) out = out.replaceAll("{early_min}", vars.early_min.toLocaleString("es-ES"));
   if (vars.bank_fee != null) out = out.replaceAll("{bank_fee}", vars.bank_fee.toLocaleString("es-ES", { minimumFractionDigits: vars.bank_fee % 1 ? 2 : 0, maximumFractionDigits: 2 }));
-  if (vars.fee_pct !== 10) out = out.replace(/\b10 %( de gestión| descontado)/g, `${pct} %$1`);
-  // Después del arreglo de arriba: «{creator_fee} % de gestión» es la comisión del creador, no la del cobro anticipado.
+  // «X % de gestión» es la comisión del creador por campaña ({creator_fee}), no la del cobro anticipado ({fee_pct}): ya no
+  // se reescribe un «10 % de gestión» literal al % del cobro anticipado (auditoría de Joan, 05/12/2026: punto 2).
   for (const [k, v] of Object.entries(vars.more ?? {})) out = out.replaceAll(`{${k}}`, String(v));
   return out;
 }

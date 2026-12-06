@@ -153,7 +153,7 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
   const linked = `@${ctx.linkedHandles.join(", @")}`;
   if (!ctx.linkedHandles.length) {
     checks.owner = "fail";
-    mustFix(`Vincula tu cuenta de ${net} en Cuentas vinculadas: solo cuentan los vídeos publicados desde ella.`);
+    mustFix(`Vincula tu cuenta de ${net} en Cuenta de TikTok: solo cuentan los vídeos publicados desde ella.`);
   } else if (authorId && ids.length) {
     checks.owner = ids.includes(authorId) ? "ok" : "fail";
     if (checks.owner === "fail") mustFix(`La publicación es de otra cuenta${handle ? ` (@${handle})` : ""}, no de tu cuenta vinculada (${linked}).`);

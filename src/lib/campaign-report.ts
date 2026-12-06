@@ -1,5 +1,6 @@
 import { cpmCents, videoCost } from "@/lib/campaign-metrics";
 import { madridYmd } from "@/lib/dates";
+import { toOrgGross } from "@/lib/economics";
 import type { CampaignVideo } from "@/lib/database.types";
 
 /**
@@ -156,4 +157,14 @@ export function reportVideoRows<T extends ReportVideo>(videos: T[]): T[] {
   return videos
     .filter((v) => v.status === "approved")
     .sort((a, b) => Number(b.views ?? -1) - Number(a.views ?? -1) || time(a) - time(b) || a.id.localeCompare(b.id));
+}
+
+/**
+ * «Inversión» del informe como la ve el artista: vídeos y premios con la misma regla que Saldo y facturas, neto ÷ (1 − %)
+ * (auditoría de Joan, 05/12/2026). Con premios de 50 € netos al 20 % cuentan 62,50 €, no 50 €.
+ */
+export function reportInvestmentShown(videosNetCents: number, prizesNetCents: number, servicePct: number | null | undefined): { videos: number; prizes: number; total: number } {
+  const videos = toOrgGross(videosNetCents, servicePct);
+  const prizes = toOrgGross(prizesNetCents, servicePct);
+  return { videos, prizes, total: videos + prizes };
 }

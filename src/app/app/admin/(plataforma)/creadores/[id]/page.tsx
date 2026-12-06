@@ -171,12 +171,12 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             />
           </Card>
 
-          <Card title="Macroinfluencer">
+          <Card title="Macroinfluencer y creador de contenido">
             <CreatorMacroForm
               creatorId={id}
               readOnly={!canManage || deleted}
               generalFeePct={(await getCommissions()).creator_fee_pct}
-              v={{ macro: creator.macro, price_eur: creator.macro_price_cents != null ? creator.macro_price_cents / 100 : null, fee_pct: creator.macro_fee_pct != null ? Number(creator.macro_fee_pct) : null }}
+              v={{ macro: creator.macro, price_eur: creator.macro_price_cents != null ? creator.macro_price_cents / 100 : null, fee_pct: creator.macro_fee_pct != null ? Number(creator.macro_fee_pct) : null, content_creator: creator.content_creator }}
             />
           </Card>
 

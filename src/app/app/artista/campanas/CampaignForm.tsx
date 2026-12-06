@@ -161,7 +161,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           }
           artist
           // El CPM lo fija Ritmya al revisar la campaña (reunión del 07/11/2026), no el artista.
-          cpm={{ editable: false, note: "El CPM, si la campaña va por CPM, lo fija Ritmya al revisarla según tu proyecto. Si no, cada creador propone su precio y tú decides." }}
+          cpm={{ editable: false, note: "Cada creador propone su precio y tú decides a quién aceptas." }}
           errors={state.fieldErrors}
           // Servicios de Ritmya con cuota fija (reunión del 06/11/2026): se contratan al enviar la campaña y se cobran al
           // publicarla. Publicada ya no se cambian; los contrata el responsable (como la bolsa).

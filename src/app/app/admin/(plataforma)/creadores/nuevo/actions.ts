@@ -45,6 +45,7 @@ const schema = z.object({
   internal_note: z.string().trim().max(2000).optional(),
   // Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra) y comisión especial opcional.
   macro: z.string().optional(),
+  content_creator: z.string().optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
@@ -110,6 +111,7 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
       content_language: d.content_language,
       audience_country: d.audience_country,
       accepts_ugc: d.accepts_ugc === "on",
+      content_creator: d.content_creator === "on",
       price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       review_status: d.status,
       ...(d.birth_date ? { birth_date: d.birth_date } : {}),

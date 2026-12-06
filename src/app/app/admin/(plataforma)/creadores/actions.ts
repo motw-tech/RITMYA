@@ -591,6 +591,7 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
 const macroSchema = z.object({
   id: uuid(),
   macro: z.enum(["on"]).optional(),
+  content_creator: z.enum(["on"]).optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
@@ -612,17 +613,21 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   const gone = await deletedCreatorError(d.id);
   if (gone) return { error: gone };
   const admin = createAdminClient();
-  const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct").eq("user_id", d.id).maybeSingle();
+  const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct, content_creator").eq("user_id", d.id).maybeSingle();
   if (e1) return { error: dbErrorMessage(e1) };
   if (!before) return { error: "Creador no encontrado." };
+  // Creador de contenido (auditoría de Joan, 05/12/2026: A8): se marca aquí, con el tipo de perfil.
+  const content = d.content_creator === "on";
   const patch: TablesUpdate<"creators"> = on
-    ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null }
-    : { macro: false, macro_price_cents: null, macro_fee_pct: null };
+    ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null, content_creator: content }
+    : { macro: false, macro_price_cents: null, macro_fee_pct: null, content_creator: content };
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, on ? (before.macro ? "creator.macro_updated" : "creator.macro_on") : "creator.macro_off", "creator", d.id, { before, after: patch });
+  if (before.content_creator !== content) await audit(s.userId, content ? "creator.content_on" : "creator.content_off", "creator", d.id, {});
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
   revalidatePath("/app/artista/macroinfluencers");
-  return { ok: true, info: on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : "Ya no es macroinfluencer." };
+  const contentText = content ? " Marcado como creador de contenido." : "";
+  return { ok: true, info: (on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : before.macro ? "Ya no es macroinfluencer." : "Guardado.") + contentText };
 }

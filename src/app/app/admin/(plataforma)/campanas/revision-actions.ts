@@ -98,7 +98,7 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
     short = !freeError && free != null && Number(free) + credit < 0;
   }
   const shortText = short && c.budget_cents != null ? `El presupuesto de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (vuestro saldo quedará en negativo).` : "";
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
   return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` El presupuesto (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar.` : ""}` };
 }

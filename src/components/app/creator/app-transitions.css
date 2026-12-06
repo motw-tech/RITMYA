@@ -16,9 +16,18 @@
 ::view-transition-old(.vz-page-back) { animation: 200ms cubic-bezier(.2, .8, .2, 1) both vz-vt-slide-out-right; }
 ::view-transition-new(.vz-page-back) { animation: 200ms ease-out both vz-vt-fade-in; }
 
+/* Pantalla interior (auditoría de Joan, 05/12/2026): entra deslizándose desde la derecha, como en Instagram. */
+::view-transition-old(.vz-page-forward) { animation: 180ms ease-out both vz-vt-fade-out; }
+::view-transition-new(.vz-page-forward) { animation: 240ms cubic-bezier(.2, .8, .2, 1) both vz-vt-slide-in-right; }
+
+@keyframes vz-vt-slide-in-right { from { opacity: 0; transform: translateX(32%); } }
 @keyframes vz-vt-fade-out { to { opacity: 0; } }
 @keyframes vz-vt-fade-in { from { opacity: 0; } }
 @keyframes vz-vt-slide-out-right { to { opacity: 0; transform: translateX(24%); } }
+
+/* Cada toque responde al momento, aunque la pantalla siguiente tarde en llegar. */
+.vz-app a, .vz-app button { -webkit-tap-highlight-color: transparent; }
+.vz-app :is(a, button):not(:disabled):active { opacity: .72; transition: opacity 60ms; }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

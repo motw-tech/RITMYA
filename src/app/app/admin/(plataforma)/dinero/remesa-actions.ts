@@ -16,8 +16,8 @@ import { inChunks } from "@/lib/paginate";
 /**
  * Remesas SEPA de cobros a creadores (#56): se genera el XML pain.001 con los cobros con factura recibida, se sube
  * al banco y, cuando el banco lo ejecuta, se confirma la remesa (los cobros pasan a pagados con su referencia).
- * Todo exige el permiso «Pagar cobros»; confirmar una remesa y pagar con Adyen pasan por la doble aprobación por
- * encima del umbral, igual que marcar un cobro como pagado (#299).
+ * Todo exige el permiso «Pagar cobros». Pagar (remesa, Adyen o a mano) ya no pasa por la doble aprobación: queda
+ * registrado quién lo pagó y cuándo (auditoría de Joan, 05/12/2026: AD9).
  */
 
 type Result = { ok: boolean; error?: string; info?: string; xml?: string; filename?: string };

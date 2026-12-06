@@ -21,7 +21,7 @@ import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, 
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
+import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, isTikTokPostUrl, platformsField, SOUND_IS_POST, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { resolveSoundUrl } from "@/lib/scraping/short-links";
 import { billingPublishProblem, publishRulesProblem } from "@/lib/campaign-publish-rules";
@@ -202,6 +202,7 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
   }
   p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+  if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
   // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa. El CPM por formato (13/11/2026) lo pone
   // Ritmya: sin «Mover dinero» se crea con los de Parámetros (el formulario no deja cambiarlos).
   if (p.data.cpm_eur != null && p.data.cpm_mode !== "format") {
@@ -245,7 +246,10 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (!before) return { error: "Campaña no encontrada." };
   const noFormats = formatsProblem(p.data.formats, before.formats ?? []);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
-  if (p.data.sound_url && p.data.sound_url !== before.sound_url) p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+  if (p.data.sound_url && p.data.sound_url !== before.sound_url) {
+    p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+    if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+  }
   let next = clean(p.data, await getPricingParams());
   try {
     next = await moneyToNet(next, before);

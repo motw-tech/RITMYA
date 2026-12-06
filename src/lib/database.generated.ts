@@ -1430,6 +1430,7 @@ export type Database = {
           avatar_url: string | null
           birth_date: string | null
           city: string | null
+          content_creator: boolean
           content_language: string | null
           created_at: string
           display_name: string | null
@@ -1467,6 +1468,7 @@ export type Database = {
           avatar_url?: string | null
           birth_date?: string | null
           city?: string | null
+          content_creator?: boolean
           content_language?: string | null
           created_at?: string
           display_name?: string | null
@@ -1504,6 +1506,7 @@ export type Database = {
           avatar_url?: string | null
           birth_date?: string | null
           city?: string | null
+          content_creator?: boolean
           content_language?: string | null
           created_at?: string
           display_name?: string | null

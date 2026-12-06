@@ -20,8 +20,9 @@ import { refreshStaleCreatorStats } from "@/lib/creator-stats-refresh";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
- * Lo que depende del flujo de campaña en espera (#288) — aprobaciones automáticas o bajas por plazo — NO se hace:
- * solo se avisa. Sí se terminan las campañas con la fecha de fin pasada y caducan los aprobados sin publicar (#F2, #F3).
+ * Plazos automáticos (auditoría de Joan, 05/12/2026; tarea «plazos», cada hora): contraofertas que caducan a las 24 h
+ * (aviso a 1 h), bajas por plazo vencido sin «Darle 24 h más» y vídeos aprobados solos a las 72 h. También se terminan
+ * las campañas con la fecha de fin pasada (#F2).
  */
 
 const db = () => createAdminClient();

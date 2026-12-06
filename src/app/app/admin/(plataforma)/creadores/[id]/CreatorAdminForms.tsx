@@ -289,7 +289,7 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
  * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
  * las campañas normales) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
  */
-export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null }; generalFeePct: number; readOnly?: boolean }) {
+export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null; content_creator?: boolean }; generalFeePct: number; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(setCreatorMacro, {} as ActionState);
   const [on, setOn] = useState(v.macro);
   const f = (name: string) => ({ id: `cm-${name}`, name, ...fieldA11y(state, name) });
@@ -302,6 +302,13 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           <span>
             <span className="font-medium">Es macroinfluencer</span>
             <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (÷ 0,80 con el 20 % por defecto: 100 € → 125 €). En las campañas normales sigue con su precio normal.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="content_creator" className="mt-0.5" defaultChecked={v.content_creator ?? false} />
+          <span>
+            <span className="font-medium">Es creador de contenido</span>
+            <span className="block text-xs text-muted">Habla de música (no hace trends). Queda marcado para las campañas de «Creadores de contenido», que los artistas ven como «Pronto» hasta que se activen.</span>
           </span>
         </label>
         {on && (

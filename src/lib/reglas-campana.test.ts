@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 
-import { campaignRulesProblems, durationProblem, firstProblem, isTikTokUrl, maxCampaignEnd } from "@/lib/campaign-form";
+import { campaignRulesProblems, durationProblem, firstProblem, isTikTokPostUrl, isTikTokUrl, maxCampaignEnd, SOUND_IS_POST } from "@/lib/campaign-form";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { DEFAULT_CAMPAIGN_FLOW, parseCampaignFlow } from "@/lib/campaign-settings";
 import { nextStatsRefresh, staleStatsBefore, statsEveryText } from "@/lib/creator-stats";
@@ -133,5 +133,16 @@ describe("parámetros nuevos (Admin → Parámetros)", () => {
     expect(f.prize_settle_days).toBe(30);
     expect(f.block_below_range).toBe(false);
     expect(f.stats_refresh_days).toBe(1);
+  });
+});
+
+describe("sound: el sonido, no una publicación (A13)", () => {
+  it("rechaza enlaces de vídeo o de fotos de TikTok", () => {
+    expect(isTikTokPostUrl("https://www.tiktok.com/@ana/video/7312345678901234567")).toBe(true);
+    expect(isTikTokPostUrl("tiktok.com/@ana/photo/7312345678901234567")).toBe(true);
+    expect(isTikTokPostUrl("https://www.tiktok.com/music/Cancion-7312345678901234567")).toBe(false);
+    expect(isTikTokPostUrl("https://vm.tiktok.com/ZMabc/")).toBe(false);
+    const p = campaignRulesProblems({ sound_url: "https://www.tiktok.com/@ana/video/7312345678901234567", artist_name: "A", song_title: "B", budget_eur: 500 }, { minBudgetEur: 500, requireBudget: true });
+    expect(p.sound_url).toBe(SOUND_IS_POST);
   });
 });

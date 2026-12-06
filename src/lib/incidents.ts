@@ -15,7 +15,7 @@ export type Incident = {
 };
 
 export const INCIDENT_STATUS: Record<IncidentStatus, { label: string; tone: "review" | "ok" | "neutral" }> = {
-  open: { label: "Pendiente", tone: "review" },
+  open: { label: "Abierta", tone: "review" },
   answered: { label: "Respondida", tone: "ok" },
   closed: { label: "Cerrada", tone: "neutral" },
 };

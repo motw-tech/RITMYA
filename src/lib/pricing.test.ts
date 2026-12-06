@@ -61,8 +61,8 @@ describe("textos del panel (#106)", () => {
   it("rellena los marcadores", () => {
     expect(fillPanelText("Se descuenta un {fee_pct} % (mínimo {payout_min} €, {payout_days})", vars)).toBe("Se descuenta un 12 % (mínimo 25 €, del 1 al 15)");
   });
-  it("corrige el 10 % escrito a mano en textos antiguos", () => {
-    expect(fillPanelText("Al retirar se descuenta un 10 % de gestión", vars)).toBe("Al retirar se descuenta un 12 % de gestión");
+  it("no cambia el «10 % de gestión» (comisión del creador por campaña) por el % del cobro anticipado", () => {
+    expect(fillPanelText("Comisión del 10 % de gestión en cada campaña", vars)).toBe("Comisión del 10 % de gestión en cada campaña");
   });
   it("detecta porcentajes distintos del configurado", () => {
     expect(mismatchedPercents("un 10 % de gestión", 12)).toEqual(["10"]);

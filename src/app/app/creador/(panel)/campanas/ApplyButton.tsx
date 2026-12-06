@@ -236,7 +236,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </fieldset>
         )}
         {cpmMissing ? (
-          <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuentas vinculadas</Link>.</p>
+          <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuenta de TikTok</Link>.</p>
         ) : (
           <div className="vz-app-card px-5 pb-5 pt-5">
             <p className="text-[15px] font-bold">Tu precio por vídeo</p>
@@ -299,7 +299,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         </fieldset>
       )}
       {cpmMissing ? (
-        <p className="text-subtle">En esta campaña tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.</p>
+        <p className="text-subtle">En esta campaña tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}: revisa tu cuenta en Cuenta de TikTok.</p>
       ) : (
         <>
           <div className="flex items-baseline justify-between">

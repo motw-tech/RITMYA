@@ -120,6 +120,13 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
         <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked />
         Acepta campañas UGC de marcas
       </label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2" htmlFor="nc-content">
+        <input id="nc-content" type="checkbox" name="content_creator" className="mt-0.5" />
+        <span>
+          <span className="font-medium">Es creador de contenido</span>
+          <span className="block text-xs text-muted">Habla de música (no hace trends). Queda marcado para las campañas de «Creadores de contenido» (hoy «Pronto» para los artistas).</span>
+        </span>
+      </label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2" htmlFor="nc-macro">
         <input id="nc-macro" type="checkbox" name="macro" className="mt-0.5" checked={macro} onChange={(e) => setMacro(e.target.checked)} />
         <span>

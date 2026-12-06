@@ -64,7 +64,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (ageProblem) return fail(ageProblem);
   if (!c.platforms.includes(p.data.platform)) return fail(`Esta campaña no se publica en ${platformLabel(p.data.platform)}.`);
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
-    return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
+    return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuenta de TikTok: solo pagamos vídeos de cuentas demostradas como tuyas.`);
   }
   // Precio dentro del rango del creador (19/11/2026, sin CPM de campaña): su tramo de views con el formato que hará
   // (cpm-tiers), sin pasar del máximo por vídeo ni de lo libre. Con CPM por formato elige uno de la campaña; en las
@@ -96,7 +96,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
     storedFormat = priceFormat;
   } else if (tiered) {
-    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
+    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuenta de TikTok.`);
   } else {
     // Campañas anteriores sin ningún CPM: el rango de siempre (máximo por vídeo y lo libre).
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
