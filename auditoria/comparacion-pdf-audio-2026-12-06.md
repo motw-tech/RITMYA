@@ -14,13 +14,13 @@ En la columna «Dónde», «+ comparación» quiere decir que esta comparación 
 
 | Estado | Filas |
 |---|---|
-| Hecho | 70 |
-| Parcial | 3 |
+| Hecho | 71 |
+| Parcial | 2 |
 | Falta | 2 |
 | Por decisión | 4 |
 | **Total** | **79** |
 
-Los dos «Falta» son de fuera del código: renombrar al admin «Prueba» (un dato) y el flyer (archivo externo). Los tres «Parcial» son: la app sigue en Capacitor y sin interfaz optimista (Au1 y App4), y faltan las URLs de las tiendas (L6, datos).
+Los dos «Falta» son de fuera del código: renombrar al admin «Prueba» (un dato) y el flyer (archivo externo). Los dos «Parcial» son: la app sigue en Capacitor (Au1) y faltan las URLs de las tiendas (L6, datos). La interfaz optimista (App4) quedó hecha en la auditoría post-Joan.
 
 Arreglos de esta comparación (commit «Comparación con el PDF y el audio de Joan»):
 1. **Informe del artista: premios en neto.**
@@ -165,7 +165,7 @@ Arreglos de esta comparación (commit «Comparación con el PDF y el audio de Jo
 | App1 | App real: navegación propia, pantallas para el pulgar y push | Hecho | `AppShell` (pestañas con botón central, hojas), pantallas propias con `isAppRequest`, push por APNs y FCM. Android con FCM en `android/` (fase 9). Los pasos manuales (Firebase, Play Console, builds) están en el PR #572. |
 | App2 | Web y app comparten datos y cuentas, pero no la interfaz | Por decisión | Comparten servidor: la app carga `ritmya.com/app` en Capacitor con interfaz propia (decisión 6, opción A). No es un proyecto nativo aparte. |
 | App3 | Transiciones como en Instagram: al tocar, la pantalla entra deslizándose | Hecho | Pestañas con fundido (fase 9). Pantallas interiores con entrada desde la derecha y «Volver» con salida a la derecha también con el historial (+ comparación). Sin animación con «reducir movimiento». |
-| App4 | Cada toque responde al instante aunque los datos tarden | Parcial | Están: estado pulsado en enlaces y botones (+ comparación), vibración, `loading.tsx` en las fichas, precarga de pestañas y `staleTimes`. Falta: interfaz optimista (`useOptimistic`) en Participar, propuestas, aprobar y cobros, que la fase 9 dejó para cuando se cerraran las fases de dinero. |
+| App4 | Cada toque responde al instante aunque los datos tarden | Hecho | Estado pulsado en enlaces y botones (+ comparación), vibración, `loading.tsx` en las fichas, precarga de pestañas y `staleTimes`. Interfaz optimista (`useOptimistic`) en Participar, propuestas, aprobar vídeos y pedir cobro desde la auditoría post-Joan (`auditoria-post-joan-2026-12-06.md`). |
 
 ## Decisiones ya tomadas (no cuentan como pendientes)
 
