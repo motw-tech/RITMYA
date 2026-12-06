@@ -1,5 +1,6 @@
 "use server";
 import { fromOrgPrice, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -146,13 +147,16 @@ const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
  */
 async function moneyToNet<T extends { org_id: string; budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null }>(
   row: T,
-  current: { budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null } | null,
+  current: { id: string; org_id: string; status: string; budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null } | null,
 ): Promise<T> {
   if (row.budget_cents == null && row.suggested_min_cents == null && row.suggested_max_cents == null) return row;
   // Sin el % de la organización no se convierte con uno por defecto (una con el 10 % se guardaría al 20 %): error.
   const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", row.org_id).maybeSingle();
   if (error || data?.service_pct == null) throw new Error("No se ha podido leer el % de servicio de la organización. Inténtalo de nuevo.");
-  const pct = data.service_pct;
+  // Una campaña ya creada usa su % (fijado al crearla, 05/12/2026); el de la organización nueva solo si un borrador cambia
+  // de organización (como campaigns_service_snapshot).
+  const followsOrg = !current || (row.org_id !== current.org_id && ["draft", "pending_review", "pending_approval", "approved"].includes(current.status));
+  const pct = followsOrg ? Number(data.service_pct) : await campaignServicePct(current.id, data.service_pct);
   return {
     ...row,
     budget_cents: row.budget_cents != null ? orgInputToNet(row.budget_cents, current?.budget_cents ?? null, pct) ?? row.budget_cents : null,
@@ -528,7 +532,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   if (d.action === "counter" && d.counter_eur == null) return { error: "Indica la contraoferta en euros.", fieldErrors: { counter_eur: "Obligatoria." } };
   // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
   const shown = Math.round((d.counter_eur ?? 0) * 100);
-  const pct = Number(app.campaigns?.organizations?.service_pct ?? 0);
+  const pct = await campaignServicePct(app.campaign_id, Number(app.campaigns?.organizations?.service_pct ?? 0));
   const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
@@ -677,7 +681,7 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const platform = p.data.platform ?? prevApp?.platform ?? (nets.length === 1 ? nets[0] : null);
   if (!platform || !(nets as string[]).includes(platform)) return { error: "Elige en qué red propone.", fieldErrors: { platform: "Obligatoria." } };
   // El precio se escribe como lo ve el artista (con su servicio dentro), igual que la contraoferta, y se guarda en neto.
-  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), Number(camp.organizations?.service_pct ?? 0));
+  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), await campaignServicePct(p.data.campaign_id, Number(camp.organizations?.service_pct ?? 0)));
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
   const { error } = await admin.rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: net, p_message: message, p_format: p.data.format, p_platform: platform as never });
   if (error) return { error: dbErrorMessage(error) };

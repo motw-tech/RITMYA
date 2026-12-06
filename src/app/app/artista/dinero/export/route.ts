@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { orgTxLabel, orgTxShownCents } from "@/lib/economics";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import { earningKinds } from "@/lib/campaign-flow";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
@@ -20,10 +21,11 @@ export async function GET(req: Request) {
   const cname = (id: string | null) => (id ? campaignName.get(id) ?? "" : "");
   const kinds = await earningKinds(rows.map((t) => t.earning_id));
   // Como en Saldo y facturas (reunión del 06/11/2026): ingresos por lo pagado, sin los movimientos del servicio de
-  // Ritmya (ni sus anulaciones) y el resto en bruto, con el % de servicio de la organización dentro.
+  // Ritmya (ni sus anulaciones) y el resto en bruto: los de una campaña con el % de la campaña, el resto con el de la organización.
   const kindById = new Map(rows.map((t) => [t.id, t.kind]));
+  const pcts = await campaignServicePcts(campaigns, () => bundle.org.service_pct);
   const shown = rows.flatMap((t) => {
-    const cents = orgTxShownCents(t, t.reversal_of ? kindById.get(t.reversal_of) : null, bundle.org.service_pct);
+    const cents = orgTxShownCents(t, t.reversal_of ? kindById.get(t.reversal_of) : null, (t.campaign_id ? pcts.get(t.campaign_id) : null) ?? bundle.org.service_pct);
     return cents == null ? [] : [{ ...t, cents }];
   });
   const body = toCsv(

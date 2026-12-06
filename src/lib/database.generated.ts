@@ -535,6 +535,32 @@ export type Database = {
           },
         ]
       }
+      campaign_service: {
+        Row: {
+          campaign_id: string
+          service_pct: number
+          updated_at: string
+        }
+        Insert: {
+          campaign_id: string
+          service_pct: number
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          service_pct?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_service_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: true
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_videos: {
         Row: {
           application_id: string | null
@@ -3726,6 +3752,10 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
+      campaign_gross_cents: {
+        Args: { p_campaign: string; p_net: number }
+        Returns: number
+      }
       campaign_prize_reserved: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_standings: {
         Args: { p_campaign: string; p_final?: boolean }
@@ -3744,6 +3774,7 @@ export type Database = {
         }[]
       }
       campaign_prizes_wait: { Args: { p_campaign: string }; Returns: string }
+      campaign_service_pct: { Args: { p_campaign: string }; Returns: number }
       campaign_setting: {
         Args: { p_default: string; p_key: string }
         Returns: string
@@ -4348,6 +4379,10 @@ export type Database = {
       }
       prize_settings_for_org: {
         Args: { p_org: string }
+        Returns: Record<string, unknown>
+      }
+      prize_settings_for_service: {
+        Args: { p_budget: number; p_service: number }
         Returns: Record<string, unknown>
       }
       propose_macro_campaign: {

@@ -10,7 +10,7 @@ import { campaignHandles, checkPublication, measureOutcome, priorityBatches, rem
 import { bonusLostText, bonusNotice } from "@/lib/bonus";
 import { parseVideoLink, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
 import { anyPostsConfigured, fetchPosts, postsConfigured } from "@/lib/scraping/apify-posts";
-import { campaignBudget, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance, orgLeftMoney, orgMoney } from "@/lib/campaign-flow";
+import { campaignBudget, campaignMoney, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance, orgLeftMoney, orgMoney } from "@/lib/campaign-flow";
 import { sendOnce } from "@/lib/cron/run";
 import { deliverableEmail, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
@@ -474,9 +474,9 @@ async function notifyBonusWithoutBalance(campaignId: string, videoId: string, ce
   const admins = await sendOnce(`bonus-no-balance:${videoId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Bonus sin saldo · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
   // El aviso a la organización (panel + email) no se repite aunque falle algún correo: queda en la bandeja de correos.
   const org = await sendOnce(`bonus-no-balance:${videoId}:org`, async () => {
-    // A la organización, en bruto (con su % de servicio dentro), como en Saldo y facturas.
-    const gross = await orgMoney(c.org_id);
-    const orgText = `Un vídeo de «${c.name}» ha superado su objetivo de views y tiene un bonus de ${gross(cents)}, pero vuestro saldo (${gross(balanceCents)}) no llega. El bonus queda reservado y se cobra en cuanto haya saldo.`;
+    // A la organización, en bruto, como en Saldo y facturas: el bonus con el % de la campaña, el saldo con el suyo.
+    const [gross, balFmt] = await Promise.all([campaignMoney(campaignId, c.org_id), orgMoney(c.org_id)]);
+    const orgText = `Un vídeo de «${c.name}» ha superado su objetivo de views y tiene un bonus de ${gross(cents)}, pero vuestro saldo (${balFmt(balanceCents)}) no llega. El bonus queda reservado y se cobra en cuanto haya saldo.`;
     await notifyOrg(c.org_id, `Bonus pendiente de saldo · ${c.name}`, `${orgText} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
     return true;
   });
@@ -512,7 +512,7 @@ export async function notifyPublicationWithoutBalance(videoId: string) {
       const admins = await sendOnce(`${key}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Publicación sin saldo para pagar · ${c.name}`, `${text} Vídeo ${videoId}.`, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${c.id}` })))));
       const org = await sendOnce(`${key}:org`, async () => {
         // A la organización, el importe como lo ve ella (con su servicio dentro), como el resto de avisos.
-        const orgFmt = await (await import("@/lib/campaign-flow")).orgPriceMoney(c.org_id);
+        const orgFmt = await campaignMoney(c.id, c.org_id);
         const orgText = text.replace(`(${formatMoney(v.price_cents)})`, `(${orgFmt(v.price_cents)})`);
         await notifyOrg(c.org_id, `Pago pendiente de saldo · ${c.name}`, `${orgText} Añade saldo para que el creador lo reciba.`, `/app/artista/dinero?org=${c.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
         return true;
@@ -606,8 +606,8 @@ async function notifyBonusCharge(campaignId: string, cents: number, bonusDay: nu
     const [budget, balance] = await Promise.all([campaignBudget(campaignId), orgBalance(c.org_id)]);
     const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
     // En bruto, como notifyPublicationCharge: el cargo y el saldo ÷ 0,80 y lo que queda como la barra de la campaña.
-    const [gross, leftFmt] = await Promise.all([orgMoney(c.org_id), orgLeftMoney(campaignId)]);
-    await notifyOrg(c.org_id, `Cargo de ${gross(cents)} · bonus por views en ${c.name}`, `Un vídeo de «${c.name}» ha superado su objetivo de views: ${gross(cents)} de bonus cargados a vuestro saldo (queda ${gross(balance)})${left != null ? ` y ${leftFmt(left)} en la bolsa` : ""}. El creador lo recibe si el vídeo sigue publicado a los ${bonusDay} días; si no, se os devuelve.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", wait: true });
+    const [gross, balFmt, leftFmt] = await Promise.all([campaignMoney(campaignId, c.org_id), orgMoney(c.org_id), orgLeftMoney(campaignId)]);
+    await notifyOrg(c.org_id, `Cargo de ${gross(cents)} · bonus por views en ${c.name}`, `Un vídeo de «${c.name}» ha superado su objetivo de views: ${gross(cents)} de bonus cargados a vuestro saldo (queda ${balFmt(balance)})${left != null ? ` y ${leftFmt(left)} en la bolsa` : ""}. El creador lo recibe si el vídeo sigue publicado a los ${bonusDay} días; si no, se os devuelve.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", wait: true });
     await notifyBudgetThreshold(campaignId, c.org_id, c.name, budget, cents, { wait: true });
   } catch (e) {
     reportError("notifyBonusCharge", e, { campaignId });

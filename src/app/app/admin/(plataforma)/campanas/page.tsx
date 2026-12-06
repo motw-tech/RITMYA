@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 import { Empty, PageTitle } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
@@ -76,6 +77,8 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
   const count = pending ? Number(pending[0]?.total ?? 0) : listedCount;
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const orgPct = new Map(orgs.map((o) => [o.id, Number(o.service_pct ?? 0)]));
+  // Cada campaña con su % (fijado al crearla, 05/12/2026).
+  const campaignPct = await campaignServicePcts(campaigns, (orgId) => (orgId ? orgPct.get(orgId) : 0));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
   // Lista vacía: el texto dice qué filtro la deja vacía.
@@ -133,7 +136,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                     </td>
                     <td className="px-4 py-2"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
                     {/* Presupuesto total (lo que paga la organización), como en la ficha. */}
-                    <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(toOrgGross(c.budget_cents, orgPct.get(c.org_id) ?? 0)) : "—"}</td>
+                    <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(toOrgGross(c.budget_cents, campaignPct.get(c.id) ?? 0)) : "—"}</td>
                     <td className="px-4 py-2 text-right">
                       {st?.accepted ?? 0} <span className="text-xs text-muted">/ {st?.applications ?? 0}</span>
                       {st?.requested ? <div className="text-[11px] text-warn">{st.requested} por decidir</div> : null}

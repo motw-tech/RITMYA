@@ -113,11 +113,11 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel). Desde el 12/11 ve
     // quién propone (nombre y @).
     const name = await creatorDisplayName(s.userId, s.profile.full_name);
-    const [{ orgPriceMoney }, { data: saved }] = await Promise.all([
+    const [{ campaignMoney }, { data: saved }] = await Promise.all([
       import("@/lib/campaign-flow"),
       admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
     ]);
-    const orgFmt = await orgPriceMoney(c.org_id);
+    const orgFmt = await campaignMoney(c.id, c.org_id);
     // «Elegid los creadores por mí»: decide Ritmya. A la organización solo se le informa y el aviso para decidir va al
     // equipo de Ritmya (auditoría 15/11/2026).
     const ritmya = c.selection_mode === "ritmya";

@@ -20,6 +20,7 @@ import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
 import { fromOrgGross, fromOrgPrice, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { spanishTaxIdError } from "@/lib/creator/fiscal";
 import { fieldErrors } from "@/lib/validation";
 import type { Json } from "@/lib/database.types";
@@ -65,6 +66,20 @@ async function orgServicePct(orgId: string): Promise<number | null> {
   return Number(data.service_pct) || 0;
 }
 const NO_PCT = "No se han podido leer los datos de tu organización. Inténtalo de nuevo.";
+
+/** % de servicio de una campaña ya creada (fijado al crearla, 05/12/2026); sin dato, el de la organización. */
+async function campaignPct(campaignId: string | null | undefined, orgId: string): Promise<number | null> {
+  if (!campaignId) return orgServicePct(orgId);
+  try {
+    return await campaignServicePct(campaignId, async () => {
+      const pct = await orgServicePct(orgId);
+      if (pct == null) throw new Error("org");
+      return pct;
+    });
+  } catch {
+    return null;
+  }
+}
 
 type CampaignMoney = { budget_cents: number | null; cpm_eur: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null };
 /**
@@ -141,7 +156,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
       const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, org?.service_pct))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a tu saldo como «Bolsa de la campaña».`;
+      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a tu saldo como «Bolsa de la campaña».`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
@@ -200,8 +215,8 @@ export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: 
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
   if (!g.ok) return denied(g);
-  // El artista escribe la ampliación en bruto (con su % de servicio dentro): la bolsa se amplía en neto.
-  const pct = await orgServicePct(g.orgId);
+  // El artista escribe la ampliación en bruto (con el % de la campaña dentro): la bolsa se amplía en neto.
+  const pct = await campaignPct(p.data.campaign_id, g.orgId);
   if (pct == null) return fail(NO_PCT);
   const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id, p.data.extend_days);
   if (!r.ok) return fail(r.error ?? "Error");
@@ -322,9 +337,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!mode) return { error: "Esta campaña está cerrada: ya no se puede cambiar." };
   // En una campaña publicada la bolsa no viaja en el formulario: se conserva la actual.
   // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
-  // El formulario va en bruto (con el % de servicio de la organización dentro); se guarda en neto. Lo que no se ha
-  // tocado se conserva tal cual (campaignMoneyToNet compara con la campaña guardada).
-  const pct = await orgServicePct(c.org_id);
+  // El formulario va en bruto (con el % de la campaña dentro); se guarda en neto. Lo que no se ha tocado se conserva
+  // tal cual (campaignMoneyToNet compara con la campaña guardada).
+  const pct = await campaignPct(c.id, c.org_id);
   if (pct == null) return { error: NO_PCT };
   const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? toOrgGross(c.budget_cents, pct) / 100 : "" } : raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
@@ -676,7 +691,7 @@ export async function decideProposal(input: ProposalInput): Promise<Result> {
   // decideApplication compara el esperado con lo guardado pasado a bruto.
   let counterNet = 0;
   if (d.action === "counter") {
-    const pct = await orgServicePct(g.orgId);
+    const pct = await campaignPct(g.campaignId, g.orgId);
     if (pct == null) return fail(NO_PCT);
     // La contraoferta es un precio: el del creador + el % de servicio (docs/precios-y-comisiones.md).
     counterNet = fromOrgPrice(d.counter_eur * 100, pct);

@@ -14,7 +14,7 @@ import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { platformLabel } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
-import { creatorCampaignView, orgServicePcts } from "@/lib/creator/campaign";
+import { creatorCampaignView, campaignPctsFor } from "@/lib/creator/campaign";
 import { getCommissions } from "@/lib/config";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
@@ -50,10 +50,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id]), isAppRequest()]);
+  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
-  const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
+  const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.id) ?? 20);
   // Sin la condición fija que el asistente del artista guarda en rules («Vídeo de mínimo 15 segundos»): ya va en la lista.
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter((r) => r && r.replace(/\.$/, "").toLowerCase() !== "vídeo de mínimo 15 segundos");
   const paused = v.paused;

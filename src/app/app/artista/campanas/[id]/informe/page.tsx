@@ -1,3 +1,4 @@
+import { campaignServicePct } from "@/lib/campaign-service";
 import { notFound } from "next/navigation";
 import { CampaignReport } from "@/components/app/CampaignReport";
 import { requireRole } from "@/lib/auth";
@@ -40,7 +41,7 @@ export default async function ArtistCampaignReport({ params }: { params: Promise
     <CampaignReport
       campaign={campaign}
       orgName={bundle.org.name}
-      servicePct={bundle.org.service_pct}
+      servicePct={await campaignServicePct(campaign.id, bundle.org.service_pct)}
       videos={videos}
       names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))}
       prizes={prizes}

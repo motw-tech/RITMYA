@@ -6,6 +6,7 @@ import { proposalRangeFor } from "@/lib/pricing";
 import { campaignBandFormats, type Format } from "@/lib/campaign-formats";
 import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
 import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
@@ -242,14 +243,16 @@ export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, 
 }
 
 /**
- * % de servicio de cada organización (solo servidor): el creador ve la barra de la campaña con el total que puso el
- * artista (docs/precios-y-comisiones.md), que se calcula con ese %. Sin dato, 20.
+ * % de servicio de cada campaña (solo servidor), por id de campaña: el creador ve la barra de la campaña con el total
+ * que puso el artista (docs/precios-y-comisiones.md), que se calcula con ese % (el de la campaña, fijado al crearla;
+ * sin dato, el de su organización, y si tampoco, 20).
  */
-export async function orgServicePcts(orgIds: string[]): Promise<Map<string, number>> {
-  const ids = [...new Set(orgIds.filter(Boolean))];
-  const out = new Map<string, number>();
-  if (!ids.length) return out;
-  const { data } = await createAdminClient().from("organizations").select("id, service_pct").in("id", ids);
-  for (const o of data ?? []) out.set(o.id, Number(o.service_pct ?? 20));
-  return out;
+export async function campaignPctsFor(campaigns: { id: string; org_id: string }[]): Promise<Map<string, number>> {
+  const orgIds = [...new Set(campaigns.map((c) => c.org_id).filter(Boolean))];
+  const orgPct = new Map<string, number>();
+  if (orgIds.length) {
+    const { data } = await createAdminClient().from("organizations").select("id, service_pct").in("id", orgIds);
+    for (const o of data ?? []) orgPct.set(o.id, Number(o.service_pct ?? 20));
+  }
+  return campaignServicePcts(campaigns, (orgId) => (orgId ? orgPct.get(orgId) : null) ?? 20);
 }

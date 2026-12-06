@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toOrgGross, toOrgPrice, VIDEO_STATUS, videoPrice } from "@/lib/economics";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { csvResponse, eurCell, toCsv } from "@/lib/csv";
 import { formatDateTimeEs } from "@/lib/dates";
 import { PUBLICATION_STATUS, type PublicationStatus } from "@/lib/publication";
@@ -51,8 +52,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const vid = t.video_id ?? (t.earning_id ? earningVideo.get(t.earning_id) : null) ?? null;
     if (vid) charged.set(vid, (charged.get(vid) ?? 0) - t.amount_cents);
   }
-  // Precios por vídeo, como en la ficha: el del creador + el % de servicio (docs/precios-y-comisiones.md).
-  const eur = (cents: number | null | undefined) => eurCell(toOrgPrice(cents, bundle.org.service_pct));
+  // Importes como en la ficha: con el % de la campaña (fijado al crearla; docs/precios-y-comisiones.md).
+  const pct = await campaignServicePct(id, bundle.org.service_pct);
+  const eur = (cents: number | null | undefined) => eurCell(toOrgPrice(cents, pct));
   const body = toCsv(
     ["Creador", "Estado", "Subido", "Decidido", "Precio acordado (€)", "Cargado a la organización (€)", "Enlace", "Publicación", "Views", "Views 7 d", "Views 30 d", "Bonus por vídeo", "Bonus por vídeo (€)"],
     videos.map((v) => [
@@ -62,7 +64,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       v.decided_at ? formatDateTimeEs(v.decided_at) : "",
       eur(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
       // Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); el precio acordado, igual (toOrgPrice).
-      eurCell(toOrgGross(charged.get(v.id) ?? 0, bundle.org.service_pct)),
+      eurCell(toOrgGross(charged.get(v.id) ?? 0, pct)),
       // Desde el flujo de borrador el enlace es el de la publicación; video_url solo en vídeos antiguos (#353).
       v.published_url ?? v.video_url ?? "",
       v.status === "approved" ? PUBLICATION_STATUS[(v.publication_status ?? "pending") as PublicationStatus]?.label ?? "" : "",

@@ -45,6 +45,7 @@ import { getCampaignFlow } from "@/lib/campaign-settings";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { after } from "next/server";
 import { reportError } from "@/lib/db";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { profileSummaryText, summarizeTikTokProfile, type ProfileSummary } from "@/lib/profile-summary";
 import { deciderName, deciderOf } from "@/lib/decided-by";
 
@@ -115,10 +116,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const services = campaignServices(c);
   const ritmyaPicks = services.select;
   const ritmyaReviews = services.review;
-  // Importes como los ve el artista (reunión del 06/11/2026): lo que paga, con el % de servicio de su organización
+  // Importes como los ve el artista (reunión del 06/11/2026): lo que paga, con el % de servicio de la campaña (fijado al
+  // crearla, 05/12/2026)
   // dentro. Por dentro (bolsa, saldo, cargos, precios) todo va en neto; aquí solo se enseña (g) y se pasa a los
   // componentes de decisión ya en bruto (la acción convierte lo que escriba).
-  const pct = bundle.org.service_pct;
+  const pct = await campaignServicePct(c.id, bundle.org.service_pct);
   const g = (cents: number | null | undefined) => toOrgGross(cents, pct);
   const gn = (cents: number) => toOrgGross(cents, pct);
   const money = (cents: number | null | undefined) => formatMoney(g(cents));

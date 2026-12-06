@@ -1,4 +1,5 @@
 import { reviewLink } from "@/lib/publication";
+import { campaignServicePct } from "@/lib/campaign-service";
 import Link from "next/link";
 import { OnBehalfForms } from "../OnBehalfForms";
 import { notFound } from "next/navigation";
@@ -77,14 +78,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const feeTx = must(feeRes, "cuota de servicios");
   const services = campaignServices(c);
   const org = must(orgRes, "organización");
-  // Precios como los ve el artista (con su % de servicio dentro); el neto, al lado (13/11/2026).
-  const svc = Number(org?.service_pct ?? 0);
+  // Precios como los ve el artista (con el % de la campaña dentro, fijado al crearla); el neto, al lado (13/11/2026).
+  const svc = await campaignServicePct(c.id, Number(org?.service_pct ?? 0));
   const gp = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents ?? null, svc));
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
   const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(from, to));
-  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, service_pct: Number(o.service_pct), balance_cents: o.id === c.org_id ? balance : undefined }));
+  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, service_pct: o.id === c.org_id ? svc : Number(o.service_pct), balance_cents: o.id === c.org_id ? balance : undefined }));
   const st = CAMPAIGN_STATUS[c.status];
   const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
@@ -320,7 +321,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
-              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - Number(org?.service_pct ?? 0))) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
+              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - svc)) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
               <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador le llega ese precio <strong>menos su comisión</strong> (10 % en Parámetros: propone 100 € → recibe 90 €), al cobrarse cada vídeo. Si retira antes del plazo, se le descuenta además el % de cobro anticipado.</li>
             </ol>

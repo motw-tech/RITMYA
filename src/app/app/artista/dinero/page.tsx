@@ -5,6 +5,7 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { orgTxLabel, orgTxShownCents, toOrgGross } from "@/lib/economics";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
 import { orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
@@ -80,8 +81,11 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     reversedIds.length ? supabase.from("org_transactions").select("id, kind").in("id", reversedIds).then((r) => must(r, "movimientos anulados") ?? []) : Promise.resolve([] as { id: string; kind: string }[]),
   ]);
   const reversedKind = new Map(reversed.map((x) => [x.id, x.kind]));
+  // Los cargos de una campaña, con el % de esa campaña (fijado al crearla, 05/12/2026), como en su ficha y sus avisos.
+  const txCampaigns = [...new Set((txs ?? []).flatMap((t) => (t.campaign_id ? [t.campaign_id] : [])))].map((id) => ({ id }));
+  const campaignPcts = await campaignServicePcts(txCampaigns, () => servicePct);
   const shownTxs = (txs ?? []).flatMap((t) => {
-    const cents = orgTxShownCents(t, t.reversal_of ? reversedKind.get(t.reversal_of) : null, servicePct);
+    const cents = orgTxShownCents(t, t.reversal_of ? reversedKind.get(t.reversal_of) : null, (t.campaign_id ? campaignPcts.get(t.campaign_id) : null) ?? servicePct);
     return cents == null ? [] : [{ ...t, shown_cents: cents }];
   });
   const pages = Math.max(1, Math.ceil((txTotal ?? 0) / PAGE));

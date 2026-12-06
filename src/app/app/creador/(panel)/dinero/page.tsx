@@ -13,6 +13,7 @@ import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs } from "@/lib/dates";
+import { formatPct } from "@/lib/format";
 import { isAppRequest } from "@/lib/in-app";
 import { AppPayoutRules, AppPayoutWhere, AppWallet } from "./AppWallet";
 
@@ -79,6 +80,8 @@ export default async function CreatorMoney() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{e.kind === "adjustment" ? (e.amount_cents >= 0 ? "Añadido por Ritmya" : "Retirado por Ritmya") : earningKindLabel[e.kind]}{e.campaign_name ? ` · ${e.campaign_name}` : ""}</p>
                           <p className="text-xs text-muted">{formatDateEs(e.created_at)} · {earningStatusText(e)}{e.sound ? ` · ${e.sound}` : ""}{e.description ? ` · ${e.description}` : ""}</p>
+                          {/* La comisión de gestión, desglosada (auditoría 05/12/2026): lo cobrado ya va sin ella. */}
+                          {e.fee && <p className="text-xs text-muted">Precio {formatMoney(e.fee.price_cents)} − comisión de gestión {formatPct(e.fee.pct)} ({formatMoney(e.fee.fee_cents)})</p>}
                         </div>
                         <span className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${e.amount_cents < 0 ? "text-danger" : ""}`}>{formatMoney(e.amount_cents)}</span>
                       </li>

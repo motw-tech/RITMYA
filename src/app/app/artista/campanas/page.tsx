@@ -10,6 +10,7 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 import { campaignBar, toOrgGross } from "@/lib/economics";
 import { canExtendBudget, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { formatDateEs } from "@/lib/dates";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
 import type { CampaignBudget } from "@/lib/database.types";
@@ -55,15 +56,17 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   // Pasadas y una tarjeta por
   // campaña con lo gastado, lo que queda, «Revisar» y «Ampliar».
   const inApp = await isAppRequest();
-  const pct = bundle?.org.service_pct;
-  const money = (cents: number) => formatMoney(toOrgGross(cents, pct));
-  const paidNet = campaigns.reduce((a, c) => a + (budgetOf(c.id)?.spent_cents ?? 0), 0);
-  const cpm = totalViews > 0 && paidNet > 0 ? toOrgGross(paidNet, pct) / totalViews * 1000 : null;
+  // Cada campaña con su % de servicio (fijado al crearla, 05/12/2026); el resumen suma lo de cada una.
+  const pcts = await campaignServicePcts(campaigns, () => bundle?.org.service_pct);
+  const pctOf = (id: string) => pcts.get(id) ?? bundle?.org.service_pct;
+  const paidGross = campaigns.reduce((a, c) => a + (toOrgGross(budgetOf(c.id)?.spent_cents ?? 0, pctOf(c.id)) ?? 0), 0);
+  const cpm = totalViews > 0 && paidGross > 0 ? paidGross / totalViews * 1000 : null;
   const pendingIds = new Set(toReview.filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval).map((x) => x.c.id));
   const isOwner = bundle?.membership.role === "owner";
   const card = (c: (typeof campaigns)[number], past: boolean) => {
     const k = countsOf(c.id);
     const b = budgetOf(c.id);
+    const pct = pctOf(c.id);
     const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
     // Como en la ficha: «Quedan» solo baja al aprobar; lo comprometido (aceptados y vídeos en revisión) va aparte.
     const committed = b ? b.pending_cents + (b.agreed_reserved_cents ?? 0) : 0;
@@ -115,7 +118,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           </div>
         )}
         {/* Sin bolsa no hay barra: el único límite es el saldo; se enseña lo gastado, como en la lista anterior. */}
-        {!bar && c.budget_cents == null && <p className="mt-3 text-[13px] text-muted">Sin bolsa definida{b?.spent_cents ? ` · gastado ${money(b.spent_cents)}` : ""}</p>}
+        {!bar && c.budget_cents == null && <p className="mt-3 text-[13px] text-muted">Sin bolsa definida{b?.spent_cents ? ` · gastado ${formatMoney(toOrgGross(b.spent_cents, pct))}` : ""}</p>}
         <div className="mt-3 grid grid-cols-2 gap-2">
           {past ? (
             <>
@@ -142,7 +145,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
       <PageTitle title="Mis campañas" subtitle="Pagas solo por vídeos aprobados. Cada campaña tiene su bolsa y su equipo de creadores." />
       <section className="vz-app-dark mb-5 grid grid-cols-2 gap-3 px-5 py-5 md:grid-cols-4 md:px-6" aria-label="Resumen de todas las campañas">
         <div><p className="text-xs opacity-75">Views</p><p className="text-2xl font-extrabold tabular-nums">{formatNumber(totalViews)}</p></div>
-        <div><p className="text-xs opacity-75">Pagado</p><p className="text-2xl font-extrabold tabular-nums">{money(paidNet)}</p></div>
+        <div><p className="text-xs opacity-75">Pagado</p><p className="text-2xl font-extrabold tabular-nums">{formatMoney(paidGross)}</p></div>
         <div><p className="text-xs opacity-75">Vídeos aprobados</p><p className="text-2xl font-extrabold tabular-nums">{totalVideos}</p></div>
         <div><p className="text-xs opacity-75">Coste por 1.000 views</p><p className="text-2xl font-extrabold tabular-nums">{cpm != null ? formatMoney(Math.round(cpm)) : "—"}</p></div>
       </section>

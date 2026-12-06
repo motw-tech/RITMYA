@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { after } from "next/server";
 import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
@@ -81,12 +82,12 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
   let short = false;
   let credit = 0;
-  // La organización ve los importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
+  // La organización ve los importes en bruto, con el % de la campaña dentro (reunión del 06/11/2026; 05/12/2026).
   let servicePct = 0;
   if (c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
     credit = org?.credit_limit_cents ?? 0;
-    servicePct = Number(org?.service_pct ?? 0);
+    servicePct = await campaignServicePct(c.id, Number(org?.service_pct ?? 0));
     short = !freeError && free != null && Number(free) + credit < 0;
   }
   const shortText = short && c.budget_cents != null ? `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a vuestro saldo como «Bolsa de la campaña».` : "";
@@ -216,7 +217,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
   if (!p.data.apply) {
     const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
     const name = c?.name ?? "tu campaña";
-    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, await campaignServicePct(r.campaign_id, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0)))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
   }
   refresh(r.campaign_id);
   return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };

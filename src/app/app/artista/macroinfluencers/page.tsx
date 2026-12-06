@@ -1,3 +1,4 @@
+import { campaignServicePcts } from "@/lib/campaign-service";
 import Link from "next/link";
 import { Banner, EmptyState, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
@@ -51,6 +52,8 @@ export default async function ArtistMacros() {
       .then((r) => must(r, "propuestas a macroinfluencers") ?? []),
   ]);
   const pct = Number(bundle.org.service_pct) || 0;
+  // Las propuestas ya hechas, con el % de su campaña (fijado al crearla, 05/12/2026); los precios nuevos, con el de la organización.
+  const dealPcts = await campaignServicePcts(deals, () => pct);
   const canPropose = memberCan(bundle.membership, "money") && bundle.org.review_status === "approved";
   const names = new Map(creators.map((c) => [c.user_id, c.display_name || "Creador"]));
   const missing = deals.map((d) => d.macro_creator_id).filter((id): id is string => !!id && !names.has(id));
@@ -97,7 +100,7 @@ export default async function ArtistMacros() {
                     <Link href={`/app/artista/campanas/${d.id}`} className="font-medium hover:underline [overflow-wrap:anywhere]">{d.name}</Link>
                     <p className="text-xs text-muted">
                       {names.get(d.macro_creator_id ?? "") ?? "Creador"} · {n} vídeo{n === 1 ? "" : "s"} en {platformLabel(d.platforms?.[0])}
-                      {unit != null ? ` · ${formatMoney(toOrgPrice(unit, pct))} por vídeo` : ""}
+                      {unit != null ? ` · ${formatMoney(toOrgPrice(unit, dealPcts.get(d.id) ?? pct))} por vídeo` : ""}
                       {dealState(d) === "accepted" ? ` · ${done}/${n} aprobados` : ""}
                       {d.end_date ? ` · hasta el ${formatDateEs(d.end_date)}` : ""}
                     </p>

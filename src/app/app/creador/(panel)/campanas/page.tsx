@@ -7,7 +7,7 @@ import { applicationStatusOf, campaignBar, creatorFacingBudget, prizeReservedCen
 import { formatMoney } from "@/lib/pricing";
 import { isAppRequest } from "@/lib/in-app";
 import { AVAILABILITY_LABEL, isLiveApplication, type Availability } from "@/lib/creator/rules";
-import { availabilityOf, orgServicePcts } from "@/lib/creator/campaign";
+import { availabilityOf, campaignPctsFor } from "@/lib/creator/campaign";
 import { isRejectedFinal, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign } from "@/lib/database.types";
@@ -47,7 +47,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const hasApp = (id: string) => (apps ?? []).some((a) => a.campaign_id === id);
   const all = (campaigns ?? []).filter((c) => (!blockedOrgs.has(c.org_id) || hasApp(c.id)) && (!targetProblem(c, bundle?.creator ?? {}) || hasApp(c.id)));
   const list = typeFilter ? all.filter((c) => campaignFormats(c).includes(typeFilter)) : all;
-  const [avail, pcts] = await Promise.all([availabilityOf(list), orgServicePcts(list.map((c) => c.org_id))]);
+  const [avail, pcts] = await Promise.all([availabilityOf(list), campaignPctsFor(list)]);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.
   const creatorApps = (apps ?? []).map((a) => toCreatorView(a));
   const appOf = (id: string) => creatorApps.find((a) => a.campaign_id === id) ?? null;
@@ -71,7 +71,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // Web y app (especificación de RITMYA, fase 2; web desde el 26/11/2026): «Pendientes» (poco tiempo para publicar o vídeo rechazado) y las
   // abiertas en las que aún no ha propuesto, con «Hasta X € extra» y «Participar». Lo suyo está en Mis campañas.
   const appCard = (c: Campaign): AppCampaignCard => {
-    const bar = creatorFacingBudget(c.budget_cents, Number(c.platform_pct)) != null ? campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, (avail.get(c.id)?.spent ?? 0) - prizeReservedCents(c)), pcts.get(c.org_id) ?? 20) : null;
+    const bar = creatorFacingBudget(c.budget_cents, Number(c.platform_pct)) != null ? campaignBar(c.budget_cents, prizeReservedCents(c), Math.max(0, (avail.get(c.id)?.spent ?? 0) - prizeReservedCents(c)), pcts.get(c.id) ?? 20) : null;
     const daysLeft = c.end_date ? daysUntil(c.end_date) : null;
     const first = c.prize_pool_pct ? prizeAmounts(c.budget_cents, (c.prize_split ?? []).map(Number))[0] ?? null : null;
     return { id: c.id, name: c.name, artist: c.artist_name, formats: campaignFormats(c).length ? campaignFormats(c) : c.cpm_eur != null ? [pricingFormat(null, c)] : [], cover: c.cover_url, video: c.cover_video_url, pct: bar?.pct ?? null, daysLeft, firstPrizeCents: first && first > 0 ? first : null };

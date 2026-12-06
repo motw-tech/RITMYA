@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { CampaignReport } from "@/components/app/CampaignReport";
 import { requireRole } from "@/lib/auth";
 import { getTheme } from "@/lib/config";
@@ -37,7 +38,7 @@ export default async function AdminCampaignReport({ params }: { params: Promise<
     <CampaignReport
       campaign={c}
       orgName={org?.name ?? "—"}
-      servicePct={org?.service_pct}
+      servicePct={await campaignServicePct(c.id, org?.service_pct)}
       videos={videos}
       names={Object.fromEntries(creators.map((x) => [x.user_id, x.display_name ?? "Creador"]))}
       prizes={prizes}

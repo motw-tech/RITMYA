@@ -7,7 +7,7 @@ son ejemplos: las reglas valen para cualquier cantidad y cualquier % de servicio
 
 | Regla | Valor | Dónde se cambia |
 | --- | --- | --- |
-| **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. |
+| **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. Cada campaña guarda el de su organización al crearse (desde el 05/12/2026): cambiarlo después no cambia sus cifras. |
 | **Bolsa de premios** | **5 % del total**, como mucho **150 €**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º (con el tope, 75 / 45 / 30 €) | Admin → Ajustes → Precios y comisiones |
 | **Comisión del creador** | **10 %** de su precio, al cobrar cada vídeo | Admin → Ajustes → Precios y comisiones |
 | **Precio que ve el artista** | El del creador **con el % de servicio dentro** (÷ (1 − s)), lo mismo que se le descuenta (desde el 05/12/2026) | Se calcula al enseñarlo |
@@ -116,6 +116,11 @@ El creador no ve el presupuesto de la campaña en euros: solo el % completado, s
 - Desde el 05/12/2026 precio, barra y saldo usan la misma regla (÷ (1 − s)): una propuesta de 100 € se ve a **125 €**,
   baja «quedan» **125 €** al aprobarla y se carga en Saldo y facturas a **125 €**. Antes se veía a 120 €, la barra bajaba
   unos 127 € y el saldo 125 € (auditoría de Joan: «+4,17 %» y «Quedan 485,13 €» en NOSVAMOSDEAQUÍ).
+- Cada campaña guarda su % de servicio al crearse (`campaign_service`, solo lo lee el servidor). Todo lo de la campaña
+  (bolsa, precios, contraofertas, vídeos, cargos en Saldo y facturas, informe, premios al ampliar la bolsa) usa ese %; el
+  saldo y los ingresos de la organización, el actual de la organización. Si Ritmya cambia el % de una organización, sus
+  campañas abiertas no cambian y la suma de los cargos puede no cuadrar al céntimo con el saldo enseñado (que usa el nuevo).
+- En Mi cartera, cada pago de vídeo enseña su desglose: «Precio 100 € − comisión de gestión 10 % (10 €)».
 - El admin ve cada cifra etiquetada: «total del artista» (con su % de servicio) o «neto para influencers».
 - Algunos mensajes de error que vienen de la base de datos (p. ej. «quedan X libres» al aceptar o aprobar si ya no
   cabe) dan la cifra interna (lo libre para vídeos), no la de la barra.
@@ -192,7 +197,8 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
   - `campaignBar`: la barra; `creatorNetCents`: lo que recibe el creador.
 - `src/lib/prizes.ts`: importes de premios. `src/components/app/PrizeBoard.tsx`: premios en euros reales para todos.
 - `src/components/app/campaign/BudgetProgress.tsx`: la barra del artista y del creador.
-- `src/lib/campaign-flow.ts`: avisos a la organización (`orgMoney` saldo, `orgPriceMoney` precios, `orgLeftMoney` «quedan»).
+- `src/lib/campaign-service.ts`: el % de cada campaña (`campaignServicePct` / `campaignServicePcts`).
+- `src/lib/campaign-flow.ts`: avisos a la organización (`orgMoney` saldo, `campaignMoney` importes de una campaña, `orgLeftMoney` «quedan»).
 - Base de datos:
   - `20261111110000_comision_creador_servicio.sql`: comisión del creador y pago del vídeo.
   - `20261111170000_enviar_video_y_tope_libre.sql`: tope por lo libre.
@@ -200,4 +206,6 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
   - `20261112110000_premios_exactos.sql`: premios al céntimo sobre el total con cualquier %.
   - `20261112120000_reserva_al_aceptar.sql`: reserva al aceptar.
   - `20261112125000_sin_aprobacion_automatica.sql`: el enlace queda en revisión.
+  - `20261206100000_precio_artista_total.sql`: precio del artista ÷ (1 − s).
+  - `20261206110000_servicio_por_campana.sql`: % de servicio guardado en cada campaña.
   - Producción: `supabase/snippets/produccion/servicio-20-y-saldos.sql` (aplicado el 11/11/2026).
