@@ -302,6 +302,16 @@ export function campaignBar(budgetNet: number | null | undefined, prizesNet: num
   };
 }
 
+/**
+ * «Quedan» de la barra en neto con los datos de campaign_budget: presupuesto − premios reservados − aprobados (pagados o
+ * por pagar al publicarse). Lo comprometido (aceptados sin vídeo, en revisión, bonus reservados) no lo baja. null sin
+ * presupuesto.
+ */
+export function campaignLeftNet(b: { budget_cents: number | null; spent_cents: number; unpaid_cents?: number; prize_reserved_cents?: number }): number | null {
+  if (b.budget_cents == null) return null;
+  return Math.max(0, b.budget_cents - (b.prize_reserved_cents ?? 0) - b.spent_cents - (b.unpaid_cents ?? 0));
+}
+
 /** CPM (€ por 1.000 views, dos decimales) tal como lo ve el artista: con el % de servicio dentro. */
 export function toOrgGrossCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
   if (netEur == null) return null;

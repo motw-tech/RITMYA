@@ -227,7 +227,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
   // La barra manda: «Quedan» solo baja al aprobar (gastado = pagados + aprobados por pagar) y aparte va lo comprometido
   // (aceptados sin vídeo y vídeos en revisión). Auditoría de Joan, 05/12/2026.
-  const committedNet = budget.pending_cents + (budget.agreed_reserved_cents ?? 0);
+  // Con los bonus reservados (como campaign_budget.free_cents y approve_video): si no, «libre para aceptar» decía más que la BD (auditoría post-Joan).
+  const committedNet = budget.pending_cents + (budget.agreed_reserved_cents ?? 0) + (budget.bonus_reserved_cents ?? 0);
   const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + (budget.unpaid_cents ?? 0) + committedNet, pct, committedNet);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   // Terminada o cancelada, lo no usado ya volvió al saldo libre: la tarjeta enseña lo gastado, no «Quedan».

@@ -612,6 +612,7 @@ export type Database = {
           published_url: string | null
           removed_at: string | null
           replaced_by: string | null
+          review_from: string | null
           shares: number | null
           status: string
           updated_at: string
@@ -667,6 +668,7 @@ export type Database = {
           published_url?: string | null
           removed_at?: string | null
           replaced_by?: string | null
+          review_from?: string | null
           shares?: number | null
           status?: string
           updated_at?: string
@@ -722,6 +724,7 @@ export type Database = {
           published_url?: string | null
           removed_at?: string | null
           replaced_by?: string | null
+          review_from?: string | null
           shares?: number | null
           status?: string
           updated_at?: string
@@ -4736,6 +4739,10 @@ export type Database = {
       settle_campaign_prizes: {
         Args: { p_actor?: string; p_campaign: string }
         Returns: Json
+      }
+      shift_pause_clocks: {
+        Args: { p_campaigns: string[]; p_paused_at: string }
+        Returns: undefined
       }
       storage_cleanup_candidates: {
         Args: { p_limit?: number; p_old_days?: number; p_orphan_days?: number }

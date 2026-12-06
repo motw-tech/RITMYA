@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artistPriceCents, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { artistPriceCents, campaignBar, campaignLeftNet, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -180,5 +180,17 @@ describe("Precios y comisiones del 12/11/2026 (docs/precios-y-comisiones.md)", (
   it("las propuestas anteriores conservan lo pactado: sobreprecio del 10 % y sin comisión", async () => {
     const { creatorNetCents } = await import("@/lib/economics");
     expect(creatorNetCents(32_450, 10, null)).toBe(29_500);
+  });
+});
+
+describe("campaignLeftNet: «Quedan» de los avisos igual que la barra (auditoría post-Joan)", () => {
+  it("solo baja con lo aprobado; lo comprometido no", () => {
+    // 800 € netos, 50 de premios, 100 aprobados y 100 de un creador aceptado sin vídeo (comprometido).
+    const b = { budget_cents: 80000, spent_cents: 10000, unpaid_cents: 0, prize_reserved_cents: 5000, pending_cents: 0, agreed_reserved_cents: 10000 };
+    expect(campaignLeftNet(b)).toBe(65000);
+    // A un 20 %: 812,50 €, lo mismo que «Quedan» en campaignBar.
+    expect(toOrgGross(campaignLeftNet(b), 20)).toBe(campaignBar(80000, 5000, 20000, 20, 10000)?.left);
+    expect(campaignLeftNet({ budget_cents: null, spent_cents: 0 })).toBeNull();
+    expect(campaignLeftNet({ budget_cents: 1000, spent_cents: 5000 })).toBe(0);
   });
 });

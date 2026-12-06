@@ -2,8 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice } from "@/lib/economics";
-import { prizePoolCents } from "@/lib/prizes";
+import { campaignLeftNet, creatorNetCents, creatorShareCents, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -112,17 +111,18 @@ export async function campaignMoney(campaignId: string, orgId: string): Promise<
 }
 
 /**
- * «Quedan X» de una campaña como lo ve la organización: la misma cifra que la barra (campaignBar), el total menos los
- * premios y menos lo usado en vídeos. `freeNet`: lo libre para vídeos en neto (bolsa − premios − usado).
+ * «Quedan X» de una campaña como lo ve la organización: la misma cifra que la barra (campaignBar), que solo baja al
+ * aprobar. Se lee aquí de campaign_budget: antes se calculaba con lo libre (`free_cents`), que también descuenta lo
+ * comprometido (aceptados sin vídeo, vídeos en revisión, bonus reservados), y el aviso decía menos que la barra
+ * (auditoría post-Joan). El argumento ya no se usa: queda por compatibilidad con los avisos que lo pasan.
  */
-export async function orgLeftMoney(campaignId: string): Promise<(freeNet: number | null | undefined) => string> {
+export async function orgLeftMoney(campaignId: string): Promise<(ignored?: number | null) => string> {
   const admin = createAdminClient();
-  const { data: c } = await admin.from("campaigns").select("org_id, budget_cents, prize_pool_pct").eq("id", campaignId).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("org_id, budget_cents").eq("id", campaignId).maybeSingle();
   if (!c || c.budget_cents == null) return (cents) => formatMoney(cents ?? 0);
-  const pct = await campaignPct(campaignId, c.org_id);
-  const budget = Number(c.budget_cents);
-  const prizes = prizePoolCents(budget, Number(c.prize_pool_pct)) ?? 0;
-  return (freeNet) => formatMoney(campaignBar(budget, prizes, Math.max(0, budget - prizes - Math.max(0, Number(freeNet ?? 0))), pct)?.left ?? 0);
+  const [pct, budget] = await Promise.all([campaignPct(campaignId, c.org_id), campaignBudget(campaignId).catch(() => null)]);
+  const left = budget ? campaignLeftNet(budget) : null;
+  return (cents) => formatMoney(left != null ? toOrgGross(left, pct) : (cents ?? 0));
 }
 
 /* ---------- Propuestas ---------- */
