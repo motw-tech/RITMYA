@@ -58,7 +58,8 @@ alter table public.campaign_videos enable trigger user;
 select is((select array_agg(creator_id order by rank) from public.campaign_prize_standings('70cccccc-cccc-cccc-cccc-cccccccccc01')),
   array['70111111-1111-1111-1111-111111111111', '70222222-2222-2222-2222-222222222222']::uuid[],
   'en el ranking solo los vídeos con al menos ×1,1 su media (2× y 1,1×), con los puestos seguidos');
-select is((select prize_cents from public.campaign_prize_standings('70cccccc-cccc-cccc-cccc-cccccccccc01') where rank = 2), 6000,
+select is((select prize_cents from public.campaign_prize_standings('70cccccc-cccc-cccc-cccc-cccccccccc01') where rank = 2),
+  (select floor(budget_cents * prize_split[2] / 100.0)::int from public.campaigns where id = '70cccccc-cccc-cccc-cccc-cccccccccc01'),
   'el 2.º se lleva el premio del 2.º puesto');
 update public.config set value = value || '{"prize_min_ratio": 0}'::jsonb where key = 'campaigns';
 select is((select count(*)::int from public.campaign_prize_standings('70cccccc-cccc-cccc-cccc-cccccccccc01')), 3,
@@ -88,16 +89,16 @@ select lives_ok($$ update public.campaigns set end_date = end_date + 10 where id
   'y volver a alargarla hasta el mes');
 select lives_ok($$ update public.campaigns set status = 'active' where id = '70cccccc-cccc-cccc-cccc-cccccccccc02' $$,
   'cambiar de estado no toca el fin');
--- «Ampliar» con un ingreso pendiente que se aplica: 10 días más, pero no pasa del mes.
+-- «Ampliar» con un ingreso pendiente que se aplica: 7 días más, pero no pasa del mes.
 update public.campaigns set end_date = end_date - 4 where id = '70cccccc-cccc-cccc-cccc-cccccccccc02';
 alter table public.campaign_budget_requests disable trigger user;
 insert into public.campaign_budget_requests (id, campaign_id, org_id, amount_cents, extend_days) values
-  ('70d00000-0000-0000-0000-000000000001', '70cccccc-cccc-cccc-cccc-cccccccccc02', '70aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 10000, 10);
+  ('70d00000-0000-0000-0000-000000000001', '70cccccc-cccc-cccc-cccc-cccccccccc02', '70aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 10000, 7);
 alter table public.campaign_budget_requests enable trigger campaign_budget_requests_extend_end;
 update public.campaign_budget_requests set status = 'applied', applied_at = now() where id = '70d00000-0000-0000-0000-000000000001';
 alter table public.campaign_budget_requests enable trigger user;
 select ok((select c.end_date = m.end_date from public.campaigns c, m where c.id = '70cccccc-cccc-cccc-cccc-cccccccccc02'),
-  '«Ampliar» 10 días con 4 hasta el mes: se queda en el mes');
+  '«Ampliar» 7 días con 4 hasta el mes: se queda en el mes');
 select ok((select end_date is not null from public.campaigns where id = '70cccccc-cccc-cccc-cccc-cccccccccc01'), 'las campañas nuevas nacen con fin');
 
 -- ---------- 4. Rango del creador ----------
