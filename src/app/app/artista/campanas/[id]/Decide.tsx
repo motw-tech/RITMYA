@@ -158,7 +158,7 @@ const APP_EXTEND_DAYS = [0, 7, 14] as const;
  * regla que ExtendBudget (con saldo libre más crédito, al momento; si no, queda pendiente del próximo ingreso).
  * `initialOpen`: abierta al entrar (el «Ampliar» de Mis campañas enlaza con ?ampliar=1).
  */
-export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendingRequest, initialOpen = false, endDate = null }: { campaignId: string; freeOrgCents: number; creditCents?: number; pendingRequest: { id: string; amount_cents: number; created_at: string; extend_days?: number } | null; initialOpen?: boolean; endDate?: string | null }) {
+export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendingRequest, initialOpen = false, endDate = null, maxEndDate = null }: { campaignId: string; freeOrgCents: number; creditCents?: number; pendingRequest: { id: string; amount_cents: number; created_at: string; extend_days?: number } | null; initialOpen?: boolean; endDate?: string | null; /** Último fin posible (una campaña dura como mucho un mes): solo se ofrecen los días que caben. null = sin límite. */ maxEndDate?: string | null }) {
   const { readOnly } = usePanel();
   const [eur, setEur] = useState("");
   const [days, setDays] = useState<(typeof APP_EXTEND_DAYS)[number]>(0);
@@ -167,6 +167,8 @@ export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pen
   if (readOnly) return <span />;
   const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
   const room = freeOrgCents + creditCents;
+  // Una campaña dura como mucho un mes (A6 de la auditoría de Joan): solo los días que no pasan de ahí.
+  const dayOptions = APP_EXTEND_DAYS.filter((d) => !d || !endDate || !maxEndDate || addDaysYmd(endDate, d) <= maxEndDate);
   return (
     <BottomSheet
       label="Ampliar presupuesto"
@@ -207,11 +209,11 @@ export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pen
               <label htmlFor="extend-eur-app" className="text-sm font-semibold">Otra cantidad (€)</label>
               <input id="extend-eur-app" type="number" min={1} step={1} inputMode="numeric" className="input mt-1" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" />
             </div>
-            {endDate && (
+            {endDate && dayOptions.length > 1 && (
               <fieldset>
                 <legend className="text-sm font-semibold">Alargar la fecha</legend>
                 <div className="mt-1 grid grid-cols-3 gap-2">
-                  {APP_EXTEND_DAYS.map((d) => (
+                  {dayOptions.map((d) => (
                     <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={`min-h-11 rounded-[14px] border text-[15px] font-bold ${days === d ? "border-navy bg-navy text-cream" : "border-border bg-surface"}`}>
                       {d ? `+${d} días` : "Igual"}
                     </button>

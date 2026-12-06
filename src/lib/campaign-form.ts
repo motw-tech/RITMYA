@@ -184,6 +184,74 @@ export function endDateProblem(end: string | null | undefined, previous?: string
   return end < today ? "La fecha de fin no puede ser anterior a hoy." : null;
 }
 
+/** ¿Enlace de tiktok.com o de un subdominio suyo (www., m., vm., vt.)? Sin protocolo también vale («tiktok.com/music/…»). */
+export function isTikTokUrl(v: string | null | undefined): boolean {
+  const t = (v ?? "").trim();
+  if (!t) return false;
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    return /^https?:$/.test(u.protocol) && /(^|\.)tiktok\.com$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reglas de una campaña normal (A4 de la auditoría de Joan, 06/12/2026): sound de TikTok, artista y canción obligatorios
+ * y un presupuesto mínimo (`minBudgetEur`, en lo que escribe el artista: con el servicio dentro; 0 = sin mínimo).
+ * `requireBudget`: si el presupuesto es obligatorio (no lo es para quien no puede tocar el dinero: lo pone el
+ * responsable). Con `previous` (una campaña ya guardada), un campo que no cambia no se vuelve a comprobar: así se
+ * pueden corregir otros datos de una campaña antigua. Devuelve el error de cada campo (vacío si todo está bien).
+ */
+export function campaignRulesProblems(
+  d: { sound_url?: string | null; artist_name?: string | null; song_title?: string | null; budget_eur?: number | null },
+  opts: { minBudgetEur: number; requireBudget: boolean; previous?: { sound_url?: string | null; artist_name?: string | null; song_title?: string | null; budget_eur?: number | null } },
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const prev = opts.previous;
+  const same = (a: unknown, b: unknown) => prev !== undefined && (a ?? "") === (b ?? "");
+  if (!same(d.artist_name, prev?.artist_name) && !(d.artist_name ?? "").trim()) out.artist_name = "Escribe el nombre del artista.";
+  if (!same(d.song_title, prev?.song_title) && !(d.song_title ?? "").trim()) out.song_title = "Escribe el nombre de la canción.";
+  if (!same(d.sound_url, prev?.sound_url)) {
+    if (!(d.sound_url ?? "").trim()) out.sound_url = "Pega el enlace del sonido en TikTok.";
+    else if (!isTikTokUrl(d.sound_url)) out.sound_url = "El sound tiene que ser un enlace de TikTok (tiktok.com).";
+  }
+  if (!same(d.budget_eur, prev?.budget_eur)) {
+    if (d.budget_eur == null) {
+      if (opts.requireBudget) out.budget_eur = opts.minBudgetEur > 0 ? `Escribe el presupuesto: mínimo ${formatEurPlain(opts.minBudgetEur)}.` : "Escribe el presupuesto de la campaña.";
+    } else if (opts.minBudgetEur > 0 && d.budget_eur < opts.minBudgetEur) {
+      out.budget_eur = `El presupuesto mínimo de una campaña es ${formatEurPlain(opts.minBudgetEur)}.`;
+    }
+  }
+  return out;
+}
+
+/** «500 €», «1.000 €» (euros enteros, para los mensajes). */
+const formatEurPlain = (eur: number) => `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, useGrouping: true }).format(eur)} €`;
+
+/** Primer error de un mapa de errores por campo (para el mensaje general del formulario). */
+export const firstProblem = (problems: Record<string, string>): string | null => Object.values(problems)[0] ?? null;
+
+/**
+ * Último día posible de una campaña que empieza en `start` (A6/N9 de la auditoría de Joan): dura como mucho un mes,
+ * como campaigns_one_month en SQL (inicio + 1 mes − 1 día; del 31/01 al 27/02). null sin inicio.
+ */
+export function maxCampaignEnd(start: string | null | undefined): string | null {
+  if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const [y, m, d] = start.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const plusMonth = new Date(Date.UTC(y, m, Math.min(d, lastDay)));
+  plusMonth.setUTCDate(plusMonth.getUTCDate() - 1);
+  return plusMonth.toISOString().slice(0, 10);
+}
+
+/** Fin más allá de un mes desde el inicio (las campañas de macroinfluencers no tienen ese límite). */
+export function durationProblem(start: string | null | undefined, end: string | null | undefined, kind?: string | null): string | null {
+  if (kind === "macro" || !start || !end) return null;
+  const max = maxCampaignEnd(start);
+  return max && end > max ? `Una campaña dura como mucho un mes: con este inicio, la fecha de fin puede ser como mucho el ${max.split("-").reverse().join("/")}.` : null;
+}
+
 /** Columnas de la tabla campaigns que salen del formulario de contenido. */
 export function campaignContentRow(d: CampaignContentInput) {
   return {

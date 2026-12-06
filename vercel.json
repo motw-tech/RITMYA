@@ -3,6 +3,7 @@
   "crons": [
     { "path": "/api/cron/publicaciones", "schedule": "0 3 * * *" },
     { "path": "/api/cron/views", "schedule": "30 3 * * *" },
+    { "path": "/api/cron/cifras", "schedule": "0 2 * * *" },
     { "path": "/api/cron/limpieza", "schedule": "30 4 * * *" },
     { "path": "/api/cron/bonus", "schedule": "30 5 * * *" },
     { "path": "/api/cron/plazos", "schedule": "5 * * * *" },

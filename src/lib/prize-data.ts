@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { prizeAmounts, prizePoolCents, toStanding, type StandingRow } from "@/lib/prizes";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export interface PrizeWinner {
   rank: number;
@@ -32,6 +33,9 @@ export interface CampaignPrizeInfo {
   /** Ranking provisional (o el que se usaría hoy). Vacío una vez repartido: entonces cuentan `winners`. */
   standings: StandingRow[];
   winners: PrizeWinner[];
+  /** Mínimo para entrar en el ranking (× la media) y días tras el cierre para repartirlo (Parámetros). */
+  minRatio: number;
+  settleDays: number;
 }
 
 type CampaignPrizeCols = {
@@ -57,11 +61,12 @@ export async function campaignPrizeInfo(c: CampaignPrizeCols): Promise<CampaignP
   const split = (c.prize_split ?? []).map(Number);
   const admin = createAdminClient();
   const settled = !!c.prizes_settled_at;
-  const [standingsRes, waitRes, winnersRes, finishedRes] = await Promise.all([
+  const [standingsRes, waitRes, winnersRes, finishedRes, flow] = await Promise.all([
     settled ? Promise.resolve({ data: [], error: null }) : admin.rpc("campaign_prize_standings", { p_campaign: c.id, p_final: false }),
     settled ? Promise.resolve({ data: null, error: null }) : admin.rpc("campaign_prizes_wait", { p_campaign: c.id }),
     settled ? admin.from("campaign_prizes").select("rank, creator_id, video_id, views_7d, median_views, ratio, amount_cents").eq("campaign_id", c.id).order("rank") : Promise.resolve({ data: [], error: null }),
     admin.from("campaigns").select("finished_at").eq("id", c.id).maybeSingle(),
+    getCampaignFlow(),
   ]);
   const err = standingsRes.error ?? waitRes.error ?? winnersRes.error ?? finishedRes.error;
   if (err) throw new Error(err.message);
@@ -86,6 +91,8 @@ export async function campaignPrizeInfo(c: CampaignPrizeCols): Promise<CampaignP
     wait: (waitRes.data as string | null) ?? null,
     standings: ((standingsRes.data ?? []) as Record<string, unknown>[]).map(toStanding),
     winners: prizeRows.map((w) => ({ ...w, ratio: Number(w.ratio), views_7d: Number(w.views_7d), median_views: Number(w.median_views), name: names.get(w.creator_id) ?? "Creador" })),
+    minRatio: flow.prize_min_ratio,
+    settleDays: flow.prize_settle_days,
   };
 }
 

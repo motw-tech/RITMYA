@@ -45,3 +45,13 @@ export async function expandShortVideoUrl(raw: string): Promise<string> {
     return raw;
   }
 }
+
+/**
+ * Sound de una campaña al guardarla (A13 de la auditoría de Joan, 06/12/2026): el enlace corto de «Compartir» de
+ * TikTok (vm.tiktok.com/…) se guarda ya abierto (tiktok.com/music/…-ID), para no depender de que TikTok responda al
+ * pintar el informe. Si no se puede abrir, se guarda tal cual (el informe lo vuelve a intentar). Vacío, vacío.
+ */
+export async function resolveSoundUrl<T extends string | null | undefined>(raw: T): Promise<T | string> {
+  if (!raw || !isShortTikTok(raw)) return raw;
+  return expandShortVideoUrl(raw);
+}

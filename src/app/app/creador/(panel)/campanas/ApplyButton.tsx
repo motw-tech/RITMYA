@@ -50,7 +50,7 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false }: Props & { /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false, blockBelowRange = true }: Props & { /** No bajar del mínimo de su rango (block_below_range, A2 de la auditoría de Joan). */ blockBelowRange?: boolean; /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
   const isApp = variant === "app";
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
@@ -93,8 +93,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
   // Por formato: sin su media medida en esta red no tiene banda (la base de datos tampoco la dejaría proponer).
   const cpmMissing = formats ? !fBand : !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
-  // La barra enseña su rango, pero puede pedir menos, desde 1 € (22/11/2026); por arriba, el máximo de su tramo.
-  const floorEur = MIN_PRICE_CENTS / 100;
+  // Por abajo, el mínimo de su rango (A2 de la auditoría de Joan, 06/12/2026; block_below_range en Parámetros). Sin la
+  // casilla, desde 1 € como desde el 22/11/2026. Las campañas antiguas sin ningún CPM no tienen rango en la base de datos.
+  const floorEur = blockBelowRange && (fBand || (cpmBand?.minCents != null && cpmBand?.maxCents != null)) ? minEur : MIN_PRICE_CENTS / 100;
   const price = atLeast(eur, Math.min(floorEur, minEur));
   const belowRange = price < minEur;
 

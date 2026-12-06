@@ -1,5 +1,5 @@
 import type { CampaignPrizeInfo } from "@/lib/prize-data";
-import { PRIZE_WAIT_TEXT, placeLabel, prizeUnmeasured, ratioText } from "@/lib/prizes";
+import { placeLabel, prizeRuleText, prizeUnmeasured, prizeWaitText, ratioText } from "@/lib/prizes";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { formatDateEs } from "@/lib/dates";
@@ -31,6 +31,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: 
           : audience === "creator"
             ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views al terminarla frente a la media de views de cada creador.`
             : `${formatPct(info.poolPct)} de la bolsa para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.`}
+        {prizeRuleText(info.minRatio) ? ` ${prizeRuleText(info.minRatio)}` : ""}
       </p>
       {places.length > 0 ? (
         <ul className="grid gap-2 sm:grid-cols-3">
@@ -58,14 +59,14 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: 
         </div>
       ) : (
         <p className={`text-xs ${muted}`}>
-          {(info.wait && PRIZE_WAIT_TEXT[info.wait]) ?? "Campaña cerrada: los premios se reparten en la próxima pasada diaria."}
+          {prizeWaitText(info.wait, info.settleDays) ?? "Campaña cerrada: los premios se reparten en la próxima pasada diaria."}
           {info.noBalanceSince && audience !== "creator" ? ` Pendiente de saldo de la organización desde el ${formatDateEs(info.noBalanceSince)}.` : ""}
         </p>
       )}
 
       {meId && !settled && (
         <p className={strong}>
-          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu media${mine.measured ? ", ya con las views del cierre" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : "Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña."}
+          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu media${mine.measured ? ", ya con las views del cierre" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : `Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña${info.minRatio > 0 ? `, si llega a ${ratioText(info.minRatio)} tu media` : ""}.`}
         </p>
       )}
 

@@ -10,6 +10,7 @@ import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat, pricingFormat } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 import { cleanBoostCode } from "@/lib/boost-code";
 import { targetProblem } from "@/lib/campaign-target";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
@@ -81,8 +82,10 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (b.min_cents != null && b.max_cents != null) {
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    // Su rango es orientativo por abajo (22/11/2026): puede pedir menos, desde 1 €. Por arriba, el máximo de su tramo.
+    // Por abajo, el mínimo de su rango (A2 de la auditoría de Joan, 06/12/2026; sin la casilla block_below_range, desde 1 €).
+    // Por arriba, el máximo de su tramo. La base de datos lo vuelve a comprobar y guarda el rango en la propuesta.
     if (cents < MIN_PRICE_CENTS) return fail("El precio mínimo por vídeo es 1 €.");
+    if ((await getCampaignFlow()).block_below_range && cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views).`);
     if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
     // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
     storedFormat = priceFormat;

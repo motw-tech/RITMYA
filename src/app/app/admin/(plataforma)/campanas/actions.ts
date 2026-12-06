@@ -21,7 +21,10 @@ import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, 
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, cpmField, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
+import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { resolveSoundUrl } from "@/lib/scraping/short-links";
+import { publishRulesProblem } from "@/lib/campaign-publish-rules";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
@@ -185,6 +188,19 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   }
   const noFormats = formatsProblem(p.data.formats);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  // A4/A6 de la auditoría de Joan: sound de TikTok, artista, canción, presupuesto mínimo y un mes como mucho. Un
+  // borrador puede ir incompleto (solo se comprueba lo escrito); al enviarlo a la organización, todo (el presupuesto,
+  // si quien lo crea puede fijarlo: si no, lo vuelve a exigir la publicación).
+  {
+    const full = p.data.status === "pending_approval";
+    const all = campaignRulesProblems(p.data, { minBudgetEur: (await getCampaignFlow()).min_budget_eur, requireBudget: full && !permissionError(s.profile, "money.adjust") });
+    const filled = (k: string) => { const x = (p.data as Record<string, unknown>)[k]; return x != null && x !== ""; };
+    const rules = full ? all : Object.fromEntries(Object.entries(all).filter(([k]) => filled(k)));
+    const long = durationProblem(p.data.start_date, p.data.end_date);
+    if (long) rules.end_date = long;
+    if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+  }
+  p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
   // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa. El CPM por formato (13/11/2026) lo pone
   // Ritmya: sin «Mover dinero» se crea con los de Parámetros (el formulario no deja cambiarlos).
   if (p.data.cpm_eur != null && p.data.cpm_mode !== "format") {
@@ -228,6 +244,7 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (!before) return { error: "Campaña no encontrada." };
   const noFormats = formatsProblem(p.data.formats, before.formats ?? []);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  if (p.data.sound_url && p.data.sound_url !== before.sound_url) p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
   let next = clean(p.data, await getPricingParams());
   try {
     next = await moneyToNet(next, before);
@@ -249,11 +266,21 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (published || before.status === "pending_approval") {
     const noBrief = briefProblem(next.brief);
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
+    // A4: sound de TikTok, artista, canción y presupuesto mínimo, solo en lo que se cambia (una campaña antigua puede
+    // corregir otros datos). El presupuesto se compara en neto con el guardado; el mínimo, en lo que se escribe.
+    if (before.kind !== "macro") {
+      const rules = campaignRulesProblems(p.data, {
+        minBudgetEur: (await getCampaignFlow()).min_budget_eur,
+        requireBudget: false,
+        previous: { sound_url: before.sound_url, artist_name: before.artist_name, song_title: before.song_title, budget_eur: next.budget_cents === before.budget_cents ? (p.data.budget_eur ?? null) : Number.NaN },
+      });
+      if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+    }
   }
   if (published) {
     const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id.data).eq("status", "accepted");
     if (countError) return { error: dbErrorMessage(countError) };
-    const bad = changeRequestError(next, accepted ?? 0, next.end_date !== before.end_date);
+    const bad = changeRequestError({ ...next, kind: before.kind }, accepted ?? 0, next.end_date !== before.end_date || next.start_date !== before.start_date);
     if (bad) return { error: `No se puede guardar: ${bad}` };
   }
   // Cambiar la bolsa es una decisión de dinero: el mismo permiso que forzar una ampliación (decideBudgetRequest).
@@ -354,7 +381,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
-  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents, trend_by_ritmya, kind, sound_url, artist_name, song_title").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "Campaña no encontrada." };
   const from = c.status as CampaignStatus;
@@ -385,6 +412,11 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   // Aprobarla en nombre de la organización: como al publicar una propuesta (approveCampaignReview), con la fecha de
   // fin ya pasada nadie podría apuntarse.
   if (to === "approved" && c.end_date && c.end_date < todayMadrid()) return { error: "La fecha de fin ya ha pasado: cámbiala en «Datos de la campaña» antes de aprobarla." };
+  // A4: no se publica sin sound de TikTok, artista, canción y el presupuesto mínimo.
+  if (to === "approved" || to === "pending_approval") {
+    const bad = await publishRulesProblem(c);
+    if (bad) return { error: `${bad} Complétalo en «Datos de la campaña».` };
+  }
   const now = new Date().toISOString();
   const closing = to === "cancelled" || to === "finished";
   // Cancelada: no se puede aprobar nada; terminada: se pueden revisar los enviados, pero no reenviar cambios.

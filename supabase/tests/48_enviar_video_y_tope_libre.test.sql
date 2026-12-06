@@ -5,6 +5,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Se pagaba al publicar cuando se escribieron estos tests (20261107120000); desde 20261208100000 se paga al aprobar.
+update public.config set value = value || '{"pay_on": "publication"}'::jsonb where key = 'campaigns';
 
 select plan(8);
 update public.config set value = value || '{"creator_markup_pct": 0, "creator_fee_pct": 10}'::jsonb where key = 'commissions';

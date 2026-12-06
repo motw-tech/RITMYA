@@ -1,17 +1,19 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { CampaignFlowSettings } from "@/lib/campaign-settings";
-import { FLOW_LIMITS } from "@/lib/campaign-flow-limits";
+import { FLOW_LIMITS, PRIZE_RATIO_LIMITS } from "@/lib/campaign-flow-limits";
 import { saveCampaignFlow } from "./flow-actions";
 
-type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day" | "counter_hours" | "extend_window_hours" | "extend_hours" | "review_hours";
-const NUM_KEYS: NumKey[] = ["publish_days", "publish_grace_hours", "bonus_day", "counter_hours", "extend_window_hours", "extend_hours", "review_hours"];
+type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day" | "counter_hours" | "extend_window_hours" | "extend_hours" | "review_hours" | "min_budget_eur" | "prize_settle_days" | "stats_refresh_days";
+const NUM_KEYS: NumKey[] = ["publish_days", "publish_grace_hours", "bonus_day", "counter_hours", "extend_window_hours", "extend_hours", "review_hours", "min_budget_eur", "prize_settle_days", "stats_refresh_days"];
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
 export function CampaignFlowForm({ initial, version: initialVersion, readers }: { initial: CampaignFlowSettings; version: string | null; readers: { tiktok: boolean; others: boolean } }) {
   const [v, setV] = useState(initial);
   // Los números se editan como texto y se convierten al guardar: vaciar uno no envía 0.
   const [nums, setNums] = useState<Record<NumKey, string>>(Object.fromEntries(NUM_KEYS.map((k) => [k, String(initial[k])])) as Record<NumKey, string>);
+  // El múltiplo del ranking admite decimales («1,1»): también como texto.
+  const [ratio, setRatio] = useState(String(initial.prize_min_ratio).replace(".", ","));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(initialVersion);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -35,7 +37,27 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <option value="approval">Al aprobar el vídeo</option>
             <option value="publication">Al verificar la publicación</option>
           </select>
-          <p className="help">Pendiente de decidir (flujo de campaña). Con «al verificar», el precio queda comprometido en la bolsa al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>
+          <p className="help">Por defecto, al aprobar el vídeo (lo que aprueba el artista se paga en ese momento). Con «al verificar», el precio queda comprometido en el presupuesto al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>
+        </div>
+        <div className="sm:col-span-2">
+          <p className="text-sm font-semibold">Reglas de campaña y precio</p>
+        </div>
+        {num("min_budget_eur", "Presupuesto mínimo de una campaña (€)", "En lo que escribe el artista (con el servicio de Ritmya dentro). Se exige al crearla, al editarla y al publicarla. 0 = sin mínimo.")}
+        <div>
+          <label className="label" htmlFor="flow-prize_min_ratio">Mínimo para entrar en el ranking de premios (× la media)</label>
+          <input id="flow-prize_min_ratio" type="text" inputMode="decimal" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)} aria-invalid={errors.prize_min_ratio ? true : undefined} aria-describedby={errors.prize_min_ratio ? "flow-prize_min_ratio-err" : undefined} />
+          {errors.prize_min_ratio && <p id="flow-prize_min_ratio-err" role="alert" className="mt-1 text-xs text-danger">{errors.prize_min_ratio}</p>}
+          <p className="help">Solo puntúan los vídeos con al menos este múltiplo de la media de views del creador (1,1 = un 10 % más). Lo que no se adjudica vuelve a la organización. De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>
+        </div>
+        {num("prize_settle_days", "Días tras el cierre para repartir los premios", "El ranking se cierra y se paga estos días después de terminar la campaña, con las views de cada vídeo en ese momento.")}
+        {num("stats_refresh_days", "Días entre lecturas de las cifras del creador", "Las cifras de cada cuenta se vuelven a leer solas con esta frecuencia, y el creador solo puede pulsar «Actualizar cifras» una vez en este plazo.")}
+        <div className="sm:col-span-2">
+          <label className="label">Precio de las propuestas</label>
+          <label className="mt-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={v.block_below_range} onChange={(e) => set({ block_below_range: e.target.checked })} />
+            No dejar bajar del mínimo del rango del creador
+          </label>
+          <p className="help">El rango se guarda al proponer. Con la casilla marcada, ni la propuesta, ni la contraoferta, ni la aceptación pueden quedar por debajo de su mínimo (sin ella, desde 1 €). Por encima de su máximo no se puede nunca.</p>
         </div>
         <div className="sm:col-span-2">
           <p className="text-sm font-semibold">Plazos automáticos</p>
@@ -72,7 +94,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await saveCampaignFlow({ ...v, ...Object.fromEntries(NUM_KEYS.map((k) => [k, toNumber(nums[k])])) }, version);
+              const r = await saveCampaignFlow({ ...v, ...Object.fromEntries(NUM_KEYS.map((k) => [k, toNumber(nums[k])])), prize_min_ratio: toNumber(ratio) }, version);
               setErrors(r.fieldErrors ?? {});
               if (r.ok && r.version !== undefined) setVersion(r.version);
               setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });

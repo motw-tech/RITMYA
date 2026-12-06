@@ -1,10 +1,14 @@
 -- 20261122100000_minimo_un_euro.sql: el creador puede pedir desde 1 € (su rango es orientativo por abajo) y como mucho el
 -- máximo de su tramo (sin pasar del máximo por vídeo de la campaña); el artista puede contraofertar desde 1 €. Antes, con
 -- un máximo por vídeo por debajo del mínimo del tramo del creador, no se podía contraofertar nada.
+-- Desde 20261208100000 el mínimo de su rango vuelve a ser un suelo si block_below_range está activado (por defecto):
+-- aquí se prueba con la casilla desactivada; con ella, en 70_reglas_campana_precio.test.sql.
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Sin el bloqueo por debajo del rango del creador (block_below_range, 20261208100000): estos tests lo prueban desde 1 €.
+update public.config set value = value || '{"block_below_range": false}'::jsonb where key = 'campaigns';
 
 select plan(8);
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';

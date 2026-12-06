@@ -164,15 +164,17 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       <div>
         <label className="label" htmlFor="artist_name">Artista</label>
-        <input className="input" id="artist_name" name="artist_name" defaultValue={v?.artist_name ?? ""} maxLength={CAMPAIGN_LIMITS.artist_name} />
+        <input className="input" id="artist_name" name="artist_name" defaultValue={v?.artist_name ?? ""} maxLength={CAMPAIGN_LIMITS.artist_name} required={artistProp} />
+        <Err errors={errors} name="artist_name" />
       </div>
       <div>
         <label className="label" htmlFor="song_title">Canción</label>
-        <input className="input" id="song_title" name="song_title" defaultValue={v?.song_title ?? ""} maxLength={CAMPAIGN_LIMITS.song_title} />
+        <input className="input" id="song_title" name="song_title" defaultValue={v?.song_title ?? ""} maxLength={CAMPAIGN_LIMITS.song_title} required={artistProp} />
+        <Err errors={errors} name="song_title" />
       </div>
       <div>
         <label className="label" htmlFor="sound_url">Enlace al sound de TikTok</label>
-        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" />
+        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" required={artistProp} />
         <Err errors={errors} name="sound_url" />
       </div>
       <div>
@@ -327,11 +329,11 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
           <>
-            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null && budgetRequired} />
+            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={(appStep != null || artistProp) && budgetRequired} />
             {appStep != null && (
               <div className="mt-3" data-no-swipe>
-                <input type="range" className="w-full accent-brand" min={250} max={10000} step={50} value={Math.min(10000, Math.max(250, Number(budgetEur) || 250))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
-                <div className="flex justify-between text-xs text-muted"><span>250 €</span><span>10.000 €</span></div>
+                <input type="range" className="w-full accent-brand" min={500} max={10000} step={50} value={Math.min(10000, Math.max(500, Number(budgetEur) || 500))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
+                <div className="flex justify-between text-xs text-muted"><span>500 €</span><span>10.000 €</span></div>
                 {budgetCents != null && budgetCents > 0 && (
                   <div className="mt-3 rounded-2xl bg-cream px-4 py-3 text-[15px]">
                     <p><strong className="tabular-nums">≈ {formatNumber(Math.round((budgetCents / APP_VIEWS_CPM_CENTS) * 1000))}</strong> views estimadas</p>

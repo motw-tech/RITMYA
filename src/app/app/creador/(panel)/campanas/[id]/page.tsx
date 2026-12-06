@@ -82,7 +82,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ) : v.availability === "cerrada" && !app && !paused ? (
     <p className="vz-app-card px-5 py-5 text-center text-[15px] text-muted">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
-    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} />
+    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} blockBelowRange={flow.block_below_range} />
   );
   // Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas).
   const leave = app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) ? <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} /> : null;

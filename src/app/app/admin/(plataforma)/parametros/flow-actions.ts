@@ -3,7 +3,7 @@ import { invalid, z } from "@/lib/validation";
 import { requireRole } from "@/lib/auth";
 import { permissionError } from "@/lib/admin-permissions";
 import { saveConfig } from "@/lib/config-write";
-import { FLOW_LIMITS } from "@/lib/campaign-flow-limits";
+import { FLOW_LIMITS, PRIZE_RATIO_LIMITS } from "@/lib/campaign-flow-limits";
 
 // Números obligatorios y enteros: el formulario envía null si el campo está vacío (vacío no es 0). Límites = FLOW_LIMITS.
 const int = (label: string, [min, max]: readonly [number, number]) =>
@@ -20,6 +20,15 @@ const flowSchema = z.object({
   extend_hours: int("Tiempo extra", FLOW_LIMITS.extend_hours),
   review_hours: int("Horas para revisar un vídeo", FLOW_LIMITS.review_hours),
   payout_check_publications: z.boolean(),
+  min_budget_eur: int("Presupuesto mínimo", FLOW_LIMITS.min_budget_eur),
+  prize_min_ratio: z
+    .number("Mínimo para el ranking: escribe un número.")
+    .min(PRIZE_RATIO_LIMITS[0], `Mínimo para el ranking: mínimo ${PRIZE_RATIO_LIMITS[0]}.`)
+    .max(PRIZE_RATIO_LIMITS[1], `Mínimo para el ranking: máximo ${PRIZE_RATIO_LIMITS[1]}.`)
+    .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, "Mínimo para el ranking: como mucho dos decimales."),
+  prize_settle_days: int("Días para repartir los premios", FLOW_LIMITS.prize_settle_days),
+  block_below_range: z.boolean(),
+  stats_refresh_days: int("Días entre lecturas de cifras", FLOW_LIMITS.stats_refresh_days),
 });
 
 /**

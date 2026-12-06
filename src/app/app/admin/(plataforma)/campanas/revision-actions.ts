@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { publishRulesProblem } from "@/lib/campaign-publish-rules";
 import { campaignServicePct } from "@/lib/campaign-service";
 import { after } from "next/server";
 import { announceCampaign } from "@/lib/push/broadcast";
@@ -48,12 +49,15 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, trend_by_ritmya, formats, content_type, cpm_eur, cpm_by_format").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("id, org_id, kind, sound_url, artist_name, song_title, budget_cents, brief, trend_by_ritmya, formats, content_type, cpm_eur, cpm_by_format").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
   // «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla (la organización la envió sin él).
   if (cur?.trend_by_ritmya && noBrief) return { ok: false, error: `Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» (mínimo ${MIN_BRIEF} caracteres) antes de publicarla.` };
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
+  // A4 de la auditoría de Joan: sin sound de TikTok, artista, canción o el presupuesto mínimo no se publica.
+  const badRules = cur ? await publishRulesProblem(cur) : null;
+  if (badRules) return { ok: false, error: `${badRules} Corrígelo en «Datos de la campaña» o devuélvesela a la organización.` };
   // CPM por formato (13/11/2026): todas las campañas nuevas van por él. Lo que no se escriba, el de Parámetros.
   const formats = cur ? campaignFormats(cur) : [];
   let cpmPatch: { cpm_by_format: Record<string, number> } | null = null;

@@ -72,7 +72,7 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       {/* Web de escritorio: pasos | formulario | resumen (CampaignForm), alineado a la izquierda. */}
       <div className="md:max-w-[1060px]">
         {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
-        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={inApp} />
+        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
       </div>
     </>
   );

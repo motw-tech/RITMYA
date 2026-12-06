@@ -2,13 +2,14 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, fromOrgPrice, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignBar, creatorNetCents, creatorShareCents, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { prizePoolCents } from "@/lib/prizes";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { campaignServicePct } from "@/lib/campaign-service";
 import { addDaysYmd, formatDateEs } from "@/lib/dates";
+import { maxCampaignEnd } from "@/lib/campaign-form";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
@@ -136,7 +137,7 @@ export type Decision = { action: "accept" } | { action: "counter"; counter_cents
  */
 export async function decideApplication(actorId: string, by: "org" | "admin", appId: string, d: Decision, expectedCents?: number | null): Promise<Res> {
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, platform, format, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct").eq("id", appId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, platform, format, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct, band_min_cents, band_max_cents").eq("id", appId).maybeSingle();
   if (!app) return { ok: false, error: "Propuesta no encontrada." };
   const { data: c } = await admin.from("campaigns").select("id, name, org_id, status, end_date, cpm_eur, selection_mode, suggested_max_cents, kind, formats, content_type").eq("id", app.campaign_id).maybeSingle();
   if (!c) return { ok: false, error: "Campaña no encontrada." };
@@ -155,15 +156,17 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   // El admin ve y escribe los precios como el artista (13/11/2026): con su % de servicio dentro.
   const fmt = by === "org" || by === "admin" ? orgFmt : formatMoney;
   const view = (cents: number | null) => (by === "org" || by === "admin" ? toOrgPrice(cents, pct) : cents);
-  // Suelo de la contraoferta (1 € para el creador) dicho en lo que escribe quien decide: la organización y el admin, en
-  // bruto y en euros enteros (con un 20 % es 2 €, no «1 €», que es justo lo que acaban de escribir).
+  // Rango del creador guardado al proponer (A2 de la auditoría de Joan, 06/12/2026): con block_below_range, la
+  // contraoferta no baja de su mínimo; por encima de su máximo, nunca. Las propuestas anteriores no lo tienen (1 €).
+  const flow = await getCampaignFlow();
+  const floorNet = flow.block_below_range && app.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, app.band_min_cents) : MIN_PRICE_CENTS;
+  // Suelo de la contraoferta dicho en lo que escribe quien decide: la organización y el admin, en bruto y en euros
+  // enteros (1 € para el creador con un 20 % es 2 €, no «1 €», que es justo lo que acaban de escribir).
   const counterFloorError = () => {
-    for (let e = 1; e <= 100; e++) {
-      const net = by === "org" || by === "admin" ? fromOrgPrice(e * 100, pct) : e * 100;
-      if (creatorShareCents(net, app.markup_pct) >= MIN_PRICE_CENTS) return `La contraoferta tiene que ser de al menos ${formatMoney(e * 100)} por vídeo.`;
-    }
-    return "La contraoferta es demasiado baja.";
+    const shown = by === "org" || by === "admin" ? minOrgCounterEur(pct, floorNet) * 100 : floorNet;
+    return floorNet > MIN_PRICE_CENTS ? `La contraoferta no puede bajar del mínimo de este creador: ${formatMoney(shown)} por vídeo.` : `La contraoferta tiene que ser de al menos ${formatMoney(shown)} por vídeo.`;
   };
+  const counterCeilError = () => `La contraoferta no puede pasar del máximo de este creador: ${fmt(app.band_max_cents)} por vídeo.`;
   let expected = expectedCents ?? null;
   if (by === "org" && expected != null) {
     if (view(app.proposed_cents) !== expected) return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -176,6 +179,9 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (error) {
       // El máximo por vídeo de accept_application va en neto: a la organización (y al admin, que ve como ella), en bruto.
       if (error.hint === "above_campaign_max" && c.suggested_max_cents != null) return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo y este precio lo supera.` };
+      // Fuera del rango que tenía el creador al proponer (A2): el mensaje de la base de datos va en neto.
+      if (error.hint === "above_creator_max" && app.band_max_cents != null) return { ok: false, error: `Este precio pasa del máximo de este creador (${fmt(app.band_max_cents)} por vídeo).` };
+      if (error.hint === "below_creator_min" && app.band_min_cents != null) return { ok: false, error: `Este precio está por debajo del mínimo de este creador (${fmt(app.band_min_cents)} por vídeo).` };
       // Los demás mensajes de accept_application llevan precios en neto: a la organización, sin cifras.
       if (by === "org" && error.hint === "sin_bolsa") return { ok: false, error: "Su precio ya no cabe en lo que queda libre de la bolsa. Amplía la bolsa o haz una contraoferta más baja." };
       if (by === "org" && error.hint === "changed") return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
@@ -206,11 +212,14 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     if (c.suggested_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > c.suggested_max_cents) {
       return { ok: false, error: `Esta campaña paga como mucho ${fmt(c.suggested_max_cents)} por vídeo: baja la contraoferta.` };
     }
-    // Suelo: 1 € (22/11/2026). El rango del creador es orientativo por abajo; antes el suelo era el mínimo de su tramo y,
-    // con un máximo por vídeo por debajo de ese mínimo, no se podía contraofertar nada. La base de datos lo vuelve a
-    // comprobar con campaign_applications_counter_floor.
-    if (creatorShareCents(d.counter_cents, app.markup_pct) < MIN_PRICE_CENTS) {
+    // Suelo: el mínimo del rango guardado (o 1 €); techo: su máximo. El mínimo guardado ya tiene en cuenta el máximo por
+    // vídeo de la campaña (si este queda por debajo, el suelo baja con él). La base de datos lo vuelve a comprobar con
+    // campaign_applications_counter_floor.
+    if (creatorShareCents(d.counter_cents, app.markup_pct) < floorNet) {
       return { ok: false, error: counterFloorError() };
+    }
+    if (app.band_max_cents != null && creatorShareCents(d.counter_cents, app.markup_pct) > app.band_max_cents) {
+      return { ok: false, error: counterCeilError() };
     }
     // Update condicionado al estado y al precio que hemos leído: si otra persona ya decidió o el creador cambió su precio, no se pisa.
     let q = admin
@@ -222,6 +231,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const { data: rows, error } = await q.select("id");
     // El suelo de la base de datos lleva el mínimo en neto: a quien decide, sin cifras.
     if (error?.hint === "below_creator_min") return { ok: false, error: counterFloorError() };
+    if (error?.hint === "above_creator_max") return { ok: false, error: counterCeilError() };
     if (error) return { ok: false, error: dbErrorMessage(error) };
     if (!rows?.length) return { ok: false, error: "La propuesta acaba de cambiar. Recarga la página." };
     await logActivity(actorId, `application.countered_by_${by}`, "campaign", c.id, { application: appId, counter: d.counter_cents });
@@ -539,15 +549,19 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
   const { data, error } = await admin.rpc("extend_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_note: note || null, ...(requestId ? { p_request_id: requestId } : {}) });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as { applied: boolean; duplicate?: boolean; budget_cents: number; free_cents: number; missing_cents?: number };
-  const { data: c } = await admin.from("campaigns").select("name, org_id, end_date").eq("id", campaignId).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("name, org_id, end_date, start_date, kind").eq("id", campaignId).maybeSingle();
   let dateInfo = "";
   if (extendDays > 0 && !r.duplicate) {
     if (r.applied && c?.end_date) {
-      const end = addDaysYmd(c.end_date, extendDays);
+      // Como mucho un mes desde el inicio (A6 de la auditoría de Joan; campaigns_one_month lo vuelve a comprobar).
+      const max = c.kind === "macro" ? null : maxCampaignEnd(c.start_date);
+      const wanted = addDaysYmd(c.end_date, extendDays);
+      const end = max && wanted > max ? (max > c.end_date ? max : c.end_date) : wanted;
       // Condicionado a la fecha leída: un doble envío no alarga dos veces.
       const { data: moved, error: dateError } = await admin.from("campaigns").update({ end_date: end }).eq("id", campaignId).eq("end_date", c.end_date).select("id");
       if (dateError) reportError("ampliar: alargar fecha", dateError, { campaign: campaignId });
-      else if (moved?.length) dateInfo = ` La campaña termina ahora el ${formatDateEs(end)}.`;
+      else if (end === c.end_date) dateInfo = " La campaña ya dura el máximo (un mes): la fecha de fin no cambia.";
+      else if (moved?.length) dateInfo = ` La campaña termina ahora el ${formatDateEs(end)}${end !== wanted ? " (como mucho, un mes)" : ""}.`;
     } else if (!r.applied) {
       const { error: daysError } = await admin.from("campaign_budget_requests").update({ extend_days: extendDays }).eq("campaign_id", campaignId).eq("status", "pending");
       if (daysError) reportError("ampliar: días pendientes", daysError, { campaign: campaignId });

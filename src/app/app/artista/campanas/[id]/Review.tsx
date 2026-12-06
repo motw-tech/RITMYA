@@ -50,7 +50,7 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
  * centro); `rangeLabel`, el formato con el que se calcula («baile»).
  * La contraoferta se elige con una barra entre su mínimo y su máximo (19/11/2026, sin CPM de campaña).
  */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, range = null, rangeLabel = null, minEur = 1 }: { applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null; minEur?: number }) {
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, range = null, rangeLabel = null, minEur = 1, maxEur = null }: { /** Máximo de la contraoferta en euros enteros: el máximo del rango del creador guardado al proponer (A2). */ maxEur?: number | null; applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null; minEur?: number }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
@@ -69,10 +69,19 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const canDecide = !isCounter && !blocked;
   // Límites de la barra en euros enteros: su rango, sin pasar de lo libre de la bolsa (si no, no cabría ni un vídeo).
   const sliderMin = range ? Math.max(minEur, Math.ceil(range.minCents / 100)) : minEur;
-  const sliderCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
+  const rangeCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
+  const sliderCap = maxEur != null ? Math.min(maxEur, rangeCap ?? maxEur) : rangeCap;
   const sliderMax = sliderCap != null && sliderCap > sliderMin ? sliderCap : null;
   const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
-  const problem = counterEur === "" ? null : counterOfferProblem(counterCents, proposedCents, freeCents);
+  // Dentro del rango del creador guardado al proponer (A2 de la auditoría de Joan): la base de datos lo vuelve a comprobar.
+  const problem =
+    counterEur === ""
+      ? null
+      : counterCents < minEur * 100
+        ? `La contraoferta tiene que ser de al menos ${formatMoney(minEur * 100)} por vídeo.`
+        : maxEur != null && counterCents > maxEur * 100
+          ? `La contraoferta puede ser como mucho de ${formatMoney(maxEur * 100)} por vídeo (el máximo de este creador).`
+          : counterOfferProblem(counterCents, proposedCents, freeCents);
   const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0, bonusOf(proposedCents), bonusPoolLeftCents);
   const fitCounter = videosThatFit(freeCents, counterCents, bonusOf(counterCents), bonusPoolLeftCents);

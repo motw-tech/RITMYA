@@ -7,6 +7,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Sin el bloqueo por debajo del rango del creador (block_below_range, 20261208100000): estos tests lo prueban desde 1 €.
+update public.config set value = value || '{"block_below_range": false}'::jsonb where key = 'campaigns';
 
 select plan(8);
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';

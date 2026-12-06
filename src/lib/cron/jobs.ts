@@ -16,6 +16,7 @@ import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
 import { outreachJob } from "@/lib/outreach";
 import { purgeOldContactMessages } from "@/lib/cron/contact-purge";
+import { refreshStaleCreatorStats } from "@/lib/creator-stats-refresh";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
@@ -242,6 +243,11 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   captacion: () => outreachJob(),
   /** Diario: views de los vídeos publicados (TikTok con Chartex; Instagram y YouTube con Apify). */
   views: () => measurePublishedVideos(),
+  /**
+   * Diario: vuelve a leer las cifras de los creadores aprobados que llevan más de stats_refresh_days días (7) sin leer
+   * y recalcula su precio (C4 de la auditoría de Joan, 06/12/2026).
+   */
+  cifras: () => refreshStaleCreatorStats({ deadline: Date.now() + 240_000 }),
   /**
    * Diario: primero paga las publicaciones verificadas que esperaban saldo de la organización (abono al publicar) y
    * después verifica los enlaces pegados que siguen pendientes. Los errores de las dos partes suman en `errors`.

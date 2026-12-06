@@ -252,6 +252,8 @@ export type Database = {
         Row: {
           account_handle: string | null
           agreed_cents: number | null
+          band_max_cents: number | null
+          band_min_cents: number | null
           bonus_cents: number | null
           bonus_median_views: number | null
           bonus_multiplier: number | null
@@ -279,6 +281,8 @@ export type Database = {
         Insert: {
           account_handle?: string | null
           agreed_cents?: number | null
+          band_max_cents?: number | null
+          band_min_cents?: number | null
           bonus_cents?: number | null
           bonus_median_views?: number | null
           bonus_multiplier?: number | null
@@ -306,6 +310,8 @@ export type Database = {
         Update: {
           account_handle?: string | null
           agreed_cents?: number | null
+          band_max_cents?: number | null
+          band_min_cents?: number | null
           bonus_cents?: number | null
           bonus_median_views?: number | null
           bonus_multiplier?: number | null
@@ -3869,6 +3875,14 @@ export type Database = {
       campaign_setting: {
         Args: { p_default: string; p_key: string }
         Returns: string
+      }
+      campaign_setting_bool: {
+        Args: { p_default: boolean; p_key: string }
+        Returns: boolean
+      }
+      campaign_setting_num: {
+        Args: { p_default: number; p_key: string; p_max: number; p_min: number }
+        Returns: number
       }
       campaign_spent: { Args: { p_campaign: string }; Returns: number }
       campaigns_availability: {

@@ -7,7 +7,15 @@
  *  · Al cerrar la campaña se premia al top 3 de creadores según las views al cerrarla de su mejor vídeo en proporción a
  *    su media (views / media fijada al aceptarle; 20261109100000_premios_al_cierre.sql): 1.º, 2.º y 3.º se llevan prize_first/second/third_pct % de la bolsa.
  *  · Desempate: publicó antes. Lo no adjudicado vuelve a la organización.
+ *  · Solo entran los vídeos con al menos prize_min_ratio × la media (1,1; C5/A6 de la auditoría de Joan, 06/12/2026):
+ *    un vídeo con 0 views o por debajo de lo normal del creador no se premia aunque quede entre los 3 primeros.
+ *  · El ranking se cierra prize_settle_days (3) días después del cierre de la campaña, con las views de ese momento
+ *    (campaign_prizes_wait; 20261208100000_reglas_campana_precio.sql).
  */
+
+/** Valores por defecto de prize_min_ratio y prize_settle_days (Admin → Parámetros; campaign-settings.ts). */
+export const DEFAULT_PRIZE_MIN_RATIO = 1.1;
+export const DEFAULT_PRIZE_SETTLE_DAYS = 3;
 
 export interface PrizeParams {
   prize_pool_pct: number;
@@ -62,6 +70,20 @@ export function prizeRatio(views: number | null | undefined, median: number | nu
   return Math.max(0, views ?? 0) / median;
 }
 
+/**
+ * ¿Entra en el ranking? Al menos `minRatio` × su media (como campaign_prize_standings: ratio redondeado a 4 decimales
+ * ≥ mínimo) y nunca con 0 views. Sin media, no.
+ */
+export function prizeQualifies(ratio: number | null | undefined, minRatio = DEFAULT_PRIZE_MIN_RATIO): boolean {
+  if (ratio == null || !Number.isFinite(ratio) || ratio <= 0) return false;
+  return Math.round(ratio * 10_000) / 10_000 >= minRatio;
+}
+
+/** «Solo puntúan los vídeos con al menos 1,1× la media de views de su creador.» (vacío si no hay mínimo). */
+export function prizeRuleText(minRatio = DEFAULT_PRIZE_MIN_RATIO): string {
+  return minRatio > 0 ? `Solo puntúan los vídeos con al menos ${ratioText(minRatio)} la media de views de su creador.` : "";
+}
+
 export interface StandingRow {
   rank: number;
   creator_id: string;
@@ -93,18 +115,26 @@ export function toStanding(r: Record<string, unknown>): StandingRow {
   };
 }
 
-/** «2,4× su media» (una cifra decimal). */
+/** «2,4× su media» (una cifra decimal; dos si hace falta, como 1,15×). */
 export function ratioText(ratio: number): string {
-  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(ratio)}×`;
+  const two = Math.round(ratio * 100) % 10 !== 0;
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: two ? 2 : 1, minimumFractionDigits: 1 }).format(ratio)}×`;
 }
 
-/** Por qué todavía no se han repartido los premios (campaign_prizes_wait). */
-export const PRIZE_WAIT_TEXT: Record<string, string> = {
-  open: "Se reparten al cerrar la campaña, con las views de cada vídeo en ese momento.",
-  videos_in_review: "Campaña terminada: quedan vídeos en revisión. Los premios se reparten cuando se decidan.",
-  awaiting_publication: "Campaña terminada: quedan vídeos aprobados por publicar. Los premios se reparten cuando se publiquen o venza su plazo.",
-  awaiting_measure: "Campaña terminada: medimos las views de los vídeos y repartimos los premios en uno o dos días.",
-};
+/** Por qué todavía no se han repartido los premios (campaign_prizes_wait), con los días de Parámetros. */
+export function prizeWaitText(wait: string | null | undefined, settleDays = DEFAULT_PRIZE_SETTLE_DAYS): string | null {
+  const days = settleDays === 1 ? "1 día" : `${settleDays} días`;
+  const texts: Record<string, string> = {
+    open: `Se reparten ${days} después de cerrar la campaña, con las views de cada vídeo en ese momento.`,
+    videos_in_review: "Campaña terminada: quedan vídeos en revisión. Los premios se reparten cuando se decidan.",
+    awaiting_publication: "Campaña terminada: quedan vídeos aprobados por publicar. Los premios se reparten cuando se publiquen o venza su plazo.",
+    awaiting_measure: `Campaña terminada: los premios se reparten ${days} después del cierre, con las views de cada vídeo en ese momento.`,
+  };
+  return wait ? (texts[wait] ?? null) : null;
+}
+
+/** Textos con los días por defecto (para quien no tiene los de Parámetros a mano). */
+export const PRIZE_WAIT_TEXT: Record<string, string> = Object.fromEntries(["open", "videos_in_review", "awaiting_publication", "awaiting_measure"].map((k) => [k, prizeWaitText(k) ?? ""]));
 
 /** ¿Vídeo sin medir después del cierre cuando ya debería estarlo? (misma regla que admin_prize_unmeasured: cierre + 1 día). */
 export function prizeUnmeasured(v: { measured: boolean }, finishedAt: string | null | undefined, now = Date.now()): boolean {

@@ -13,6 +13,9 @@ import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } fro
 import type { TablesInsert } from "@/lib/database.types";
 import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { nextStatsRefresh, statsEveryText } from "@/lib/creator-stats";
+import { formatDateEs } from "@/lib/dates";
 
 /*
  * Vinculación de cuentas con un código en la bio (#290): TikTok, Instagram y YouTube. La lectura automática de la
@@ -46,10 +49,17 @@ export async function connectAccount(input: { platform: string; handle: string }
   } catch (e) {
     return fail(scrapeErrorMessage(e));
   }
-  const { data: existing } = await createAdminClient().from("creator_accounts").select("handle, link_status").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
+  const { data: existing } = await createAdminClient().from("creator_accounts").select("handle, link_status, measured_at").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
   if (existing && existing.link_status !== "unlinked" && existing.handle.toLowerCase() !== handle.toLowerCase()) {
     const busy = await accountInUse(s.userId, p.data.platform);
     if (busy) return fail(busy);
+  }
+  // «Actualizar cifras» (la misma cuenta) una vez cada stats_refresh_days días (C4 de la auditoría de Joan): las cifras
+  // se vuelven a leer solas con esa frecuencia (tarea «cifras»).
+  if (existing && existing.link_status !== "unlinked" && existing.handle.toLowerCase() === handle.toLowerCase()) {
+    const days = (await getCampaignFlow()).stats_refresh_days;
+    const next = nextStatsRefresh(existing.measured_at, days);
+    if (next) return fail(`Tus cifras se actualizan solas ${statsEveryText(days)}. Podrás volver a leerlas a mano a partir del ${formatDateEs(next)}.`);
   }
   if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {

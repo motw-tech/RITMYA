@@ -5,6 +5,7 @@
 
 /** Tareas de vercel.json, en orden de ejecución. */
 export const CRON_TASKS: { job: string; label: string }[] = [
+  { job: "cifras", label: "Cifras de los creadores (cada 7 días)" },
   { job: "publicaciones", label: "Verificación de publicaciones" },
   { job: "views", label: "Medición de views" },
   { job: "limpieza", label: "Limpieza de archivos" },

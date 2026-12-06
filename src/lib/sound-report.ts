@@ -2,6 +2,7 @@ import "server-only";
 import { chartexConfigured, songDailyStats } from "@/lib/scraping/chartex";
 import type { SoundDay } from "@/lib/scraping/chartex-parse";
 import { tiktokMusicId } from "@/lib/video-links";
+import { expandShortVideoUrl, isShortTikTok } from "@/lib/scraping/short-links";
 import { unstable_cache } from "next/cache";
 
 export type { SoundDay };
@@ -22,36 +23,16 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 /** Por qué no hay gráfica: sin sound, enlace que no es de un sonido, Chartex sin configurar, sin datos o fallo. */
 export type SoundMissing = { missing: "no_sound" | "bad_link" | "not_configured" | "no_data" | "error" };
 
-const SHORT_HOSTS = /^(vm|vt)\.tiktok\.com$/i;
-
 /**
  * Id del sonido de TikTok de un enlace. Los enlaces cortos de compartir (vm.tiktok.com/…, vt.tiktok.com/…,
- * tiktok.com/t/…) no lo llevan: se sigue la redirección hasta tiktok.com/music/…-ID (16/11/2026, SECRETNOVIO).
+ * tiktok.com/t/…) no lo llevan: se sigue la redirección hasta tiktok.com/music/…-ID (16/11/2026, SECRETNOVIO). Desde el
+ * 06/12/2026 (A13) el enlace se abre al guardar la campaña; esto queda para las guardadas antes. Sin caché: un fallo de
+ * TikTok (a veces responde 200 sin redirigir a los servidores) ya no se queda guardado 24 h.
  */
 export async function resolveTikTokMusicId(url: string | null | undefined): Promise<string | null> {
   const direct = tiktokMusicId(url);
-  if (direct || !url) return direct;
-  let current: URL;
-  try {
-    current = new URL(url);
-  } catch {
-    return null;
-  }
-  const short = (u: URL) => SHORT_HOSTS.test(u.hostname) || (/(^|\.)tiktok\.com$/i.test(u.hostname) && u.pathname.startsWith("/t/"));
-  if (!short(current)) return null;
-  for (let i = 0; i < 4; i++) {
-    try {
-      const r = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" }, next: { revalidate: 86_400 } });
-      const loc = r.headers.get("location");
-      if (!loc) return null;
-      current = new URL(loc, current);
-      const id = tiktokMusicId(current.toString());
-      if (id) return id;
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  if (direct || !url || !isShortTikTok(url)) return direct;
+  return tiktokMusicId(await expandShortVideoUrl(url));
 }
 
 /**
