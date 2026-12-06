@@ -12,6 +12,7 @@ import { logActivity, toJson } from "@/lib/db";
 import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
 import { fiscalKindOf } from "@/lib/creator/validation";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { hitLimit } from "@/lib/rate-limit";
 import { payoutHeldText } from "@/lib/publication";
 
 /** IBAN (o, en datos antiguos, email de PayPal) enmascarado para avisos y registros. */
@@ -73,6 +74,10 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
  * early_payout_min_eur (100 €). A un IBAN que no es de Revolut se descuenta además bank_transfer_fee_eur (2,5 €) en
  * cada cobro (17/11/2026). Importe, reserva de movimientos y «un solo cobro abierto», en una transacción.
  */
+/** Relecturas de publicaciones al pedir el cobro (Apify, de pago) por creador y día. */
+const PAYOUT_RECHECKS_PER_DAY = { max: 5, window: 24 * 60 * 60 };
+const PAYOUT_RECHECK_LIMITED = "Has intentado pedir el cobro demasiadas veces hoy. Inténtalo mañana o escríbenos.";
+
 export async function requestPayout(input?: { early?: boolean }): Promise<ActionResult<{ info?: string }>> {
   const s = await requireRole("creator");
   const blocked = await creatorCannot(s.userId, "payout");
@@ -82,6 +87,9 @@ export async function requestPayout(input?: { early?: boolean }): Promise<Action
   // Antes de cobrar, los vídeos que se cobran se vuelven a leer (AD3, 06/12/2026): lo de un vídeo borrado o archivado
   // se queda fuera (lo decide creator_request_payout con lo que se acaba de apuntar).
   if (flow.payout_check_publications) {
+    // Cada relectura es una ejecución de pago de Apify: como mucho unas pocas al día por creador (auditoría post-Joan),
+    // igual que las demás lecturas que puede lanzar él.
+    if (!(await hitLimit(`payoutRecheck:user:${s.userId}`, PAYOUT_RECHECKS_PER_DAY))) return fail(PAYOUT_RECHECK_LIMITED);
     const { recheckPublicationsBeforePayout } = await import("@/lib/views");
     await recheckPublicationsBeforePayout(s.userId);
   }

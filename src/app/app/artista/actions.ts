@@ -236,17 +236,18 @@ export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: 
 
 /**
  * Bajar el presupuesto o pasar parte a otra campaña de la organización (A10 de la auditoría de Joan, 06/12/2026). El
- * artista escribe lo que quita en bruto (con el % de la campaña dentro); se quita en neto. `expected_budget_cents`: el
- * presupuesto (neto) que veía, para no aplicar dos veces un doble envío. Una campaña normal no baja del mínimo de
+ * artista escribe lo que quita en bruto (con el % de la campaña dentro); se quita en neto. `expected_budget_gross_cents`: el
+ * presupuesto que veía (en bruto, el mismo que enseña la página: el neto no viaja al navegador porque con los dos se
+ * deduciría el % de servicio; auditoría post-Joan), para no aplicar dos veces un doble envío. Una campaña normal no baja del mínimo de
  * Parámetros (min_budget_eur, en bruto); las de macroinfluencers no tienen mínimo. La base de datos no deja bajar de
  * lo gastado o comprometido.
  */
-export async function reduceBudgetOrg(input: { campaign_id: string; amount_eur: number; expected_budget_cents: number; to_campaign_id?: string | null; note?: string }): Promise<Result> {
+export async function reduceBudgetOrg(input: { campaign_id: string; amount_eur: number; expected_budget_gross_cents: number; to_campaign_id?: string | null; note?: string }): Promise<Result> {
   const p = z
     .object({
       campaign_id: uuid,
       amount_eur: z.number({ error: "Indica cuánto quieres quitar en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"),
-      expected_budget_cents: z.number().int().min(0),
+      expected_budget_gross_cents: z.number().int().min(0),
       to_campaign_id: uuid.nullish(),
       note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(),
     })
@@ -259,12 +260,14 @@ export async function reduceBudgetOrg(input: { campaign_id: string; amount_eur: 
   const admin = createAdminClient();
   const { data: c } = await admin.from("campaigns").select("kind, budget_cents").eq("id", p.data.campaign_id).maybeSingle();
   if (!c || c.budget_cents == null) return fail("Esta campaña no tiene presupuesto.");
+  // El que veía, en bruto; a la base de datos va el neto leído aquí (que vuelve a comprobar con la fila bloqueada).
+  if (toOrgGross(c.budget_cents, pct) !== p.data.expected_budget_gross_cents) return fail("El presupuesto de la campaña acaba de cambiar. Recarga la página y vuelve a intentarlo.");
   const net = fromOrgGross(p.data.amount_eur * 100, pct);
   const minEur = c.kind === "macro" ? 0 : (await getCampaignFlow()).min_budget_eur;
   if (minEur > 0 && toOrgGross(c.budget_cents - net, pct) < minEur * 100) {
     return fail(`Una campaña no puede bajar de ${formatMoney(minEur * 100)} de presupuesto. Si te sobra, termínala o pásalo a otra campaña con menos.`);
   }
-  const r = await reduceCampaignBudget(actorOf(g), p.data.campaign_id, net, p.data.expected_budget_cents, p.data.to_campaign_id ?? null, p.data.note);
+  const r = await reduceCampaignBudget(actorOf(g), p.data.campaign_id, net, c.budget_cents, p.data.to_campaign_id ?? null, p.data.note);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
   if (p.data.to_campaign_id) refresh(p.data.to_campaign_id);

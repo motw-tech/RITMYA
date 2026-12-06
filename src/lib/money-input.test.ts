@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eurAmountSchema, eurToCents, formatEurInput, parseEurInput } from "./money-input";
+import { eurAmountSchema, eurToCents, formatEurInput, parseEurInput, wholeEurInput } from "./money-input";
 
 describe("parseEurInput (C10: precios con decimales)", () => {
   it.each([
@@ -75,5 +75,16 @@ describe("eurAmountSchema", () => {
     expect(s.safeParse(100.01).success).toBe(false);
     expect(s.safeParse(undefined).error?.issues[0]?.message).toBe("Indica el precio.");
     expect(s.safeParse(Number.NaN).success).toBe(false);
+  });
+});
+
+describe("wholeEurInput (ampliar o bajar presupuesto, auditoría post-Joan)", () => {
+  it("euros enteros pasan; con céntimos o ilegible no se redondea en silencio", () => {
+    expect(wholeEurInput("")).toEqual({ cents: 0, problem: null });
+    expect(wholeEurInput("250")).toEqual({ cents: 25000, problem: null });
+    expect(wholeEurInput("1.250 €")).toEqual({ cents: 125000, problem: null });
+    expect(wholeEurInput("100,50")).toEqual({ cents: 0, problem: "En euros enteros, sin céntimos." });
+    expect(wholeEurInput("abc").cents).toBe(0);
+    expect(wholeEurInput("abc").problem).toMatch(/por ejemplo 250/);
   });
 });

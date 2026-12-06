@@ -471,7 +471,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
             {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} endDate={c.end_date} maxEndDate={c.kind === "macro" ? null : maxCampaignEnd(c.start_date)} /> : <span />}
           </div>
-          {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget app campaignId={c.id} budgetNetCents={c.budget_cents} maxCents={reduceMaxCents} targets={reduceTargets} />}
+          {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget app campaignId={c.id} budgetGrossCents={gn(c.budget_cents)} maxCents={reduceMaxCents} targets={reduceTargets} />}
           {approveOnTop && (
             <section id="decision" className="vz-app-card p-4" aria-labelledby="decision-title">
               <h2 id="decision-title" className="vz-app-h2">Nueva campaña para aprobar</h2>
@@ -507,7 +507,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <Link href={`${base}/informe`} className={c.status === "finished" ? "vz-app-btn vz-app-btn-sm !text-sm" : ghostSm}><Icon name="stats" size={14} /> Informe de la campaña</Link>
               <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>
               {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
-              {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget campaignId={c.id} budgetNetCents={c.budget_cents} maxCents={reduceMaxCents} targets={reduceTargets} />}
+              {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget campaignId={c.id} budgetGrossCents={gn(c.budget_cents)} maxCents={reduceMaxCents} targets={reduceTargets} />}
             </div>
           </header>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, creadores); el dinero, después, en azul noche. */}

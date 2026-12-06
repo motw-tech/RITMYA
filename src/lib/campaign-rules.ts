@@ -96,10 +96,12 @@ export function acceptBudgetProblem(freeCents: number | null, priceCents: number
   return priceCents > freeCents ? "No cabe en el presupuesto libre: amplía el presupuesto (o pídeselo al responsable) o haz una contraoferta más baja." : null;
 }
 
-/** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
+/**
+ * Validación de una contraoferta (#151): distinta de lo pedido y dentro de la bolsa libre. Con céntimos (fase 8: el
+ * formulario y la acción ya los admiten; la regla de euros enteros los rechazaba siempre, auditoría post-Joan).
+ */
 export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null): No {
   if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
-  if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
   if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
   // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €, como su propuesta.
   if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en el presupuesto no cabría ni un vídeo a ese precio. Amplía el presupuesto (o pídeselo al responsable) o baja la contraoferta.";

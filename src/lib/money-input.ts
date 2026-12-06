@@ -44,6 +44,19 @@ export function parseEurInput(raw: string | number | null | undefined): number |
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
+/**
+ * Importe en euros enteros escrito a mano (ampliar o bajar el presupuesto: el servidor solo admite euros enteros). Antes
+ * se redondeaba sin decir nada (100,50 € pedía 101 €; auditoría post-Joan): con céntimos o sin entenderse, `cents` es 0
+ * (el botón queda desactivado) y `problem` dice por qué.
+ */
+export function wholeEurInput(raw: string): { cents: number; problem: string | null } {
+  if (raw.trim() === "") return { cents: 0, problem: null };
+  const eur = parseEurInput(raw);
+  if (eur == null) return { cents: 0, problem: "Escribe el importe en euros, por ejemplo 250." };
+  if (!Number.isInteger(eur)) return { cents: 0, problem: "En euros enteros, sin céntimos." };
+  return { cents: eur * 100, problem: null };
+}
+
 /** Céntimos de un importe en euros (sin errores de coma flotante: 12,35 € son 1.235 céntimos). */
 export const eurToCents = (eur: number) => Math.round(eur * 100);
 
