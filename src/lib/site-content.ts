@@ -591,9 +591,17 @@ export function readObject<T extends object>(schema: z.ZodType<T>, stored: unkno
 
 /* ---------- Textos con variables ---------- */
 
-/** Sustituye {variable} por su valor; las variables desconocidas se dejan como están. */
+/**
+ * Sustituye {variable} por su valor; las variables desconocidas se dejan como están. Los nombres admiten dígitos
+ * ({premio_1}, {cobro_100}: antes salían en crudo en /legal, auditoría de Joan 05/12/2026). Si el valor ya acaba en
+ * punto («… S.L.») y el texto pone otro detrás, se deja uno solo.
+ */
 export function fillVars(s: string, vars: Record<string, string | number>): string {
-  return s.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return s.replace(/\{([a-z0-9_]+)\}(\.)?/g, (m, k: string, dot: string | undefined) => {
+    if (!(k in vars)) return m;
+    const v = String(vars[k]);
+    return dot && !v.endsWith(".") ? `${v}.` : v;
+  });
 }
 
 /** Etiquetas en español de los campos, para indicar dónde está cada error del editor. */

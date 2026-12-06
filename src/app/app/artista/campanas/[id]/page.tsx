@@ -61,16 +61,8 @@ const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = 
 /** Nombres de los apartados en la app (especificación de RITMYA). */
 const APP_TAB_LABEL: Record<Tab, string> = { propuestas: "Solicitudes", creadores: "Pendientes de publicar", videos: "Aprobaciones", dinero: "Dinero" };
 const PAGE = 25;
-// `pub`: estados de publicación; `review`: con resultado de la verificación (revisión manual pendiente) (#326).
-const VIDEO_FILTERS: { key: string; label: string; statuses: VideoStatus[]; pub?: PublicationStatus[]; review?: boolean }[] = [
-  { key: "pendientes", label: "En revisión", statuses: ["submitted"] },
-  { key: "cambios", label: "Cambios pedidos", statuses: ["changes_requested"] },
-  { key: "publicacion", label: "Publicación por revisar", statuses: ["approved"], pub: ["submitted"], review: true },
-  { key: "sin-publicar", label: "Pendiente de publicar", statuses: ["approved"], pub: ["pending", "failed"] },
-  { key: "aprobados", label: "Aprobados", statuses: ["approved"] },
-  { key: "rechazados", label: "Rechazados y anulados", statuses: ["rejected", "cancelled"] },
-  { key: "todos", label: "Todos", statuses: ["submitted", "changes_requested", "approved", "rejected", "cancelled"] },
-];
+// Vídeos de la pestaña: todos los estados (sin subfiltros desde el 05/12/2026).
+const VIDEO_FILTER: { key: string; statuses: VideoStatus[]; pub?: PublicationStatus[]; review?: boolean } = { key: "todos", statuses: ["submitted", "changes_requested", "approved", "rejected", "cancelled"] };
 
 /** «Ver en TikTok / Instagram / YouTube» según el dominio del enlace (#253). */
 function platformOf(url: string): { label: string; icon: IconName } {
@@ -133,15 +125,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
   const page = Math.max(1, Number(sp.p) || 1);
 
-  // Contadores de los filtros en memoria (antes, 7 consultas count): «review» exige verificación, que solo traen los aprobados.
-  const countVideos = (f: (typeof VIDEO_FILTERS)[number]) =>
-    (f.review ? approvedFull.filter((v) => v.verification != null) : lite).filter((v) => f.statuses.includes(v.status) && (!f.pub || (f.pub as readonly (string | null)[]).includes(v.publication_status)) && (!creatorFilter || v.creator_id === creatorFilter)).length;
-  const filterCounts = VIDEO_FILTERS.map(countVideos);
-  const countOf = (key: string) => filterCounts[VIDEO_FILTERS.findIndex((f) => f.key === key)] ?? 0;
   const inApp = await isAppRequest();
-  // Sin filtro elegido: lo que toca revisar (borradores y, si no hay, publicaciones). En la app no hay filtros de estado
-  // (RITMYA, 24/11/2026): Aprobaciones enseña todos los vídeos.
-  const filter = inApp ? VIDEO_FILTERS.find((f) => f.key === "todos")! : VIDEO_FILTERS.find((f) => f.key === sp.estado) ??(!countOf("pendientes") && countOf("publicacion") ? VIDEO_FILTERS.find((f) => f.key === "publicacion")! : VIDEO_FILTERS[0]);
+  // Sin filtros de estado ni en la app (RITMYA, 24/11/2026) ni en la web (auditoría de Joan, 05/12/2026): la pestaña
+  // Vídeos enseña todos, separados en apartados (videoSections). Solo queda el filtro por creador.
+  const filter = VIDEO_FILTER;
   let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
@@ -729,13 +716,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             <TabPanel k="videos">
               <>
                 {ritmyaReviews && <div className="mb-4"><Notice tone="info" title="Ritmya gestiona las aprobaciones de esta campaña">Contrataste «Gestionad las aprobaciones»: aquí ves los vídeos y lo que cuesta cada uno, pero los aprueba, pide cambios o rechaza Ritmya, y también revisa las publicaciones.</Notice></div>}
-                {/* Filtros en la URL (#248) */}
-                {(!inApp || creatorFilter) && <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por estado">
-                  {!inApp && VIDEO_FILTERS.map((f, i) => (
-                    <Link key={f.key} href={videosHref({ estado: f.key, p: null })} aria-current={filter.key === f.key ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full px-3 font-semibold ${filter.key === f.key ? "bg-foreground/[0.07] text-foreground" : "text-muted hover:text-foreground"}`}>
-                      {f.label} <span className="ml-1 text-muted">{filterCounts[i] ?? 0}</span>
-                    </Link>
-                  ))}
+                {/* Filtro por creador en la URL (#248) */}
+                {creatorFilter && <div className="mb-4 flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtrar vídeos por creador">
                   {creatorFilter && (
                     <Link href={videosHref({ creador: null, p: null })} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand/15 px-3 font-semibold text-brand">
                       {cr(creatorFilter)?.display_name ?? "Creador"} <Icon name="close" size={12} /><span className="sr-only">Quitar filtro de creador</span>

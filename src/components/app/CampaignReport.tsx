@@ -241,7 +241,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
                   <li key={p.rank} className="rounded-xl border border-border px-4 py-3">
                     <p className="font-display text-2xl font-extrabold text-brand-ink">{p.rank}.º</p>
                     <p className="font-semibold">{p.name}</p>
-                    <p className="text-xs text-muted">{formatNumber(p.views)} views a 7 días</p>
+                    <p className="text-xs text-muted">{formatNumber(p.views)} views al cierre</p>
                     <p className="mt-1 text-sm font-semibold">{money(p.cents, false, true)}</p>
                   </li>
                 ))}
@@ -252,7 +252,6 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
             {prizes !== "error" && prizes.poolCents != null && (
               <p className="mt-2 text-[11px] text-muted">
                 Bolsa de premios: {formatMoney(prizes.poolCents)}
-                {admin ? ` (neto ${formatMoney(prizes.poolCents)})` : ""}
                 {prizes.settledAt ? ` · repartida el ${formatDateEs(prizes.settledAt)}` : " · se reparte al cerrar la campaña"}.
               </p>
             )}

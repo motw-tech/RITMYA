@@ -53,3 +53,10 @@ test("al guardar, un botón con texto necesita enlace y la valoración su fuente
 test("fillVars sustituye solo las variables conocidas", () => {
   assert.equal(sc.fillVars("Un {comision_retirada} % y {otra}", { comision_retirada: 10 }), "Un 10 % y {otra}");
 });
+
+test("fillVars admite dígitos en el nombre y no duplica el punto final", () => {
+  assert.equal(sc.fillVars("{premio_1} y {cobro_100}", { premio_1: "25 €", cobro_100: "92,50 €" }), "25 € y 92,50 €");
+  assert.equal(sc.fillVars("{titular}. Contacto", { titular: "Ritmya S.L." }), "Ritmya S.L. Contacto");
+  assert.equal(sc.fillVars("{titular}. Contacto", { titular: "Ritmya" }), "Ritmya. Contacto");
+  assert.equal(sc.fillVars("{nada}.", {}), "{nada}.");
+});

@@ -1,4 +1,9 @@
+import "server-only";
 import { z } from "zod";
+import { siteUrl } from "@/lib/env-public";
+
+// Lo que puede usar el navegador vive en env-public.ts; aquí se reexporta para el código de servidor.
+export { siteUrl, supabasePublicEnv } from "@/lib/env-public";
 
 /**
  * Variables de entorno: una sola definición, validada.
@@ -6,17 +11,6 @@ import { z } from "zod";
  * - `serverEnv()` valida las variables del servidor y falla con un mensaje claro si falta una obligatoria
  *   (se llama al arrancar desde instrumentation.ts).
  */
-
-/** URL pública sin barra final: NEXT_PUBLIC_SITE_URL → dominio de producción de Vercel → URL de la preview → localhost. */
-export function siteUrl(): string {
-  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  // Solo si es una URL http(s) válida: un valor mal puesto no debe acabar en enlaces de correos ni en el canonical.
-  if (explicit && /^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(explicit)) return explicit.replace(/\/+$/, "");
-  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  if (process.env.NEXT_PUBLIC_VERCEL_URL) return `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`;
-  return "http://localhost:3000";
-}
 
 /** Una variable vacía (`FOO=` en .env o en Vercel) cuenta como no puesta: no debe tumbar el arranque. */
 const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -101,12 +95,4 @@ export function serverEnv(): ServerEnv {
   }
   cached = parsed.data;
   return cached;
-}
-
-/** URL y clave pública de Supabase (también en el navegador: Next inyecta las NEXT_PUBLIC_* en el build). */
-export function supabasePublicEnv(): { url: string; anonKey: string } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY.");
-  return { url, anonKey };
 }

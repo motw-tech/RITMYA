@@ -20,10 +20,11 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   const s = await requireRole("artist");
   const inApp = await isAppRequest();
   // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
-  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. En la web Macroinfluencers ya funciona y lleva a
-  // su página; en la app sigue como «Pronto».
+  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. Macroinfluencers sale como «Pronto» en la web y en
+  // la app mientras no haya perfiles dados de alta (auditoría de Joan, 05/12/2026); su página sigue en
+  // /app/artista/macroinfluencers para cuando se active.
   if ((await searchParams).tipo !== "mediano") {
-    const types = TYPES.map((t) => (t.key === "macro" && !inApp ? { ...t, soon: false, href: "/app/artista/macroinfluencers" } : { ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
+    const types = TYPES.map((t) => ({ ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
     return (
       <>
         <PageTitle title="Crear campaña" subtitle="¿Qué tipo de campaña quieres lanzar?" subtitleInApp />
