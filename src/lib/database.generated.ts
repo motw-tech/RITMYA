@@ -264,6 +264,7 @@ export type Database = {
           creator_fee_pct: number | null
           creator_id: string
           deadline_at: string | null
+          deadline_extended_at: string | null
           decided_at: string | null
           decided_by: string | null
           format: string | null
@@ -290,6 +291,7 @@ export type Database = {
           creator_fee_pct?: number | null
           creator_id: string
           deadline_at?: string | null
+          deadline_extended_at?: string | null
           decided_at?: string | null
           decided_by?: string | null
           format?: string | null
@@ -316,6 +318,7 @@ export type Database = {
           creator_fee_pct?: number | null
           creator_id?: string
           deadline_at?: string | null
+          deadline_extended_at?: string | null
           decided_at?: string | null
           decided_by?: string | null
           format?: string | null
@@ -3788,6 +3791,10 @@ export type Database = {
         Args: { p_campaign: string; p_net: number }
         Returns: number
       }
+      campaign_hours: {
+        Args: { p_default: number; p_key: string; p_max: number; p_min: number }
+        Returns: number
+      }
       campaign_pending_cents: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_reserved: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_standings: {
@@ -3875,6 +3882,15 @@ export type Database = {
       confirm_payout_batch: {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
+      }
+      counters_expiring: {
+        Args: { p_within_hours?: number }
+        Returns: {
+          campaign_id: string
+          creator_id: string
+          expires_at: string
+          id: string
+        }[]
       }
       cover_campaign_budgets: {
         Args: { p_cents: number; p_org: string }
@@ -4190,6 +4206,7 @@ export type Database = {
         Args: { p_creator: string; p_event: string }
         Returns: Json
       }
+      expire_deadlines_queued: { Args: never; Returns: Json }
       expire_payment_orders: { Args: { p_hours?: number }; Returns: number }
       expire_unpublished_approvals: { Args: { p_days?: number }; Returns: Json }
       expire_unpublished_approvals_queued: {
@@ -4559,6 +4576,14 @@ export type Database = {
       reverse_org_transaction: {
         Args: { p_actor: string; p_reason: string; p_tx: string }
         Returns: Json
+      }
+      review_due_videos: {
+        Args: { p_limit?: number }
+        Returns: {
+          campaign_id: string
+          created_at: string
+          id: string
+        }[]
       }
       scrub_personal_data: {
         Args: { p_email: string; p_names?: string[]; p_user: string }

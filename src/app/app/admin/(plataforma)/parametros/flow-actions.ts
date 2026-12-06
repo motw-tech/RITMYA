@@ -15,6 +15,10 @@ const flowSchema = z.object({
   publish_grace_hours: int("Margen al verificar", FLOW_LIMITS.publish_grace_hours),
   bonus_day: int("Día del bonus", FLOW_LIMITS.bonus_day),
   auto_verify: z.boolean(),
+  counter_hours: int("Horas para responder a una contraoferta", FLOW_LIMITS.counter_hours),
+  extend_window_hours: int("Horas del artista para dar más tiempo", FLOW_LIMITS.extend_window_hours),
+  extend_hours: int("Tiempo extra", FLOW_LIMITS.extend_hours),
+  review_hours: int("Horas para revisar un vídeo", FLOW_LIMITS.review_hours),
 });
 
 /**
@@ -33,7 +37,7 @@ export async function saveCampaignFlow(input: unknown, version: string | null): 
   }
   const r = await saveConfig("campaigns", p.data, s.userId, {
     expectedUpdatedAt: version,
-    description: "Flujo de vídeos: momento del abono, plazo para publicar tras la aprobación y día del bonus",
+    description: "Flujo de vídeos: momento del abono, plazos (contraoferta, entrega, tiempo extra, revisión), publicación y día del bonus",
     revalidate: [["/app", "layout"]],
   });
   return r.ok ? { ok: true, version: r.updatedAt } : { ok: false, error: r.error };

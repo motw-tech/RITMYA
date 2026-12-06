@@ -223,18 +223,34 @@ export function isOverdue(app: { status: string; deadline_at: string | null }, v
   return !videos.some(countsForDeadline);
 }
 
-/** «Darle 24 horas más» (especificación de RITMYA, Pendientes de publicar): horas que se dan a un creador fuera de plazo. */
+/**
+ * «Darle más tiempo» (especificación de RITMYA, Pendientes de publicar): horas que se dan a un creador fuera de plazo
+ * por defecto. Las reales, en Admin → Parámetros (extend_hours).
+ */
 export const DEADLINE_EXTRA_HOURS = 24;
 
 /**
- * Nuevo plazo al darle más tiempo a un creador fuera de plazo: 24 h desde ahora, sin pasar del fin de la campaña
+ * Nuevo plazo al darle más tiempo a un creador fuera de plazo: `hours` desde ahora, sin pasar del fin de la campaña
  * (`campaignEndIso`, fin del último día en Madrid). null si la campaña ya ha terminado o le quedaría menos de una hora.
  */
-export function extendedDeadlineIso(now: Date, campaignEndIso: string | null): string | null {
-  const want = now.getTime() + DEADLINE_EXTRA_HOURS * 3_600_000;
+export function extendedDeadlineIso(now: Date, campaignEndIso: string | null, hours: number = DEADLINE_EXTRA_HOURS): string | null {
+  const want = now.getTime() + hours * 3_600_000;
   const end = campaignEndIso ? new Date(campaignEndIso).getTime() : Infinity;
   const at = Math.min(want, end);
   return at - now.getTime() < 3_600_000 ? null : new Date(at).toISOString();
+}
+
+/**
+ * Plazos automáticos (auditoría de Joan, 05/12/2026; expire_deadlines_queued): hasta cuándo puede el artista darle más
+ * tiempo a un creador fuera de plazo (`windowHours` desde que venció) y cuándo saldrá solo. Con el tiempo extra ya
+ * dado, sale al vencer este (sin otra ventana), y ya no se puede dar más. Pasada la ventana tampoco (la tarea horaria
+ * lo da de baja en la siguiente pasada).
+ */
+export function overdueExit(app: { deadline_at: string | null; deadline_extended_at?: string | null }, windowHours: number, now: Date = new Date()): { canExtend: boolean; exitAt: string | null } {
+  if (!app.deadline_at) return { canExtend: false, exitAt: null };
+  if (app.deadline_extended_at) return { canExtend: false, exitAt: app.deadline_at };
+  const exitAt = new Date(new Date(app.deadline_at).getTime() + windowHours * 3_600_000);
+  return { canExtend: exitAt.getTime() > now.getTime(), exitAt: exitAt.toISOString() };
 }
 
 /* ---------- Vídeos ---------- */

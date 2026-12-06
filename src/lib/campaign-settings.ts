@@ -12,6 +12,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *  · publish_days: días para publicar tras la aprobación del borrador; publish_grace_hours: margen al verificar.
  *  · bonus_day: día (desde la publicación) en que se calcula el bonus.
  *  · auto_verify: verificar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify), si hay clave.
+ *  · Plazos automáticos (auditoría de Joan, 05/12/2026; tarea horaria «plazos», expire_deadlines_queued):
+ *    counter_hours (24): para responder a una contraoferta, o sale; extend_window_hours (24): para que el artista le dé
+ *    más tiempo a un creador fuera de plazo, o sale; extend_hours (24): el tiempo extra (una vez); review_hours (72):
+ *    un vídeo enviado sin revisar se aprueba solo (0 = nunca).
  */
 export interface CampaignFlowSettings {
   pay_on: "approval" | "publication";
@@ -19,9 +23,13 @@ export interface CampaignFlowSettings {
   publish_grace_hours: number;
   bonus_day: number;
   auto_verify: boolean;
+  counter_hours: number;
+  extend_window_hours: number;
+  extend_hours: number;
+  review_hours: number;
 }
 
-export const DEFAULT_CAMPAIGN_FLOW: CampaignFlowSettings = { pay_on: "approval", publish_days: 3, publish_grace_hours: 24, bonus_day: 30, auto_verify: true };
+export const DEFAULT_CAMPAIGN_FLOW: CampaignFlowSettings = { pay_on: "approval", publish_days: 3, publish_grace_hours: 24, bonus_day: 30, auto_verify: true, counter_hours: 24, extend_window_hours: 24, extend_hours: 24, review_hours: 72 };
 
 export function parseCampaignFlow(v: unknown): CampaignFlowSettings {
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -32,6 +40,11 @@ export function parseCampaignFlow(v: unknown): CampaignFlowSettings {
     publish_grace_hours: int(o.publish_grace_hours, DEFAULT_CAMPAIGN_FLOW.publish_grace_hours, 0, 240),
     bonus_day: int(o.bonus_day, DEFAULT_CAMPAIGN_FLOW.bonus_day, 1, 120),
     auto_verify: typeof o.auto_verify === "boolean" ? o.auto_verify : DEFAULT_CAMPAIGN_FLOW.auto_verify,
+    // Mismos límites que campaign_hours (SQL) y FLOW_LIMITS.
+    counter_hours: int(o.counter_hours, DEFAULT_CAMPAIGN_FLOW.counter_hours, 1, 168),
+    extend_window_hours: int(o.extend_window_hours, DEFAULT_CAMPAIGN_FLOW.extend_window_hours, 1, 168),
+    extend_hours: int(o.extend_hours, DEFAULT_CAMPAIGN_FLOW.extend_hours, 1, 168),
+    review_hours: int(o.review_hours, DEFAULT_CAMPAIGN_FLOW.review_hours, 0, 720),
   };
 }
 

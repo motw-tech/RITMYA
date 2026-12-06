@@ -87,15 +87,10 @@ export function uploadState(
 }
 
 /**
- * Días de margen tras el plazo de publicación: pasados, la tarea diaria anula el borrador aprobado sin publicar y no se
- * paga (expire_unpublished_approvals con p_days = este valor).
+ * Días de margen tras el plazo de publicación ({expire_days} en los textos de ayuda). Ya no los aplica ninguna tarea
+ * (auditoría 05/12/2026: expire_unpublished_approvals nunca encontraba nada; los plazos los aplica expire_deadlines_queued).
  */
 export const PUBLISH_GRACE_DAYS = 7;
-
-/** Fecha a partir de la cual un aprobado sin publicar se anula: plazo de publicación + PUBLISH_GRACE_DAYS. */
-export function publishCutoff(deadline: string): Date {
-  return new Date(new Date(deadline).getTime() + PUBLISH_GRACE_DAYS * 86_400_000);
-}
 
 /**
  * Por qué no puede pegar el enlace de la publicación (submit_publication exige el perfil aprobado), o null si puede.

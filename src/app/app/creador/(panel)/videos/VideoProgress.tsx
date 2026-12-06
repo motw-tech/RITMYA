@@ -4,7 +4,6 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 import { PublicationStep } from "./PublicationStep";
 import type { CampaignVideo } from "@/lib/database.types";
 import { formatDateEs, formatDateTimeEs, madridYmd } from "@/lib/dates";
-import { PUBLISH_GRACE_DAYS, publishCutoff } from "@/lib/creator/rules";
 
 /**
  * Después de aprobar el borrador (#291): plazo y enlace de la publicación, verificación, views (#146) y bonus en
@@ -26,11 +25,8 @@ export function VideoProgress({ v, bonusDay, startDate = null, publishBlock = nu
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.label}</span>
         {(ps === "pending" || ps === "failed") && v.publish_deadline_at && (
           <span className={late ? "font-semibold text-danger" : ""}>
-            {/* Solo se anula lo que aún no está pagado ni con el pago pendiente (misma regla que expire_unpublished_approvals). */}
             {late
-              ? !v.earning_id && !v.payment_pending_at
-                ? `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Si no lo publicas antes del ${formatDateTimeEs(publishCutoff(v.publish_deadline_at).toISOString())} (${PUBLISH_GRACE_DAYS} días después), se anula y no se paga.`
-                : `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Publícalo cuanto antes.`
+              ? `⚠ El plazo para publicar terminó el ${formatDateTimeEs(v.publish_deadline_at)}. Publícalo cuanto antes.`
               : `Publícalo antes del ${formatDateTimeEs(v.publish_deadline_at)}`}
           </span>
         )}

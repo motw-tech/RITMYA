@@ -20,6 +20,7 @@ import {
   canReverseApproval,
   counterOfferProblem,
   isOverdue,
+  overdueExit,
   isSafeFilePath,
   memberCan,
   videosThatFit,
@@ -260,5 +261,24 @@ describe("extendedDeadlineIso", () => {
   it("null si la campaña ya terminó o queda menos de una hora", () => {
     expect(extendedDeadlineIso(now, "2026-11-24T09:00:00Z")).toBeNull();
     expect(extendedDeadlineIso(now, "2026-11-24T10:30:00Z")).toBeNull();
+  });
+});
+
+describe("plazos automáticos (auditoría 05/12/2026)", () => {
+  const deadline = "2026-12-10T10:00:00.000Z";
+  it("sin tiempo extra: puede dárselo durante la ventana y sale al acabar", () => {
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: null }, 24, new Date("2026-12-10T20:00:00.000Z"))).toEqual({ canExtend: true, exitAt: "2026-12-11T10:00:00.000Z" });
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: null }, 24, new Date("2026-12-11T10:00:00.000Z")).canExtend).toBe(false);
+  });
+  it("con el tiempo extra ya dado: no se puede dar otra vez y sale al vencer (sin otra ventana)", () => {
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: "2026-12-10T12:00:00.000Z" }, 24)).toEqual({ canExtend: false, exitAt: deadline });
+  });
+  it("sin plazo, nada", () => {
+    expect(overdueExit({ deadline_at: null }, 24)).toEqual({ canExtend: false, exitAt: null });
+  });
+  it("el tiempo extra usa las horas de Parámetros, con tope en el fin de la campaña", () => {
+    const now = new Date("2026-12-10T10:00:00.000Z");
+    expect(extendedDeadlineIso(now, null, 48)).toBe("2026-12-12T10:00:00.000Z");
+    expect(extendedDeadlineIso(now, "2026-12-11T00:00:00.000Z", 48)).toBe("2026-12-11T00:00:00.000Z");
   });
 });

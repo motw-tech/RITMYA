@@ -20,7 +20,7 @@ import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
 import { countsForMax } from "@/lib/creator/rules";
-import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
+import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, overdueExit, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
@@ -664,6 +664,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   {accepted.map((a) => {
                     const mine = lite.filter((v) => v.application_id === a.id);
                     const late = overdueOf(a);
+                    // Plazos automáticos (05/12/2026): si no le da más tiempo (una vez), sale solo.
+                    const exit = late ? overdueExit(a, flow.extend_window_hours) : null;
                     return (
                       <li key={a.id} className={appItem}>
                         <div className="flex flex-wrap items-center gap-3">
@@ -697,12 +699,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                                 {/* «Fuera de plazo» ya va en la etiqueta y en la cuenta atrás: aquí, solo la fecha. */}
                                 Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}
                               </p>
+                              {exit?.exitAt && <p className="mt-1 text-xs text-danger">{exit.canExtend ? `Si no le das más tiempo, saldrá de la campaña el ${formatDateTimeEs(exit.exitAt)} y se liberará lo reservado.` : "Ya le diste tiempo extra: si no entrega, saldrá de la campaña al vencer."}</p>}
                             </div>
                           );
                         })()}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Link href={videosHref({ estado: "todos", creador: a.creator_id, p: null })} className="btn-ghost min-h-11 text-xs">Ver sus vídeos</Link>
-                          <CreatorTools applicationId={a.id} overdue={late} />
+                          <CreatorTools applicationId={a.id} overdue={late} extendHours={exit?.canExtend ? flow.extend_hours : null} />
                         </div>
                       </li>
                     );

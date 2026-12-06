@@ -14,7 +14,7 @@ export const CRON_TASKS: { job: string; label: string }[] = [
   { job: "captacion", label: "Captación de creadores" },
 ];
 
-/** Todas son diarias: si en 26 h no ha habido ninguna ejecución, algo falla (secreto, despliegue o Vercel). */
+/** Diarias (plazos, cada hora): si en 26 h no ha habido ninguna ejecución, algo falla (secreto, despliegue o Vercel). */
 export const CRON_MAX_GAP_H = 26;
 /** Una ejecución sin cerrar más allá del tiempo máximo de la función (300 s) se cortó. */
 const RUNNING_MAX_MIN = 10;

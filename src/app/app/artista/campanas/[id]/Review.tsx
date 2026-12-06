@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
 import { PriceSlider } from "@/components/app/creator/PriceSlider";
-import { bonusReserveCents, counterOfferProblem, DEADLINE_EXTRA_HOURS, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
+import { bonusReserveCents, counterOfferProblem, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { decideProposal, extendDeadlineOrg, removeCreatorOrg, requestBoostCodeOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
@@ -224,7 +224,8 @@ export function ReverseApproval({ videoId, amountCents, paid = true }: { videoId
 
 /* ---------- Creadores dentro ---------- */
 
-export function CreatorTools({ applicationId, overdue }: { applicationId: string; overdue: boolean }) {
+/** `extendHours`: horas de «Darle más tiempo» si aún se puede (una vez, dentro de la ventana del artista); null, no. */
+export function CreatorTools({ applicationId, overdue, extendHours = null }: { applicationId: string; overdue: boolean; extendHours?: number | null }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "remove" | "warn">("idle");
   const [category, setCategory] = useState<WarningCategory>(overdue ? "plazo" : "brief");
@@ -246,7 +247,7 @@ export function CreatorTools({ applicationId, overdue }: { applicationId: string
     <div className="text-xs">
       {mode === "idle" ? (
         <div className="flex flex-wrap gap-1.5">
-          {overdue && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => run(() => extendDeadlineOrg({ application_id: applicationId }))}><Icon name="clock" size={12} /> Darle {DEADLINE_EXTRA_HOURS} horas más</button>}
+          {overdue && extendHours != null && <button type="button" className="btn-secondary min-h-11 text-xs" disabled={pending} aria-busy={pending} onClick={() => run(() => extendDeadlineOrg({ application_id: applicationId }))}><Icon name="clock" size={12} /> Darle {extendHours} horas más</button>}
           <button type="button" className="btn-ghost min-h-11 text-xs text-warn" onClick={() => { setMsg(null); setMode("warn"); }}><span aria-hidden="true">⚠</span> Dar un aviso</button>
           <button type="button" className="btn-ghost min-h-11 text-xs text-danger" onClick={() => setMode("remove")}>Dar de baja</button>
         </div>

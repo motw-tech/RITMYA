@@ -2,16 +2,16 @@
 import { useState, useTransition } from "react";
 import type { CampaignFlowSettings } from "@/lib/campaign-settings";
 import { FLOW_LIMITS } from "@/lib/campaign-flow-limits";
-import { PUBLISH_GRACE_DAYS } from "@/lib/creator/rules";
 import { saveCampaignFlow } from "./flow-actions";
 
-type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day";
+type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day" | "counter_hours" | "extend_window_hours" | "extend_hours" | "review_hours";
+const NUM_KEYS: NumKey[] = ["publish_days", "publish_grace_hours", "bonus_day", "counter_hours", "extend_window_hours", "extend_hours", "review_hours"];
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
 export function CampaignFlowForm({ initial, version: initialVersion, readers }: { initial: CampaignFlowSettings; version: string | null; readers: { tiktok: boolean; others: boolean } }) {
   const [v, setV] = useState(initial);
   // Los números se editan como texto y se convierten al guardar: vaciar uno no envía 0.
-  const [nums, setNums] = useState<Record<NumKey, string>>({ publish_days: String(initial.publish_days), publish_grace_hours: String(initial.publish_grace_hours), bonus_day: String(initial.bonus_day) });
+  const [nums, setNums] = useState<Record<NumKey, string>>(Object.fromEntries(NUM_KEYS.map((k) => [k, String(initial[k])])) as Record<NumKey, string>);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [version, setVersion] = useState(initialVersion);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -37,7 +37,15 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           </select>
           <p className="help">Pendiente de decidir (flujo de campaña). Con «al verificar», el precio queda comprometido en la bolsa al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>
         </div>
-        {num("publish_days", "Días para publicar tras la aprobación", `Plazo que ven el creador y el artista. Se avisa 24 h antes y al vencer. Pasados ${PUBLISH_GRACE_DAYS} días más sin publicar, si el vídeo no está pagado, la aprobación caduca sola.`)}
+        <div className="sm:col-span-2">
+          <p className="text-sm font-semibold">Plazos automáticos</p>
+          <p className="help">Los revisa una tarea cada hora. No corren con la campaña o la organización en pausa, ni en las propuestas a macroinfluencers.</p>
+        </div>
+        {num("counter_hours", "Horas para responder a una contraoferta", "El creador la acepta o la rechaza en este tiempo; le avisamos cuando le quede 1 h. Si no responde, sale de la campaña.")}
+        {num("extend_window_hours", "Horas del artista para darle más tiempo", "Cuando un creador no entrega a tiempo, el artista puede «Darle más tiempo» durante estas horas. Si no lo hace, el creador sale y se libera lo reservado.")}
+        {num("extend_hours", "Tiempo extra (horas, una sola vez)", "Lo que se le da al pulsar «Darle más tiempo». Si vence también, el creador sale.")}
+        {num("review_hours", "Horas para revisar un vídeo", "Un vídeo enviado que el artista no aprueba ni rechaza en este tiempo se aprueba solo. 0 = nunca. No se aplica cuando revisa Ritmya.")}
+        {num("publish_days", "Días para publicar tras la aprobación (borradores)", "Solo para el flujo de borrador: plazo para publicar un borrador aprobado. Se avisa 24 h antes y al vencer.")}
         {num("publish_grace_hours", "Margen al verificar la fecha (horas)", "Una publicación un poco tarde no se rechaza sola: pasa a revisión manual.")}
         {num("bonus_day", "Día del bonus por vídeo (campañas anteriores)", "Solo para los bonus por vídeo que siguen en juego en campañas anteriores a la bolsa de premios: días desde la publicación en que se decide cada bonus. Las campañas nuevas premian al top 3 con las views al terminar la campaña.")}
         <div>
@@ -56,7 +64,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await saveCampaignFlow({ ...v, publish_days: toNumber(nums.publish_days), publish_grace_hours: toNumber(nums.publish_grace_hours), bonus_day: toNumber(nums.bonus_day) }, version);
+              const r = await saveCampaignFlow({ ...v, ...Object.fromEntries(NUM_KEYS.map((k) => [k, toNumber(nums[k])])) }, version);
               setErrors(r.fieldErrors ?? {});
               if (r.ok && r.version !== undefined) setVersion(r.version);
               setMsg(r.ok ? { ok: true, text: "Guardado." } : { ok: false, text: r.error ?? "Error" });

@@ -12,6 +12,7 @@ import { addDaysYmd, formatDateEs } from "@/lib/dates";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 import { todayMadrid } from "@/lib/creator/rules";
@@ -277,7 +278,9 @@ export async function acceptCounterOffer(creatorId: string, campaignId: string, 
  * Aprueba, pide cambios o rechaza un vídeo. Aprobar = función approve_video: cobro al creador + cargo a la
  * organización + vídeo aprobado + referido, en una transacción, con el precio de la propuesta aceptada.
  */
-export async function reviewVideo(actorId: string, by: "org" | "admin", videoId: string, status: "approved" | "changes_requested" | "rejected", comment?: string): Promise<Res> {
+/** `by` = "auto": aprobación automática de la tarea de plazos (sin revisar en review_hours), sin actor; solo aprueba. */
+export async function reviewVideo(actorId: string | null, by: "org" | "admin" | "auto", videoId: string, status: "approved" | "changes_requested" | "rejected", comment?: string): Promise<Res> {
+  if (by === "auto" && status !== "approved") return { ok: false, error: "La revisión automática solo aprueba." };
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("id, campaign_id, creator_id, application_id").eq("id", videoId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
@@ -288,7 +291,8 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
   const videosHref = `${siteUrl()}/app/creador/videos`;
 
   if (status === "approved") {
-    const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId, p_by: by, p_comment: comment || null });
+    // Sin actor en la automática: approve_video lo guarda como nulo (decided_by).
+    const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId as string, p_by: by, p_comment: comment || null });
     if (error) {
       // Los mensajes de bolsa y saldo de approve_video llevan cifras en neto: a la organización, sin cifras (auditoría 14/11/2026).
       if (by === "org" && error.hint === "budget_exceeded") return { ok: false, error: "No queda bolsa suficiente para este vídeo. Amplía la bolsa desde la cabecera de la campaña o rechaza el vídeo." };
@@ -352,7 +356,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
       // El cargo, como en Saldo y facturas (÷ 0,80, docs/precios-y-comisiones.md §3): así cuadra con el saldo que baja.
-      await notifyOrg(c.org_id, `Cargo de ${orgFmt(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : "Se ha aprobado"} un vídeo de «${name}»: ${orgFmt(r.price_cents)} cargados a vuestro saldo (queda ${balFmt(r.balance_cents)})${left != null ? ` y ${orgLeft(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by === "admin" });
+      await notifyOrg(c.org_id, `Cargo de ${orgFmt(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : by === "auto" ? "Se ha aprobado automáticamente (nadie lo revisó a tiempo)" : "Se ha aprobado"} un vídeo de «${name}»: ${orgFmt(r.price_cents)} cargados a vuestro saldo (queda ${balFmt(r.balance_cents)})${left != null ? ` y ${orgLeft(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by !== "org" });
     }
     if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
@@ -368,6 +372,7 @@ export async function reviewVideo(actorId: string, by: "org" | "admin", videoId:
     };
   }
 
+  if (by === "auto" || !actorId) return { ok: false, error: "Falta quien decide." };
   const { error } = await admin.rpc("decide_video", { p_video: videoId, p_actor: actorId, p_by: by, p_status: status, p_comment: comment || null });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   mailCreator(
@@ -726,14 +731,136 @@ export async function releaseApprovedVideo(actorId: string, videoId: string, rea
   return { ok: true, info: `Compromiso liberado: ${formatMoney(r.price_cents)} vuelven a estar libres en la bolsa. Avisamos al creador y a la organización.` };
 }
 
-/**
- * Tarea diaria: caduca los aprobados sin publicar con el plazo de publicación vencido hace más de `days` días. Los
- * avisos quedan en la cola (expire_unpublished_approvals_queued) y los envía drainCronNotices.
- */
-export async function expireUnpublishedApprovals(days = 7): Promise<{ expired: number }> {
-  const { data, error } = await createAdminClient().rpc("expire_unpublished_approvals_queued", { p_days: days });
+/* ---------- Plazos automáticos (auditoría de Joan, 05/12/2026) ---------- */
+
+type CounterExpired = { application_id: string; campaign_id: string; creator_id: string; campaign_name: string; org_id: string; hours?: number };
+type DeadlineRemoved = { application_id: string; campaign_id: string; creator_id: string; campaign_name: string; org_id: string; extended?: boolean };
+
+/** Aviso de una tarea a un creador: correo + aviso del panel (tellCreator) y push, cada uno una sola vez. */
+async function tellCreatorWithPush(creatorId: string, key: string, m: CreatorMail): Promise<boolean> {
+  await sendOnce(`${key}:push`, async () => {
+    await pushCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
+    return true;
+  });
+  return tellCreator(creatorId, m, key, `${key}:creator`);
+}
+
+async function creatorName(creatorId: string): Promise<string> {
+  const { data } = await createAdminClient().from("creators").select("display_name").eq("user_id", creatorId).maybeSingle();
+  return data?.display_name || "Un creador";
+}
+
+/** Contraoferta caducada (expire_deadlines_queued): el creador no entra; se avisa a los dos. */
+async function notifyCounterExpired(r: CounterExpired): Promise<boolean> {
+  const key = `counter-expired:${r.application_id}`;
+  const h = r.hours ?? 24;
+  const creator = await tellCreatorWithPush(r.creator_id, key, {
+    subject: `Contraoferta caducada · ${r.campaign_name}`,
+    text: `No respondiste en ${h} h a la contraoferta de «${r.campaign_name}», así que ha caducado y no entras en la campaña. Si sigue abierta, puedes volver a proponer tu precio.`,
+    cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` },
+  });
+  const org = await sendOnce(`${key}:org`, async () => {
+    await notifyOrg(r.org_id, `Contraoferta caducada · ${r.campaign_name}`, `${await creatorName(r.creator_id)} no respondió en ${h} h a tu contraoferta en «${r.campaign_name}»: ha caducado y no entra en la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "counter_expired", email: false });
+    return true;
+  });
+  return creator && org;
+}
+
+/** Baja por plazo vencido (expire_deadlines_queued): su reserva vuelve a la bolsa; se avisa a los dos. */
+async function notifyDeadlineRemoved(r: DeadlineRemoved): Promise<boolean> {
+  const key = `deadline-removed:${r.application_id}`;
+  const creator = await tellCreatorWithPush(r.creator_id, key, {
+    subject: `Has salido de la campaña · ${r.campaign_name}`,
+    text: `No entregaste tu vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que te dio el artista" : "en el plazo"}, así que has salido de la campaña. Si crees que es un error, escríbenos desde Ayuda.`,
+    cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` },
+  });
+  const org = await sendOnce(`${key}:org`, async () => {
+    const n = await notifyOrg(
+      r.org_id,
+      `Baja por plazo vencido · ${r.campaign_name}`,
+      `${await creatorName(r.creator_id)} no entregó su vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que le diste" : "en el plazo y no se le dio más tiempo"}: ha salido de la campaña y lo que tenía reservado vuelve a la bolsa.`,
+      `/app/artista/campanas/${r.campaign_id}`,
+      { kind: "deadline", wait: true },
+    );
+    return n.failed === 0 && !n.errors.length;
+  });
+  return creator && org;
+}
+
+/** Tarea horaria: contraofertas sin respuesta y creadores fuera de plazo (expire_deadlines_queued); los avisos van a la cola. */
+export async function expireDeadlines(): Promise<{ counters_expired: number; deadline_removed: number }> {
+  const { data, error } = await createAdminClient().rpc("expire_deadlines_queued");
   if (error) throw new Error(error.message);
-  return { expired: Number(data ?? 0) };
+  const r = (data ?? {}) as { counters_expired?: number; deadline_removed?: number };
+  return { counters_expired: Number(r.counters_expired ?? 0), deadline_removed: Number(r.deadline_removed ?? 0) };
+}
+
+/** Tarea horaria: aviso al creador de que le queda 1 h para responder a una contraoferta (una vez por contraoferta). */
+export async function warnExpiringCounters(opts: { deadline: number }): Promise<{ counter_warnings: number; deferred: number }> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("counters_expiring", { p_within_hours: 1 });
+  if (error) throw new Error(error.message);
+  let warned = 0;
+  let deferred = 0;
+  for (const a of data ?? []) {
+    if (Date.now() > opts.deadline - 15_000) {
+      deferred++;
+      continue;
+    }
+    const { data: c } = await admin.from("campaigns").select("name").eq("id", a.campaign_id).maybeSingle();
+    const name = c?.name ?? "la campaña";
+    const at = new Date(a.expires_at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+    const ok = await tellCreatorWithPush(a.creator_id, `counter-expiring:${a.id}:${a.expires_at}`, {
+      subject: `Te queda 1 h · contraoferta de ${name}`,
+      text: `Tienes una contraoferta sin responder en «${name}». Si no la aceptas o rechazas antes de las ${at}, caducará y no entrarás en la campaña.`,
+      cta: { label: "Responder", href: `${siteUrl()}/app/creador/campanas/${a.campaign_id}` },
+    });
+    if (ok) warned++;
+  }
+  return { counter_warnings: warned, deferred };
+}
+
+/**
+ * Tarea horaria: los vídeos enviados sin revisar en review_hours (72 h) se aprueban solos (reviewVideo con by = "auto":
+ * mismo camino que si los aprueba el artista, con sus avisos y la comprobación de la publicación). Si no se puede (p.
+ * ej. no queda bolsa), se avisa una vez a la organización y se reintenta en la siguiente pasada.
+ */
+export async function autoApproveDueVideos(opts: { deadline: number }): Promise<{ auto_approved: number; auto_blocked: number; deferred: number }> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("review_due_videos", { p_limit: 200 });
+  if (error) throw new Error(error.message);
+  if (!data?.length) return { auto_approved: 0, auto_blocked: 0, deferred: 0 };
+  const flow = await getCampaignFlow();
+  let approved = 0;
+  let blocked = 0;
+  let deferred = 0;
+  for (const v of data) {
+    if (Date.now() > opts.deadline - 15_000) {
+      deferred++;
+      continue;
+    }
+    const r = await reviewVideo(null, "auto", v.id, "approved", `Aprobado automáticamente: nadie lo revisó en ${flow.review_hours} h.`);
+    const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", v.campaign_id).maybeSingle();
+    if (r.ok) {
+      approved++;
+      // Con el pago al publicar no hay aviso de cargo al aprobar: se avisa aquí de la aprobación.
+      if (c && flow.pay_on === "publication") {
+        await sendOnce(`auto-approved:${v.id}`, async () => {
+          await notifyOrg(c.org_id, `Vídeo aprobado automáticamente · ${c.name}`, `Un vídeo de «${c.name}» llevaba ${flow.review_hours} h sin revisar y se ha aprobado solo. Se paga al creador cuando comprobemos la publicación.`, `/app/artista/campanas/${v.campaign_id}?t=videos`, { kind: "video" });
+          return true;
+        });
+      }
+    } else {
+      blocked++;
+      if (c) {
+        await sendOnce(`auto-approve-blocked:${v.id}`, async () => {
+          await notifyOrg(c.org_id, `Vídeo sin revisar · ${c.name}`, `Un vídeo de «${c.name}» lleva más de ${flow.review_hours} h sin revisar y no se ha podido aprobar solo (${r.error ?? "error"}). Revísalo cuanto antes.`, `/app/artista/campanas/${v.campaign_id}?t=videos`, { kind: "video" });
+          return true;
+        });
+      }
+    }
+  }
+  return { auto_approved: approved, auto_blocked: blocked, deferred };
 }
 
 /** Intentos por aviso de la cola: pasados, se da por cerrado (queda en el registro de errores). */
@@ -772,7 +899,9 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
       else if (q.kind === "video_released") {
         const r = q.payload as unknown as Released & { days?: number };
         done = await notifyReleasedVideo(r, `No se publicó en los ${r.days ?? 7} días siguientes al plazo de publicación.`, "system");
-      } else done = true;
+      } else if (q.kind === "counter_expired") done = await notifyCounterExpired(q.payload as unknown as CounterExpired);
+      else if (q.kind === "deadline_removed") done = await notifyDeadlineRemoved(q.payload as unknown as DeadlineRemoved);
+      else done = true;
     } catch (e) {
       reportError("cola de avisos", e, { id: q.id, kind: q.kind });
     }
