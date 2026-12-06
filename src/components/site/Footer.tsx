@@ -27,7 +27,7 @@ export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoIma
               <Link href="/registro" className="btn-primary">
                 Empezar como creador <Arrow />
               </Link>
-              <Link href="/contacto" className="btn-secondary">
+              <Link href="/registro?tipo=artista" className="btn-secondary">
                 Soy artista o sello
               </Link>
             </div>

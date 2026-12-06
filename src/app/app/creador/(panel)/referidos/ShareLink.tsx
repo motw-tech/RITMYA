@@ -13,7 +13,7 @@ export function ShareLink({ link, code }: { link: string; code: string }) {
       /* el usuario puede copiarlo a mano */
     }
   };
-  const text = encodeURIComponent(`Cobra por hacer vídeos con canciones en TikTok, Instagram o YouTube. Regístrate con mi enlace: ${link}`);
+  const text = encodeURIComponent(`Cobra por hacer TikToks con canciones nuevas. Regístrate con mi enlace: ${link}`);
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row">

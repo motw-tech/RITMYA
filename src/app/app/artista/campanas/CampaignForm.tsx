@@ -125,10 +125,12 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
         {/* Botones fijos abajo, encima del menú de la app (--vz-tabbar, AppShell). En la web, a todo el ancho del formulario. */}
         <div className="sticky bottom-[calc(var(--vz-tabbar,0px)+1.75rem)] z-30 -mx-1 grid grid-cols-[auto_1fr] gap-2 rounded-[18px] border border-border bg-surface p-2 shadow-sm md:col-span-2 md:mx-0 md:flex md:items-center md:justify-between">
           {step > 1 ? <button type="button" onClick={prev} className="vz-app-btn-ghost px-5">Atrás</button> : <Link href={back} className="vz-app-btn-ghost px-5">Cancelar</Link>}
+          {/* Claves distintas: sin ellas React reutiliza el mismo <button> y, al pasar al paso 3 dentro del clic en
+              «Siguiente», el navegador lo trata ya como submit y envía la campaña sin pasar por el paso 3 (05/12/2026). */}
           {step < 3 ? (
-            <button type="button" onClick={next} className="vz-app-btn md:min-w-48">Siguiente</button>
+            <button key="next" type="button" onClick={next} className="vz-app-btn md:min-w-48">Siguiente</button>
           ) : (
-            <button className="vz-app-btn md:min-w-48" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
+            <button key="submit" type="submit" className="vz-app-btn md:min-w-48" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
           )}
         </div>
         </div>

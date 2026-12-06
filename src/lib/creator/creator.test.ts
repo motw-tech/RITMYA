@@ -55,6 +55,9 @@ describe("datos fiscales (#233)", () => {
     expect(ibanError("ES91 2100 0418 4502 0005 1332")).toBeNull();
     expect(ibanError("ES92 2100 0418 4502 0005 1332")).toMatch(/control/);
     expect(ibanError("ES91 2100 0418 4502 0005 133")).toMatch(/24 caracteres/);
+    expect(ibanError("ES12 3456")).toBe("Un IBAN de ES tiene 24 caracteres y este tiene 8.");
+    expect(ibanError("1234 5678")).toMatch(/dos letras del país/);
+    expect(ibanError("ES91 2100 0418 4502 0005 13.2")).toMatch(/letras y números/);
     expect(cleanIban("es91 2100-0418")).toBe("ES9121000418");
     expect(maskIban("ES9121000418450200051332")).toBe("ES91 ···· 1332");
   });
