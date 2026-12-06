@@ -1295,6 +1295,7 @@ export type Database = {
       }
       creator_private: {
         Row: {
+          below_minimum_at: string | null
           internal_note: string | null
           internal_rating: number | null
           min_override_at: string | null
@@ -1304,6 +1305,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          below_minimum_at?: string | null
           internal_note?: string | null
           internal_rating?: number | null
           min_override_at?: string | null
@@ -1313,6 +1315,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          below_minimum_at?: string | null
           internal_note?: string | null
           internal_rating?: number | null
           min_override_at?: string | null
@@ -2440,10 +2443,13 @@ export type Database = {
         Row: {
           contact_email: string | null
           contact_phone: string | null
+          contract_ref: string | null
+          contract_signed_on: string | null
           created_at: string
           created_by: string | null
           credit_limit_cents: number
           fiscal_address: string | null
+          fiscal_due_at: string
           fiscal_id: string | null
           fiscal_name: string | null
           id: string
@@ -2468,10 +2474,13 @@ export type Database = {
         Insert: {
           contact_email?: string | null
           contact_phone?: string | null
+          contract_ref?: string | null
+          contract_signed_on?: string | null
           created_at?: string
           created_by?: string | null
           credit_limit_cents?: number
           fiscal_address?: string | null
+          fiscal_due_at?: string
           fiscal_id?: string | null
           fiscal_name?: string | null
           id?: string
@@ -2496,10 +2505,13 @@ export type Database = {
         Update: {
           contact_email?: string | null
           contact_phone?: string | null
+          contract_ref?: string | null
+          contract_signed_on?: string | null
           created_at?: string
           created_by?: string | null
           credit_limit_cents?: number
           fiscal_address?: string | null
+          fiscal_due_at?: string
           fiscal_id?: string | null
           fiscal_name?: string | null
           id?: string
@@ -4327,6 +4339,7 @@ export type Database = {
       fund_campaign_budget: { Args: { p_campaign: string }; Returns: number }
       is_active: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
+      is_adult: { Args: { p_birth: string }; Returns: boolean }
       is_org_member: { Args: { p_org: string }; Returns: boolean }
       is_revolut_iban: { Args: { p_iban: string }; Returns: boolean }
       is_service: { Args: never; Returns: boolean }
@@ -4408,6 +4421,7 @@ export type Database = {
           org_id: string
         }[]
       }
+      org_billing_status: { Args: { p_org: string }; Returns: Json }
       org_campaign_budgets: {
         Args: { p_campaigns: string[]; p_org: string }
         Returns: Json
@@ -4429,6 +4443,10 @@ export type Database = {
       }
       org_can_review_videos: {
         Args: { p_org: string; p_user: string }
+        Returns: boolean
+      }
+      org_fiscal_complete: {
+        Args: { o: Database["public"]["Tables"]["organizations"]["Row"] }
         Returns: boolean
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }

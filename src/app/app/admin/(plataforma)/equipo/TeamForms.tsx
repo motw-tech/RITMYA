@@ -40,7 +40,7 @@ export function DualApprovalForm({ current, disabled }: { current: number | null
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">
       <div>
-        <label className="label" htmlFor={uid}>Pagos y ajustes de más de (€)</label>
+        <label className="label" htmlFor={uid}>Ajustes de más de (€) (pagar cobros no la necesita)</label>
         <input id={uid} name="dual_approval_above_eur" type="number" min="1" step="1" className="input max-w-40" defaultValue={current ?? ""} placeholder="Desactivada" disabled={disabled} />
       </div>
       {!disabled && <button className="btn-primary text-xs" disabled={pending}>{pending ? "Guardando…" : "Guardar"}</button>}

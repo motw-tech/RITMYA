@@ -7,7 +7,6 @@ import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
-import { userContact } from "@/lib/notify";
 import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
@@ -116,8 +115,8 @@ export async function confirmPayoutBatch(batchId: string): Promise<Result> {
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!b) return { ok: false, error: "Remesa no encontrada." };
   if (b.status !== "generated") return { ok: false, error: "Esta remesa ya no está pendiente de confirmar." };
-  const pending = await maybeRequireApproval(s.userId, "payout_batch_confirm", Number(b.total_cents), { batch_id: batchId }, `Confirmar la remesa ${b.reference} (${b.payouts_count} cobro(s), ${formatMoney(Number(b.total_cents))})`);
-  if (pending) return fromState(pending);
+  // Sin doble aprobación al pagar (AD9 de la auditoría de Joan, 06/12/2026): basta el permiso «Pagar cobros» y queda
+  // registrado quién la confirmó (paid_by y paid_at de cada cobro).
   return fromState(await execConfirmPayoutBatch(s.userId, batchId));
 }
 
@@ -173,10 +172,7 @@ export async function payoutWithAdyen(payoutId: string): Promise<Result> {
   const waiting = await pendingPayoutApproval(p.id);
   if (waiting && "error" in waiting) return { ok: false, error: waiting.error };
   if (waiting) return { ok: false, error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}». Espera a que se decida.` };
-  const net = p.net_cents ?? p.amount_cents;
-  const { name } = await userContact(p.creator_id);
-  const pending = await maybeRequireApproval(s.userId, "payout_adyen", net, { id: p.id }, `Pagar con Adyen ${formatMoney(net)} a ${name}`);
-  if (pending) return fromState(pending);
+  // Sin doble aprobación al pagar (AD9): queda registrado quién pagó.
   return fromState(await execAdyenPayout(s.userId, p.id));
 }
 

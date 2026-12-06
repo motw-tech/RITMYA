@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { BlockButton } from "@/components/app/BlockButton";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 import { campaignBandFormats, formatLabel, pricingFormat, rangeText } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS, tierRangeCents } from "@/lib/cpm-tiers";
@@ -637,7 +636,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter ? "Si el creador acepta" : ritmyaPicks ? "Si Ritmya lo acepta" : "Si aceptas"}, el precio acordado será <strong className="text-foreground">{price$(perVideo)}</strong> por vídeo: es lo que descuenta de la bolsa cada vídeo suyo que {ritmyaReviews ? "se apruebe" : "apruebes"}{fit != null ? ` (${fitPhrase(fit, c.max_videos_per_creator, toOrgPrice(perVideo, pct))}, descontando lo pendiente de aprobar${possibleBonus ? " y la reserva de su posible bonus por vídeo" : ""})` : ""}.
                             {isCounter && a.decided_at ? ` · Contraoferta enviada${byWho(a) ? ` ${byWho(a)}` : ""} el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
-                          <div className="mt-2 flex flex-wrap items-center gap-3"><ReportButton target="creator" id={a.creator_id} label="Denunciar a este creador" /><BlockButton kind="creator" id={a.id} label="Bloquear a este creador" /></div>
+                          {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
+                          {inApp && <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>}
                           {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} minEur={minOrgCounterEur(pct, flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS)} maxEur={a.band_max_cents != null ? Math.floor(toOrgPrice(a.band_max_cents, pct) / 100) : null} /></div>}
                         </li>
                       );

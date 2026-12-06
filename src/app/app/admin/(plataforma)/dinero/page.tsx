@@ -22,7 +22,7 @@ import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
 import { AddEarningForm, ApprovalActions, CreatorInvoiceUpload, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 import { ExportCard } from "./ExportCard";
-import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { formatDateTimeEs } from "@/lib/dates";
 
 const STATUS: [string, string][] = [
   ["abiertos", "Abiertos"],
@@ -66,6 +66,10 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
   const { rows: approvals, count: approvalsCount } = mustCount(approvalsRes, "aprobaciones");
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
+  // Quién pagó cada cobro (AD9 de la auditoría de Joan): el nombre de la persona del equipo, con fecha y hora.
+  const payerIds = [...new Set(payouts.map((p) => p.paid_by).filter((x): x is string => !!x))];
+  const { data: payers } = payerIds.length ? await admin.from("profiles").select("id, full_name").in("id", payerIds) : { data: [] };
+  const payerName = new Map((payers ?? []).map((x) => [x.id, x.full_name?.trim() || "alguien del equipo"]));
   // Particulares: no facturan. Hasta el 17/11/2026 cobraban por PayPal (los cobros de PayPal ya pedidos se pagan igual);
   // desde entonces, por transferencia a su IBAN como todos («sin factura»).
   const { data: payFiscal } = payouts.length ? await admin.from("creators").select("user_id, fiscal").in("user_id", [...new Set(payouts.map((p) => p.creator_id))]) : { data: [] };
@@ -99,7 +103,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       <Remesas canPay={canPay} />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
-          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los pagos y ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
+          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo. Pagar cobros no: queda registrado quién paga.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
           {approvals.length ? (
             <ul className="divide-y divide-border text-sm">
               {approvals.map((a) => (
@@ -137,7 +141,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (p.destination_revtag ? <> (Revolut <strong className="select-all text-foreground">@{p.destination_revtag}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
-                      {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
+                      {p.paid_at ? ` · pagado el ${formatDateTimeEs(p.paid_at)}${p.paid_by ? ` por ${payerName.get(p.paid_by) ?? "alguien del equipo"}` : ""}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
                       {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" || particular.has(p.creator_id) ? null : p.status === "requested" ? " · sin factura todavía" : " · sin archivo de factura"}

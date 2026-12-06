@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageFromBirthDate, birthDateError, genderLabel, missingDemographics } from "./demographics";
+import { ageApplyError, ageCheck, ageFromBirthDate, birthDateError, genderLabel, missingDemographics } from "./demographics";
 import { basicsSchema } from "./validation";
 
 // Mediodía en Madrid del 13/11/2026.
@@ -58,5 +58,19 @@ describe("genderLabel y missingDemographics", () => {
     expect(genderLabel(null)).toBeNull();
     expect(missingDemographics({ city: "Madrid", birth_date: "2000-01-01", gender: "otro" })).toBe(false);
     expect(missingDemographics({ city: "Madrid", birth_date: null, gender: "otro" })).toBe(true);
+  });
+});
+
+describe("ageCheck y ageApplyError (C3)", () => {
+  it("sin fecha falta; menor de 18, menor; 18 o más, ok", () => {
+    expect(ageCheck(null)).toBe("missing");
+    expect(ageCheck("")).toBe("missing");
+    expect(ageCheck("2015-01-01")).toBe("minor");
+    expect(ageCheck("1990-05-05")).toBe("ok");
+  });
+  it("solo deja apuntarse con 18 años o más", () => {
+    expect(ageApplyError("1990-05-05")).toBeNull();
+    expect(ageApplyError("2015-01-01")).toMatch(/18 años/);
+    expect(ageApplyError(null)).toMatch(/fecha de nacimiento/i);
   });
 });

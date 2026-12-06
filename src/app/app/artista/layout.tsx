@@ -17,6 +17,8 @@ import { EVENTS_ENABLED } from "@/lib/events";
 import { PanelProvider } from "./PanelContext";
 import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
+import { orgBillingStatus } from "@/lib/campaign-publish-rules";
+import { formatDateEs } from "@/lib/dates";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
@@ -28,6 +30,9 @@ export default async function ArtistLayout({ children }: { children: React.React
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
+  // A17 de la auditoría de Joan: 7 días desde el alta para completar los datos fiscales (sin ellos no se publica nada y,
+  // pasado el plazo, tampoco se crean campañas).
+  const billing = bundle ? await orgBillingStatus(bundle.org.id).catch(() => null) : null;
   const notices = (
     <>
       {needsPassword && (
@@ -36,6 +41,14 @@ export default async function ArtistLayout({ children }: { children: React.React
         </Notice>
       )}
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
+      {billing && !billing.fiscal && (
+        <Notice tone={billing.fiscal_overdue ? "danger" : "warn"} title={billing.fiscal_overdue ? "Faltan vuestros datos fiscales" : "Completa vuestros datos fiscales"}>
+          {billing.fiscal_overdue
+            ? "Ha pasado el plazo: hasta que los completéis no podréis crear ni publicar campañas. "
+            : `Tenéis hasta el ${billing.fiscal_due_at ? formatDateEs(billing.fiscal_due_at) : "final de esta semana"} para rellenar la razón social, el NIF y la dirección; sin ellos no se puede publicar ninguna campaña. `}
+          <Link href="/app/artista/organizacion" className="underline">Completarlos ahora</Link>
+        </Notice>
+      )}
       {bundle && bundle.org.review_status !== "approved" && (
         <Notice tone={bundle.org.review_status === "rejected" ? "danger" : "info"} title={bundle.org.review_status === "rejected" ? "No hemos podido aceptar tu cuenta" : "Estamos revisando tu cuenta"}>
           {bundle.org.review_status === "rejected"

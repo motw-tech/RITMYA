@@ -87,7 +87,7 @@ export function minimumMessage(r: MinimumResult): { title: string; text: string 
       ].filter(Boolean);
       return {
         title: "Todavía no llegas al mínimo para entrar",
-        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 30 días); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Tu perfil queda guardado: cuando llegues, vuelve, pulsa «Volver a medir» y envíalo.`,
+        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 30 días); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Puedes enviar tu perfil igualmente: el equipo de Ritmya lo revisará a mano.`,
       };
     }
     case "ok":
@@ -110,6 +110,12 @@ export function minimumCheckLabel(r: MinimumResult): string {
       return `Llega al mínimo para entrar (${need} en TikTok): tiene ${fmt(r.followers ?? 0)} seguidores y ${fmt(r.medianViews ?? 0)} views de mediana`;
   }
 }
+
+/**
+ * ¿Se puede enviar el perfil a revisión? Llegando al mínimo, o sin llegar pero con las cifras leídas (AD5 de la
+ * auditoría de Joan, 06/12/2026: queda marcado para que lo revise el admin). Sin TikTok o sin cifras, todavía no.
+ */
+export const canSubmitProfile = (status: MinimumStatus) => status === "ok" || status === "below";
 
 /** Error del servidor cuando no se puede enviar el perfil (mismo texto que la pantalla). */
 export function minimumSubmitError(r: MinimumResult): string {

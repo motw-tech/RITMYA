@@ -158,6 +158,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 country: profile.country ?? "ES",
                 content_language: creator.content_language ?? "es",
                 audience_country: creator.audience_country ?? "ES",
+                birth_date: creator.birth_date ?? "",
                 niches: creator.niches,
                 // El campo manual solo se rellena si hay un valor manual (#166).
                 suggested_override_eur: creator.suggested_override_cents != null ? creator.suggested_override_cents / 100 : null,

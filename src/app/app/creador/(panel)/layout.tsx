@@ -65,6 +65,8 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   // Alta desde el admin con enlace de acceso: sin contraseña no puede entrar con email. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
+  // Sin fecha de nacimiento (cuentas antiguas o dadas de alta por el admin) se pide al entrar (C3 de la auditoría de Joan).
+  if (!s.viewingAs && !bundle.creator.birth_date) redirect("/app/creador/fecha-nacimiento");
   const { creator } = bundle;
   const notices = (
     <>

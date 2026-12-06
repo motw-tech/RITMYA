@@ -48,14 +48,14 @@ export const AUDIENCE_COUNTRIES: [string, string][] = [
 
 /**
  * Sin factor por país desde el 19/11/2026 (rangos por tramos del Excel, 20261119120000_cpm_por_tramos.sql): todos × 1.
- * Del 09/11 al 19/11, España × 1 y cualquier otro país × 0,5. Se sigue pudiendo cambiar en Parámetros.
+ * Del 09/11 al 19/11, España × 1 y cualquier otro país × 0,5. Desde el 06/12/2026 (AD6 de la auditoría de Joan) ya no
+ * se puede cambiar en Parámetros ni se pregunta en el alta: la audiencia es informativa y no toca el precio.
  */
 export const DEFAULT_AUDIENCE_FACTORS: Record<string, number> = Object.fromEntries(AUDIENCE_COUNTRIES.map(([code]) => [code, 1]));
 
-export const audienceFactor = (country: string | null | undefined, params: PricingParams = DEFAULT_PRICING): number => {
-  const f = params.audience_factors?.[country ?? "ES"];
-  return typeof f === "number" && f > 0 ? f : 1;
-};
+/** Siempre 1 (AD6): se conserva la firma para no cambiar las llamadas. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const audienceFactor = (_country?: string | null, _params?: PricingParams): number => 1;
 
 /**
  * Precio fiel a las views (11/11/2026): mediana × 1 € por cada 1.000 views, redondeado al euro, con un mínimo de 10 €

@@ -12,7 +12,7 @@ import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simple
 import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, campaignRulesProblems, durationProblem, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, firstProblem, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
 import { resolveSoundUrl } from "@/lib/scraping/short-links";
-import { publishRulesProblem } from "@/lib/campaign-publish-rules";
+import { billingPublishProblem, orgBillingStatus, publishRulesProblem } from "@/lib/campaign-publish-rules";
 import { campaignEditMode, canApproveCampaign, extendedDeadlineIso, isOverdue, overdueExit, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { madridDayEndIso } from "@/lib/dates";
 import { BOOST_HELP, boostRequestProblem } from "@/lib/boost-code";
@@ -149,6 +149,9 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     // Sound de TikTok, artista, canción y presupuesto mínimo (A4 de la auditoría de Joan).
     const badRules = await publishRulesProblem(c);
     if (badRules) return fail(`${badRules} Edita la campaña antes de aprobarla.`);
+    // A17: datos fiscales y factura pagada o contrato.
+    const badBilling = await billingPublishProblem(c.org_id, "org");
+    if (badBilling) return fail(badBilling);
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");
     // Sin saldo para los servicios: el mensaje de la base de datos es para el admin (saldo en neto, «sube su crédito»).
     if (error?.hint === "insufficient_balance") return fail(`No hay saldo suficiente para los servicios de Ritmya de esta campaña (${formatMoney(c.service_fee_cents ?? 0)}). Añade saldo en «Saldo y facturas» y vuelve a aprobarla.`);
@@ -162,7 +165,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
       const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a tu saldo como «Bolsa de la campaña».`;
+      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (tu saldo quedará en negativo).`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
@@ -289,6 +292,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   // Hasta que Ritmya acepte la cuenta no se envían campañas (como dicen el registro y los términos).
   const { data: rev } = await createAdminClient().from("organizations").select("review_status").eq("id", orgId.data).maybeSingle();
   if (rev?.review_status !== "approved") return { error: "Estamos revisando tu cuenta: podrás enviar campañas en cuanto la aceptemos. Te avisamos por email." };
+  // A17: 7 días desde el alta para rellenar los datos fiscales; pasado el plazo, sin ellos no se crean campañas.
+  const billing = await orgBillingStatus(orgId.data).catch(() => null);
+  if (billing && !billing.fiscal && billing.fiscal_overdue) return { error: "Ha pasado el plazo para completar vuestros datos fiscales: rellénalos en «Organización» para poder crear campañas." };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).

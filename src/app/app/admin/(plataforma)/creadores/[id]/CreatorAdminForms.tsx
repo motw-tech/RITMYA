@@ -72,6 +72,7 @@ interface ProfileInput {
   country: string;
   content_language: string;
   audience_country: string;
+  birth_date: string;
   niches: string[];
   suggested_override_eur: number | null;
   suggested_computed_cents: number | null;
@@ -123,7 +124,13 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <select {...f("audience_country")} className="input" defaultValue={v.audience_country}>
           {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
-        <p className="help">Cambia el factor del precio sugerido calculado.</p>
+        <p className="help">Informativa para los artistas: no cambia el precio.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="cp-birth_date">Fecha de nacimiento</label>
+        <input {...f("birth_date")} type="date" className="input" defaultValue={v.birth_date} min="1900-01-01" />
+        <p className="help">Sin ella, o con menos de 18 años, no se le puede aprobar ni apuntar a campañas.</p>
+        <FieldError state={state} name="birth_date" />
       </div>
       <div>
         <label className="label" htmlFor="cp-niches">Tipo de sonidos (separado por comas)</label>

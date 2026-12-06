@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import type { Commissions } from "@/lib/config";
-import { AUDIENCE_COUNTRIES, DEFAULT_AUDIENCE_FACTORS, formatEur, type PricingParams } from "@/lib/pricing";
+import { formatEur, type PricingParams } from "@/lib/pricing";
 import type { ActionState } from "@/lib/action-state";
 import type { RecomputePlan } from "@/lib/price-recompute";
 import { FormMsg } from "@/components/app/FormMsg";
@@ -43,21 +43,20 @@ function NumberField<T extends object>({ v, k, label, help, step, set, error }: 
 
 export function PricingForm({ initial, version }: { initial: PricingParams; version: string | null }) {
   const [v, setV] = useState(() => toDraft({ ...initial, audience_factors: undefined as never }) as Draft<PricingParams>);
-  const [factors, setFactors] = useState<Record<string, string>>(() => Object.fromEntries(AUDIENCE_COUNTRIES.map(([c]) => [c, String(initial.audience_factors?.[c] ?? DEFAULT_AUDIENCE_FACTORS[c] ?? 1)])));
   const set = (p: Partial<Draft<PricingParams>>) => setV((x) => ({ ...x, ...p }));
   const { pending, state, save } = useSave(savePricing, version);
   const e = state.fieldErrors ?? {};
   const n = (k: keyof PricingParams) => Number(v[k]) || 0;
-  // Mismo cálculo que suggestedPriceCents (pricing.ts): mediana / 1.000 × CPM × factor del país, redondeo y límites.
-  const esFactor = Number(String(factors.ES ?? "1").replace(",", ".")) || 0;
-  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur") * esFactor) / n("round_to_eur")) * n("round_to_eur"))) : 0;
+  // Mismo cálculo que suggestedPriceCents (pricing.ts): mediana / 1.000 × CPM, redondeo y límites (sin factor de
+  // audiencia desde el 06/12/2026, AD6).
+  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur")) / n("round_to_eur")) * n("round_to_eur"))) : 0;
   return (
     <div>
       <p className="mb-4 rounded-lg border border-border px-3 py-2 text-sm">
         <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su mediana de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y de la bolsa se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor × factor del país = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
         <NumberField v={v} k="round_to_eur" label="Redondear el sugerido a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
         <NumberField v={v} k="min_eur" label="Sugerido mínimo por vídeo (€)" help="El sugerido de referencia nunca baja de aquí." set={set} error={e.min_eur} />
         <NumberField v={v} k="max_eur" label="Sugerido máximo por vídeo (€)" help="El sugerido de referencia nunca pasa de aquí." set={set} error={e.max_eur} />
@@ -77,24 +76,11 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         </div>
       </fieldset>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
+        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
       </p>
       <p className="help">Cambiar «bajar hasta» y «subir hasta» afecta a quienes ya tienen un precio fijado en su perfil: la vista previa de abajo dice cuántos quedarían fuera.</p>
-      <fieldset className="mt-5">
-        <legend className="label">Factor por país de la audiencia</legend>
-        <p className="help mb-3">Multiplica el sugerido de referencia según de dónde es la mayoría de la audiencia del creador. España = 1; 0,5 = la mitad. Desde el 19/11 están todos a 1 y los rangos por tramos no lo usan.</p>
-        <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
-          {AUDIENCE_COUNTRIES.map(([code, label]) => (
-            <label key={code} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-              <span>{label}</span>
-              <input type="number" step="0.05" min={0.05} max={5} className="input w-20 text-right" value={factors[code]} onChange={(ev) => setFactors((f) => ({ ...f, [code]: ev.target.value }))} aria-invalid={e[`audience_factors.${code}`] ? true : undefined} />
-            </label>
-          ))}
-        </div>
-        {Object.keys(e).some((k) => k.startsWith("audience_factors")) && <p className="mt-1 text-xs text-danger">Revisa los factores por país: entre 0,05 y 5.</p>}
-      </fieldset>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary" onClick={() => save({ ...fromDraft(v), audience_factors: Object.fromEntries(Object.entries(factors).map(([k, x]) => [k, toNumber(x)])) })} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
+        <button type="button" className="btn-primary" onClick={() => save(fromDraft(v))} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
         <FormMsg state={state} okText="Guardado." />
       </div>
     </div>

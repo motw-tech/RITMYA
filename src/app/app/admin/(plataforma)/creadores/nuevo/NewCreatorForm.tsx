@@ -46,7 +46,13 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
         <select className="input" {...f("audience_country")} defaultValue="ES">
           {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
-        <p className="help">Cambia el factor del precio sugerido.</p>
+        <p className="help">Informativa para los artistas: no cambia el precio.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="nc-birth_date">Fecha de nacimiento</label>
+        <input className="input" {...f("birth_date")} type="date" min="1900-01-01" />
+        <p className="help">18 años o más. Obligatoria para crearlo aprobado; sin ella no podrá apuntarse a campañas.</p>
+        <FieldError state={state} name="birth_date" />
       </div>
 
       <div className="border-t border-border pt-4 sm:col-span-2">

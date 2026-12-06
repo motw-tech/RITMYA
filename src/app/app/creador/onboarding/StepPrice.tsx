@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import type { CreatorAccount } from "@/lib/database.types";
-import { AUDIENCE_COUNTRIES, cpmMedianFor, creatorPricing, formatEur, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
+import { cpmMedianFor, creatorPricing, formatEur, formatMoney, formatNumber, type PricingParams } from "@/lib/pricing";
 import { creatorGetsCents, tierRangesFor } from "@/lib/cpm-tiers";
 import { FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { Icon } from "@/components/app/icons";
@@ -10,7 +10,7 @@ import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
 import { savePrice } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 import { MinimumPanel } from "./MinimumPanel";
-import { creatorMinimumStatus, type CreatorMinimum } from "@/lib/creator/minimum";
+import { canSubmitProfile, creatorMinimumStatus, type CreatorMinimum } from "@/lib/creator/minimum";
 
 /** Orden de las pestañas, como en el diseño del 19/11/2026: baile, lip sync, fotos. */
 const TABS: Format[] = ["dance_trend", "lipsync", "photo_trend"];
@@ -32,7 +32,6 @@ export function StepPrice({
   minimum,
   scrapingEnabled,
   audience,
-  setAudience,
   initialPriceCents,
   feePct,
   contactHref,
@@ -43,8 +42,8 @@ export function StepPrice({
   params: PricingParams;
   minimum: CreatorMinimum;
   scrapingEnabled: boolean;
+  /** La de su perfil, si la tenía (ya no se pregunta en el alta: AD6 de la auditoría de Joan). */
   audience: string;
-  setAudience: (v: string) => void;
   initialPriceCents: number | null;
   feePct: number;
   contactHref: string | null;
@@ -77,8 +76,11 @@ export function StepPrice({
   const ref = pricing.confirmed ?? pricing.estimated;
   const { min, max } = pricing.bounds;
   const profilePrice = clampEur(ref ? ref.cents / 100 : initialPriceCents ? initialPriceCents / 100 : min, min, max);
-  // Sin llegar al mínimo para entrar (TikTok) no se envía el perfil; el servidor lo vuelve a comprobar.
-  const reachesMinimum = creatorMinimumStatus(accounts, minimum).status === "ok";
+  // Mínimo para entrar (TikTok): sin llegar se puede enviar y lo revisa el equipo (AD5); sin cifras leídas, todavía no.
+  // El servidor lo vuelve a comprobar.
+  const minimumStatus = creatorMinimumStatus(accounts, minimum).status;
+  const reachesMinimum = minimumStatus === "ok";
+  const canSubmit = canSubmitProfile(minimumStatus);
 
   return (
     <div className="space-y-6">
@@ -95,7 +97,7 @@ export function StepPrice({
         </p>
       </div>
 
-      {/* Web ancha: el precio a la izquierda; audiencia, mínimo y botones a la derecha. En la app, en columna. */}
+      {/* Web ancha: el precio a la izquierda; mínimo y botones a la derecha. En la app, en columna. */}
       <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @3xl:items-start @3xl:gap-5">
         <div className="space-y-6 @3xl:space-y-4">
           {ranges && (
@@ -165,14 +167,6 @@ export function StepPrice({
             Por cada vídeo aprobado cobras un precio fijo: lo que ves en «Cobras». Si tu vídeo rinde por encima de lo esperado, entras en la <strong className="au-fg text-white">bolsa de premios</strong>. Tu rango cambia si tu perfil sube o baja.
           </p>
 
-          <div>
-            <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-audience`}>¿De dónde es la mayoría de tu audiencia?</label>
-            <select id={`${id}-audience`} className="vz-auth-input" value={audience} aria-describedby={`${id}-audience-help`} onChange={(e) => setAudience(e.target.value)}>
-              {AUDIENCE_COUNTRIES.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-            </select>
-            <p id={`${id}-audience-help`} className="au-muted mt-1 text-xs text-dim">Lo ves en TikTok: Herramientas del creador → Análisis → Espectadores. No cambia tu precio; ayuda a los artistas a elegir.</p>
-          </div>
-
           {!reachesMinimum && (
             <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
           )}
@@ -181,8 +175,8 @@ export function StepPrice({
           <button
             type="button"
             className="vz-auth-primary au-lg flex items-center justify-center gap-2 !py-4 text-lg"
-            disabled={pending || !reachesMinimum}
-            onClick={() => run(() => savePrice({ price_eur: profilePrice, audience_country: audience }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
+            disabled={pending || !canSubmit}
+            onClick={() => run(() => savePrice({ price_eur: profilePrice }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
           >
             {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
           </button>

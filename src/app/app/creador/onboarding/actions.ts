@@ -168,7 +168,7 @@ export async function saveNiche(input: { niches: string[]; content_language: str
 }
 
 /** Último paso: audiencia y precio, validados juntos, y el perfil pasa a revisión (#29, #112, #115). */
-export async function savePrice(input: { price_eur: number; audience_country: string }): Promise<ActionResult> {
+export async function savePrice(input: { price_eur: number; audience_country?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);

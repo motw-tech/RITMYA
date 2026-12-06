@@ -38,14 +38,11 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
     isAppRequest(),
   ]);
-  // Bloqueos (App Store 1.2): las campañas de organizaciones bloqueadas (por él o que le bloquearon) no salen, salvo
-  // en las que ya tiene propuesta.
-  const { data: blocks } = await createAdminClient().from("user_blocks").select("org_id").eq("creator_id", s.userId);
-  const blockedOrgs = new Set((blocks ?? []).map((b) => b.org_id));
   // Quién puede participar (especificación de RITMYA): si la campaña es solo para chicos, chicas o unas ciudades y el
   // creador no encaja, no le sale (salvo que ya tenga propuesta en ella).
   const hasApp = (id: string) => (apps ?? []).some((a) => a.campaign_id === id);
-  const all = (campaigns ?? []).filter((c) => (!blockedOrgs.has(c.org_id) || hasApp(c.id)) && (!targetProblem(c, bundle?.creator ?? {}) || hasApp(c.id)));
+  // Los bloqueos antiguos ya no ocultan campañas («Bloquear» se quitó el 06/12/2026, C8 / A12).
+  const all = (campaigns ?? []).filter((c) => !targetProblem(c, bundle?.creator ?? {}) || hasApp(c.id));
   const list = typeFilter ? all.filter((c) => campaignFormats(c).includes(typeFilter)) : all;
   const [avail, pcts] = await Promise.all([availabilityOf(list), campaignPctsFor(list)]);
   // Importes sin el sobreprecio de Ritmya: lo que ve y cobra el creador.

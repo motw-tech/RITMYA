@@ -24,7 +24,7 @@ import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { resolveSoundUrl } from "@/lib/scraping/short-links";
-import { publishRulesProblem } from "@/lib/campaign-publish-rules";
+import { billingPublishProblem, publishRulesProblem } from "@/lib/campaign-publish-rules";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
@@ -32,6 +32,7 @@ import type { PricingParams } from "@/lib/pricing";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
+import { ageCheck } from "@/lib/creator/demographics";
 
 const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
@@ -417,6 +418,11 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
     const bad = await publishRulesProblem(c);
     if (bad) return { error: `${bad} Complétalo en «Datos de la campaña».` };
   }
+  // A17: aprobarla en nombre de la organización exige sus datos fiscales y una factura pagada o un contrato.
+  if (to === "approved" && !published) {
+    const badBilling = await billingPublishProblem(c.org_id, "admin");
+    if (badBilling) return { error: badBilling };
+  }
   const now = new Date().toISOString();
   const closing = to === "cancelled" || to === "finished";
   // Cancelada: no se puede aprobar nada; terminada: se pueden revisar los enviados, pero no reenviar cambios.
@@ -476,7 +482,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (to === "approved" && c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
     const credit = org?.credit_limit_cents ?? 0;
-    if (!freeError && free != null && Number(free) + credit < 0) info.push(`La bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a su saldo como «Bolsa de la campaña».`);
+    if (!freeError && free != null && Number(free) + credit < 0) info.push(`La bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (su saldo quedará en negativo).`);
   }
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
@@ -703,11 +709,17 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const creator = await findCreator(p.data.who);
   if (!creator) return { error: "No encontramos a ese creador (o ese @ es de varios): escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
   const admin = createAdminClient();
-  const [{ data: camp }, { data: prevApp }] = await Promise.all([
+  const [{ data: camp }, { data: prevApp }, { data: who }] = await Promise.all([
     admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),
     admin.from("campaign_applications").select("platform").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
+    admin.from("creators").select("birth_date").eq("user_id", creator.id).maybeSingle(),
   ]);
   if (!camp) return { error: "Campaña no encontrada." };
+  // 18 años o más también cuando Ritmya propone en su nombre (C3 de la auditoría de Joan).
+  if (!prevApp) {
+    const age = ageCheck(who?.birth_date);
+    if (age !== "ok") return { error: age === "missing" ? `${creator.name} no tiene fecha de nacimiento: añádela en su ficha (18 años o más) antes de apuntarle.` : `${creator.name} es menor de edad: no se le puede apuntar a campañas.`, fieldErrors: { who: "Sin edad comprobada." } };
+  }
   // Red (auditoría 15/11/2026: antes siempre TikTok): la elegida, la de su propuesta anterior o la única de la campaña.
   const nets = camp.platforms ?? ["tiktok"];
   const platform = p.data.platform ?? prevApp?.platform ?? (nets.length === 1 ? nets[0] : null);

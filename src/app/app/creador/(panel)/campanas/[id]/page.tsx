@@ -23,6 +23,7 @@ import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { isAppRequest } from "@/lib/in-app";
+import { ReportButton } from "@/components/app/ReportButton";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { AppCover, daysLeftText } from "../AppCampaigns";
@@ -179,6 +180,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               </a>
             )}
             {leave && <div className="text-center">{leave}</div>}
+            {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
+            {inApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
             {outNotice}
             {v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
             {!v.overdue && v.firstVideoDue && app?.deadline_at && (

@@ -26,3 +26,37 @@ export async function publishRulesProblem(c: { id: string; org_id: string; kind?
   }
   return firstProblem(campaignRulesProblems({ sound_url: c.sound_url, artist_name: c.artist_name, song_title: c.song_title, budget_eur: gross }, { minBudgetEur: flow.min_budget_eur, requireBudget: true }));
 }
+
+export type BillingStatus = { fiscal: boolean; paid: boolean; contract: boolean; can_publish: boolean; fiscal_due_at: string | null; fiscal_overdue: boolean };
+
+/** Estado de facturación de una organización (org_billing_status). Lanza si falla. */
+export async function orgBillingStatus(orgId: string): Promise<BillingStatus> {
+  const { data, error } = await createAdminClient().rpc("org_billing_status", { p_org: orgId });
+  if (error) throw error;
+  return data as unknown as BillingStatus;
+}
+
+/** El motivo por el que no se puede publicar, según el estado de facturación; null si se puede. */
+export function billingProblemText(b: Pick<BillingStatus, "fiscal" | "paid" | "contract">, who: "admin" | "org"): string | null {
+  if (b.fiscal && (b.paid || b.contract)) return null;
+  if (who === "admin") {
+    if (!b.fiscal) return "La organización no tiene completos sus datos fiscales (razón social, NIF y dirección): no se puede publicar hasta que los rellene.";
+    return "La organización no tiene ninguna factura pagada ni contrato firmado: registra su ingreso o la fecha del contrato en su ficha antes de publicar.";
+  }
+  if (!b.fiscal) return "Antes de publicar, completa vuestros datos fiscales en «Organización».";
+  return "Antes de publicar necesitamos vuestro primer pago (o un contrato firmado con Ritmya): añade saldo en «Saldo y facturas» o escríbenos.";
+}
+
+/**
+ * A17 de la auditoría de Joan (06/12/2026): ninguna campaña se publica sin los datos fiscales de la organización y una
+ * factura pagada (o un ingreso) o un contrato firmado. Lo comprueban las mismas puertas que publishRulesProblem.
+ */
+export async function billingPublishProblem(orgId: string, who: "admin" | "org"): Promise<string | null> {
+  let b: BillingStatus;
+  try {
+    b = await orgBillingStatus(orgId);
+  } catch {
+    return "No se ha podido comprobar la facturación de la organización. Inténtalo de nuevo.";
+  }
+  return billingProblemText(b, who);
+}

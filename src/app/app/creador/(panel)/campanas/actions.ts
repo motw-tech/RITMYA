@@ -15,6 +15,7 @@ import { cleanBoostCode } from "@/lib/boost-code";
 import { targetProblem } from "@/lib/campaign-target";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { ageApplyError } from "@/lib/creator/demographics";
 
 /*
  * Propuestas de precio, contraofertas y salida de campañas. Las comprobaciones con carreras posibles (plazas, bolsa,
@@ -51,11 +52,14 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode, target_gender, target_cities").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, gender, city").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, gender, city, birth_date").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
   if (!c) return fail("Esta campaña no admite creadores ahora mismo.");
+  // 18 años o más (C3 de la auditoría de Joan). La base de datos para a los menores; sin fecha, se para aquí.
+  const ageProblem = ageApplyError(creator?.birth_date);
+  if (ageProblem) return fail(ageProblem);
   if (!c.platforms.includes(p.data.platform)) return fail(`Esta campaña no se publica en ${platformLabel(p.data.platform)}.`);
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
     return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);

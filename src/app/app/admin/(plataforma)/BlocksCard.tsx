@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Card } from "@/components/app/ui";
-import { BlockButton } from "@/components/app/BlockButton";
+import { UnblockButton } from "@/components/app/BlockButton";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateEs } from "@/lib/dates";
 import { creatorNames } from "@/lib/admin-data";
 
 /**
- * Bloqueos de un creador o de una organización (App Store 1.2): quién bloqueó a quién y desde cuándo, con «Quitar» para
- * el admin. No se pinta si no hay ninguno.
+ * Bloqueos antiguos de un creador o de una organización (App Store 1.2): quién bloqueó a quién y desde cuándo, con
+ * «Quitar» para el admin. «Bloquear» se quitó el 06/12/2026 (C8 / A12): ya no impiden nada, se enseñan como historial.
+ * No se pinta si no hay ninguno.
  */
 export async function BlocksCard({ creatorId, orgId, canManage }: { creatorId?: string; orgId?: string; canManage: boolean }) {
   const admin = createAdminClient();
@@ -22,7 +23,8 @@ export async function BlocksCard({ creatorId, orgId, canManage }: { creatorId?: 
   ]);
   const orgName = new Map((orgs ?? []).map((o) => [o.id, o.name]));
   return (
-    <Card title={`Bloqueos (${rows.length})`}>
+    <Card title={`Bloqueos antiguos (${rows.length})`}>
+      <p className="mb-2 text-xs text-muted">«Bloquear» ya no existe: estos bloqueos se guardan como historial y no impiden apuntarse ni ver campañas.</p>
       <ul className="divide-y divide-border text-sm">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -34,7 +36,7 @@ export async function BlocksCard({ creatorId, orgId, canManage }: { creatorId?: 
               )}
               <span className="text-xs text-muted"> · {formatDateEs(r.created_at)}</span>
             </span>
-            {canManage && <BlockButton kind="unblock" id={r.id} label="Quitar" admin />}
+            {canManage && <UnblockButton id={r.id} />}
           </li>
         ))}
       </ul>

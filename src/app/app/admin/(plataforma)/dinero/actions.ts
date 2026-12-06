@@ -94,8 +94,8 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
 
 /* ---------- Cobros ---------- */
 /**
- * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros» y, para
- * pagar por encima del umbral, la aprobación de otra persona (#264).
+ * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros». Pagar ya no
+ * pasa por la doble aprobación (AD9 de la auditoría de Joan, 06/12/2026): queda registrado quién pagó y cuándo.
  */
 export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -138,10 +138,6 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
         ? { error: "La factura no está subida.", confirm: "La factura llegó por email y no está subida aquí (puedes subirla en su nombre). ¿Pagarlo igualmente? Quedará registrado sin archivo." }
         : { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
     }
-    const net = payout.net_cents ?? payout.amount_cents;
-    const { name } = await userContact(payout.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${payout.method === "paypal" ? ` por PayPal (ref. ${input.reference})` : input.without_invoice ? " (sin factura)" : ""}`);
-    if (pending) return pending;
   }
   return execPayoutStatus(s.userId, input);
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/db";
-import { fetchAll, inChunks, chunk } from "@/lib/paginate";
+import { fetchAll, chunk } from "@/lib/paginate";
 import { sendOnce } from "@/lib/cron/run";
 import { pushToUsers, type PushResult } from "@/lib/push/send";
 
@@ -176,9 +176,8 @@ export async function announceCampaign(campaignId: string): Promise<void> {
     if (error) throw error;
     if (!c || c.kind === "macro" || !(c.status === "approved" || c.status === "active")) return;
     await sendOnce(`campaign-announce:${c.id}`, async () => {
-      const [ids, blocks] = await Promise.all([creatorIds(true), inChunks([c.org_id], (orgIds) => admin.from("user_blocks").select("creator_id").in("org_id", orgIds))]);
-      const blocked = new Set(blocks.map((b) => b.creator_id));
-      const to = ids.filter((id) => !blocked.has(id));
+      // Los bloqueos antiguos ya no se aplican («Bloquear» se quitó el 06/12/2026, C8 / A12).
+      const to = await creatorIds(true);
       if (!to.length) return true;
       const title = `Nueva campaña: ${c.name}`;
       const body = `${c.artist_name ? `${c.artist_name} busca creadores para «${c.name}». ` : `«${c.name}» ya está abierta. `}${c.cpm_eur != null ? "Entra y apúntate." : "Entra y propón tu precio."}`;

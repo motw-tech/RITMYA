@@ -4,7 +4,7 @@ import type { LegalContent, LegalSectionId } from "@/lib/site-content";
  * Fecha de la última revisión de los textos por defecto. Súbela (AAAA-MM-DD) cada vez que cambies LEGAL_DEFAULTS:
  * las secciones que el admin no ha tocado siguen a estos textos, así que su cambio es una versión legal nueva (#334).
  */
-export const LEGAL_DEFAULTS_UPDATED_AT = "2026-11-14";
+export const LEGAL_DEFAULTS_UPDATED_AT = "2026-12-06";
 
 /**
  * Versión vigente de los textos legales = la fecha de «Última actualización» de /legal: la de la última publicación
@@ -98,7 +98,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Si invitas a otros creadores, recibes un {referidos_creador} % de lo que cobren tus 5 primeros invitados en sus 3 primeras campañas y, del 6.º invitado en adelante, un {referidos_creador_top} % de lo que cobren en sus 3 primeras campañas. Lo paga Ritmya, no tu invitado.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Te pagamos el saldo que tengas; los vídeos sin verificar y los premios aún no repartidos ya no se pagan.
 - No hay exclusividad: puedes trabajar con quien quieras.
-- No se permite contenido ilegal, ofensivo, discriminatorio, violento, sexual explícito o que infrinja derechos de terceros, ni inflar métricas con bots o compras de seguidores o views. Puedes denunciar una campaña o un usuario con el botón «Denunciar»; lo revisamos y podemos suspender cuentas o retirar campañas.
+- No se permite contenido ilegal, ofensivo, discriminatorio, violento, sexual explícito o que infrinja derechos de terceros, ni inflar métricas con bots o compras de seguidores o views. Puedes reportar una campaña o un usuario con «Reportar» en la app o escribiéndonos desde Ayuda; lo revisamos y podemos suspender cuentas o retirar campañas.
 - Eres responsable de tus obligaciones fiscales y de tener los derechos del contenido que publicas, salvo la canción de la campaña.`,
 
   "terminos-artistas": `- Ritmya es para mayores de 18 años. Tu cuenta pasa una revisión: mientras tanto puedes entrar y verlo todo, pero no enviar campañas.
@@ -110,6 +110,6 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - El saldo que no uses sigue disponible para próximas campañas. Para devoluciones o cancelaciones, escríbenos a {email}.
 - Si traes a otra cuenta de artista o sello con tu enlace de «Invita y gana», te abonamos en tu saldo un {referidos_artista_1} % de lo que ingrese en sus 3 primeros meses, un {referidos_artista_2} % en los meses 4 a 6 y un {referidos_artista_3} % en los meses 7 a 12; después, nada. Lo paga Ritmya, no la cuenta invitada.
 - Puedes borrar tu cuenta cuando quieras desde Cuenta. Si eras la única persona de tu organización, la organización queda pausada y conservamos sus movimientos el tiempo que exige la ley; el saldo pendiente te lo devolvemos si nos lo pides.
-- Puedes denunciar a un creador con el botón «Denunciar»; lo revisamos y podemos suspender su cuenta.
+- Puedes reportar a un creador con «Reportar» en la app o escribiéndonos desde Ayuda; lo revisamos y podemos suspender su cuenta.
 - Garantizas que tienes los derechos de la canción que promocionas y que el brief cumple la ley.`,
 };

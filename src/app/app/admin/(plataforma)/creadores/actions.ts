@@ -20,6 +20,7 @@ import { formatMoney } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { priceEurSchema } from "@/lib/creator/validation";
 import { maskIban } from "@/lib/creator/fiscal";
+import { ageCheck, ageFromBirthDate } from "@/lib/creator/demographics";
 
 const LABELS: Record<string, string> = {
   display_name: "Nombre",
@@ -27,6 +28,7 @@ const LABELS: Record<string, string> = {
   country: "País",
   content_language: "Idioma",
   audience_country: "Audiencia principal",
+  birth_date: "Fecha de nacimiento",
   suggested_override_eur: "Precio sugerido manual",
   price_eur: "Precio fijado",
   internal_rating: "Valoración interna",
@@ -39,7 +41,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
-async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null }) {
+async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null; below_minimum_at?: string | null }) {
   const admin = createAdminClient();
   return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
@@ -116,6 +118,9 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
     } catch (e) {
       return { error: e instanceof Error ? e.message : "No se pudo comprobar el perfil." };
     }
+    // La edad no se puede forzar (C3): sin fecha de nacimiento o con una de menor, no se aprueba.
+    const age = checklist.find((r) => r.key === "age" && !r.ok);
+    if (age) return { error: `No se puede aprobar. ${age.label}.` };
     missing = checklist.filter((r) => !r.ok).map((r) => r.label.toLowerCase());
     belowMinimum = checklist.some((r) => r.key === "minimum" && !r.ok);
     const minNoteMissing = belowMinimum && (min_note ?? "").length < 3;
@@ -140,6 +145,8 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const rejectedFinal = status === "rejected";
   const { error } = await admin.from("creators").update({ review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }).eq("user_id", id);
   if (error) return { error: dbErrorMessage(error) };
+  // Aprobado: ya no está «pendiente de revisar sin el mínimo» (AD5). La excepción, si la hubo, queda en min_override_*.
+  if (status === "approved") await saveCreatorPrivate(id, { below_minimum_at: null });
   await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}), ...(belowMinimum ? { minimum_override: min_note } : {}) });
 
   // Correo al creador. "Pendiente" no avisa.
@@ -247,6 +254,8 @@ const profileSchema = z.object({
   country: z.string().trim().refine((c) => COUNTRIES.some(([k]) => k === c), "Elige un país de la lista."),
   content_language: z.string().trim().refine((c) => LANGS.some(([k]) => k === c), "Elige un idioma de la lista."),
   audience_country: z.string().trim().min(2).max(10),
+  // Vacío = se deja como estaba. Cualquier fecha real (también de menor: así queda bloqueado), C3.
+  birth_date: z.string().trim().optional().refine((v) => !v || ageFromBirthDate(v) != null, "Fecha de nacimiento no válida."),
   niches: z.string().optional(),
   suggested_override_eur: optionalNumber(z.number().min(0).max(100_000)),
   // Mismos límites que el creador en su perfil: euros enteros de 1 a 10.000.
@@ -273,7 +282,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   if (gone) return { error: gone };
   const admin = createAdminClient();
   const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
-    admin.from("creators").select("display_name, content_language, audience_country, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
+    admin.from("creators").select("display_name, content_language, audience_country, birth_date, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
     admin.from("profiles").select("full_name, country").eq("id", d.id).maybeSingle(),
   ]);
   if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
@@ -314,6 +323,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
     display_name: d.display_name,
     content_language: d.content_language,
     audience_country: d.audience_country,
+    ...(d.birth_date ? { birth_date: d.birth_date } : {}),
     niches: cleanNiches(d.niches),
     price_cents: d.price_eur == null ? null : Math.round(d.price_eur * 100),
     // Vacío = sin valor manual: se usa el calculado (#166).
@@ -340,7 +350,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
   if (recomputeError) return { ok: true, info: `Ficha guardada, pero no se pudo recalcular el sugerido: ${recomputeError}` };
-  const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
+  const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", d.birth_date && ageCheck(d.birth_date) !== "ok" ? "Ojo: con esa fecha de nacimiento es menor de edad; no se le puede aprobar ni apuntar a campañas." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
   return { ok: true, info: notes.join(" ") || undefined };
 }
 

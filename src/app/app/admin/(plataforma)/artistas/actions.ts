@@ -22,7 +22,7 @@ import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, mayb
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
-const LABELS = { name: "Nombre", contact_email: "Email de contacto", website: "Web", spotify_url: "Spotify", instagram_url: "Instagram", tiktok_url: "TikTok", service_pct: "Servicio (%)", member_email: "Email de la primera persona", member_name: "Nombre de la primera persona", email: "Email", full_name: "Nombre", amount_eur: "Importe", reason: "Motivo", number: "Número de factura" };
+const LABELS = { name: "Nombre", contact_email: "Email de contacto", website: "Web", spotify_url: "Spotify", instagram_url: "Instagram", tiktok_url: "TikTok", service_pct: "Servicio (%)", member_email: "Email de la primera persona", member_name: "Nombre de la primera persona", email: "Email", full_name: "Nombre", amount_eur: "Importe", reason: "Motivo", number: "Número de factura", contract_signed_on: "Contrato firmado el" };
 
 /** La nota interna vive en organization_private (solo admin), no en la fila que leen los miembros (#72). */
 async function saveInternalNote(orgId: string, note: string | undefined) {
@@ -42,6 +42,9 @@ const orgSchema = z.object({
   fiscal_name: z.string().trim().max(200).optional(),
   fiscal_id: z.string().trim().max(40).optional(),
   fiscal_address: z.string().trim().max(300).optional(),
+  // A17: con contrato firmado se puede publicar sin factura pagada (siempre con los datos fiscales).
+  contract_signed_on: z.union([z.literal(""), z.string().regex(/^d{4}-d{2}-d{2}$/, "Fecha no válida.")]).optional(),
+  contract_ref: z.string().trim().max(200).optional(),
   internal_note: z.string().trim().max(2000).optional(),
   // Sin valor: el % por defecto de Parámetros (#175).
   service_pct: optionalNumber(z.number().min(0).max(90)),
@@ -61,6 +64,8 @@ const clean = (d: z.infer<typeof orgSchema>, servicePct: number) => ({
   fiscal_name: d.fiscal_name || null,
   fiscal_id: d.fiscal_id || null,
   fiscal_address: d.fiscal_address || null,
+  contract_signed_on: d.contract_signed_on || null,
+  contract_ref: d.contract_ref || null,
   service_pct: servicePct,
 });
 
