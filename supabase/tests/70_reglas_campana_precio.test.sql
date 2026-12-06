@@ -48,11 +48,11 @@ insert into public.campaigns (id, org_id, name, status, budget_cents, formats, c
 -- ---------- 2. Premios ----------
 -- 2× (entra), 1,1× justo (entra), 1,05× (fuera) y sin views (fuera).
 alter table public.campaign_videos disable trigger user;
-insert into public.campaign_videos (id, campaign_id, creator_id, status, price_cents, platform, publication_status, published_url, published_at, verified_at, views, views_measured_at, decided_at) values
-  ('70b00000-0000-0000-0000-000000000001', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70111111-1111-1111-1111-111111111111', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@reguno/video/7480000000000000701', now() - interval '5 days', now() - interval '5 days', 600000, now(), now()),
-  ('70b00000-0000-0000-0000-000000000002', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70222222-2222-2222-2222-222222222222', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regdos/video/7480000000000000702', now() - interval '5 days', now() - interval '5 days', 11000, now(), now()),
-  ('70b00000-0000-0000-0000-000000000003', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70333333-3333-3333-3333-333333333333', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regtres/video/7480000000000000703', now() - interval '5 days', now() - interval '5 days', 10500, now(), now()),
-  ('70b00000-0000-0000-0000-000000000004', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70444444-4444-4444-4444-444444444444', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regcuatro/video/7480000000000000704', now() - interval '5 days', now() - interval '5 days', 0, now(), now());
+insert into public.campaign_videos (id, campaign_id, creator_id, status, price_cents, platform, publication_status, published_url, published_at, verified_at, views, views_measured_at, decided_at, payment_pending_at) values
+  ('70b00000-0000-0000-0000-000000000001', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70111111-1111-1111-1111-111111111111', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@reguno/video/7480000000000000701', now() - interval '5 days', now() - interval '5 days', 600000, now(), now(), now()),
+  ('70b00000-0000-0000-0000-000000000002', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70222222-2222-2222-2222-222222222222', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regdos/video/7480000000000000702', now() - interval '5 days', now() - interval '5 days', 11000, now(), now(), now()),
+  ('70b00000-0000-0000-0000-000000000003', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70333333-3333-3333-3333-333333333333', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regtres/video/7480000000000000703', now() - interval '5 days', now() - interval '5 days', 10500, now(), now(), now()),
+  ('70b00000-0000-0000-0000-000000000004', '70cccccc-cccc-cccc-cccc-cccccccccc01', '70444444-4444-4444-4444-444444444444', 'approved', 5000, 'tiktok', 'verified', 'https://www.tiktok.com/@regcuatro/video/7480000000000000704', now() - interval '5 days', now() - interval '5 days', 0, now(), now(), now());
 alter table public.campaign_videos enable trigger user;
 
 select is((select array_agg(creator_id order by rank) from public.campaign_prize_standings('70cccccc-cccc-cccc-cccc-cccccccccc01')),
