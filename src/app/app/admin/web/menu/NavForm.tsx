@@ -8,7 +8,9 @@ const DESTINATIONS = [
   { href: "/#como-funciona", label: "Home · Pasos" },
   { href: "/#historias", label: "Home · Historias" },
   { href: "/#faq", label: "Home · Preguntas frecuentes" },
-  { href: "/creadores", label: "Página Para creadores" },
+  { href: "/#invita", label: "Home · Invita y gana" },
+  { href: "/#retira", label: "Home · Retira tu dinero" },
+  { href: "/creadores", label: "Página Para influencers (cuánto cobras)" },
   { href: "/artistas", label: "Página Para artistas y sellos" },
   { href: "/como-funciona", label: "Página Cómo funciona" },
   { href: "/precios", label: "Página Precios" },
@@ -93,7 +95,7 @@ export function NavForm({ initial, hasDraft, version, unavailable }: { initial: 
         <Links title="Enlaces del menú" help="Cada uno lleva a una sección de la home o a una página. Máximo 7." items={c.header} onChange={(header) => ed.set((x) => ({ ...x, header }))} max={7} unavailable={unavailable} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Botón de entrar">{(p) => <input {...p} className="input" maxLength={30} {...f("login_label")} />}</Field>
-          <Field label="Botón de registro" help="El registro público es para creadores; los artistas llegan por Contacto.">{(p) => <input {...p} className="input" maxLength={30} {...f("signup_label")} />}</Field>
+          <Field label="Botón de registro" help="El botón principal del menú sin sesión (con sesión sale «Ir a mi panel»).">{(p) => <input {...p} className="input" maxLength={30} {...f("signup_label")} />}</Field>
         </div>
       </div>
       <div className="card space-y-5">
@@ -104,6 +106,10 @@ export function NavForm({ initial, hasDraft, version, unavailable }: { initial: 
           <Field label="Título de la columna de enlaces">{(p) => <input {...p} className="input" maxLength={40} {...f("footer_title")} />}</Field>
           <Field label="Teléfono (opcional)" help="Se muestra en /contacto.">{(p) => <input {...p} type="tel" className="input" maxLength={20} {...f("contact_phone")} placeholder="+34 600 000 000" />}</Field>
           <Field label="Enlace para reservar una llamada (opcional)" help="Calendly, Google Calendar… (https://). Se muestra en /contacto.">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("booking_url")} placeholder="https://" />}</Field>
+          <Field label="App Store (opcional)" help="Enlace de la app en la App Store (https://). Sale en el pie.">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("app_store_url")} placeholder="https://apps.apple.com/…" />}</Field>
+          <Field label="Google Play (opcional)" help="Enlace de la app en Google Play (https://). Sale en el pie.">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("google_play_url")} placeholder="https://play.google.com/…" />}</Field>
+          <Field label="Instagram de Ritmya (opcional)" help="Sale en el pie y en los datos para buscadores (sameAs).">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("instagram_url")} placeholder="https://www.instagram.com/…" />}</Field>
+          <Field label="TikTok de Ritmya (opcional)" help="Sale en el pie y en los datos para buscadores (sameAs).">{(p) => <input {...p} type="url" className="input" maxLength={300} {...f("tiktok_url")} placeholder="https://www.tiktok.com/@…" />}</Field>
           <Field className="sm:col-span-2" label="Frase de la línea final">{(p) => <input {...p} className="input" maxLength={120} {...f("footer_claim")} />}</Field>
         </div>
         <Links

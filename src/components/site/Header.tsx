@@ -82,7 +82,7 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
               <Link href="/entrar" className="btn-ghost">
                 {nav.login_label}
               </Link>
-              <Link href="/registro" className="btn-primary" title="Registro para creadores, artistas y sellos">
+              <Link href="/registro" className="btn-primary" title="Registro para influencers, artistas y sellos">
                 {nav.signup_label}
               </Link>
             </>
@@ -127,8 +127,8 @@ export function Header({ logo, nav }: { logo?: LogoImage; nav: NavContent }) {
             )}
           </div>
           {!signedIn && (
-            <Link href="/contacto" onClick={() => setOpenAt(null)} className="mt-4 text-center text-sm text-muted hover:text-foreground">
-              ¿Eres artista o sello? Habla con nosotros
+            <Link href="/artistas" onClick={() => setOpenAt(null)} className="mt-4 text-center text-sm text-muted hover:text-foreground">
+              ¿Eres artista? Lanza tu campaña
             </Link>
           )}
         </nav>

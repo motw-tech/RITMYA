@@ -44,7 +44,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
           </label>
           <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="vz-range mt-5 w-full" style={{ "--pct": pct(avgPrice, minPriceEur, priceMax) } as React.CSSProperties} aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
           <p id="avg-help" className="mt-3 text-sm text-muted">
-            El precio de cada creador sale de la mediana de sus views: unos {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
+            El precio de cada influencer va según la media de sus views: unos {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
           </p>
         </div>
       </div>
@@ -73,7 +73,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
         {e.videos === 0 ? (
           <p className="relative mt-4 text-sm text-danger" role="status">Con este presupuesto no llega para un vídeo a ese precio. Sube el presupuesto o baja el precio medio.</p>
         ) : (
-          <p className="relative mt-4 text-sm text-muted">Estimación orientativa: las views reales dependen de cada creador y cada vídeo.{prizes && e.prizeReservedEur > 0 ? ` Los premios se reparten al cerrar la campaña entre los 3 creadores con mejor resultado frente a su media de views (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
+          <p className="relative mt-4 text-sm text-muted">Estimación orientativa: las views reales dependen de cada influencer y cada vídeo.{prizes && e.prizeReservedEur > 0 ? ` Los premios se reparten al cerrar la campaña entre los 3 vídeos con mejor resultado frente a la media de su influencer (${e.prizesEur.map((x) => formatEur(x)).join(", ")}); lo que no se adjudique vuelve a tu saldo.` : ""}</p>
         )}
       </div>
     </div>

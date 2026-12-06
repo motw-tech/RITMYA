@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { STEP_TEXT_MAX, STEP_TEXT_RECOMMENDED, type StepItem, type StepsContent, type StepVisual } from "@/lib/site-content";
+import { STEP_TEXT_MAX, STEP_TEXT_RECOMMENDED, STEPS_MAX, type StepItem, type StepsContent, type StepVisual } from "@/lib/site-content";
 import { Counter, Field, MediaPicker, moveItem, NavLinksWarning, numText, numValue, RowTools, SaveBar, useSectionEditor } from "../_shared/editor";
 
 const VISUALS: { value: StepVisual; label: string }[] = [
@@ -38,7 +38,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Texto pequeño (con icono)">{(p) => <input {...p} className="input" maxLength={80} value={c.eyebrow} onChange={(e) => patch({ eyebrow: e.target.value })} placeholder="¿Cómo funciona?" />}</Field>
         <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={80} value={c.title} onChange={(e) => patch({ title: e.target.value })} placeholder="Empieza a ganar" />}</Field>
-        <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={80} value={c.highlight} onChange={(e) => patch({ highlight: e.target.value })} placeholder="en solo 3 pasos" />}</Field>
+        <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={80} value={c.highlight} onChange={(e) => patch({ highlight: e.target.value })} placeholder="paso a paso" />}</Field>
       </div>
 
       <div>
@@ -80,7 +80,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
             </fieldset>
           ))}
         </div>
-        <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => patch({ steps: [...c.steps, { title: "", text: "", visual: "none" }] })} disabled={c.steps.length >= 4}>
+        <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => patch({ steps: [...c.steps, { title: "", text: "", visual: "none" }] })} disabled={c.steps.length >= STEPS_MAX}>
           + Añadir paso
         </button>
       </div>

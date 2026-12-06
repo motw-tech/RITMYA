@@ -6,5 +6,5 @@ export const contentType = "image/png";
 export const revalidate = 3600;
 
 export default function Image() {
-  return renderOg({ eyebrow: "Precios", title: "Sin cuotas. Pagas por campaña.", subtitle: "Gratis para creadores. Para artistas, un porcentaje de servicio sobre lo que ingresan." });
+  return renderOg({ eyebrow: "Precios", title: "Sin cuotas. Pagas por campaña.", subtitle: "Gratis para influencers. Para artistas, un porcentaje de servicio sobre lo que ingresan." });
 }

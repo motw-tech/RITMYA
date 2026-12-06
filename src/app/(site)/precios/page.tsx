@@ -10,7 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("precios", {
     title: "Precios",
-    description: "Gratis para creadores. Los artistas pagan el presupuesto de su campaña, todo incluido y sin cuotas. Condiciones a medida para sellos.",
+    description: "Gratis para influencers. Los artistas pagan el presupuesto de su campaña, todo incluido y sin cuotas, y solo los vídeos que aprueban. Condiciones a medida para sellos.",
     path: "/precios",
   });
 }
@@ -21,14 +21,14 @@ export default async function PreciosPage() {
   // El % de servicio no se publica (reunión del 07/11/2026): el artista ve su presupuesto, con el servicio dentro.
   const plans = [
     {
-      tag: "Creadores",
+      tag: "Influencers",
       title: "Gratis para empezar",
       price: "0 €",
       unit: "de alta",
-      text: "Cobras por cada vídeo publicado y verificado. Antes de proponer tu precio ves lo que recibirás.",
-      points: [`Cobro gratis a los ${commissions.payout_wait_days} días`, `Antes (desde ${formatEur(commissions.early_payout_min_eur)}), con un ${withdraw} de gestión`, `A Revolut sin comisión; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro`, "Sin cuotas ni exclusividad"],
+      text: `Cobras por cada vídeo aprobado, con un ${formatPct(commissions.creator_fee_pct)} de gestión descontado. Antes de proponer tu precio ves lo que recibirás.`,
+      points: [`Retiro gratis a los ${commissions.payout_wait_days} días`, `Antes (desde ${formatEur(commissions.early_payout_min_eur)}), con un ${withdraw}`, `A Revolut sin comisión; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro`, "Sin cuotas ni exclusividad"],
       href: "/registro",
-      cta: "Crear mi perfil",
+      cta: "Empezar a cobrar",
       featured: false,
     },
     {
@@ -36,8 +36,8 @@ export default async function PreciosPage() {
       title: "Tu presupuesto, todo incluido",
       price: "Tú decides",
       unit: "por campaña",
-      text: "Decides cuánto invertir y lo ingresas por transferencia. Cada vídeo publicado y verificado se paga con él, al precio de cada creador.",
-      points: ["Lo que ves es lo que pagas", "Solo vídeos publicados y verificados", "Lo que no se gaste queda en tu saldo"],
+      text: "Decides cuánto invertir. Tu dinero no sale hasta que apruebas un vídeo, al precio que acordaste con cada influencer.",
+      points: ["Lo que ves es lo que pagas", "Solo los vídeos que apruebas", "Lo que no se gaste queda en tu saldo"],
       href: "/registro?tipo=artista",
       cta: "Crear cuenta de artista",
       featured: true,
@@ -59,7 +59,7 @@ export default async function PreciosPage() {
       <Hero
         eyebrow={meta.eyebrow || "Precios"}
         title={meta.title || "Sin cuotas. Pagas por campaña."}
-        intro={meta.intro || "Registrarse es gratis. Los creadores cobran el precio que acuerdan por vídeo; los artistas pagan el presupuesto de su campaña, todo incluido, y solo se gasta en vídeos publicados."}
+        intro={meta.intro || "Registrarse es gratis. Los influencers cobran el precio que acuerdan por vídeo; los artistas pagan el presupuesto de su campaña, todo incluido, y solo se gasta en vídeos publicados."}
       />
 
       <Section n={1} eyebrow="Planes" title="Un modelo," accent="tres formas de usarlo.">
@@ -97,7 +97,7 @@ export default async function PreciosPage() {
         <BudgetCalculator servicePct={commissions.artist_pct} cpmEur={pricing.cpm_eur} minPriceEur={pricing.min_eur} maxPriceEur={pricing.max_eur} prizes={{ poolPct: commissions.prize_pool_pct, split: prizeSplit(commissions), maxEur: commissions.prize_pool_max_eur }} />
       </Section>
 
-      <CtaBand title="Cómo funciona una campaña," accent="paso a paso." text="Propuestas de los creadores, vídeos publicados y verificados, y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />
+      <CtaBand title="Cómo funciona una campaña," accent="paso a paso." text="Propuestas de los influencers, vídeos publicados y aprobados, y cobro." primary={{ href: "/como-funciona", label: "Ver cómo funciona" }} />
     </>
   );
 }
