@@ -57,7 +57,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     admin.from("campaign_budget_requests").select("id, amount_cents, note, created_at").eq("campaign_id", id).eq("status", "pending").order("created_at"),
   ]);
   const changeRequests = must(changesRes, "cambios propuestos") ?? [];
-  const budgetRequests = must(budgetReqRes, "ampliaciones de bolsa") ?? [];
+  const budgetRequests = must(budgetReqRes, "ampliaciones de presupuesto") ?? [];
   const c = must(cRes, "campaña");
   if (!c) notFound();
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
@@ -314,15 +314,15 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           <Card title="Resultados">
             <CampaignPerformance videos={videos ?? []} names={Object.fromEntries([...creators.values()].map((x) => [x.user_id, x.display_name ?? "Creador"]))} light />
             {budget.bonus_reserved_cents || budget.bonus_charged_cents ? (
-              <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados de la bolsa · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
+              <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados del presupuesto · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
             ) : null}
           </Card>
           <details className="card [&[open]>summary]:mb-3">
             <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
-              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - svc)) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
-              <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
+              <li>Lo que queda es saldo para campañas. El <strong>presupuesto</strong> de cada campaña va íntegro a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - svc)) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
+              <li>Cada vídeo aprobado descuenta del presupuesto <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador le llega ese precio <strong>menos su comisión</strong> (10 % en Parámetros: propone 100 € → recibe 90 €), al cobrarse cada vídeo. Si retira antes del plazo, se le descuenta además el % de cobro anticipado.</li>
             </ol>
           </details>

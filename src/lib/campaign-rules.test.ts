@@ -195,7 +195,7 @@ describe("formulario de campaña", () => {
     expect(empty.success && [empty.data.budget_eur, empty.data.max_creators, empty.data.max_videos_per_creator]).toEqual([undefined, undefined, undefined]);
     const one = campaignContentSchema.safeParse({ name: "Ok", budget_eur: "1", max_creators: "1", max_videos_per_creator: "1" });
     expect(one.success).toBe(true);
-    for (const [field, msg] of [["budget_eur", /^Bolsa: mínimo 1 €/], ["max_creators", /^Máx\. creadores: mínimo 1/], ["max_videos_per_creator", /^Máx\. vídeos por creador: mínimo 1/]] as const) {
+    for (const [field, msg] of [["budget_eur", /^Presupuesto: mínimo 1 €/], ["max_creators", /^Máx\. creadores: mínimo 1/], ["max_videos_per_creator", /^Máx\. vídeos por creador: mínimo 1/]] as const) {
       const zero = campaignContentSchema.safeParse({ name: "Ok", [field]: "0" });
       expect(zero.success ? "" : zero.error.issues[0].message).toMatch(msg);
     }

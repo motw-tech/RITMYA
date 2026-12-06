@@ -50,7 +50,7 @@ export default async function AdminParams() {
             <RemeasurePanel />
           </Card>
         </div>
-        <Card title="Comisiones y bolsas">
+        <Card title="Comisiones y bolsa de premios">
           <CommissionsForm initial={cfg.commissions} version={cfg.commissionsAt} />
           {cfg.commissionsAt && <p className="help mt-3">Versión vigente: {formatDateTimeEs(cfg.commissionsAt)}.</p>}
         </Card>

@@ -190,7 +190,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
               <Notice tone="info" title="Tu plazo para publicar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice>
             )}
-            {v.budgetShort && <Notice tone="warn" title="La bolsa de esta campaña está agotada">No puedes enviar más vídeos hasta que el artista amplíe la bolsa.</Notice>}
+            {v.budgetShort && <Notice tone="warn" title="El presupuesto de esta campaña está agotado">No puedes enviar más vídeos hasta que el artista amplíe el presupuesto.</Notice>}
             {(v.isIn || v.videos.length > 0) && (
               <section className="vz-app-card order-2 px-4 py-4 md:order-none" aria-labelledby="tus-videos">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

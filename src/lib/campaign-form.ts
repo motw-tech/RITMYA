@@ -25,7 +25,7 @@ export function normalizeUrl(v: unknown): unknown {
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
 const eur = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(0, `${label}: no puede ser negativo`).max(1_000_000, `${label}: demasiado alto`).optional());
 /** Bolsa: vacía = sin bolsa; si se pone, al menos 1 € (con 0 no se podría aceptar ni aprobar a nadie). */
-const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjala vacía si no quieres bolsa)`).max(1_000_000, `${label}: demasiado alto`).optional());
+const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjalo vacío si no quieres presupuesto)`).max(1_000_000, `${label}: demasiado alto`).optional());
 /** Máximos: vacío = sin límite; si se pone, al menos 1 (con 0 la campaña no admitiría a nadie). */
 const limit = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(1, `${label}: mínimo 1 (déjalo vacío si no quieres límite)`).max(10_000, `${label}: demasiado alto`).optional());
 /**
@@ -162,7 +162,7 @@ export const campaignContentSchema = z
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(3),
     max_videos_per_creator: limit("Máx. vídeos por creador"),
-    budget_eur: budget("Bolsa"),
+    budget_eur: budget("Presupuesto"),
     cpm_eur: cpmField(),
     suggested_min_eur: eur("Orientación mínima"),
     suggested_max_eur: eur("Orientación máxima"),
@@ -314,7 +314,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", 
   start_date: "Inicio",
   end_date: "Fin",
   cpm_eur: "CPM (€ por 1.000 views)",
-  budget_cents: "Bolsa",
+  budget_cents: "Presupuesto",
 };
 
 /** JSON con las claves ordenadas (jsonb reordena las claves al guardarlas). */

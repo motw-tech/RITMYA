@@ -75,7 +75,7 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
       {bonus && v.bonus_target_views ? (
         <p className="mt-1">
           <span className={BONUS_STATUS[bonus].tone}>{BONUS_STATUS[bonus].label}</span>
-          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(by === "org" ? toOrgGross(v.bonus_reserved_cents, servicePct) : v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados de la bolsa" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
+          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(by === "org" ? toOrgGross(v.bonus_reserved_cents, servicePct) : v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados del presupuesto" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
           {v.bonus_note && (bonus === "missed" || bonus === "void") ? ` · ${v.bonus_note}` : ""}
         </p>
       ) : null}

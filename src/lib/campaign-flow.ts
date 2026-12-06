@@ -183,7 +183,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
       if (error.hint === "above_creator_max" && app.band_max_cents != null) return { ok: false, error: `Este precio pasa del máximo de este creador (${fmt(app.band_max_cents)} por vídeo).` };
       if (error.hint === "below_creator_min" && app.band_min_cents != null) return { ok: false, error: `Este precio está por debajo del mínimo de este creador (${fmt(app.band_min_cents)} por vídeo).` };
       // Los demás mensajes de accept_application llevan precios en neto: a la organización, sin cifras.
-      if (by === "org" && error.hint === "sin_bolsa") return { ok: false, error: "Su precio ya no cabe en lo que queda libre de la bolsa. Amplía la bolsa o haz una contraoferta más baja." };
+      if (by === "org" && error.hint === "sin_bolsa") return { ok: false, error: "Su precio ya no cabe en lo que queda libre del presupuesto. Amplía el presupuesto o haz una contraoferta más baja." };
       if (by === "org" && error.hint === "changed") return { ok: false, error: "La propuesta ha cambiado. Recarga la página." };
       return { ok: false, error: dbErrorMessage(error) };
     }
@@ -203,7 +203,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const closed = canCounterProposal(app.status, c.status, c.end_date, todayMadrid());
     if (closed) return { ok: false, error: closed };
     const budget = await campaignBudget(c.id).catch(() => null);
-    if (!budget) return { ok: false, error: "No se ha podido comprobar la bolsa de la campaña. Inténtalo de nuevo." };
+    if (!budget) return { ok: false, error: "No se ha podido comprobar el presupuesto de la campaña. Inténtalo de nuevo." };
     // La organización escribe y ve en bruto: se comprueba en bruto (euros enteros, igual que lo que pide, cabe en la bolsa).
     const problem = counterOfferProblem(d.shown_cents ?? d.counter_cents, view(app.proposed_cents), view(budget.free_cents));
     if (problem) return { ok: false, error: problem };
@@ -305,7 +305,7 @@ export async function reviewVideo(actorId: string | null, by: "org" | "admin" | 
     const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId as string, p_by: by, p_comment: comment || null });
     if (error) {
       // Los mensajes de bolsa y saldo de approve_video llevan cifras en neto: a la organización, sin cifras (auditoría 14/11/2026).
-      if (by === "org" && error.hint === "budget_exceeded") return { ok: false, error: "No queda bolsa suficiente para este vídeo. Amplía la bolsa desde la cabecera de la campaña o rechaza el vídeo." };
+      if (by === "org" && error.hint === "budget_exceeded") return { ok: false, error: "No queda presupuesto suficiente para este vídeo. Amplía el presupuesto desde la cabecera de la campaña o rechaza el vídeo." };
       if (by === "org" && error.hint === "insufficient_balance") return { ok: false, error: "No hay saldo suficiente para este vídeo. Añade saldo o habla con Ritmya." };
       return { ok: false, error: dbErrorMessage(error) };
     }
@@ -366,19 +366,19 @@ export async function reviewVideo(actorId: string | null, by: "org" | "admin" | 
       const href = `/app/artista/campanas/${v.campaign_id}?t=videos`;
       // Cada cargo al saldo queda en el panel; si lo aprueba Ritmya, además por email (#143).
       // El cargo, como en Saldo y facturas (÷ 0,80, docs/precios-y-comisiones.md §3): así cuadra con el saldo que baja.
-      await notifyOrg(c.org_id, `Cargo de ${orgFmt(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : by === "auto" ? "Se ha aprobado automáticamente (nadie lo revisó a tiempo)" : "Se ha aprobado"} un vídeo de «${name}»: ${orgFmt(r.price_cents)} cargados a vuestro saldo (queda ${balFmt(r.balance_cents)})${left != null ? ` y ${orgLeft(left)} en la bolsa` : ""}.`, href, { kind: "charge", email: by !== "org" });
+      await notifyOrg(c.org_id, `Cargo de ${orgFmt(r.price_cents)} · vídeo aprobado en ${name}`, `${by === "admin" ? "Ritmya ha aprobado" : by === "auto" ? "Se ha aprobado automáticamente (nadie lo revisó a tiempo)" : "Se ha aprobado"} un vídeo de «${name}»: ${orgFmt(r.price_cents)} cargados a vuestro saldo (queda ${balFmt(r.balance_cents)})${left != null ? ` y ${orgLeft(left)} en el presupuesto` : ""}.`, href, { kind: "charge", email: by !== "org" });
     }
     if (c) {
       const crossed = budgetThresholdCrossed(r.budget_cents, usedBefore, usedAfter);
       if (crossed) {
-        await notifyOrg(c.org_id, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado o comprometido el 80 % de la bolsa de «${name}», contando la reserva de la bolsa de premios (quedan ${orgLeft(left)} en la bolsa). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
+        await notifyOrg(c.org_id, crossed === 100 ? `Presupuesto agotado en ${name}` : `Presupuesto al 80 % en ${name}`, crossed === 100 ? `El presupuesto de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que lo amplíes.` : `Ya se ha gastado o comprometido el 80 % del presupuesto de «${name}», contando la reserva de la bolsa de premios (quedan ${orgLeft(left)} en el presupuesto). Si quieres seguir aprobando vídeos, amplíalo desde la campaña.`, `/app/artista/campanas/${v.campaign_id}`, { kind: "budget", onlyOwners: true });
       }
     }
     return {
       ok: true,
       info: paid
-        ? `Cargo a la bolsa: ${(by === "org" || by === "admin" ? orgFmt : formatMoney)(r.price_cents)}${left != null ? ` · quedan ${(by === "org" || by === "admin" ? orgLeft : formatMoney)(left)} en la bolsa` : ""}.${linked ? " Comprobamos la publicación y se paga al creador." : " Ahora tiene que publicarlo y pegar el enlace."}`
-        : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en la bolsa y se pagan al verificar la publicación.`,
+        ? `Cargo al presupuesto: ${(by === "org" || by === "admin" ? orgFmt : formatMoney)(r.price_cents)}${left != null ? ` · quedan ${(by === "org" || by === "admin" ? orgLeft : formatMoney)(left)} en el presupuesto` : ""}.${linked ? " Comprobamos la publicación y se paga al creador." : " Ahora tiene que publicarlo y pegar el enlace."}`
+        : `Aprobado. ${fmt(r.price_cents)} quedan comprometidos en el presupuesto y se pagan al verificar la publicación.`,
     };
   }
 
@@ -428,7 +428,7 @@ export async function notifyPublicationCharge(campaignId: string, priceCents: nu
   const who = by === "admin" ? "Ritmya ha verificado" : by === "system" ? "Hemos verificado" : "Se ha verificado";
   const [bfmt, balFmt, lfmt] = await Promise.all([campaignMoney(campaignId, c.org_id), orgMoney(c.org_id), orgLeftMoney(campaignId)]);
   // El cargo, como en Saldo y facturas (÷ 0,80): así cuadra con el saldo que baja.
-  await notifyOrg(c.org_id, `Cargo de ${bfmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${bfmt(priceCents)} cargados a vuestro saldo (queda ${balFmt(balance)})${left != null ? ` y ${lfmt(left)} en la bolsa` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
+  await notifyOrg(c.org_id, `Cargo de ${bfmt(priceCents)} · publicación verificada en ${c.name}`, `${who} la publicación de un vídeo de «${c.name}»: ${bfmt(priceCents)} cargados a vuestro saldo (queda ${balFmt(balance)})${left != null ? ` y ${lfmt(left)} en el presupuesto` : ""}.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", email: by !== "org", wait: opts.wait });
   // Sin aviso del 80/100 %: este importe ya ocupaba la bolsa desde la aprobación del borrador, y el aviso salió entonces (reviewVideo).
 }
 
@@ -438,7 +438,7 @@ export async function notifyBudgetThreshold(campaignId: string, orgId: string, n
   const crossed = budgetThresholdCrossed(budget.budget_cents, budget.spent_cents - chargedCents, budget.spent_cents);
   if (crossed) {
     const fmt = await orgLeftMoney(campaignId);
-    await notifyOrg(orgId, crossed === 100 ? `Bolsa agotada en ${name}` : `Bolsa al 80 % en ${name}`, crossed === 100 ? `La bolsa de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que la amplíes.` : `Ya se ha gastado el 80 % de la bolsa de «${name}» (quedan ${fmt(left)}). Si quieres seguir aprobando vídeos, amplíala desde la campaña.`, `/app/artista/campanas/${campaignId}`, { kind: "budget", onlyOwners: true, wait: opts.wait });
+    await notifyOrg(orgId, crossed === 100 ? `Presupuesto agotado en ${name}` : `Presupuesto al 80 % en ${name}`, crossed === 100 ? `El presupuesto de «${name}» se ha agotado: no se podrán aprobar más vídeos hasta que lo amplíes.` : `Ya se ha gastado el 80 % del presupuesto de «${name}» (quedan ${fmt(left)}). Si quieres seguir aprobando vídeos, amplíalo desde la campaña.`, `/app/artista/campanas/${campaignId}`, { kind: "budget", onlyOwners: true, wait: opts.wait });
   }
 }
 
@@ -468,7 +468,7 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
   // Lo que vuelve (el cargo anulado) y lo comprometido, con el % de la campaña, como se cargó.
   const fmt = co ? await campaignMoney(r.campaign_id, co.org_id) : formatMoney;
   const back = fmt;
-  return { ok: true, info: paid ? `Aprobación anulada: ${back(r.charge_reversed_cents)} vuelven a la bolsa y a tu saldo.` : `Aprobación anulada: ${fmt(r.amount_cents)} dejan de estar comprometidos en la bolsa.` };
+  return { ok: true, info: paid ? `Aprobación anulada: ${back(r.charge_reversed_cents)} vuelven al presupuesto y a tu saldo.` : `Aprobación anulada: ${fmt(r.amount_cents)} dejan de estar comprometidos en el presupuesto.` };
 }
 
 /* ---------- Dinero de la organización ---------- */
@@ -529,7 +529,7 @@ export async function campaignBudget(campaignId: string): Promise<CampaignBudget
   const { data, error } = await createAdminClient().rpc("campaign_budget", { p_campaign: campaignId });
   if (error) {
     reportError("campaign_budget", error, { campaignId });
-    throw new Error("No se ha podido leer la bolsa de la campaña.");
+    throw new Error("No se ha podido leer el presupuesto de la campaña.");
   }
   return (data as unknown as CampaignBudget) ?? { budget_cents: null, spent_cents: 0, pending_cents: 0, pending_videos: 0, free_cents: null, charges_cents: 0 };
 }
@@ -572,12 +572,12 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
   // Bolsa y ampliación con el % de la campaña; el saldo libre, con el de la organización.
   const fmt = c ? await campaignMoney(campaignId, c.org_id) : formatMoney;
   const balFmt = c ? await orgMoney(c.org_id) : formatMoney;
-  if (r.duplicate) return { ok: true, applied: r.applied, info: r.applied ? `Esa ampliación ya estaba hecha (doble envío): la bolsa es de ${fmt(r.budget_cents)}.` : "Esa ampliación ya estaba pedida (doble envío): se aplicará sola al registrar tu ingreso." };
+  if (r.duplicate) return { ok: true, applied: r.applied, info: r.applied ? `Esa ampliación ya estaba hecha (doble envío): el presupuesto es de ${fmt(r.budget_cents)}.` : "Esa ampliación ya estaba pedida (doble envío): se aplicará sola al registrar tu ingreso." };
   if (r.applied) {
-    if (c) await notifyOrg(c.org_id, `Bolsa ampliada en ${c.name}`, `${actor.name} ha ampliado la bolsa de «${c.name}» en ${fmt(cents)} (ahora ${fmt(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
-    return { ok: true, applied: true, info: `Bolsa ampliada en ${fmt(cents)}: ahora es de ${fmt(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${balFmt(r.free_cents)}.` : `Usas ${balFmt(-r.free_cents)} de tu crédito permitido.`}` + dateInfo };
+    if (c) await notifyOrg(c.org_id, `Presupuesto ampliado en ${c.name}`, `${actor.name} ha ampliado el presupuesto de «${c.name}» en ${fmt(cents)} (ahora ${fmt(r.budget_cents)}).`, `/app/artista/campanas/${campaignId}`, { kind: "budget_extended", email: false });
+    return { ok: true, applied: true, info: `Presupuesto ampliado en ${fmt(cents)}: ahora es de ${fmt(r.budget_cents)}. ${r.free_cents >= 0 ? `Saldo libre restante: ${balFmt(r.free_cents)}.` : `Usas ${balFmt(-r.free_cents)} de tu crédito permitido.`}` + dateInfo };
   }
-  mailAdmins("ampliar bolsa", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar la bolsa en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`, `/app/admin/campanas/${campaignId}`);
+  mailAdmins("ampliar presupuesto", { name: actor.name, email: actor.email }, `«${c?.name ?? campaignId}»: piden ampliar el presupuesto en ${formatMoney(cents)}. Falta saldo libre: ${formatMoney(r.missing_cents ?? cents)}. Se aplicará sola al registrar el ingreso.${note ? `\n\n${note}` : ""}`, `/app/admin/campanas/${campaignId}`);
   return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${balFmt(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Ritmya.` + dateInfo };
 }
 
@@ -715,7 +715,7 @@ async function notifyReleasedVideo(r: Released, reason: string, by: "admin" | "s
     once ? `${once}:creator` : null,
   );
   const subject = `Vídeo aprobado sin publicar liberado · ${r.campaign_name}`;
-  const text = `${(await campaignMoney(r.campaign_id, r.org_id))(r.price_cents)} dejan de estar comprometidos en la bolsa de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Ritmya"}. Motivo: ${why}`;
+  const text = `${(await campaignMoney(r.campaign_id, r.org_id))(r.price_cents)} dejan de estar comprometidos en el presupuesto de «${r.campaign_name}»: un vídeo aprobado no se publicó y su aprobación ${by === "system" ? "ha caducado" : "la ha liberado Ritmya"}. Motivo: ${why}`;
   const href = `/app/artista/campanas/${r.campaign_id}?t=videos`;
   if (!once) {
     await notifyOrg(r.org_id, subject, text, href, { kind: "video_released" });
@@ -742,7 +742,7 @@ export async function releaseApprovedVideo(actorId: string, videoId: string, rea
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as unknown as Released;
   await notifyReleasedVideo(r, reason, "admin");
-  return { ok: true, info: `Compromiso liberado: ${formatMoney(r.price_cents)} vuelven a estar libres en la bolsa. Avisamos al creador y a la organización.` };
+  return { ok: true, info: `Compromiso liberado: ${formatMoney(r.price_cents)} vuelven a estar libres en el presupuesto. Avisamos al creador y a la organización.` };
 }
 
 /* ---------- Plazos automáticos (auditoría de Joan, 05/12/2026) ---------- */
@@ -792,7 +792,7 @@ async function notifyDeadlineRemoved(r: DeadlineRemoved): Promise<boolean> {
     const n = await notifyOrg(
       r.org_id,
       `Baja por plazo vencido · ${r.campaign_name}`,
-      `${await creatorName(r.creator_id)} no entregó su vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que le diste" : "en el plazo y no se le dio más tiempo"}: ha salido de la campaña y lo que tenía reservado vuelve a la bolsa.`,
+      `${await creatorName(r.creator_id)} no entregó su vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que le diste" : "en el plazo y no se le dio más tiempo"}: ha salido de la campaña y lo que tenía reservado vuelve al presupuesto.`,
       `/app/artista/campanas/${r.campaign_id}`,
       { kind: "deadline", wait: true },
     );

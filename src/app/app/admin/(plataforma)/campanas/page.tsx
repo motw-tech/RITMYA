@@ -25,7 +25,7 @@ const PENDING: Record<string, string> = {
   "sin-saldo": "publicaciones verificadas sin saldo para pagar",
   plazos: "plazos vencidos (vídeo sin entregar)",
   cambios: "cambios pedidos por la organización",
-  ampliaciones: "ampliaciones de bolsa pendientes",
+  ampliaciones: "ampliaciones de presupuesto pendientes",
 };
 
 const filters = z.object({

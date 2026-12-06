@@ -20,7 +20,7 @@ export const POINTS = {
 export const RULES: { text: string; points: string; negative?: boolean }[] = [
   { text: "Cada vídeo aprobado", points: `+${POINTS.approved_video}` },
   { text: "Campaña en la que entregaste tu vídeo dentro del plazo", points: `+${POINTS.on_time}` },
-  { text: `Views de cada vídeo (a 30 días si ya se han medido) frente a tu propia mediana de views, no la de otros (la fijada al entrar en la campaña o, si no, la de tu cuenta vinculada): (views ÷ mediana − 0,5) × 5, redondeado, con un máximo de ${POINTS.views_ratio_max}. Igual que tu mediana, 3 puntos; el doble, 8; 3,5 veces o más, ${POINTS.views_ratio_max}. Sin mediana, 0`, points: `hasta +${POINTS.views_ratio_max}` },
+  { text: `Views de cada vídeo (a 30 días si ya se han medido) frente a tu propia media de views, no la de otros (la fijada al entrar en la campaña o, si no, la de tu cuenta vinculada): (views ÷ media − 0,5) × 5, redondeado, con un máximo de ${POINTS.views_ratio_max}. Igual que tu media, 3 puntos; el doble, 8; 3,5 veces o más, ${POINTS.views_ratio_max}. Sin media, 0`, points: `hasta +${POINTS.views_ratio_max}` },
   { text: "Campaña terminada en la que tienes vídeos aprobados", points: `+${POINTS.campaign_done}` },
   { text: "Cada 3 vídeos aprobados seguidos sin incidencias (cambios pedidos, rechazos, avisos o penalizaciones)", points: `+${POINTS.streak_bonus}` },
   { text: "Aviso", points: String(POINTS.warning), negative: true },
@@ -49,7 +49,7 @@ export function scoreRow(r: RankComponents): RankRow {
   };
   add("Vídeos aprobados", r.videos * POINTS.approved_video);
   add("Entregas a tiempo", r.on_time * POINTS.on_time);
-  add("Views sobre tu mediana", r.views_points);
+  add("Views sobre tu media", r.views_points);
   add("Campañas completadas", r.campaigns_done * POINTS.campaign_done);
   add("Racha sin incidencias", r.streaks * POINTS.streak_bonus);
   add("Avisos", r.warnings * POINTS.warning);

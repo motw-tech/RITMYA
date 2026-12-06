@@ -713,7 +713,7 @@ async function notifyBonusCharge(campaignId: string, cents: number, bonusDay: nu
     const left = budget.budget_cents != null ? budget.budget_cents - budget.spent_cents : null;
     // En bruto, como notifyPublicationCharge: el cargo y el saldo ÷ 0,80 y lo que queda como la barra de la campaña.
     const [gross, balFmt, leftFmt] = await Promise.all([campaignMoney(campaignId, c.org_id), orgMoney(c.org_id), orgLeftMoney(campaignId)]);
-    await notifyOrg(c.org_id, `Cargo de ${gross(cents)} · bonus por views en ${c.name}`, `Un vídeo de «${c.name}» ha superado su objetivo de views: ${gross(cents)} de bonus cargados a vuestro saldo (queda ${balFmt(balance)})${left != null ? ` y ${leftFmt(left)} en la bolsa` : ""}. El creador lo recibe si el vídeo sigue publicado a los ${bonusDay} días; si no, se os devuelve.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", wait: true });
+    await notifyOrg(c.org_id, `Cargo de ${gross(cents)} · bonus por views en ${c.name}`, `Un vídeo de «${c.name}» ha superado su objetivo de views: ${gross(cents)} de bonus cargados a vuestro saldo (queda ${balFmt(balance)})${left != null ? ` y ${leftFmt(left)} en el presupuesto` : ""}. El creador lo recibe si el vídeo sigue publicado a los ${bonusDay} días; si no, se os devuelve.`, `/app/artista/campanas/${campaignId}?t=videos`, { kind: "charge", wait: true });
     await notifyBudgetThreshold(campaignId, c.org_id, c.name, budget, cents, { wait: true });
   } catch (e) {
     reportError("notifyBonusCharge", e, { campaignId });

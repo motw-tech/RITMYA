@@ -299,7 +299,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {history.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-xs">
-                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Mediana</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
+                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Media</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
                   <tbody className="divide-y divide-border">
                     {history.map((h) => {
                       const acc = h.creator_accounts as unknown as { platform: string; handle: string };

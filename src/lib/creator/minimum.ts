@@ -69,7 +69,7 @@ const fmt = (n: number) => new Intl.NumberFormat("es-ES", { useGrouping: "always
 
 /** «10.000 seguidores y 10.000 views de mediana en TikTok» (textos de la web y avisos). */
 export function minimumSentence(min: CreatorMinimum): string {
-  return `${fmt(min.min_followers)} seguidores y una mediana de ${fmt(min.min_avg_views)} views por vídeo en TikTok`;
+  return `${fmt(min.min_followers)} seguidores y una media de ${fmt(min.min_avg_views)} views por vídeo en TikTok`;
 }
 
 /** Explicación para el creador: cuánto tiene, cuánto le falta y qué puede hacer. */
@@ -83,15 +83,15 @@ export function minimumMessage(r: MinimumResult): { title: string; text: string 
     case "below": {
       const gaps = [
         r.missingFollowers ? `${fmt(r.missingFollowers)} seguidores` : "",
-        r.missingViews ? `${fmt(r.missingViews)} views más de mediana` : "",
+        r.missingViews ? `${fmt(r.missingViews)} views más de media` : "",
       ].filter(Boolean);
       return {
         title: "Todavía no llegas al mínimo para entrar",
-        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 30 días); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Puedes enviar tu perfil igualmente: el equipo de Ritmya lo revisará a mano.`,
+        text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una media de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (últimos 30 días); pedimos ${need}. Te faltan ${gaps.join(" y ")}. Puedes enviar tu perfil igualmente: el equipo de Ritmya lo revisará a mano.`,
       };
     }
     case "ok":
-      return { title: "Llegas al mínimo para entrar", text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una mediana de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (pedimos ${need}).` };
+      return { title: "Llegas al mínimo para entrar", text: `Tienes ${fmt(r.followers ?? 0)} seguidores y una media de ${fmt(r.medianViews ?? 0)} views por vídeo en TikTok (pedimos ${need}).` };
   }
 }
 
@@ -100,14 +100,14 @@ export const MINIMUM_SHORT: Record<MinimumStatus, string> = { ok: "Cumple", belo
 
 /** Línea de la lista de requisitos del admin, con las cifras del creador frente al mínimo. */
 export function minimumCheckLabel(r: MinimumResult): string {
-  const need = `${fmt(r.min.min_followers)} seguidores y ${fmt(r.min.min_avg_views)} views de mediana`;
+  const need = `${fmt(r.min.min_followers)} seguidores y ${fmt(r.min.min_avg_views)} views de media`;
   switch (r.status) {
     case "no_tiktok":
       return `Llega al mínimo para entrar (${need} en TikTok): no tiene TikTok`;
     case "pending":
       return `Llega al mínimo para entrar (${need} en TikTok): cifras de TikTok sin leer (vuelve a medir la cuenta)`;
     default:
-      return `Llega al mínimo para entrar (${need} en TikTok): tiene ${fmt(r.followers ?? 0)} seguidores y ${fmt(r.medianViews ?? 0)} views de mediana`;
+      return `Llega al mínimo para entrar (${need} en TikTok): tiene ${fmt(r.followers ?? 0)} seguidores y ${fmt(r.medianViews ?? 0)} views de media`;
   }
 }
 

@@ -173,7 +173,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
             {admin
               ? `Importes como los ve la organización (servicio del ${pct} %) y, debajo, en neto.`
               : ""}{" "}
-            Bolsa de la campaña: {c.budget_cents != null ? formatMoney(gross(c.budget_cents)) : "sin tope"}
+            Presupuesto de la campaña: {c.budget_cents != null ? formatMoney(gross(c.budget_cents)) : "sin tope"}
             {admin && c.budget_cents != null ? ` (neto ${formatMoney(c.budget_cents)})` : ""}. Las views se miden cada día durante {measureDays} días desde cada publicación.
           </p>
         </section>

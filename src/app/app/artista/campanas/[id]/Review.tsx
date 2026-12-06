@@ -185,9 +185,9 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
         <Confirm
           question={
             payOn === "publication" ? (
-              <>¿Dar por bueno el vídeo? <strong className="text-foreground">{formatMoney(priceCents)}</strong> quedan comprometidos en la bolsa y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
+              <>¿Dar por bueno el vídeo? <strong className="text-foreground">{formatMoney(priceCents)}</strong> quedan comprometidos en el presupuesto y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-foreground">{formatMoney(priceCents)}</strong> de la bolsa?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-foreground">{formatMoney(priceCents)}</strong> del presupuesto?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
             )
           }
           yes={payOn === "publication" ? "Sí, dar por bueno" : "Sí, aprobar y pagar"}

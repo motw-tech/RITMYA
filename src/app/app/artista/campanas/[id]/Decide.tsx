@@ -60,7 +60,7 @@ export function Decide({ campaignId, status, pausedBy, note, isOwner, hasBudget 
         <p id="org-note-help" className="help">{formatNumber(text.length)} / {formatNumber(CAMPAIGN_LIMITS.note)} · Al guardar, se lo enviamos a Ritmya.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {status === "pending_approval" && (hasBudget || hasServices) && !isOwner && <p className="text-xs text-muted">{hasBudget ? "Esta campaña tiene bolsa y aprobarla reserva saldo" : "Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya"}: la aprueba el responsable de la organización.</p>}
+        {status === "pending_approval" && (hasBudget || hasServices) && !isOwner && <p className="text-xs text-muted">{hasBudget ? "Esta campaña tiene presupuesto y aprobarla reserva saldo" : "Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya"}: la aprueba el responsable de la organización.</p>}
         {status === "pending_approval" && (hasBudget || hasServices ? isOwner : true) && (
           <button type="button" className="btn-primary min-h-11" disabled={pending} aria-busy={pending} onClick={() => run(() => decideCampaign({ campaign_id: campaignId, decision: "approve", note: text }))}>
             <Icon name="check" size={16} /> {pending ? "Aprobando…" : "Aprobar campaña"}
@@ -132,10 +132,10 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
   }
   const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
   const room = freeOrgCents + creditCents;
-  if (!open) return <button id="ampliar-bolsa" type="button" className="vz-app-btn vz-app-btn-sm !min-h-11 !px-4 !text-sm" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar bolsa</button>;
+  if (!open) return <button id="ampliar-bolsa" type="button" className="vz-app-btn vz-app-btn-sm !min-h-11 !px-4 !text-sm" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar presupuesto</button>;
   return (
     <form id="ampliar-bolsa" className="flex w-full flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <label htmlFor="extend-eur" className="sr-only">Euros que añadir a la bolsa</label>
+      <label htmlFor="extend-eur" className="sr-only">Euros que añadir al presupuesto</label>
       <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>

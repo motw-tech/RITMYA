@@ -118,7 +118,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
           </div>
         )}
         {/* Sin bolsa no hay barra: el único límite es el saldo; se enseña lo gastado, como en la lista anterior. */}
-        {!bar && c.budget_cents == null && <p className="mt-3 text-[13px] text-muted">Sin bolsa definida{b?.spent_cents ? ` · gastado ${formatMoney(toOrgGross(b.spent_cents, pct))}` : ""}</p>}
+        {!bar && c.budget_cents == null && <p className="mt-3 text-[13px] text-muted">Sin presupuesto definido{b?.spent_cents ? ` · gastado ${formatMoney(toOrgGross(b.spent_cents, pct))}` : ""}</p>}
         <div className="mt-3 grid grid-cols-2 gap-2">
           {past ? (
             <>
@@ -142,7 +142,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   const empty = (t: string) => <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">{t}</p>;
   return (
     <>
-      <PageTitle title="Mis campañas" subtitle="Pagas solo por vídeos aprobados. Cada campaña tiene su bolsa y su equipo de creadores." />
+      <PageTitle title="Mis campañas" subtitle="Pagas solo por vídeos aprobados. Cada campaña tiene su presupuesto y su equipo de creadores." />
       <section className="vz-app-dark mb-5 grid grid-cols-2 gap-3 px-5 py-5 md:grid-cols-4 md:px-6" aria-label="Resumen de todas las campañas">
         <div><p className="text-xs opacity-75">Views</p><p className="text-2xl font-extrabold tabular-nums">{formatNumber(totalViews)}</p></div>
         <div><p className="text-xs opacity-75">Pagado</p><p className="text-2xl font-extrabold tabular-nums">{formatMoney(paidGross)}</p></div>

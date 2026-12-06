@@ -33,7 +33,7 @@ export function campaignAvailability(c: CampaignLike, creatorsIn: number, freeCe
 export const AVAILABILITY_LABEL: Record<Availability, { label: string; tone: string }> = {
   abierta: { label: "Activa", tone: "bg-ok/15 text-ok" },
   llena: { label: "Completa", tone: "bg-white/10 text-white/70" },
-  sin_bolsa: { label: "Bolsa agotada", tone: "bg-white/10 text-white/70" },
+  sin_bolsa: { label: "Presupuesto agotado", tone: "bg-white/10 text-white/70" },
   terminada: { label: "Terminada", tone: "bg-white/10 text-white/70" },
   cerrada: { label: "Cerrada", tone: "bg-white/10 text-white/70" },
 };
@@ -44,7 +44,7 @@ export function availabilityReason(a: Availability, endDate: string | null): str
     case "llena":
       return "La campaña ya tiene todos los creadores que busca.";
     case "sin_bolsa":
-      return "La bolsa de esta campaña está agotada.";
+      return "El presupuesto de esta campaña está agotado.";
     case "terminada":
       return endDate ? `La campaña terminó el ${formatDateEs(endDate)}.` : "La campaña ha terminado.";
     case "cerrada":

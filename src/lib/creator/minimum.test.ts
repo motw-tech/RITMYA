@@ -56,8 +56,8 @@ describe("mínimo para entrar (TikTok)", () => {
   });
 
   it("frases con separador de miles", () => {
-    expect(minimumSentence(DEFAULT_CREATOR_MINIMUM)).toBe("10.000 seguidores y una mediana de 10.000 views por vídeo en TikTok");
-    expect(minimumCheckLabel(creatorMinimumStatus([tiktok()]))).toContain("tiene 12.000 seguidores y 15.000 views de mediana");
+    expect(minimumSentence(DEFAULT_CREATOR_MINIMUM)).toBe("10.000 seguidores y una media de 10.000 views por vídeo en TikTok");
+    expect(minimumCheckLabel(creatorMinimumStatus([tiktok()]))).toContain("tiene 12.000 seguidores y 15.000 views de media");
   });
 
   it("valida el formulario de Parámetros", () => {

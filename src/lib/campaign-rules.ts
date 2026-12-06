@@ -61,9 +61,9 @@ export function canCancelCampaign(status: CampaignStatus, pendingVideos: number)
 }
 
 export function canExtendBudget(status: CampaignStatus, budgetCents: number | null): No {
-  if (budgetCents == null) return "Esta campaña no tiene bolsa: el único límite es tu saldo.";
+  if (budgetCents == null) return "Esta campaña no tiene presupuesto: el único límite es tu saldo.";
   if (status === "approved" || status === "active" || status === "paused") return null;
-  if (status === "pending_review" || status === "pending_approval") return "Antes de publicarse, cambia la bolsa editando la campaña.";
+  if (status === "pending_review" || status === "pending_approval") return "Antes de publicarse, cambia el presupuesto editando la campaña.";
   return "La campaña está cerrada.";
 }
 
@@ -93,7 +93,7 @@ export function canRejectProposal(app: ApplicationStatus): No {
 /** Aceptar exige que en la bolsa libre quepa un vídeo a ese precio (igual que accept_application). */
 export function acceptBudgetProblem(freeCents: number | null, priceCents: number | null): No {
   if (freeCents == null || priceCents == null) return null;
-  return priceCents > freeCents ? "No cabe en la bolsa libre: amplía la bolsa (o pídeselo al responsable) o haz una contraoferta más baja." : null;
+  return priceCents > freeCents ? "No cabe en el presupuesto libre: amplía el presupuesto (o pídeselo al responsable) o haz una contraoferta más baja." : null;
 }
 
 /** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
@@ -102,7 +102,7 @@ export function counterOfferProblem(counterCents: number, proposedCents: number 
   if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
   if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
   // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €, como su propuesta.
-  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa (o pídeselo al responsable) o baja la contraoferta.";
+  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en el presupuesto no cabría ni un vídeo a ese precio. Amplía el presupuesto (o pídeselo al responsable) o baja la contraoferta.";
   return null;
 }
 

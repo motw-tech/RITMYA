@@ -407,7 +407,7 @@ export async function readInvoiceBankConfig(): Promise<{ ok: true; bank: Invoice
 
 /* ---------- Panel de creador ---------- */
 export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
-import { DEFAULT_PANEL as _DEFAULT_PANEL, type PanelContent as _PanelContent } from "@/lib/panel-content";
+import { mergePanel, type PanelContent as _PanelContent } from "@/lib/panel-content";
 /** Etiqueta de la caché de los textos del panel: Admin → Panel de creador la invalida al guardar (updateTag). */
 export const PANEL_TAG = "config:app.panel";
 /**
@@ -433,7 +433,8 @@ export const getPanelContent = async (): Promise<_PanelContent> => {
   });
   return toPanel(v);
 };
-const toPanel = (v: unknown): _PanelContent => (v && typeof v === "object" && !Array.isArray(v) ? ({ ..._DEFAULT_PANEL, ...(v as object) } as _PanelContent) : _DEFAULT_PANEL);
+/** Campo a campo y con versión de los textos (N6): ver mergePanel. */
+const toPanel = (v: unknown): _PanelContent => mergePanel(v);
 
 /**
  * Textos del panel con su versión (updated_at), para Admin → Panel de creador: si la lectura falla, devuelve el error

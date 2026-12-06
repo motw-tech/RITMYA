@@ -34,7 +34,7 @@ export function MinimumPanel({ accounts, minimum, run, pending, scrapingEnabled,
           </dd>
         </div>
         <div>
-          <dt className="au-muted text-dim">Mediana de views (30 días)</dt>
+          <dt className="au-muted text-dim">Media de views (30 días)</dt>
           <dd className="au-fg text-white">
             {r.medianViews != null ? formatNumber(r.medianViews) : "—"} <span className="text-dim">/ {formatNumber(minimum.min_avg_views)}</span>
           </dd>

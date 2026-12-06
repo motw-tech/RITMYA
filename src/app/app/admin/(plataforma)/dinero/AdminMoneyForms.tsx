@@ -335,7 +335,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           <label className="label" htmlFor={id("bearer")}>¿Quién paga el bonus?</label>
           <select id={id("bearer")} name="cost_bearer" className="input text-xs" required defaultValue="">
             <option value="" disabled>Elige…</option>
-            <option value="org">La organización (se le carga y descuenta de la bolsa)</option>
+            <option value="org">La organización (se le carga y descuenta del presupuesto)</option>
             <option value="viralizamos">Ritmya (coste interno)</option>
           </select>
         </div>

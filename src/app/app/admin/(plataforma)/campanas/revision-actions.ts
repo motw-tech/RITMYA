@@ -97,10 +97,10 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
     servicePct = await campaignServicePct(c.id, Number(org?.service_pct ?? 0));
     short = !freeError && free != null && Number(free) + credit < 0;
   }
-  const shortText = short && c.budget_cents != null ? `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (vuestro saldo quedará en negativo).` : "";
+  const shortText = short && c.budget_cents != null ? `El presupuesto de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (vuestro saldo quedará en negativo).` : "";
   await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
-  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` La bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar.` : ""}` };
+  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` El presupuesto (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar.` : ""}` };
 }
 
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
@@ -213,7 +213,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
     if (e1 || e2) return { ok: false, error: dbErrorMessage(e1 ?? e2) };
     const room = Number(free ?? 0) + (org?.credit_limit_cents ?? 0);
     if (room < r.amount_cents) {
-      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. La bolsa se amplía y la diferencia queda pendiente de ingresar (su saldo quedará en negativo).` };
+      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. El presupuesto se amplía y la diferencia queda pendiente de ingresar (su saldo quedará en negativo).` };
     }
   }
   const { data, error } = p.data.apply
@@ -224,7 +224,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
   if (!p.data.apply) {
     const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
     const name = c?.name ?? "tu campaña";
-    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, await campaignServicePct(r.campaign_id, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0)))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+    await notifyOrg(r.org_id, `Ampliación de presupuesto anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, await campaignServicePct(r.campaign_id, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0)))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
   }
   refresh(r.campaign_id);
   return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };

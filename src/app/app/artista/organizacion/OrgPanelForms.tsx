@@ -193,7 +193,7 @@ export function AddTeammate({ orgId, canInvite }: { orgId: string; canInvite: bo
           {role === "member" && (
             <label className="mt-2 flex min-h-11 items-center gap-2 text-xs text-foreground/80">
               <input type="checkbox" className="accent-[var(--brand)]" checked={canReviewVideos} onChange={(e) => setCanReviewVideos(e.target.checked)} />
-              Puede aprobar vídeos (aprobar un vídeo paga al creador con la bolsa)
+              Puede aprobar vídeos (aprobar un vídeo paga al creador con el presupuesto)
             </label>
           )}
         </div>

@@ -34,12 +34,12 @@ import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
 import { ageCheck } from "@/lib/creator/demographics";
 
-const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
+const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Presupuesto", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
 const money = optionalNumber(z.number().min(0).max(1_000_000));
 // Bolsa y máximos de la campaña (mismo criterio que src/lib/campaign-form.ts): vacío = sin bolsa / sin límite; con 0
 // la campaña no admitiría a nadie (accept_application, approve_video).
-const budgetMoney = optionalNumber(z.number().min(1, "mínimo 1 € (déjala vacía si no quieres bolsa).").max(1_000_000));
+const budgetMoney = optionalNumber(z.number().min(1, "mínimo 1 € (déjalo vacío si no quieres presupuesto).").max(1_000_000));
 const limitInt = optionalNumber(z.number().int("Escribe un número entero.").min(1, "mínimo 1 (déjalo vacío si no quieres límite).").max(10_000));
 const date = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional());
 
@@ -185,7 +185,7 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   // Fijar la bolsa es una decisión de dinero: el mismo permiso que cambiarla al editar (updateCampaign).
   if (p.data.budget_eur != null) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
-    if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjala vacía para crearla sin bolsa." } };
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjalo vacío para crearla sin presupuesto." } };
   }
   const noFormats = formatsProblem(p.data.formats);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
@@ -330,8 +330,8 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (next.budget_cents != null && next.budget_cents !== before.budget_cents) {
     // Solo un aviso tras guardar: si no se puede leer el saldo, se dice en lugar de compararlo con 0 €.
     const balance = await orgBalance(next.org_id).catch(() => null);
-    if (balance == null) info = "Guardado, pero no se ha podido leer el saldo de la organización para compararlo con la bolsa.";
-    else if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
+    if (balance == null) info = "Guardado, pero no se ha podido leer el saldo de la organización para compararlo con el presupuesto.";
+    else if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de presupuesto (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
   }
   revalidatePath(`/app/admin/campanas/${id.data}`);
   revalidatePath("/app/admin/campanas");
@@ -482,7 +482,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (to === "approved" && c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
     const credit = org?.credit_limit_cents ?? 0;
-    if (!freeError && free != null && Number(free) + credit < 0) info.push(`La bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (su saldo quedará en negativo).`);
+    if (!freeError && free != null && Number(free) + credit < 0) info.push(`El presupuesto (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (su saldo quedará en negativo).`);
   }
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
@@ -623,7 +623,7 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), max_videos_per_creator: 1, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
   await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name, budget_dropped: !keepBudget });
-  const aviso = keepBudget ? "" : `Copia creada sin bolsa (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
+  const aviso = keepBudget ? "" : `Copia creada sin presupuesto (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
   redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 

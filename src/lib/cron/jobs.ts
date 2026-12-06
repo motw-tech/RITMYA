@@ -89,7 +89,7 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const ended = !!c.end_date && c.end_date < todayMadrid();
       const email = ended ? null : await userEmail(a.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Tienes 24 h desde el fin del plazo para darle más tiempo desde la pestaña Creadores; si no, saldrá de la campaña y lo que tenía reservado volverá a la bolsa.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=creadores`)));
+      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Tienes 24 h desde el fin del plazo para darle más tiempo desde la pestaña Creadores; si no, saldrá de la campaña y lo que tenía reservado volverá al presupuesto.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=creadores`)));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(
@@ -156,7 +156,7 @@ export async function reconcile() {
         earning_charge: "movimientos cuyo cargo a la organización no cuadra",
         video_unpaid: "vídeos que deberían estar pagados y no lo están",
         org_negative: "organizaciones por debajo de su crédito",
-        campaign_overspent: "campañas que han gastado más que su bolsa",
+        campaign_overspent: "campañas que han gastado más que su presupuesto",
         referral_orphan: "comisiones de referido vivas de movimientos cancelados (corrígelas con un ajuste)",
         payment_incident: "incidencias de la pasarela sin resolver (importes distintos, devoluciones o contracargos)",
       };

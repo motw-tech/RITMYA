@@ -30,7 +30,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: 
           ? `${info.poolCents != null ? `${formatMoney(info.poolCents)} de la campaña` : "Parte de la campaña"} se reparte${info.poolCents != null ? "n" : ""} entre los ${info.split.length || 3} vídeos con mejor rendimiento, para que los creadores den lo mejor.`
           : audience === "creator"
             ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views al terminarla frente a la media de views de cada creador.`
-            : `${formatPct(info.poolPct)} de la bolsa para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.`}
+            : `${formatPct(info.poolPct)} del presupuesto para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views al finalizar la campaña frente a su media de views.`}
         {prizeRuleText(info.minRatio) ? ` ${prizeRuleText(info.minRatio)}` : ""}
       </p>
       {places.length > 0 ? (
@@ -39,7 +39,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience }: 
             <li key={p.rank} className={`rounded-xl border px-3 py-2 ${row}`}>
               <p className={`text-xs font-medium ${muted}`}>{placeLabel(p.rank)} puesto</p>
               <p className={`text-xl font-semibold ${light ? "" : "text-brand"}`}>{p.cents != null ? formatMoney(p.cents) : audience === "admin" ? formatPct(p.pct) : "—"}</p>
-              {p.cents != null && audience === "admin" && <p className={`text-[11px] ${muted}`}>{formatPct(p.pct)} de la bolsa</p>}
+              {p.cents != null && audience === "admin" && <p className={`text-[11px] ${muted}`}>{formatPct(p.pct)} del presupuesto</p>}
             </li>
           ))}
         </ul>

@@ -142,7 +142,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     const { data: orgRow } = await admin.from("organizations").select("review_status").eq("id", c.org_id).maybeSingle();
     if (orgRow && orgRow.review_status !== "approved") return fail("Vuestra cuenta está pendiente de revisión: podréis aprobar campañas en cuanto Ritmya la acepte. Si corre prisa, escríbenos y la publicamos nosotros.");
     // Aprobar una campaña con bolsa reserva saldo de la organización: como «Ampliar bolsa», solo el responsable.
-    if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.");
+    if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene presupuesto y aprobarla reserva saldo: la aprueba el responsable de la organización.");
     // Los servicios contratados se cobran al saldo al aprobarla (campaigns_charge_service_fee): también solo el responsable,
     // como al contratarlos (SERVICES_OWNER_ONLY).
     if ((c.service_fee_cents ?? 0) > 0 && !memberCan(g.member.role, "money")) return fail("Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya: la aprueba el responsable de la organización.");
@@ -165,7 +165,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
       const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (tu saldo quedará en negativo).`;
+      if (free != null && free + credit < 0) info = `El presupuesto de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (tu saldo quedará en negativo).`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
@@ -256,7 +256,7 @@ export interface CampaignFormState {
 }
 
 /** Propuesta de campaña nueva: queda «En revisión» hasta que Ritmya la apruebe (los creadores no la ven). */
-const BUDGET_OWNER_ONLY = "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Deja el campo vacío y pídeselo.";
+const BUDGET_OWNER_ONLY = "El presupuesto reserva saldo de la organización: lo fija o lo cambia el responsable. Deja el campo vacío y pídeselo.";
 /** Etiquetas de los cambios de servicios (aviso a Ritmya al reenviar una campaña). */
 const SERVICE_FIELD_LABEL: Record<string, string> = { selection_mode: "Elegir los creadores", review_mode: "Gestionar las aprobaciones", trend_by_ritmya: "Crear el trend", service_fee_cents: "Cuota de servicios" };
 /** Los servicios de Ritmya se cobran al saldo al publicar la campaña: como la bolsa, solo el responsable. */
@@ -333,7 +333,7 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear la campaña.") };
   await log(g.s.userId, "campaign.org_create", data.id, { org_id: g.orgId, budget_cents: row.budget_cents, service_fee_cents: svc.service_fee_cents, service_fees: svc.service_fees });
   const { data: org } = await admin.from("organizations").select("name").eq("id", g.orgId).maybeSingle();
-  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con una bolsa de ${formatMoney(row.budget_cents)}` : ""}${svc.service_fee_cents ? ` y servicios de Ritmya por ${formatMoney(svc.service_fee_cents)}` : ""}${services.trend ? " (Ritmya tiene que crear el trend)" : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
+  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con un presupuesto de ${formatMoney(row.budget_cents)}` : ""}${svc.service_fee_cents ? ` y servicios de Ritmya por ${formatMoney(svc.service_fee_cents)}` : ""}${services.trend ? " (Ritmya tiene que crear el trend)" : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
   refresh(data.id);
   redirect(`/app/artista/campanas/${data.id}?creada=1`);
 }
