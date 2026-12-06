@@ -717,6 +717,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "campaign_videos_boost_requested_by_fkey"
+            columns: ["boost_requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "campaign_videos_campaign_id_fkey"
             columns: ["campaign_id"]
             isOneToOne: false
@@ -1936,6 +1943,24 @@ export type Database = {
         }
         Relationships: []
       }
+      invoice_rect_counters: {
+        Row: {
+          last_number: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          last_number?: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          last_number?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
+      }
       money_approvals: {
         Row: {
           amount_cents: number
@@ -2095,6 +2120,13 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_invoices_rectifies_id_fkey"
+            columns: ["rectifies_id"]
+            isOneToOne: false
+            referencedRelation: "org_invoices"
             referencedColumns: ["id"]
           },
         ]
@@ -3726,6 +3758,7 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       campaign_free_cents: { Args: { p_campaign: string }; Returns: number }
+      campaign_pending_cents: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_reserved: { Args: { p_campaign: string }; Returns: number }
       campaign_prize_standings: {
         Args: { p_campaign: string; p_final?: boolean }
@@ -3858,6 +3891,7 @@ export type Database = {
           delivery_days: number
           end_date: string | null
           finished_at: string | null
+          format_briefs: Json
           formats: string[]
           hashtags: string[]
           id: string
@@ -3897,6 +3931,8 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          target_cities: string[]
+          target_gender: string
           trend_by_ritmya: boolean
           updated_at: string
         }[]
@@ -3925,6 +3961,7 @@ export type Database = {
           delivery_days: number
           end_date: string | null
           finished_at: string | null
+          format_briefs: Json
           formats: string[]
           hashtags: string[]
           id: string
@@ -3964,6 +4001,8 @@ export type Database = {
           submitted_by: string | null
           suggested_max_cents: number | null
           suggested_min_cents: number | null
+          target_cities: string[]
+          target_gender: string
           trend_by_ritmya: boolean
           updated_at: string
         }[]
@@ -4136,7 +4175,6 @@ export type Database = {
         }
         Returns: Json
       }
-      fiscal_identity_match: { Args: { a: Json; b: Json }; Returns: string }
       find_user_by_email: {
         Args: { p_email: string }
         Returns: {
@@ -4163,6 +4201,7 @@ export type Database = {
         }
         Returns: Json
       }
+      fiscal_identity_match: { Args: { a: Json; b: Json }; Returns: string }
       fiscal_kind: { Args: { p_fiscal: Json }; Returns: string }
       fmt_eur: { Args: { p_cents: number }; Returns: string }
       fmt_num: { Args: { p: number; p_decimals?: number }; Returns: string }
@@ -4235,6 +4274,7 @@ export type Database = {
       }
       new_org_referral_code: { Args: never; Returns: string }
       next_invoice_number: { Args: { p_year: number }; Returns: string }
+      next_rect_invoice_number: { Args: { p_year: number }; Returns: string }
       notify_org: {
         Args: {
           p_body: string
