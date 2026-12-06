@@ -1,5 +1,5 @@
 /**
- * La app de iOS (Capacitor) se identifica con «RitmyaApp/<build>» en el user agent. Sin dependencias: se usa en el
+ * La app (Capacitor, iOS y Android) se identifica con «RitmyaApp/<build>» en el user agent. Sin dependencias: se usa en el
  * cliente (SocialButtons); la vuelta de Google y Discord está en app-callback.ts.
  *
  * - Build 1 («RitmyaApp» sin versión): cortaba el inicio de sesión con Apple (lo tomaba como «Sin conexión»): ninguna red.
@@ -9,6 +9,8 @@
  *   ASWebAuthenticationSession (Safari) y, al volver, termina el intercambio PKCE en su vista web, que tiene el
  *   verificador en su cookie.
  * - Build 4+: notificaciones push (src/lib/push, PushRegistration).
+ * - Build 5+: StatusBar, SplashScreen y Haptics nativos (src/lib/native.ts) y la primera build de Android (push por
+ *   FCM). En Android el user agent es el de su WebView («Android … wv»), con el mismo «RitmyaApp/<build>» al final.
  */
 import type { OAuthProvider } from "@/lib/auth-providers";
 
@@ -33,9 +35,22 @@ export function providersForClient(build: number | null, configured: readonly OA
   return [];
 }
 
+export type AppPlatform = "ios" | "android";
+
+/** null en el navegador; en la app, su sistema (el WebView de Android lleva «Android» en el user agent). */
+export function appPlatform(ua: string): AppPlatform | null {
+  if (appBuild(ua) === null) return null;
+  return /Android/.test(ua) ? "android" : "ios";
+}
+
 /** Notificaciones push: desde la build 4 (plugin @capacitor/push-notifications y permiso de APNs en la app). */
 export function supportsPush(build: number | null): boolean {
   return build !== null && build >= 4;
+}
+
+/** ¿Ofrece la web las notificaciones en este user agent? (build 4+; en Android, ver también nativePushReady). */
+export function pushEnabled(ua: string): boolean {
+  return supportsPush(appBuild(ua));
 }
 
 /** En la app (build 3+), Google y Discord vuelven por /auth/app-callback para salir de ASWebAuthenticationSession. */

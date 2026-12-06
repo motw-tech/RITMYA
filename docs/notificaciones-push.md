@@ -1,6 +1,6 @@
-# Notificaciones push (app de iOS)
+# Notificaciones push (app de iOS y Android)
 
-Desde la build 4 de la app, Ritmya manda notificaciones push al iPhone:
+Desde la build 4 de la app, Ritmya manda notificaciones push al iPhone (APNs) y, desde la build 5, a Android (FCM):
 
 - **Organizaciones (artistas, sellos):** cada aviso nuevo del panel (*Avisos*, tabla `org_notifications`) llega también como push, venga de donde venga (acciones de la app o triggers de la base de datos). Va a su destinatario o, si es para todo el equipo, a cada miembro activo.
 - **Creadores:** cada correo que lleva al panel del creador (botón a `/app/creador…`) llega también como push, con el asunto y el primer párrafo.
@@ -13,10 +13,18 @@ Desde la build 4 de la app, Ritmya manda notificaciones push al iPhone:
 | Permiso y registro del iPhone | `src/components/app/PushRegistration.tsx` (solo dentro de la app, build 4+) → `registerPushDevice` (`src/lib/push/actions.ts`) |
 | Tokens | tabla `push_devices` (solo `service_role`); se olvidan al cerrar sesión en ese iPhone y, todos, con «Cerrar sesión en todos los dispositivos» |
 | Envío a APNs | `src/lib/push/apns.ts` (HTTP/2 + JWT ES256, sin dependencias) y `src/lib/push/send.ts` |
+| Envío a FCM (Android) | `src/lib/push/fcm.ts` (API HTTP v1 + cuenta de servicio, JWT RS256, sin dependencias); `push_devices.platform = 'android'` |
 | Avisos del panel | trigger `org_notifications_push` → `pg_net` → `POST /api/push/avisos` (con `PUSH_WEBHOOK_SECRET`) |
 | Correos al creador | `mailPush` en `src/lib/email.ts`, se manda en `sendEmail` |
 
 El entorno de APNs (producción para TestFlight y App Store, *sandbox* para builds de Xcode) se averigua solo: se prueba el guardado (o producción) y, si Apple dice que el token es del otro, se usa ese y se guarda.
+
+## Android (FCM)
+
+Cada fila de `push_devices` lleva `platform` (`ios` o `android`, migración `20261213190000_push_android.sql`); el sistema
+sale del user agent al guardar el token. `pushToUsers` manda a cada uno por su servicio y salta el que no esté
+configurado. Para activarlo: `google-services.json` en `android/app/` (fuera de git) y `FCM_SERVICE_ACCOUNT` en Vercel
+(el JSON de la cuenta de servicio de Firebase, en una línea). Detalle en `docs/app-movil.md` → «Fase 9».
 
 ## Puesta en marcha
 

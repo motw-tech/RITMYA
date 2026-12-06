@@ -3190,6 +3190,7 @@ export type Database = {
           created_at: string
           environment: string | null
           last_seen_at: string
+          platform: string
           token: string
           user_id: string
         }
@@ -3198,6 +3199,7 @@ export type Database = {
           created_at?: string
           environment?: string | null
           last_seen_at?: string
+          platform?: string
           token: string
           user_id: string
         }
@@ -3206,6 +3208,7 @@ export type Database = {
           created_at?: string
           environment?: string | null
           last_seen_at?: string
+          platform?: string
           token?: string
           user_id?: string
         }

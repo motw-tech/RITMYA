@@ -2,11 +2,13 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { registerPlugin } from "@capacitor/core";
-import { appBuild, pushTarget, supportsPush } from "@/lib/app-client";
+import { pushEnabled, pushTarget } from "@/lib/app-client";
 import { registerPushDevice } from "@/lib/push/actions";
+import { nativePushReady } from "@/lib/native";
 
 /**
- * Notificaciones push en la app de iOS (build 4+, ver capacitor.config.ts). Fuera de la app no hace nada.
+ * Notificaciones push en la app (iOS desde la build 4 por APNs; Android por FCM, ver capacitor.config.ts). Fuera de la
+ * app no hace nada.
  * - Pide permiso la primera vez que se abre el panel; si ya se dio, solo vuelve a registrar el iPhone (el token puede
  *   cambiar) y lo guarda para la cuenta con la sesión abierta (registerPushDevice).
  * - Al tocar una notificación, abre la ruta que trae (`href`, siempre del panel).
@@ -32,7 +34,7 @@ const PushNotifications = registerPlugin<PushPlugin>("PushNotifications");
  * iPhone (el token llega al listener de PushRegistration). true si quedan activadas; fuera de la app, false.
  */
 export async function askPushPermission(): Promise<boolean> {
-  if (!supportsPush(appBuild(navigator.userAgent))) return false;
+  if (!pushEnabled(navigator.userAgent) || !(await nativePushReady())) return false;
   try {
     let { receive } = await PushNotifications.checkPermissions();
     if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
@@ -47,7 +49,7 @@ export async function askPushPermission(): Promise<boolean> {
 export default function PushRegistration() {
   const router = useRouter();
   useEffect(() => {
-    if (!supportsPush(appBuild(navigator.userAgent))) return;
+    if (!pushEnabled(navigator.userAgent)) return;
     let cancelled = false;
     const listeners: Promise<Listener>[] = [
       PushNotifications.addListener("registration", ({ value }) => void registerPushDevice(value).catch(() => undefined)),
@@ -59,6 +61,8 @@ export default function PushRegistration() {
     ];
     (async () => {
       try {
+        // Android sin Firebase en la build: registrar cerraría la app.
+        if (!(await nativePushReady())) return;
         let { receive } = await PushNotifications.checkPermissions();
         if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
         if (!cancelled && receive === "granted") await PushNotifications.register();
