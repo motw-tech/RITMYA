@@ -11,6 +11,8 @@ import { formatMoney } from "@/lib/pricing";
 import { logActivity, toJson } from "@/lib/db";
 import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
 import { fiscalKindOf } from "@/lib/creator/validation";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { payoutHeldText } from "@/lib/publication";
 
 /** IBAN (o, en datos antiguos, email de PayPal) enmascarado para avisos y registros. */
 const maskDest = (v: string) => (v.includes("@") ? `PayPal ${v.replace(/^(.).*(@.*)$/, "$1***$2")}` : maskIban(v));
@@ -73,12 +75,18 @@ export async function saveFiscal(input: FiscalInput & { password?: string }): Pr
  * early_payout_min_eur (100 €). A un IBAN que no es de Revolut se descuenta además bank_transfer_fee_eur (2,5 €) en
  * cada cobro (17/11/2026). Importe, reserva de movimientos y «un solo cobro abierto», en una transacción.
  */
-export async function requestPayout(input?: { early?: boolean }): Promise<ActionResult> {
+export async function requestPayout(input?: { early?: boolean }): Promise<ActionResult<{ info?: string }>> {
   const s = await requireRole("creator");
   const blocked = await creatorCannot(s.userId, "payout");
   if (blocked) return fail(blocked);
-  const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);
+  const [panel, com, flow] = await Promise.all([getPanelContent(), getCommissions(), getCampaignFlow()]);
   const early = input?.early === true;
+  // Antes de cobrar, los vídeos que se cobran se vuelven a leer (AD3, 06/12/2026): lo de un vídeo borrado o archivado
+  // se queda fuera (lo decide creator_request_payout con lo que se acaba de apuntar).
+  if (flow.payout_check_publications) {
+    const { recheckPublicationsBeforePayout } = await import("@/lib/views");
+    await recheckPublicationsBeforePayout(s.userId);
+  }
   const { data, error } = await createAdminClient().rpc("creator_request_payout", {
     p_creator: s.userId,
     p_early_pct: com.early_payout_pct,
@@ -89,7 +97,7 @@ export async function requestPayout(input?: { early?: boolean }): Promise<Action
     p_bank_fee_cents: Math.round(com.bank_transfer_fee_eur * 100),
   });
   if (error) return fail(error.code === "23505" ? "Ya tienes un cobro en curso. Espera a que se pague." : toUserError(error, "requestPayout", "No se pudo crear el cobro. Inténtalo de nuevo."));
-  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number; early_cents?: number; early_fee_cents?: number; bank_fee_cents?: number };
+  const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number; early_cents?: number; early_fee_cents?: number; bank_fee_cents?: number; held_campaigns?: string[] | null };
   const admins = await adminRecipients();
   if (admins.length) {
     const fees = [
@@ -102,7 +110,9 @@ export async function requestPayout(input?: { early?: boolean }): Promise<Action
   }
   revalidatePath("/app/creador/dinero");
   revalidatePath("/app/creador");
-  return ok();
+  // Campañas que se han quedado fuera por un vídeo borrado o archivado: el cobro sale sin ellas y se le dice por qué.
+  const held = r.held_campaigns ?? [];
+  return ok(held.length ? { info: `Cobro pedido sin lo que no se puede cobrar. ${payoutHeldText(held)}` } : {});
 }
 
 /** Adjunta o sustituye la factura de un cobro abierto (#38). Un cobro pagado o rechazado no se reabre. */

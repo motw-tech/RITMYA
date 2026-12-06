@@ -19,7 +19,7 @@ export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
   const [{ parseAnyVideoUrl }, { expandShortVideoUrl }, { isProductPlatform }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links"), import("@/lib/platforms")]);
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, platform, status, format").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
   if (!app || app.status !== "accepted" || !isProductPlatform(app.platform)) return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
   // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
   // Cualquier enlace https vale (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
@@ -28,6 +28,11 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
   if (link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
+  // Formato de su propuesta (A7, 06/12/2026): fotos o vídeo, cuando el enlace lo dice (TikTok …/photo/… o …/video/…).
+  // register_publication lo vuelve a comprobar en SQL.
+  const { postKindMismatch } = await import("@/lib/video-links");
+  const wrongKind = postKindMismatch(link.kind, app.format);
+  if (wrongKind) return { ok: false, error: by.kind === "admin" ? wrongKind.replace("participas", "participa").replace("pega el enlace de tu", "el enlace tiene que ser de su") : wrongKind };
   // Un vídeo suyo que «No cumple» y aún no se ha pagado sigue reservando su precio en la bolsa: el enlace nuevo lo
   // sustituye (submit_publication sobre ese mismo vídeo) en vez de crear otro, para no reservar dos veces.
   const { data: failed } = await admin

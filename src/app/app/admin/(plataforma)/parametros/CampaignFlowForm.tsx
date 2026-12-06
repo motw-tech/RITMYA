@@ -54,7 +54,15 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <input type="checkbox" checked={v.auto_verify} onChange={(e) => set({ auto_verify: e.target.checked })} />
             Comprobar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify)
           </label>
-          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada, con el sound, los hashtags y las menciones y dentro del plazo. Lo que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
+          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada (por el id de la cuenta si lo tenemos) y con el formato de su propuesta (fotos o vídeo). Lo que el artista ya aprobó queda aprobado: las dudas te llegan como nota interna en la bandeja. Lo demás que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
+        </div>
+        <div>
+          <label className="label">Antes de cada cobro</label>
+          <label className="mt-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={v.payout_check_publications} onChange={(e) => set({ payout_check_publications: e.target.checked })} />
+            Comprobar que los vídeos que se cobran siguen publicados
+          </label>
+          <p className="help">Al pedir un cobro se vuelven a leer sus vídeos. Lo de un vídeo borrado o archivado no se paga hasta que lo vuelva a publicar: «Esta campaña no la puedes cobrar porque has borrado o archivado el vídeo».</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">

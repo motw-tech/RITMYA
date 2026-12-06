@@ -34,7 +34,9 @@ describe("usuarios de redes (#113, #33)", () => {
 describe("enlaces de vídeo (#37, #290)", () => {
   it("TikTok con usuario e id; clave única", () => {
     const v = parseVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?is_from_webapp=1");
-    expect(v).toMatchObject({ ok: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", url: "https://www.tiktok.com/@pepe/video/7234567890123456789" });
+    expect(v).toMatchObject({ ok: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", url: "https://www.tiktok.com/@pepe/video/7234567890123456789", kind: "video" });
+    // Fotos y vídeo comparten la clave: la misma publicación no vale dos veces aunque se pegue con la otra forma (N2).
+    expect(parseVideoUrl("https://www.tiktok.com/@Pepe/photo/7234567890123456789")).toMatchObject({ ok: true, key: "tiktok:7234567890123456789", kind: "photo" });
   });
   it("Instagram reel y YouTube shorts / watch / youtu.be", () => {
     expect(parseVideoUrl("https://www.instagram.com/reel/Cx_123-ab/")).toMatchObject({ ok: true, platform: "instagram", key: "instagram:Cx_123-ab", handle: null });
@@ -229,7 +231,9 @@ describe("parseAnyVideoUrl (cualquier enlace del vídeo, 20/11/2026)", () => {
     expect(parseAnyVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?x=1", "tiktok")).toMatchObject({ ok: true, recognized: true, key: "tiktok:7234567890123456789", handle: "pepe" });
   });
   it("otras formas de la misma red o de otras webs valen, sin clave, con la red de su participación", () => {
-    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/photo/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: false, platform: "tiktok", key: null, handle: null });
+    // Los carruseles de fotos de TikTok se reconocen desde el 06/12/2026 (A1, N2): con clave, para no repetirlos.
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/photo/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", kind: "photo", url: "https://www.tiktok.com/@pepe/photo/7234567890123456789" });
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/live/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: false, platform: "tiktok", key: null, handle: null });
     expect(parseAnyVideoUrl("drive.google.com/file/d/abc/view", "tiktok")).toMatchObject({ ok: true, recognized: false, url: "https://drive.google.com/file/d/abc/view" });
     expect(parseAnyVideoUrl("http://ejemplo.com/v/1", "instagram")).toMatchObject({ ok: true, url: "https://ejemplo.com/v/1", platform: "instagram" });
   });

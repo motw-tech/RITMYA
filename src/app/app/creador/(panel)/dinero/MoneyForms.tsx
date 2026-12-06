@@ -24,7 +24,8 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
       const r = await requestPayout({ early });
       // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
       // «ahora sube tu factura» suelto se quedaba después de subirla.
-      setMsg(r.ok ? null : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
+      // Salvo si ha dejado fuera alguna campaña por un vídeo borrado o archivado (AD3): eso sí se le dice.
+      setMsg(r.ok ? (r.data?.info ? { ok: false, text: r.data.info } : null) : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
       setConfirming(false);
     });
   if (confirming && confirmText)

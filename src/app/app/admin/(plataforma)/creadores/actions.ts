@@ -519,6 +519,7 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
     if (error.hint === "below_early_minimum") return { error: `El cobro anticipado es a partir de ${formatMoney(Math.round(com.early_payout_min_eur * 100))}: crea el cobro sin anticipar.` };
     if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
     if (error.hint === "below_minimum") return { error: "No tiene saldo disponible para cobrar." };
+    if (error.hint === "video_removed") return { error: `Lo que tiene disponible es de vídeos borrados o archivados: no se puede cobrar hasta que los vuelva a publicar. ${error.message}` };
     return { error: dbErrorMessage(error) };
   }
   const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };

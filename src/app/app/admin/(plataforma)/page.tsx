@@ -14,7 +14,7 @@ import { creatorNames, getAdminCounts, inboxTotal } from "@/lib/admin-data";
 import { isoDaysAgo, olderThanDays, waitingFor } from "@/lib/admin-labels";
 import type { CreatorAccount } from "@/lib/database.types";
 import { LinkStatusButtons, PrivateFileLink } from "./dinero/AdminMoneyForms";
-import { QuickReview, RecheckHealthButton, ResolveReportButton, RetryEmailButton } from "./InboxActions";
+import { QuickReview, RecheckHealthButton, ResolvePublicationNoteButton, ResolveReportButton, RetryEmailButton } from "./InboxActions";
 import { reportReasonLabel } from "@/lib/reports";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CampaignReviewInbox } from "./campanas/RevisionCampanas";
@@ -133,10 +133,15 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
   const unmeasured = must(bonusUnmeasuredRes, "bonus sin views medidas") ?? [];
   const unpaid = must(unpaidRes, "publicaciones sin saldo para pagar") ?? [];
   const kpiCounts = kpis.map((k, i) => must({ data: k.count, error: k.error }, `indicador ${i + 1}`));
+  // Publicaciones que el artista aprobó y la comprobación automática vio raras (AD4, 06/12/2026): quedan verificadas y
+  // aquí se ven las dudas, hasta que alguien las marca como revisadas.
+  const pubNotesRes = await admin.from("publication_admin_notes").select("id, video_id, note, created_at, campaign_videos(campaign_id, creator_id)", { count: "exact" }).is("resolved_at", null).order("created_at").limit(LIMIT);
+  const pubNotes = (must(pubNotesRes, "notas internas de publicaciones") ?? []).map((n) => ({ ...n, campaign_id: n.campaign_videos?.campaign_id ?? "", creator_id: n.campaign_videos?.creator_id ?? "" }));
+  const pubNotesTotal = pubNotesRes.count ?? pubNotes.length;
 
   const sampleCreator = approvedCreator ?? latestCreator;
-  const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id), ...unmeasured.map((v) => v.creator_id), ...unpaid.map((v) => v.creator_id)];
-  const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id), ...unmeasured.map((v) => v.campaign_id), ...unpaid.map((v) => v.campaign_id)])];
+  const creatorIds = [...pendingCreators.map((c) => c.user_id), ...links.map((l) => l.creator_id), ...stats.map((x) => x.creator_id), ...payouts.map((p) => p.creator_id), ...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id), ...overdue.map((o) => o.creator_id), ...publications.map((v) => v.creator_id), ...unmeasured.map((v) => v.creator_id), ...unpaid.map((v) => v.creator_id), ...pubNotes.map((n) => n.creator_id).filter(Boolean)];
+  const campaignIds = [...new Set([...apps.map((a) => a.campaign_id), ...videos.map((v) => v.campaign_id), ...overdue.map((o) => o.campaign_id), ...publications.map((v) => v.campaign_id), ...unmeasured.map((v) => v.campaign_id), ...unpaid.map((v) => v.campaign_id), ...pubNotes.map((n) => n.campaign_id).filter(Boolean)])];
   const orgIds = [...new Set([...pendingCampaigns.map((c) => c.org_id), ...invoices.map((i) => i.org_id), ...(sampleMember ? [sampleMember.org_id] : [])])];
   const [names, accountsRes, campaignsRes, orgsRes] = await Promise.all([
     creatorNames(creatorIds),
@@ -322,6 +327,21 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
                 <li key={v.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="flex-1"><Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{name(v.creator_id)}</Link> → {campaignName.get(v.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· enlace pegado {v.publication_submitted_at ? waitingFor(v.publication_submitted_at) : ""}{v.verification_note ? ` · ${v.verification_note}` : ""}</span></span>
                   <Link href={`/app/admin/campanas/${v.campaign_id}`} className="btn-secondary text-xs">Verificar</Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {pubNotesTotal > 0 && (
+          <Section k="campanas" filter={tipo} title="Publicaciones aprobadas con dudas" total={pubNotesTotal} shown={pubNotes.length}>
+            <p className="mb-2 text-xs text-muted">El artista las aprobó y quedan verificadas (lo que aprueba el artista es definitivo), pero la comprobación automática vio algo raro. Nota interna: el creador y el artista no la ven.</p>
+            <ul className="divide-y divide-border">
+              {pubNotes.map((n) => (
+                <li key={n.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{n.creator_id ? <Link href={`/app/admin/creadores/${n.creator_id}`} className="font-medium hover:underline">{name(n.creator_id)}</Link> : "Creador"} → {campaignName.get(n.campaign_id) ?? "campaña"} <span className="text-xs text-muted">· {waitingFor(n.created_at)} · {n.note}</span></span>
+                  {n.campaign_id && <Link href={`/app/admin/campanas/${n.campaign_id}`} className="btn-secondary text-xs">Ver la campaña</Link>}
+                  <ResolvePublicationNoteButton id={n.id} />
                 </li>
               ))}
             </ul>

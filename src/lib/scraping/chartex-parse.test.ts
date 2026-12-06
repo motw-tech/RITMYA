@@ -9,6 +9,8 @@ import {
   isAdText,
   parseSongDaily,
   matchChartexPosts,
+  chartexUserId,
+  CHARTEX_PHOTO_MISSING,
   parseChartexDate,
   parseChartexProfile,
   tiktokAvatarUrl,
@@ -122,6 +124,7 @@ describe("chartexVideoToPost", () => {
       externalId: "7678009073421405471",
       url: "https://www.tiktok.com/@khaby.lame/video/7678009073421405471",
       handle: "khaby.lame",
+      authorId: null,
       views: 3300000,
       likes: 307600,
       comments: 7307,
@@ -168,7 +171,7 @@ describe("parseChartexProfile", () => {
     expect(tiktokAvatarUrl("no es una url")).toBeNull();
   });
   it("respuestas vacías o con otra forma no rompen", () => {
-    expect(parseChartexProfile(null, {}, "x", NOW)).toEqual({ followers: null, bio: null, avatarUrl: null, privateAccount: false, videos: [], raw: [] });
+    expect(parseChartexProfile(null, {}, "x", NOW)).toEqual({ followers: null, bio: null, avatarUrl: null, userId: null, privateAccount: false, videos: [], raw: [] });
     expect(chartexItems({ data: { items: [null, 3, { tiktok_video_id: "1" }] } })).toEqual([{ tiktok_video_id: "1" }]);
   });
   it("el raw tiene la forma de Apify y sirve para el resumen del perfil del artista", () => {
@@ -198,6 +201,17 @@ describe("matchChartexPosts", () => {
     expect(posts.get(link("7678009073421405471").url)?.views).toBe(3300000);
     expect(posts.get(link("7177832058478234880").url)).toEqual({ found: false });
     expect(missingRecent).toBe(false);
+  });
+  it("una publicación de fotos que Chartex no devuelve es siempre un error puntual, nunca «no encontrada» (A1)", () => {
+    const photo = { ...link("7177832058478234880"), url: "https://www.tiktok.com/@khaby.lame/photo/7177832058478234880", kind: "photo" as const };
+    const { posts } = matchChartexPosts([photo], VIDEOS.data.items, "khaby.lame", NOW);
+    expect(posts.get(photo.url)).toEqual({ found: false, error: CHARTEX_PHOTO_MISSING });
+  });
+  it("id del autor (N1/A7): de los campos habituales, solo si es un número", () => {
+    expect(chartexUserId({ tiktok_user_id: "6812345678901234567" })).toBe("6812345678901234567");
+    expect(chartexUserId({ user_id: 6812345678 })).toBe("6812345678");
+    expect(chartexUserId({ user_id: "MS4wLjABAAAA" })).toBeNull();
+    expect(chartexUserId(null)).toBeNull();
   });
   it("un vídeo recién publicado que Chartex aún no tiene es un error puntual (se reintenta, no quita pagos)", () => {
     const recent = new Date("2026-08-26T10:00:00Z");

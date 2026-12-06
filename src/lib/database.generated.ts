@@ -1137,6 +1137,7 @@ export type Database = {
         Row: {
           created_at: string
           creator_id: string
+          external_user_id: string | null
           followers: number | null
           handle: string
           id: string
@@ -1158,6 +1159,7 @@ export type Database = {
         Insert: {
           created_at?: string
           creator_id: string
+          external_user_id?: string | null
           followers?: number | null
           handle: string
           id?: string
@@ -1179,6 +1181,7 @@ export type Database = {
         Update: {
           created_at?: string
           creator_id?: string
+          external_user_id?: string | null
           followers?: number | null
           handle?: string
           id?: string
@@ -3245,6 +3248,54 @@ export type Database = {
         }
         Relationships: []
       }
+      publication_admin_notes: {
+        Row: {
+          checks: Json | null
+          created_at: string
+          id: string
+          note: string
+          resolved_at: string | null
+          resolved_by: string | null
+          url: string
+          video_id: string
+        }
+        Insert: {
+          checks?: Json | null
+          created_at?: string
+          id?: string
+          note: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          url: string
+          video_id: string
+        }
+        Update: {
+          checks?: Json | null
+          created_at?: string
+          id?: string
+          note?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          url?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "publication_admin_notes_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publication_admin_notes_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_devices: {
         Row: {
           app_build: number | null
@@ -4185,6 +4236,7 @@ export type Database = {
         }[]
       }
       drop_oauth_identities: { Args: { p_user: string }; Returns: number }
+      earning_on_hold: { Args: { p_earning: string }; Returns: boolean }
       evaluate_video_bonus: {
         Args: { p_actor?: string; p_video: string }
         Returns: Json
@@ -4409,6 +4461,8 @@ export type Database = {
       outreach_mark_signups: { Args: never; Returns: number }
       pay_video: { Args: { p_actor: string; p_video: string }; Returns: Json }
       payout_destination_ok: { Args: { p_fiscal: Json }; Returns: boolean }
+      payout_held_campaigns: { Args: { p_creator: string }; Returns: string[] }
+      payout_held_message: { Args: { p_campaigns: string[] }; Returns: string }
       pending_bonus_totals: { Args: never; Returns: Json }
       platform_label: {
         Args: { p: Database["public"]["Enums"]["platform"] }

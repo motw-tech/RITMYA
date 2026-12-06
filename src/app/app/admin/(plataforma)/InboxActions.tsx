@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/action-state";
 import { ConfirmButton } from "@/components/app/ConfirmButton";
 import { FormMsg } from "@/components/app/FormMsg";
 import { setReviewStatus } from "./creadores/actions";
-import { recheckHealth, retryEmail, resolveReport } from "./inbox-actions";
+import { recheckHealth, resolvePublicationNote, retryEmail, resolveReport } from "./inbox-actions";
 
 /**
  * Aprobar / pedir cambios / rechazar desde la bandeja, sin entrar en la ficha (#183): «Pedir cambios» exige nota y
@@ -66,6 +66,21 @@ export function RecheckHealthButton() {
 }
 
 /** Cierra una denuncia con una nota opcional de lo que se ha hecho. */
+/** Marca como revisada una nota interna de una publicación aprobada con dudas (AD4). */
+export function ResolvePublicationNoteButton({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<ActionState>({});
+  if (msg.ok) return <FormMsg state={msg} okText="Revisada." />;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" className="btn-secondary text-xs" disabled={pending} onClick={() => start(async () => setMsg(await resolvePublicationNote(id)))}>
+        {pending ? "Guardando…" : "Marcar como revisada"}
+      </button>
+      <FormMsg state={msg} />
+    </span>
+  );
+}
+
 export function ResolveReportButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   const [note, setNote] = useState("");

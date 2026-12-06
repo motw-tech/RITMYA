@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { platformLabel } from "@/lib/platforms";
 import { parseAnyVideoUrl, parseVideoUrl } from "@/lib/scraping/urls";
+import { postKindMismatch } from "@/lib/video-links";
 import { isProductPlatform } from "@/lib/platforms";
 import { publicationCheckBlocked } from "@/lib/publication-review";
 
@@ -27,7 +28,7 @@ export async function submitPublication(input: { video_id: string; url: string }
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("application_id").eq("id", p.data.video_id).eq("creator_id", s.userId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
-  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform").eq("id", v.application_id).maybeSingle() : { data: null };
+  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform, format").eq("id", v.application_id).maybeSingle() : { data: null };
   // Cualquier enlace https (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
   const expanded = await expandShortVideoUrl(p.data.url);
   const link = app && isProductPlatform(app.platform) ? parseAnyVideoUrl(expanded, app.platform) : parseVideoUrl(expanded);
@@ -35,6 +36,9 @@ export async function submitPublication(input: { video_id: string; url: string }
   if (app && link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participas con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
+  // Formato de su propuesta (A7, 06/12/2026): fotos o vídeo, cuando el enlace lo dice. register_publication lo vuelve a comprobar.
+  const wrongKind = postKindMismatch(link.kind, app?.format);
+  if (wrongKind) return { ok: false, error: wrongKind };
   const { data, error } = await admin.rpc("submit_publication", {
     p_creator: s.userId,
     p_video: p.data.video_id,

@@ -30,6 +30,12 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
     .limit(1);
   if (e1) reportError("saveAccount: comprobar vinculadas", e1);
   if (taken?.length) throw new AccountError("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.");
+  // La misma cuenta con otro @ (N1, 06/12/2026): el id de la red no cambia aunque se cambie el usuario.
+  if (fields.external_user_id) {
+    const { data: sameId, error: e2 } = await admin.from("creator_accounts").select("id").eq("platform", platform).eq("external_user_id", fields.external_user_id).eq("link_status", "linked").neq("creator_id", creatorId).limit(1);
+    if (e2) reportError("saveAccount: comprobar id de la cuenta", e2);
+    if (sameId?.length) throw new AccountError("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.");
+  }
 
   const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
   const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
@@ -37,6 +43,8 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
   // en revisión sigue en revisión.
   if (existing && sameHandle && existing.link_status === "rejected") throw new AccountError("Revisamos esta cuenta y no la pudimos aceptar. Si crees que es un error, escríbenos desde Ayuda.");
   const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
+  // Otro usuario: el id de autor del anterior no vale (se guarda el nuevo si se ha leído).
+  if (existing && !sameHandle && !fields.external_user_id) patch.external_user_id = null;
   // Sin código en la bio (reunión del 09/11/2026): la cuenta que el creador escribe queda vinculada; las cifras las
   // lee Chartex (TikTok) o Apify (Instagram y YouTube). Un usuario nuevo empieza de cero (no hereda la vinculación ni las cifras del anterior). Un creador ya
   // aprobado que cambia de cuenta la deja en revisión: no cuenta para su precio hasta que Ritmya la vea.
@@ -72,6 +80,9 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
     mean_views_30d: m.meanViews,
     measured_at: new Date().toISOString(),
     verified: m.verified,
+    // Id de la cuenta en la red (N1/A7, 06/12/2026): la publicación se compara con él y no con el @, que se puede cambiar.
+    // Solo se escribe si se ha leído (no se borra uno bueno por una lectura sin el campo).
+    ...(m.externalUserId ? { external_user_id: m.externalUserId } : {}),
     raw: JSON.parse(JSON.stringify(m.raw)),
     // Resumen anónimo para el artista (frecuencia, engagement, temas…): se calcula aquí para no leer raw en cada página.
     profile_summary: platform === "tiktok" ? JSON.parse(JSON.stringify(summarizeTikTokProfile(m.raw, m.handle))) : null,

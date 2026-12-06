@@ -28,6 +28,21 @@ export async function recheckHealth(): Promise<void> {
   revalidatePath("/app/admin");
 }
 
+/** Marca como revisada una nota interna de una publicación aprobada con dudas (AD4, 06/12/2026). */
+export async function resolvePublicationNote(id: string): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.string().uuid().safeParse(id);
+  if (!p.success) return { error: "Identificador no válido." };
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { error } = await createAdminClient().from("publication_admin_notes").update({ resolved_at: new Date().toISOString(), resolved_by: s.userId }).eq("id", p.data).is("resolved_at", null);
+  if (error) return { error: "No se ha podido guardar." };
+  await audit(s.userId, "publication_note.resolve", "publication_admin_note", p.data);
+  revalidatePath("/app/admin");
+  return { ok: true };
+}
+
 /** Cierra una denuncia (App Store 1.2) con una nota breve de lo que se ha hecho. */
 export async function resolveReport(id: string, resolution: string): Promise<ActionState> {
   const s = await requireRole("admin");

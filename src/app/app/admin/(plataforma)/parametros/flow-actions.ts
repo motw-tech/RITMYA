@@ -19,6 +19,7 @@ const flowSchema = z.object({
   extend_window_hours: int("Horas del artista para dar más tiempo", FLOW_LIMITS.extend_window_hours),
   extend_hours: int("Tiempo extra", FLOW_LIMITS.extend_hours),
   review_hours: int("Horas para revisar un vídeo", FLOW_LIMITS.review_hours),
+  payout_check_publications: z.boolean(),
 });
 
 /**

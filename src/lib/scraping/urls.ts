@@ -1,4 +1,5 @@
 import { platformLabel, type ProductPlatform } from "@/lib/platforms";
+import type { PostKind } from "@/lib/video-links";
 
 /**
  * Lectura de usuarios y enlaces de TikTok, Instagram y YouTube (#113, #37, #290). Sin dependencias de servidor:
@@ -90,7 +91,7 @@ export function profileUrl(platform: ProductPlatform | string, handle: string): 
 }
 
 export type VideoLink =
-  | { ok: true; platform: ProductPlatform; key: string; url: string; handle: string | null }
+  | { ok: true; platform: ProductPlatform; key: string; url: string; handle: string | null; kind?: PostKind | null }
   | { ok: false; error: string };
 
 /**
@@ -117,9 +118,12 @@ export function parseVideoUrl(raw: string): VideoLink {
   if (HOSTS.tiktok.test(host)) {
     if (/^(vm|vt)\./.test(host) || parts[0] === "t") return { ok: false, error: "No hemos podido abrir ese enlace corto de TikTok. Vuelve a intentarlo o pega la dirección completa (tiktok.com/@usuario/video/…)." };
     const at = parts[0] ?? "";
-    if (!at.startsWith("@") || parts[1] !== "video" || !/^\d{6,25}$/.test(parts[2] ?? "")) return { ok: false, error: "Pega el enlace de un vídeo de TikTok (tiktok.com/@usuario/video/…)." };
+    // …/video/… o …/photo/… (carruseles de fotos, 06/12/2026): la clave es el id de la publicación en los dos casos (TikTok
+    // usa la misma numeración), así una publicación no se puede usar dos veces aunque se pegue con la otra forma (N2).
+    if (!at.startsWith("@") || (parts[1] !== "video" && parts[1] !== "photo") || !/^\d{6,25}$/.test(parts[2] ?? "")) return { ok: false, error: "Pega el enlace de un vídeo o una publicación de fotos de TikTok (tiktok.com/@usuario/video/… o …/photo/…)." };
     const handle = at.slice(1).toLowerCase();
-    return { ok: true, platform: "tiktok", key: `tiktok:${parts[2]}`, url: `https://www.tiktok.com/@${handle}/video/${parts[2]}`, handle };
+    const kind: PostKind = parts[1] === "photo" ? "photo" : "video";
+    return { ok: true, platform: "tiktok", key: `tiktok:${parts[2]}`, url: `https://www.tiktok.com/@${handle}/${kind}/${parts[2]}`, handle, kind };
   }
   if (HOSTS.instagram.test(host)) {
     // /reel/CODE, /reels/CODE, /p/CODE o /usuario/reel/CODE
@@ -145,7 +149,7 @@ export function parseVideoUrl(raw: string): VideoLink {
 }
 
 export type AnyVideoLink =
-  | { ok: true; platform: ProductPlatform; key: string | null; url: string; handle: string | null; recognized: boolean }
+  | { ok: true; platform: ProductPlatform; key: string | null; url: string; handle: string | null; recognized: boolean; kind?: PostKind | null }
   | { ok: false; error: string };
 
 /**
