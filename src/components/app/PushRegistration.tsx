@@ -64,7 +64,10 @@ export default function PushRegistration() {
         // Android sin Firebase en la build: registrar cerraría la app.
         if (!(await nativePushReady())) return;
         let { receive } = await PushNotifications.checkPermissions();
-        if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
+        // En el onboarding lo pide su botón «Activar notificaciones» al final; si se pedía aquí, al entrar, el botón ya
+        // no preguntaba nada (auditoría post-Joan).
+        const asks = !window.location.pathname.startsWith("/app/creador/onboarding");
+        if (asks && (receive === "prompt" || receive === "prompt-with-rationale")) ({ receive } = await PushNotifications.requestPermissions());
         if (!cancelled && receive === "granted") await PushNotifications.register();
       } catch (e) {
         console.warn("[push]", e);

@@ -212,7 +212,9 @@ export function AppShell({
         <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
       </ViewTransition>
 
-      <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+      {/* data-no-slide: las pestañas llevan su fundido; sin él, «Crear» del artista (fuera de roots) entraba deslizando
+          y vibraba dos veces (auditoría post-Joan). */}
+      <nav data-no-slide aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">

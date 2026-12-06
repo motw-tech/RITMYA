@@ -88,7 +88,10 @@ export function classifyFcmResponse(status: number, body: FcmError | null): FcmR
   if (status === 200) return { ok: true };
   const code = body?.error?.details?.find((d) => d.errorCode)?.errorCode ?? body?.error?.status;
   const reason = code ?? `HTTP ${status}`;
-  if (code === "UNREGISTERED" || code === "SENDER_ID_MISMATCH" || status === 404) return { ok: false, gone: true, reason };
+  // Solo UNREGISTERED dice que el token ha muerto. SENDER_ID_MISMATCH o un 404 sin código suelen ser la configuración del
+  // servidor (FCM_SERVICE_ACCOUNT de otro proyecto de Firebase): olvidarlos borraba de golpe todos los móviles Android al
+  // primer envío (auditoría post-Joan). Quedan como error, que se reporta.
+  if (code === "UNREGISTERED") return { ok: false, gone: true, reason };
   // INVALID_ARGUMENT también sale con un mensaje mal formado: solo se olvida el token si el error habla de él.
   if (code === "INVALID_ARGUMENT" && /registration token/i.test(body?.error?.message ?? "")) return { ok: false, gone: true, reason };
   return { ok: false, reason };

@@ -57,7 +57,7 @@ export function OnboardingDone() {
           {push === "granted" ? (
             <p className="mt-3 text-sm font-semibold text-[#7ee2a8]">Notificaciones activadas</p>
           ) : push === "denied" ? (
-            <p className="mt-3 text-sm text-white/75">Puedes activarlas cuando quieras en los ajustes de tu iPhone.</p>
+            <p className="mt-3 text-sm text-white/75">Puedes activarlas cuando quieras en los ajustes de tu móvil.</p>
           ) : (
             <button type="button" className="vz-auth-primary mt-4 min-h-[52px] text-base" disabled={push === "asking"} onClick={async () => { setPush("asking"); setPush((await askPushPermission()) ? "granted" : "denied"); }}>
               {push === "asking" ? "Un momento…" : "Activar notificaciones"}
