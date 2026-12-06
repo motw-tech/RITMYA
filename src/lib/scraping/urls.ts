@@ -1,5 +1,5 @@
 import { platformLabel, type ProductPlatform } from "@/lib/platforms";
-import type { PostKind } from "@/lib/video-links";
+import { parseVideoLink, type PostKind } from "@/lib/video-links";
 
 /**
  * Lectura de usuarios y enlaces de TikTok, Instagram y YouTube (#113, #37, #290). Sin dependencias de servidor:
@@ -171,7 +171,17 @@ export function parseAnyVideoUrl(raw: string, platform: ProductPlatform): AnyVid
     return { ok: false, error: "Ese enlace no es válido." };
   }
   if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname.includes(".")) return { ok: false, error: "Ese enlace no es válido." };
-  const other = (Object.keys(HOSTS) as ProductPlatform[]).find((p) => p !== platform && HOSTS[p].test(u.hostname.toLowerCase()));
+  // Enlace corto de TikTok que no se ha podido abrir (llega sin expandir): sin el id no se puede verificar ni evitar que
+  // se repita, y se quedaba en «enviado» para siempre (auditoría post-Joan). Se le pide que vuelva a probar o pegue el largo.
+  const host = u.hostname.toLowerCase();
+  if (HOSTS.tiktok.test(host) && (/^(vm|vt)\./.test(host) || u.pathname.split("/").filter(Boolean)[0] === "t")) return known;
+  // Otras formas que la verificación sí lee (Instagram /tv/, YouTube /embed/ o music.youtube.com…): con su clave, la misma
+  // que la forma habitual. Sin ella, el mismo vídeo se podía cobrar dos veces pegándolo con otra forma (auditoría post-Joan).
+  const read = parseVideoLink(u.toString());
+  if (read?.externalId && read.platform === platform) {
+    return { ok: true, platform, key: `${platform}:${read.externalId}`, url: read.url, handle: read.handle, recognized: true, kind: read.kind ?? null };
+  }
+  const other = (Object.keys(HOSTS) as ProductPlatform[]).find((p) => p !== platform && HOSTS[p].test(host));
   if (other) return { ok: false, error: `El enlace tiene que ser de un vídeo de ${platformLabel(platform)}.` };
   u.protocol = "https:";
   const url = u.toString();

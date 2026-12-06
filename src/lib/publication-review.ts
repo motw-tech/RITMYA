@@ -46,7 +46,7 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
     await sendEmail(
       p.data.ok
         ? simpleMail(email, `Publicación verificada · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» está verificado.${r.paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-        : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+        : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis campañas → Pendientes de publicar.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` }),
     );
   }
   // Con pay_on = 'publication' verificar = cargar: la organización recibe el aviso del cargo y de la bolsa (#304).

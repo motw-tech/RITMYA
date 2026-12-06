@@ -91,7 +91,7 @@ export default async function CreadoresPage() {
                 </div>
               ))}
             </dl>
-            <p className="relative mt-6 text-sm text-muted">Y si tu vídeo es de los 3 que más rinden frente a tu media, además, premio de la bolsa de premios.</p>
+            <p className="relative mt-6 text-sm text-muted">Y si tu vídeo es de los 3 que más rinden frente a tu media, además, premio de la bolsa.</p>
           </div>
         </div>
       </Section>

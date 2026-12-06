@@ -258,7 +258,7 @@ export const DEFAULT_STEPS: StepsContent = {
     { title: "Elige una campaña", text: "Mira las campañas activas y su brief: la canción, el formato (baile, lip sync o fotos) y lo que busca el artista. Sin exclusividad.", visual: "none" },
     { title: "Pon tu precio", text: "Propón tu precio dentro de tu rango y ve desde el principio cuánto vas a recibir. Si el artista te hace una contraoferta, tienes {plazo_respuesta} h para responder.", visual: "earnings" },
     { title: "Publica tu TikTok", text: "Cuando te aceptan, tienes {plazo_publicar} h para publicar el vídeo con la canción y pegar el enlace en tu panel.", visual: "none" },
-    { title: "Cobra al aprobarse", text: "El artista tiene {plazo_revision} h para aprobarlo y el dinero pasa a tu saldo. Si tu vídeo es de los que más rinden, te llevas un premio de la bolsa de premios.", visual: "payment" },
+    { title: "Cobra al aprobarse", text: "El artista tiene {plazo_revision} h para aprobarlo y el dinero pasa a tu saldo. Si tu vídeo es de los que más rinden, te llevas un premio de la bolsa.", visual: "payment" },
     { title: "Retira cuando quieras", text: "Entero a los {plazo_cobro} días o con un {comision_retirada} % si lo quieres antes. A Revolut, gratis.", visual: "none" },
   ],
   earnings: {

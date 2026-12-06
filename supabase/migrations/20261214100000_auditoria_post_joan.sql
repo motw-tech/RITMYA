@@ -110,3 +110,9 @@ select pg_temp.patch_fn('public.expire_deadlines_queued()'::regprocedure,
         continue;
       end if;
       v_res := public.remove_creator_from_campaign(r.id, null,$n$);
+
+-- ---------- 4. Texto: «premio de la bolsa de premios» ----------
+-- Solo si sigue con el texto por defecto (el de 20261210100000_textos_terminologia.sql).
+update public.config
+   set value = replace(value::text, 'un premio de la bolsa de premios.', 'un premio de la bolsa.')::jsonb, updated_at = now()
+ where key = 'public.steps' and value::text like '%un premio de la bolsa de premios.%';

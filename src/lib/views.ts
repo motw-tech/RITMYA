@@ -251,7 +251,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
       await sendEmail(
         ok
           ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.fix.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.fix.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis campañas → Pendientes de publicar.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` }),
       );
     }
   });
@@ -472,19 +472,22 @@ export async function recheckPublicationsBeforePayout(creatorId: string, opts: {
     if (error) throw new Error(error.message);
     const ids = [...new Set((earnings ?? []).map((e) => e.video_id).filter((x): x is string => !!x))];
     if (!ids.length) return out;
-    const { data: videos, error: vError } = await admin.from("campaign_videos").select("id, published_url, publication_status").in("id", ids).eq("status", "approved").in("publication_status", ["verified", "removed"]);
+    const { data: videos, error: vError } = await admin.from("campaign_videos").select("id, published_url, publication_status, missing_checks").in("id", ids).eq("status", "approved").in("publication_status", ["verified", "removed"]);
     if (vError) throw new Error(vError.message);
-    const byPlatform = new Map<VideoPlatform, { id: string; status: string; link: ParsedVideoLink }[]>();
+    const byPlatform = new Map<VideoPlatform, { id: string; status: string; missing: number; link: ParsedVideoLink }[]>();
     for (const v of videos ?? []) {
       const link = v.published_url ? parseVideoLink(v.published_url) : null;
       if (!link || !link.externalId || !postsConfigured(link.platform)) continue;
-      byPlatform.set(link.platform, [...(byPlatform.get(link.platform) ?? []), { id: v.id, status: v.publication_status ?? "", link }]);
+      byPlatform.set(link.platform, [...(byPlatform.get(link.platform) ?? []), { id: v.id, status: v.publication_status ?? "", missing: Number(v.missing_checks ?? 0), link }]);
     }
     for (const [platform, list] of byPlatform) {
       const posts = await fetchPosts(platform, list.map((x) => x.link), { maxSecs: opts.maxSecs ?? 20 });
       for (const x of list) {
         const p = posts.get(x.link.url) ?? { found: false, error: "sin respuesta" };
         if (measureOutcome(p) === "error") continue;
+        // La segunda lectura fallida seguida marca el vídeo como retirado: desde aquí no (dos clics a «Pedir cobro» en un
+        // minuto no son dos días sin verlo; auditoría post-Joan). Su dinero ya está retenido y la medición diaria decide.
+        if (!p.found && x.missing > 0) continue;
         const { data: r, error: mError } = await admin.rpc("record_video_metrics", { p_video: x.id, p_found: p.found, p_views: p.views ?? null, p_likes: p.likes ?? null, p_comments: p.comments ?? null, p_shares: p.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
         if (mError) {
           reportError("recheckPublicationsBeforePayout: medición", mError, { video: x.id });

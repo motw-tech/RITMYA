@@ -158,9 +158,11 @@ export async function fetchApifyPosts(platform: VideoPlatform, links: ParsedVide
   const orphan = errors.find((e) => !links.some((l) => errorMatches(e, l)));
   // Lote de varios enlaces sin ningún dato ni error (auditoría 14/11/2026): lo normal es que el actor no haya podido leer
   // nada (bloqueo de TikTok, ejecución cortada), no que todos los vídeos hayan desaparecido. Cuenta como error (se
-  // reintenta) y no como «no encontrado», que marcaría vídeos como retirados y quitaría pagos.
-  if (links.length > 1 && parsed.length === 0 && errors.length === 0) {
-    for (const link of links) out.set(link.url, { found: false, error: "La lectura no devolvió ningún vídeo del lote." });
+  // reintenta) y no como «no encontrado», que marcaría vídeos como retirados y quitaría pagos. También con un solo enlace
+  // (auditoría post-Joan): la relectura al pedir el cobro lee de uno en uno y una lectura vacía lo dejaba retenido y,
+  // a la segunda, «retirado». Un vídeo que no existe llega como error del actor («not found»), no como lectura vacía.
+  if (parsed.length === 0 && errors.length === 0) {
+    for (const link of links) out.set(link.url, { found: false, error: links.length > 1 ? "La lectura no devolvió ningún vídeo del lote." : "La lectura no devolvió el vídeo." });
     return out;
   }
   for (const link of links) {

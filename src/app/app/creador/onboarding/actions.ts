@@ -20,7 +20,7 @@ import { requireOnboardingCreator } from "./gate";
  * se edita desde Mi cuenta y las cuentas desde Cuentas vinculadas. Todas las escrituras van con la service role.
  */
 
-const DONE = "Tu perfil ya está enviado. Puedes cambiarlo desde Mi cuenta.";
+const DONE = "Tu perfil ya está enviado. Puedes cambiarlo desde Cuenta.";
 
 /** ¿Sigue el creador en el asistente? Devuelve el paso guardado o un error. */
 async function onboardingState(userId: string): Promise<{ step: number } | { error: string }> {

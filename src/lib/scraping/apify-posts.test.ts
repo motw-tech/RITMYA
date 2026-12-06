@@ -49,6 +49,12 @@ describe("fetchPosts", () => {
     expect(r.get(link("1").url)?.error).toBeTruthy();
     expect(r.get(link("2").url)?.error).toBeTruthy();
   });
+  it("con un solo enlace, una lectura vacía también es un fallo (auditoría post-Joan)", async () => {
+    const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
+    items = [];
+    const r = await fetchPosts("tiktok", [link("1")]);
+    expect(r.get(link("1").url)).toEqual({ found: false, error: "La lectura no devolvió el vídeo." });
+  });
 });
 
 describe("fetchPosts por red", () => {

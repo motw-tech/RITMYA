@@ -192,7 +192,7 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
     const term = r.deadline_capped ? `hasta el ${madridDateTime(r.deadline_at)} (fin de la campaña)` : deliveryLabel(r.delivery_days);
     // Ritmya acepta en nombre del creador la contraoferta que tenía pendiente (auditoría 14/11/2026).
     const counter = app.status === "countered";
-    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `${counter ? "Ritmya ha aceptado en tu nombre la contraoferta" : "Han aceptado tu propuesta"} de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(r.price_cents, app.markup_pct, app.creator_fee_pct)}. Tienes ${term} para publicar tu vídeo y pegar el enlace en Mis vídeos.`, cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` } }), `application:${appId}`);
+    mailCreator(app.creator_id, () => ({ subject: `¡Estás dentro! ${c.name}`, text: `${counter ? "Ritmya ha aceptado en tu nombre la contraoferta" : "Han aceptado tu propuesta"} de ${formatMoney(creatorShareCents(r.price_cents, app.markup_pct))} por vídeo en «${c.name}»${feeNote(r.price_cents, app.markup_pct, app.creator_fee_pct)}. Tienes ${term} para publicar tu vídeo y pegar el enlace en Mis campañas → Pendientes de publicar.`, cta: { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` } }), `application:${appId}`);
     if (by === "admin") await notifyOrg(c.org_id, `Ritmya ha aceptado a ${who} en ${c.name}`, `Ritmya ha aceptado a ${who} en «${c.name}» a ${orgFmt(r.price_cents)} por vídeo${counter ? " (la contraoferta, en nombre del creador)" : ""}.`, `${orgHref}?t=creadores`, { kind: "admin_decision" });
     return { ok: true, info: `Aceptado a ${fmt(r.price_cents)} por vídeo. Tiene ${term} para subir su vídeo.` };
   }
@@ -342,7 +342,7 @@ export async function reviewVideo(actorId: string | null, by: "org" | "admin" | 
         cta: { label: "Ver mis vídeos", href: videosHref },
       }) : ({
         subject: `Vídeo aprobado · ${name}`,
-        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(creatorCents)} nuevos disponibles en Mi cartera.` : ` Cobrarás ${formatMoney(creatorCents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis vídeos${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
+        text: `Tu vídeo en «${name}» está aprobado.${paid ? ` Tienes ${formatMoney(creatorCents)} nuevos disponibles en Mi cartera.` : ` Cobrarás ${formatMoney(creatorCents)} cuando comprobemos la publicación.`} Ahora publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis campañas → Pendientes de publicar${deadline ? ` antes del ${deadline}` : ""}.${c?.start_date && c.start_date > todayMadrid() ? ` No lo publiques antes del ${c.start_date.split("-").reverse().join("/")}, cuando empieza la campaña.` : ""}${comment ? ` Comentario: ${comment}` : ""}`,
         cta: { label: "Publicar y pegar el enlace", href: videosHref },
       }),
       `video:${videoId}`,
@@ -817,14 +817,17 @@ async function notifyDeadlineRemoved(r: DeadlineRemoved): Promise<boolean> {
     text: `No entregaste tu vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que te dio el artista" : "en el plazo"}, así que has salido de la campaña. Si crees que es un error, escríbenos desde Ayuda.`,
     cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` },
   });
+  const subject = `Baja por plazo vencido · ${r.campaign_name}`;
+  const text = `${await creatorName(r.creator_id)} no entregó su vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que le diste" : "en el plazo y no se le dio más tiempo"}: ha salido de la campaña y lo que tenía reservado vuelve al presupuesto.`;
+  const href = `/app/artista/campanas/${r.campaign_id}`;
+  // El aviso del panel, una sola vez; el correo, reintentable aparte (antes iban juntos y, si fallaba un correo, cada
+  // reintento de la cola volvía a crear el aviso del panel; auditoría post-Joan).
+  await sendOnce(`${key}:org-panel`, async () => {
+    await notifyOrg(r.org_id, subject, text, href, { kind: "deadline", email: false });
+    return true;
+  });
   const org = await sendOnce(`${key}:org`, async () => {
-    const n = await notifyOrg(
-      r.org_id,
-      `Baja por plazo vencido · ${r.campaign_name}`,
-      `${await creatorName(r.creator_id)} no entregó su vídeo de «${r.campaign_name}» ${r.extended ? "en el tiempo extra que le diste" : "en el plazo y no se le dio más tiempo"}: ha salido de la campaña y lo que tenía reservado vuelve al presupuesto.`,
-      `/app/artista/campanas/${r.campaign_id}`,
-      { kind: "deadline", wait: true },
-    );
+    const n = await notifyOrg(r.org_id, subject, text, href, { kind: "deadline", panel: false, wait: true });
     return n.failed === 0 && !n.errors.length;
   });
   return creator && org;

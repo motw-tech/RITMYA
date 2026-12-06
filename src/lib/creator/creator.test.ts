@@ -255,6 +255,16 @@ describe("parseAnyVideoUrl (cualquier enlace del vídeo, 20/11/2026)", () => {
     expect(parseAnyVideoUrl("drive.google.com/file/d/abc/view", "tiktok")).toMatchObject({ ok: true, recognized: false, url: "https://drive.google.com/file/d/abc/view" });
     expect(parseAnyVideoUrl("http://ejemplo.com/v/1", "instagram")).toMatchObject({ ok: true, url: "https://ejemplo.com/v/1", platform: "instagram" });
   });
+  it("otras formas que lee la verificación llevan la misma clave (auditoría post-Joan: no se cobra dos veces)", () => {
+    expect(parseAnyVideoUrl("https://www.instagram.com/tv/CxYz12345/", "instagram")).toMatchObject({ ok: true, recognized: true, key: "instagram:CxYz12345" });
+    expect(parseAnyVideoUrl("https://www.instagram.com/reel/CxYz12345/", "instagram")).toMatchObject({ ok: true, key: "instagram:CxYz12345" });
+    expect(parseAnyVideoUrl("https://www.youtube.com/embed/dQw4w9WgXcQ", "youtube")).toMatchObject({ ok: true, recognized: true, key: "youtube:dQw4w9WgXcQ" });
+    expect(parseAnyVideoUrl("https://music.youtube.com/watch?v=dQw4w9WgXcQ", "youtube")).toMatchObject({ ok: true, key: "youtube:dQw4w9WgXcQ" });
+  });
+  it("un enlace corto de TikTok sin abrir no vale: se pide el largo", () => {
+    expect(parseAnyVideoUrl("https://vm.tiktok.com/ZMabc123/", "tiktok")).toMatchObject({ ok: false, error: expect.stringMatching(/enlace corto/) });
+    expect(parseAnyVideoUrl("https://www.tiktok.com/t/ZTabc123/", "tiktok").ok).toBe(false);
+  });
   it("no vale texto suelto ni un enlace de otra red", () => {
     expect(parseAnyVideoUrl("no es un enlace", "tiktok").ok).toBe(false);
     expect(parseAnyVideoUrl("", "tiktok").ok).toBe(false);
