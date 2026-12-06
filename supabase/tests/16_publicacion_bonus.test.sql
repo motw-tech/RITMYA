@@ -68,7 +68,8 @@ select is((public.verify_publication((select id from vids where n = 'v1'), 'b644
   'con el enlace y el estado que vio, se verifica y se paga aunque no haya saldo');
 select ok((select earning_id is not null and payment_retry_at is null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 'v1')),
   'pagado: sin pago pendiente ni reintentos');
-select ok(public.org_balance('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') >= 0, 'el saldo no queda en negativo: la bolsa está en el saldo');
+-- N3 (06/12/2026): la bolsa ya no se suma al saldo; lo que falte queda pendiente de ingresar (saldo en negativo).
+select ok(public.org_balance('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') < 0, 'el saldo queda en negativo: la diferencia está pendiente de ingresar');
 
 -- ---------- G7. Retirado ----------
 create temp table rm as select public.record_video_metrics((select id from vids where n = 'v1'), false, null, null, null, null, 'manual', null, 'b6444444-4444-4444-4444-444444444444') as r;
