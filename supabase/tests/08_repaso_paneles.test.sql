@@ -79,7 +79,7 @@ select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), 0:
 select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), (public.campaign_budget('f8eeeeee-cccc-cccc-cccc-cccccccccc02') ->> 'free_cents')::bigint,
   'mismo libre que campaign_budget');
 select is(public.campaign_availability('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), 'sin_bolsa', 'la campaña sale como bolsa agotada');
-select throws_like($$ select pg_temp.new_video(4, 'f8eeeeee-cccc-cccc-cccc-cccccccccc02') $$, '%bolsa de esta campaña está agotada%',
+select throws_like($$ select pg_temp.new_video(4, 'f8eeeeee-cccc-cccc-cccc-cccccccccc02') $$, '%presupuesto de esta campaña está agotado%',
   'y submit_video responde lo mismo que ve el creador');
 -- Desde la reserva al aceptar (20261112120000), la propuesta aceptada de 100 € ocupa su precio aunque no haya vídeo.
 select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc03'), 90000::bigint, 'campaña sin vídeos: libre todo menos la propuesta aceptada');

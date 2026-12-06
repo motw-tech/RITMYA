@@ -113,7 +113,7 @@ update public.campaign_applications set agreed_cents = 20000 where creator_id = 
 select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 14000::bigint, 'quedan 140 € de saldo y el vídeo cuesta 200 €');
 update public.campaigns set budget_cents = 25000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
-  '%bolsa suficiente%', 'la bolsa de la campaña se respeta');
+  '%presupuesto suficiente%', 'el presupuesto de la campaña se respeta');
 update public.campaigns set budget_cents = 30000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select lives_ok($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   'con bolsa suficiente se aprueba aunque el saldo no llegue y sin crédito');

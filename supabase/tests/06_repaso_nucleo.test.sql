@@ -138,7 +138,7 @@ select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-1111111
 select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-111111111111', 'bonus', 5000, 'pending', null, null, null, 'org', null) $$,
   '%elige la campaña%', '#314 add_earning: a la organización solo con campaña');
 select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-111111111111', 'bonus', 99999999, 'pending', 'ffffffff-cccc-cccc-cccc-cccccccccc01', null, null, 'org', null) $$,
-  '%bolsa suficiente%', '#314 add_earning: sin bolsa no hay bonus');
+  '%presupuesto suficiente%', '#314 add_earning: sin bolsa no hay bonus');
 select public.set_earning_status((select id from bon), 'cancelled', 'f4444444-4444-4444-4444-444444444444', 'Error');
 select is((select sum(amount_cents)::int from public.org_transactions where earning_id = (select id from bon)), 0, '#314 al cancelarlo, el contra-asiento devuelve el cargo');
 

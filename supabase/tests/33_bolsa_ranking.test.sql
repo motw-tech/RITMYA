@@ -92,7 +92,7 @@ select lives_ok($$ select public.submit_video('f3111111-1111-1111-1111-111111111
   'el primer vídeo cabe en el 80 %');
 select is(public.campaign_free_cents('f3cccccc-cccc-cccc-cccc-cccccccccc0b'), 6000::bigint, 'libre: 200 € − 40 € de premios − 100 € en revisión');
 select throws_like($$ select public.submit_video('f3111111-1111-1111-1111-111111111111', 'f3cccccc-cccc-cccc-cccc-cccccccccc0b', null, 'f3111111-1111-1111-1111-111111111111/videos/b2.mp4', null, null) $$,
-  '%agotada%', 'el segundo ya no cabe: la reserva de premios no se toca');
+  '%agotado%', 'el segundo ya no cabe: la reserva de premios no se toca');
 select throws_like($$ select public.admin_set_campaign_budget('f3cccccc-cccc-cccc-cccc-cccccccccc0b', 'f3666666-6666-6666-6666-666666666666', 12000) $$,
   '%parte de premios%', 'la bolsa no baja de lo usado más su propia reserva de premios');
 

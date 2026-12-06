@@ -53,7 +53,7 @@ $$;
 
 -- ---------- F1. Aceptar ----------
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cf111111-1111-1111-1111-111111111111'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,
-  '%No cabe en la bolsa libre%', 'F1 no se acepta un precio que no cabe en la bolsa libre');
+  '%No cabe en el presupuesto libre%', 'F1 no se acepta un precio que no cabe en el presupuesto libre');
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cf222222-2222-2222-2222-222222222222'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,
   '%ya no tiene vinculada%', 'F1 ni a un creador sin la cuenta de la red vinculada');
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc02', 'cf111111-1111-1111-1111-111111111111'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,
