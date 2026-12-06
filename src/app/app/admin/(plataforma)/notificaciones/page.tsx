@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/db";
 import { apnsConfig } from "@/lib/push/apns";
+import { fcmConfig } from "@/lib/push/fcm";
 import { audienceCounts, AUDIENCE_LABEL, type BroadcastAudience } from "@/lib/push/broadcast";
 import { BroadcastForm } from "./BroadcastForm";
 
@@ -29,16 +30,16 @@ export default async function NotificationsPage() {
     }),
     admin.from("activity_log").select("id, created_at, details").eq("action", "push.broadcast").order("created_at", { ascending: false }).limit(20),
   ]);
-  const configured = !!apnsConfig();
+  const configured = !!apnsConfig() || !!fcmConfig();
   return (
     <>
       <PageTitle
         title="Notificaciones"
-        intro="Manda una notificación a la app de iOS. Las de cada evento (campaña nueva, propuestas, contraofertas, vídeos, cobros…) ya salen solas: esto es para avisos generales o para una persona concreta. Solo llega a quien tiene la app con las notificaciones permitidas."
+        intro="Manda una notificación a la app (iOS y Android). Las de cada evento (campaña nueva, propuestas, contraofertas, vídeos, cobros…) ya salen solas: esto es para avisos generales o para una persona concreta. Solo llega a quien tiene la app con las notificaciones permitidas."
       />
       {!configured && (
         <Card className="mb-4 border-danger/40">
-          <p className="text-sm text-danger">Faltan las claves de APNs en este entorno (APNS_KEY_ID, APNS_PRIVATE_KEY…): no saldrá ningún push. Los avisos del panel sí se guardan.</p>
+          <p className="text-sm text-danger">Faltan las claves de APNs (APNS_KEY_ID, APNS_PRIVATE_KEY…) y de FCM (FCM_SERVICE_ACCOUNT) en este entorno: no saldrá ningún push. Los avisos del panel sí se guardan.</p>
         </Card>
       )}
       <Card title="Nueva notificación">

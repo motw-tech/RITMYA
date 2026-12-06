@@ -63,7 +63,9 @@ const nextConfig: NextConfig = {
     // 30 s es instantáneo (por defecto, 0: siempre se vuelve a pedir). Cualquier acción que guarde algo la vacía
     // (revalidatePath / updateTag / cookies.set en una Server Action y router.refresh), así que lo propio se ve al
     // momento; lo que cambien otras personas puede tardar hasta 30 s en verse al volver a una página ya abierta.
-    staleTimes: { dynamic: 30 },
+    // static: lo que se precarga entero (prefetch en las pestañas de la app, AppShell) vale 60 s en vez de 5 min, para
+    // que una pestaña precargada no enseñe datos de hace minutos.
+    staleTimes: { dynamic: 30, static: 60 },
   },
   async redirects() {
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });

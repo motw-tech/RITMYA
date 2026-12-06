@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Notificaciones push (APNs). Xcode lo cambia a «production» al exportar para TestFlight y la App Store. -->
+	<!-- Notificaciones push (APNs), configuración Debug (builds de Xcode al iPhone): entorno de desarrollo (sandbox).
+	     Release (Archive) usa AppRelease.entitlements, con «production». Ver docs/app-movil.md → «Entorno de APNs (N15)». -->
 	<key>aps-environment</key>
 	<string>development</string>
 </dict>

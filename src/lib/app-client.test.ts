@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appBuild, providersForClient, pushTarget, supportsPush, usesAuthSession } from "@/lib/app-client";
+import { appBuild, appPlatform, providersForClient, pushEnabled, pushTarget, supportsPush, usesAuthSession } from "@/lib/app-client";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/referrals", () => ({ REF_RE: /^[a-z0-9]{6,12}$/i }));
@@ -7,6 +7,7 @@ const { appCallbackTarget } = await import("@/lib/app-callback");
 const { GET } = await import("@/app/(auth)/auth/app-callback/route");
 
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36";
 const ALL = ["google", "apple", "discord", "facebook"] as const;
 
 describe("appBuild", () => {
@@ -85,5 +86,23 @@ describe("notificaciones push (build 4+)", () => {
     expect(pushTarget({ href: "//malo.example" })).toBeNull();
     expect(pushTarget({ href: 5 })).toBeNull();
     expect(pushTarget(undefined)).toBeNull();
+  });
+});
+
+describe("Android (build 5+)", () => {
+  it("el sistema sale del user agent; en el navegador, null", () => {
+    expect(appPlatform(SAFARI)).toBeNull();
+    expect(appPlatform(ANDROID)).toBeNull();
+    expect(appPlatform(`${SAFARI} RitmyaApp/5`)).toBe("ios");
+    expect(appPlatform(`${ANDROID} RitmyaApp/5`)).toBe("android");
+  });
+  it("mismo número de build y mismos proveedores que en iOS", () => {
+    expect(appBuild(`${ANDROID} RitmyaApp/5`)).toBe(5);
+    expect(providersForClient(appBuild(`${ANDROID} RitmyaApp/5`), ALL)).toEqual(["google", "apple", "discord"]);
+  });
+  it("push: solo en la app (build 4+)", () => {
+    expect(pushEnabled(ANDROID)).toBe(false);
+    expect(pushEnabled(`${ANDROID} RitmyaApp/5`)).toBe(true);
+    expect(pushEnabled(`${SAFARI} RitmyaApp/3`)).toBe(false);
   });
 });

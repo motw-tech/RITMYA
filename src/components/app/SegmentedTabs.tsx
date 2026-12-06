@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { haptic } from "@/lib/native";
 
 export interface Segment {
   /** Va en la URL (?apartado=…), así una notificación push puede abrir un apartado concreto. */
@@ -49,6 +50,7 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
 
   const go = (i: number, focus = false) => {
     if (i < 0 || i >= segments.length || i === active) return;
+    haptic("select");
     setActive(i);
     const url = new URL(window.location.href);
     url.searchParams.set(PARAM, segments[i].id);

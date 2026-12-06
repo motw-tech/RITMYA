@@ -1,7 +1,7 @@
 # App móvil (especificación del 20/11/2026)
 
 Especificación: «RITMYA · Especificación de la app móvil para desarrollo» (20/11/2026) y su lienzo (páginas «Creador» y
-«Artista»). Solo cambia el panel cuando se abre **desde la app de iOS** (user agent `RitmyaApp/…`, `isAppRequest()` en
+«Artista»). Solo cambia el panel cuando se abre **desde la app** (iOS y, desde la fase 9, Android) (user agent `RitmyaApp/…`, `isAppRequest()` en
 `src/lib/in-app.ts`). La web, en el móvil o en el ordenador, sigue igual (CreatorShell). Se implementa por fases
 (estructura, creador, artista, funciones de la web que faltan); este documento recoge lo que ya está hecho.
 
@@ -142,6 +142,77 @@ Migración `20261124100000_app_pendientes.sql`. En la app y en la web.
 - «Rechazar» una contraoferta es retirarse de la campaña (el creador no contraoferta), con confirmación.
 - Colores y piezas: bloque «App de iOS: diseño…» al final de `src/app/globals.css` (`.vz-app`). Con el iPhone en modo
   oscuro, los mismos tokens pasan a azul noche.
+
+## Fase 9 · App nativa: pulido y Android (06/12/2026)
+
+Decisión 6 de la verificación del 05/12 (`auditoria/verificacion-cambios-plataforma-2026-12-05.md`): **opción A**,
+seguir con Capacitor y pulir. Todo va en la build **5** (`appendUserAgent: "RitmyaApp/5"` en iOS y Android) y no toca
+la lógica del panel: la web sigue siendo la misma en las dos apps.
+
+### Sensación nativa
+
+| Qué | Dónde |
+| --- | --- |
+| Helper sin efectos en la web (vibración, barra de estado, arranque, ¿hay push?) | `src/lib/native.ts` (habla con los plugins por el puente; si el plugin no está, no hace nada) |
+| Pantalla de arranque: negra con el logo; se quita al pintar la web (tope de 4 s si no carga) | `SplashScreen` en `capacitor.config.ts` + `NativeChrome` (`src/components/app/NativeChrome.tsx`, en el layout raíz) |
+| Barra de estado: texto oscuro sobre Papel (`.vz-app`, `.vz-paper`), claro sobre negro (acceso) | `NativeChrome`, tras cada cambio de página |
+| Vibración corta: pestañas de abajo y volver (`tap`), cambio de apartado en `SegmentedTabs` (`select`) | `AppShell.tsx`, `SegmentedTabs.tsx` |
+| Transiciones: fundido corto al cambiar de pestaña y salida a la derecha al volver (si no hay historial); nada con «reducir movimiento» | `<ViewTransition>` de React en `AppShell` + `transitionTypes` de `<Link>`; CSS en `app-transitions.css` |
+| Precarga completa de las tres pestañas (`prefetch`) | `AppShell.tsx`; `staleTimes.static: 60` en `next.config.ts` para que lo precargado no tenga más de un minuto |
+
+Las animaciones solo saltan en esas navegaciones (no en cada acción del servidor). Si el WebView no tiene View
+Transitions, se cambia de pantalla como antes.
+
+**`useOptimistic`, pendiente:** las acciones con más uso (Participar, aceptar/rechazar propuestas, aprobar vídeos,
+cobro) son de campañas y dinero, que se están cambiando en las fases 2–8. Se deja para cuando estén cerradas, para no
+pisar esa lógica.
+
+### Android
+
+Proyecto en `android/` (Capacitor 8, `com.majotek.ritmya`, `minSdk 24`, `targetSdk 36`). Igual que iOS: abre
+`https://www.ritmya.com/app` y la web detecta la app por `RitmyaApp/5` (`appPlatform()` en `src/lib/app-client.ts`
+distingue Android por el user agent del WebView).
+
+- **Entrar con Google y Discord:** `RitmyaNativePlugin.java` corta la navegación a `/auth/v1/authorize` de Supabase
+  (solo con `redirect_to` = `/auth/app-callback`) y la abre en una Custom Tab de Chrome; vuelve por
+  `ritmya://auth/callback` (intent-filter en `AndroidManifest.xml`) y carga `/auth/callback` en la vista web. Si se
+  cierra la Custom Tab, la web recibe `ritmya:auth-cancel`, como en iOS. Apple va por la web, dentro de la app.
+- **Push por FCM:** `@capacitor/push-notifications` + Firebase. El token se guarda en `push_devices` con
+  `platform = 'android'` (migración `20261213190000_push_android.sql`) y se envía por la API HTTP v1 de FCM
+  (`src/lib/push/fcm.ts`). Sin `google-services.json` la build funciona pero sin push: la web lo pregunta antes
+  (`RitmyaNativePlugin.pushAvailable`), porque registrar sin Firebase cerraría la app.
+- **Iconos y arranque:** generados desde `AppIcon` y el splash de iOS (mismo diseño). Android 12+ pinta su propio
+  arranque con el icono sobre negro (`styles.xml`).
+- **Compilar:** `npm run android:sync` y `npm run android:open` (Android Studio). La CI (`.github/workflows/android.yml`)
+  compila la build de depuración en cada PR que toca `android/` o Capacitor.
+
+**Pasos manuales para publicar:**
+
+1. **Firebase:** crear el proyecto (o usar el de Google Cloud de Ritmya), añadir la app Android
+   `com.majotek.ritmya` y descargar `google-services.json` a `android/app/` (nunca a git: está en `android/.gitignore`).
+2. **Vercel** (Production): `FCM_SERVICE_ACCOUNT` = el JSON de una cuenta de servicio del proyecto de Firebase
+   (Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada), entero en una línea. Volver a
+   desplegar. Sin ella, los push a Android se saltan (los de iOS siguen igual).
+3. **Firma:** crear el keystore de subida (`keytool -genkey …`), guardarlo fuera de git y configurar la firma de
+   `release` en Android Studio (o `keystore.properties`, también ignorado). Activar Play App Signing.
+4. **Google Play Console:** crear la app, ficha (textos, capturas de `appstore/`), clasificación de contenido,
+   seguridad de los datos (mismos datos que en la App Store) y política de privacidad; subir el `.aab`
+   (`Build → Generate Signed Bundle`) a prueba interna y después a producción. `versionCode` sube en cada envío
+   (`android/app/build.gradle`).
+5. **Supabase Auth:** `ritmya://auth/callback` no hace falta en la lista de URLs (se vuelve por
+   `https://www.ritmya.com/auth/app-callback`, como en iOS).
+
+### Entorno de APNs (N15)
+
+`App.entitlements` tenía `aps-environment = development` para todas las configuraciones. Ahora hay dos ficheros:
+
+- `ios/App/App/App.entitlements` (**Debug**, builds de Xcode al iPhone): `development` (APNs sandbox).
+- `ios/App/App/AppRelease.entitlements` (**Release**, `Product → Archive` → TestFlight y App Store): `production`.
+
+Así la build de distribución pide producción sin depender de que Xcode lo cambie al exportar. El servidor ya probaba
+los dos entornos (`src/lib/push/send.ts`), así que los tokens antiguos siguen funcionando. Comprobarlo en la build 6:
+en el `.ipa` exportado, `codesign -d --entitlements :- Payload/App.app` debe decir `production`. La build sube a
+`CURRENT_PROJECT_VERSION = 6` (la 5 ya se usó).
 
 ## Verlo sin el iPhone (solo en desarrollo)
 

@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, ViewTransition } from "react";
+import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 import { BottomSheet } from "./BottomSheet";
+import "./app-transitions.css";
 
 export interface AppMenuItem {
   href: string;
@@ -49,6 +51,14 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
     parentOf: (p) => (p.startsWith("/app/artista/campanas/") ? "/app/artista/campanas" : "/app/artista/cuenta"),
   },
 };
+
+/**
+ * Transiciones entre pantallas (fase 9): solo en las navegaciones marcadas, no en cada acción del servidor. Pestañas:
+ * fundido corto («vz-tab»); volver: la pantalla sale hacia la derecha («vz-back»). Ver «Transiciones de la app» en
+ * globals.css (sin animación con «reducir movimiento»). Si el WebView no tiene View Transitions, se cambia sin más.
+ */
+const TAB_TRANSITION = ["vz-tab"];
+const BACK_TRANSITION = ["vz-back"];
 
 /**
  * Panel dentro de la app de iOS (especificación «RITMYA · app móvil», 20/11/2026), para el creador y el artista.
@@ -103,15 +113,18 @@ export function AppShell({
     return () => document.removeEventListener("click", onClick, true);
   }, []);
   const goBack = () => {
+    haptic("tap");
     if (window.history.length > 1) router.back();
-    else router.push(nav.parentOf(pathname));
+    else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
   };
+  // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar.
+  const onTab = () => haptic("tap");
 
   const sideTab = (t: Tab, dot: boolean) => {
     const active = t.match(pathname);
     return (
       <li className="flex-1">
-        <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
+        <Link href={t.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
             {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
@@ -177,13 +190,15 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
+      <ViewTransition update={{ "vz-tab": "vz-page-fade", "vz-back": "vz-page-back", default: "none" }} default="none">
+        <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
+      </ViewTransition>
 
       <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">
-            <Link href={nav.center.href} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
+            <Link href={nav.center.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
               <span className="vz-tabbar-center">
                 <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
               </span>

@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/db";
 import { apnsConfig, sendToTokens, type ApnsEnvironment, type PushMessage } from "@/lib/push/apns";
+import { fcmConfig, sendToFcmTokens } from "@/lib/push/fcm";
 
 export type { PushMessage };
 
@@ -10,30 +11,32 @@ export interface PushResult {
   sent: number;
   /** Tokens borrados porque ya no valen. */
   removed: number;
-  /** Sin APNS_PRIVATE_KEY / APNS_KEY_ID: no se manda nada. */
+  /** Sin APNs (APNS_PRIVATE_KEY / APNS_KEY_ID) ni FCM (FCM_SERVICE_ACCOUNT): no se manda nada. */
   skipped?: boolean;
 }
 
-type Device = { token: string; environment: string | null };
+type Device = { token: string; environment: string | null; platform: string };
 const other = (e: ApnsEnvironment): ApnsEnvironment => (e === "production" ? "sandbox" : "production");
 
 /**
- * Notificación push a los iPhones de estos usuarios (tabla push_devices). Primero se prueba el entorno guardado del
- * token (o producción si no se sabe); si APNs dice que el token no es de ese entorno, se prueba el otro y se guarda el
- * que funciona. Los tokens que ya no valen se borran. Nunca lanza.
+ * Notificación push a los móviles de estos usuarios (tabla push_devices). iPhone (APNs): primero se prueba el entorno
+ * guardado del token (o producción si no se sabe); si APNs dice que el token no es de ese entorno, se prueba el otro y
+ * se guarda el que funciona. Android (FCM): un solo entorno. Si falta la configuración de una plataforma, sus
+ * dispositivos se saltan. Los tokens que ya no valen se borran. Nunca lanza.
  */
 export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<PushResult> {
   const ids = [...new Set(userIds.filter(Boolean))];
   const none: PushResult = { devices: 0, sent: 0, removed: 0 };
   if (!ids.length) return none;
   const cfg = apnsConfig();
-  if (!cfg) return { ...none, skipped: true };
+  const fcm = fcmConfig();
+  if (!cfg && !fcm) return { ...none, skipped: true };
   try {
     const admin = createAdminClient();
     // Por lotes de ids: los envíos a todos los creadores (broadcast.ts) pueden ser miles.
     const devices: Device[] = [];
     for (let i = 0; i < ids.length; i += 200) {
-      const { data, error } = await admin.from("push_devices").select("token, environment").in("user_id", ids.slice(i, i + 200));
+      const { data, error } = await admin.from("push_devices").select("token, environment, platform").in("user_id", ids.slice(i, i + 200));
       if (error) throw error;
       devices.push(...((data ?? []) as Device[]));
     }
@@ -44,8 +47,20 @@ export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<
     const moved: { token: string; environment: ApnsEnvironment }[] = [];
     const firstEnv = (d: Device): ApnsEnvironment => (d.environment === "sandbox" ? "sandbox" : "production");
 
-    for (const env of ["production", "sandbox"] as const) {
-      const group = devices.filter((d) => firstEnv(d) === env);
+    const ios = cfg ? devices.filter((d) => d.platform !== "android") : [];
+    const android = fcm ? devices.filter((d) => d.platform === "android") : [];
+
+    if (fcm) {
+      const results = await sendToFcmTokens(fcm, android.map((d) => d.token), msg);
+      results.forEach((r, i) => {
+        if (r.ok) sent++;
+        else if ("gone" in r) gone.push(android[i].token);
+        else reportError("push: FCM", new Error(r.reason));
+      });
+    }
+
+    if (cfg) for (const env of ["production", "sandbox"] as const) {
+      const group = ios.filter((d) => firstEnv(d) === env);
       const results = await sendToTokens(cfg, env, group.map((d) => d.token), msg);
       const retry: Device[] = [];
       results.forEach((r, i) => {
@@ -113,7 +128,7 @@ export async function pushOrgNotification(id: string): Promise<PushResult & { fo
  * que llevan al panel del creador (los de la organización ya salen por sus avisos). Nunca lanza.
  */
 export async function pushToEmails(emails: string[], msg: PushMessage): Promise<void> {
-  if (!emails.length || !apnsConfig()) return;
+  if (!emails.length || (!apnsConfig() && !fcmConfig())) return;
   try {
     const admin = createAdminClient();
     const ids: string[] = [];

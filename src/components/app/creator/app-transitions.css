@@ -1,0 +1,29 @@
+/*
+  Transiciones de la app (fase 9, AppShell): <ViewTransition> de React sobre el contenido, solo en las navegaciones
+  marcadas. El resto de la página (cabecera y pestañas) cambia sin animación. Cortas para que la app se sienta rápida;
+  con «reducir movimiento», nada.
+*/
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Pestañas: fundido corto. */
+::view-transition-old(.vz-page-fade) { animation: 120ms ease-out both vz-vt-fade-out; }
+::view-transition-new(.vz-page-fade) { animation: 180ms ease-out 40ms both vz-vt-fade-in; }
+
+/* Volver: la pantalla actual sale hacia la derecha y la anterior aparece. */
+::view-transition-old(.vz-page-back) { animation: 200ms cubic-bezier(.2, .8, .2, 1) both vz-vt-slide-out-right; }
+::view-transition-new(.vz-page-back) { animation: 200ms ease-out both vz-vt-fade-in; }
+
+@keyframes vz-vt-fade-out { to { opacity: 0; } }
+@keyframes vz-vt-fade-in { from { opacity: 0; } }
+@keyframes vz-vt-slide-out-right { to { opacity: 0; transform: translateX(24%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
